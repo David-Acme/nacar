@@ -4,9 +4,10 @@
 
 namespace nacar::time_errors
 {
-inline constexpr ErrorDefinition
-    INVALID_DATE{.code = "time.invalid-date",
-                 .message = "Invalid date, expected YYYY-MM-DD"};
+inline constexpr ErrorDefinition INVALID_DATE{
+    .code = "time.invalid-date",
+    .message =
+        "Invalid date, expected YYYY-MM-DD from 0000-01-01 to 9999-12-31"};
 
 inline constexpr ErrorDefinition NONEXISTENT_LOCAL_TIME{
     .code = "time.nonexistent-local-time",

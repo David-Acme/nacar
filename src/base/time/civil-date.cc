@@ -53,7 +53,7 @@ Result<std::string> formatCivilDate(CivilDate date)
   if (!date.ok() || year < 0 || year > MAX_YEAR) {
     return fail(time_errors::INVALID_DATE);
   }
-  return fmt::format("{:04}-{:02}-{:02}", static_cast<int>(date.year()),
+  return fmt::format("{:04}-{:02}-{:02}", year,
                      static_cast<unsigned>(date.month()),
                      static_cast<unsigned>(date.day()));
 }
