@@ -21,11 +21,13 @@ include(cmake/nacar-warnings.cmake)
 include(cmake/nacar-sanitizers.cmake)
 include(cmake/nacar-hardening.cmake)
 include(cmake/nacar-release.cmake)
+include(cmake/nacar-tail-calls.cmake)
 include(cmake/nacar-module.cmake)
 
 find_package(tl-expected REQUIRED)
 find_package(fmt REQUIRED)
 find_package(utf8proc REQUIRED)
+find_package(Threads REQUIRED)
 
 if(NACAR_BUILD_TESTS)
   find_package(Catch2 3 REQUIRED)
