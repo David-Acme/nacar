@@ -12,8 +12,10 @@
 #include <nacar/base/time/instant.hxx>
 #include <nacar/base/time/time-errors.hxx>
 #include <nacar/base/time/time-zone.hxx>
+#include <string>
 #include <string_view>
 #include <tl/expected.hpp>
+#include <utility>
 
 namespace nacar
 {
@@ -54,13 +56,15 @@ Result<std::int64_t> offsetFor(const std::chrono::local_info& info,
 }
 }
 
-ChronoTimeZone::ChronoTimeZone(const std::chrono::time_zone& zone) : zone_{zone}
+ChronoTimeZone::ChronoTimeZone(std::string name,
+                               const std::chrono::time_zone& zone)
+    : name_{std::move(name)}, zone_{zone}
 {
 }
 
 std::string_view ChronoTimeZone::name() const
 {
-  return zone_.name();
+  return name_;
 }
 
 Result<Instant> ChronoTimeZone::toInstant(const ToInstantInput& input) const

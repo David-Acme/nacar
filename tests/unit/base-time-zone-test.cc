@@ -35,6 +35,17 @@ const nacar::TimeZone& zoneNamed(std::string_view name)
   return **zone;
 }
 
+void checkSameOffsets(std::string_view link, std::string_view target)
+{
+  const auto& linked = zoneNamed(link);
+  const auto& zone = zoneNamed(target);
+
+  for (const auto* text : {"1941-06-01T00:00:00Z", "1945-06-01T00:00:00Z",
+                           "2026-06-15T00:00:00Z", "2026-12-15T12:00:00Z"}) {
+    CHECK(linked.offsetAt(instantOf(text)) == zone.offsetAt(instantOf(text)));
+  }
+}
+
 nacar::CivilTime civilTime(int hour, int minute)
 {
   return nacar::CivilTime{std::chrono::minutes{hour * 60 + minute}};
@@ -54,7 +65,7 @@ TEST_CASE("findTimeZone resolves a link to the zone it points at")
   const auto& link = zoneNamed("US/Eastern");
   const auto& zone = zoneNamed("America/New_York");
 
-  CHECK(link.name() == "America/New_York");
+  CHECK(link.name() == "US/Eastern");
   CHECK(link.toInstant(
             nacar::ToInstantInput{.date = 2026y / 12 / 14,
                                   .time = civilTime(9, 15),
@@ -63,6 +74,25 @@ TEST_CASE("findTimeZone resolves a link to the zone it points at")
             nacar::ToInstantInput{.date = 2026y / 12 / 14,
                                   .time = civilTime(9, 15),
                                   .ambiguity = nacar::Ambiguity::earliest}));
+}
+
+TEST_CASE("findTimeZone keeps the requested name of a link")
+{
+  const auto name = GENERATE(as<std::string_view>{}, "US/Eastern",
+                             "Asia/Calcutta", "Europe/Kiev", "America/Godthab");
+
+  CHECK(zoneNamed(name).name() == name);
+}
+
+TEST_CASE("a link has the offsets of its target at several instants")
+{
+  checkSameOffsets("US/Eastern", "America/New_York");
+  checkSameOffsets("Asia/Calcutta", "Asia/Kolkata");
+  checkSameOffsets("Europe/Kiev", "Europe/Kyiv");
+  checkSameOffsets("America/Godthab", "America/Nuuk");
+  CHECK(
+      zoneNamed("Asia/Calcutta").offsetAt(instantOf("2026-06-15T00:00:00Z")) ==
+      std::chrono::minutes{330});
 }
 
 TEST_CASE("findTimeZone rejects a name that is not an IANA zone")

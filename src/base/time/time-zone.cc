@@ -68,8 +68,9 @@ const TimeZone& systemTimeZone()
   auto& cache = zoneCache();
   const auto lock = std::scoped_lock{cache.mutex};
   if (cache.systemZone == nullptr) {
+    const auto& zone = *std::chrono::current_zone();
     cache.systemZone =
-        std::make_unique<ChronoTimeZone>(*std::chrono::current_zone());
+        std::make_unique<ChronoTimeZone>(std::string{zone.name()}, zone);
   }
   return *cache.systemZone;
 }
@@ -87,8 +88,10 @@ Result<const TimeZone*> findTimeZone(std::string_view ianaName)
     return fail(time_errors::UNKNOWN_TIME_ZONE);
   }
   const auto inserted =
-      cache.namedZones.emplace(std::string{ianaName},
-                               std::make_unique<ChronoTimeZone>(*zone));
+      cache.namedZones
+          .emplace(std::string{ianaName},
+                   std::make_unique<ChronoTimeZone>(std::string{ianaName},
+                                                    *zone));
   return inserted.first->second.get();
 }
 }
