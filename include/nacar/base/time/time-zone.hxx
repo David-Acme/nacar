@@ -36,4 +36,7 @@ public:
   virtual CivilTime timeOf(Instant instant) const = 0;
   virtual std::chrono::minutes offsetAt(Instant instant) const = 0;
 };
+
+const TimeZone& systemTimeZone();
+Result<const TimeZone*> findTimeZone(std::string_view ianaName);
 }
