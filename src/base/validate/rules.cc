@@ -5,6 +5,7 @@
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/validate/rules.hxx>
 #include <nacar/base/validate/validate-errors.hxx>
+#include <optional>
 #include <string_view>
 
 namespace nacar
@@ -115,28 +116,26 @@ bool isWhiteSpace(std::uint32_t value)
   });
 }
 
-std::size_t codePointCount(std::string_view text)
+struct TextScan
 {
-  auto count = std::size_t{0};
-  auto index = std::size_t{0};
-  while (index < text.size()) {
-    index += std::max(decodeAt(text, index).length, std::size_t{1});
-    ++count;
-  }
-  return count;
-}
+  std::size_t codePoints;
+  bool blank;
+};
 
-bool isBlankText(std::string_view text)
+std::optional<TextScan> scanText(std::string_view text)
 {
+  auto scan = TextScan{.codePoints = 0, .blank = true};
   auto index = std::size_t{0};
   while (index < text.size()) {
     const auto decoded = decodeAt(text, index);
-    if (decoded.length == 0 || !isWhiteSpace(decoded.value)) {
-      return false;
+    if (decoded.length == 0) {
+      return std::nullopt;
     }
+    scan.blank = scan.blank && isWhiteSpace(decoded.value);
+    ++scan.codePoints;
     index += decoded.length;
   }
-  return true;
+  return scan;
 }
 
 bool isAsciiLetterOrDigit(char value)
@@ -202,24 +201,39 @@ const ErrorDefinition* NotEmptyRule::check(std::string_view value) const
 
 const ErrorDefinition* NotBlankRule::check(std::string_view value) const
 {
-  return isBlankText(value) ? &validate_errors::BLANK : nullptr;
+  const auto scan = scanText(value);
+  if (!scan) {
+    return &validate_errors::INVALID_TEXT;
+  }
+  return scan->blank ? &validate_errors::BLANK : nullptr;
 }
 
 const ErrorDefinition* MinLengthRule::check(std::string_view value) const
 {
-  return codePointCount(value) < minimum ? &validate_errors::TOO_SHORT
-                                         : nullptr;
+  const auto scan = scanText(value);
+  if (!scan) {
+    return &validate_errors::INVALID_TEXT;
+  }
+  return scan->codePoints < minimum ? &validate_errors::TOO_SHORT : nullptr;
 }
 
 const ErrorDefinition* MaxLengthRule::check(std::string_view value) const
 {
-  return codePointCount(value) > maximum ? &validate_errors::TOO_LONG : nullptr;
+  const auto scan = scanText(value);
+  if (!scan) {
+    return &validate_errors::INVALID_TEXT;
+  }
+  return scan->codePoints > maximum ? &validate_errors::TOO_LONG : nullptr;
 }
 
 const ErrorDefinition* LengthRule::check(std::string_view value) const
 {
-  return codePointCount(value) != expected ? &validate_errors::WRONG_LENGTH
-                                           : nullptr;
+  const auto scan = scanText(value);
+  if (!scan) {
+    return &validate_errors::INVALID_TEXT;
+  }
+  return scan->codePoints != expected ? &validate_errors::WRONG_LENGTH
+                                      : nullptr;
 }
 
 const ErrorDefinition* EmailRule::check(std::string_view value) const

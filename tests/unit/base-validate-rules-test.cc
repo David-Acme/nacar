@@ -95,13 +95,42 @@ TEST_CASE("notBlank accepts text that has White_Space around it")
             std::string_view{"\xE2\x80\x8B \xE2\x80\x8B"}) == nullptr);
 }
 
-TEST_CASE("notBlank treats malformed UTF-8 as text that is not White_Space")
+TEST_CASE(
+    "every ill-formed UTF-8 byte class is INVALID_TEXT for each text rule")
 {
-  const auto text = GENERATE(as<std::string_view>{}, "\xE3\x80", "\xE2\x80",
-                             "\xC2", "\xC0\xA0", "\xE0\x80\xA0", "\xFF", "\x80",
-                             "  \xE3\x80", "\xED\xA0\x80", "\xF0\x80\x80\x80");
+  const auto [name, text] = GENERATE(table<std::string_view, std::string_view>({
+      {"truncated lead byte at the end", "\xC3"},
+      {"truncated three-byte sequence", "\xE2\x82"},
+      {"truncated four-byte sequence", "\xF0\x9F\x98"},
+      {"truncated sequence then ASCII", "\xE2\x82\x41"},
+      {"overlong two-byte NUL", "\xC0\x80"},
+      {"overlong two-byte U+007F", "\xC1\xBF"},
+      {"overlong three-byte NUL", "\xE0\x80\x80"},
+      {"overlong three-byte U+007F", "\xE0\x81\xBF"},
+      {"overlong four-byte NUL", "\xF0\x80\x80\x80"},
+      {"surrogate U+D800", "\xED\xA0\x80"},
+      {"surrogate U+DFFF", "\xED\xBF\xBF"},
+      {"above U+10FFFF with lead F4 90", "\xF4\x90\x80\x80"},
+      {"above U+10FFFF with lead F4 BF", "\xF4\xBF\xBF\xBF"},
+      {"lone continuation byte", "\x80"},
+      {"lone continuation byte after ASCII", "a\xBF"},
+      {"lead byte F5", "\xF5\x80\x80\x80"},
+      {"lead byte F8", "\xF8\x88\x80\x80\x80"},
+      {"byte FE", "\xFE"},
+      {"byte FF", "\xFF"},
+      {"continuation above BF after a two-byte lead", "\xC2\xC0"},
+      {"continuation above BF after a three-byte lead", "\xE2\x82\xC0"},
+      {"valid code point then ill-formed byte", "\xE2\x82\xAC\xFF"},
+      {"White_Space then ill-formed byte", " \xFF"},
+  }));
 
-  CHECK(nacar::notBlank().check(text) == nullptr);
+  CAPTURE(name);
+  CHECK(nacar::notBlank().check(text) == &errors::INVALID_TEXT);
+  CHECK(nacar::minLength(0).check(text) == &errors::INVALID_TEXT);
+  CHECK(nacar::maxLength(1000).check(text) == &errors::INVALID_TEXT);
+  CHECK(nacar::length(1).check(text) == &errors::INVALID_TEXT);
+  CHECK(nacar::notEmpty().check(text) == nullptr);
+  CHECK(nacar::email().check(text) == &errors::INVALID_EMAIL);
 }
 
 TEST_CASE("minLength accepts exactly the minimum number of code points")
@@ -182,37 +211,6 @@ TEST_CASE("length counts valid code points of every UTF-8 width as one")
 
   CHECK(nacar::length(count).check(text) == nullptr);
   CHECK(nacar::length(count + 1).check(text) == &errors::WRONG_LENGTH);
-}
-
-TEST_CASE("length counts each byte of a malformed sequence as one code point")
-{
-  const auto [text, count] = GENERATE(table<std::string_view, std::size_t>({
-      {"\xFF", 1},
-      {"\x80", 1},
-      {"\xC0\x80", 2},
-      {"\xC1\xBF", 2},
-      {"\xE0\x80\x80", 3},
-      {"\xE0\x9F\xBF", 3},
-      {"\xED\xA0\x80", 3},
-      {"\xED\xBF\xBF", 3},
-      {"\xF0\x80\x80\x80", 4},
-      {"\xF0\x8F\xBF\xBF", 4},
-      {"\xF4\x90\x80\x80", 4},
-      {"\xF5\x80\x80\x80", 4},
-      {"\xE2\x82", 2},
-      {"\xE2\x82\x41", 3},
-      {"\xF0\x9F\x98", 3},
-      {"\xE2\x82\xAC\xE2\x82", 3},
-      {"\xC3", 1},
-      {"\xE2\xE2\x82\xAC", 2},
-      {"\xE3\x80", 2},
-      {"\xC2\xC0", 2},
-      {"\xE2\x82\xC0", 3},
-  }));
-
-  CHECK(nacar::length(count).check(text) == nullptr);
-  CHECK(nacar::length(count + 1).check(text) == &errors::WRONG_LENGTH);
-  CHECK(nacar::length(count - 1).check(text) == &errors::WRONG_LENGTH);
 }
 
 TEST_CASE("email accepts addresses that the WHATWG definition accepts")

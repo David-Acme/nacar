@@ -15,6 +15,10 @@ inline constexpr ErrorDefinition
     BLANK{.code = "validate.blank",
           .message = "Must contain text that is not whitespace"};
 
+inline constexpr ErrorDefinition INVALID_TEXT{.code = "validate.invalid-text",
+                                              .message =
+                                                  "Text is not valid UTF-8"};
+
 inline constexpr ErrorDefinition
     TOO_SHORT{.code = "validate.too-short",
               .message = "Shorter than the minimum length"};
