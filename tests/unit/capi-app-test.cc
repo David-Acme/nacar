@@ -77,9 +77,9 @@ TEST_CASE("the wrapper version matches the raw version function")
 TEST_CASE("valid ids with the grammar's edge shapes are accepted")
 {
   const auto valid =
-      std::array<std::string_view, 6>{"a.b",     "d1.x2-3",
-                                      "dev.x-y", "dev.x.y.z",
-                                      "dev.a-",  "dev.nacar.hello"};
+      std::array<std::string_view, 7>{"a.b",       "d1.x2-3", "dev.x-y",
+                                      "dev.x.y.z", "dev.a-",  "dev.nacar.hello",
+                                      "z0.a09"};
 
   for (const auto id : valid) {
     INFO(std::string{id});
@@ -133,7 +133,7 @@ TEST_CASE("an id with a null data pointer is an empty id or a null argument")
                      .id = nacar_str{.data = nullptr, .size = 0}};
   const auto nullData =
       nacar_app_desc{.struct_size = fullSize(),
-                     .id = nacar_str{.data = nullptr, .size = 5}};
+                     .id = nacar_str{.data = nullptr, .size = 1}};
 
   const auto emptyResult = nacar_app_create(&empty, &app);
   CHECK(emptyResult.ok == 0);
