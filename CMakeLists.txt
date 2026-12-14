@@ -19,6 +19,8 @@ endif()
 
 include(cmake/nacar-warnings.cmake)
 include(cmake/nacar-sanitizers.cmake)
+include(cmake/nacar-hardening.cmake)
+include(cmake/nacar-release.cmake)
 include(cmake/nacar-module.cmake)
 
 find_package(tl-expected REQUIRED)
