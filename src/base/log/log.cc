@@ -1,3 +1,4 @@
+#include <atomic>
 #include <cstddef>
 #include <cstdio>
 #include <functional>
@@ -25,7 +26,7 @@ struct State
   std::mutex mutex;
   std::reference_wrapper<Sink> sink;
   std::reference_wrapper<const Clock> clock;
-  Level level;
+  std::atomic<Level> level;
 };
 
 StderrSink& defaultSink()
@@ -91,7 +92,7 @@ void configure(const LogConfig& config)
   const std::scoped_lock lock{current.mutex};
   current.sink = std::ref(config.sink);
   current.clock = std::cref(config.clock);
-  current.level = config.level;
+  current.level.store(config.level, std::memory_order_relaxed);
 }
 
 std::string_view levelName(Level level)
@@ -126,16 +127,14 @@ namespace detail
 {
 bool enabled(Level level)
 {
-  auto& current = state();
-  const std::scoped_lock lock{current.mutex};
-  return level >= current.level;
+  return level >= state().level.load(std::memory_order_relaxed);
 }
 
 void emit(Level level, std::string message)
 {
   auto& current = state();
   const std::scoped_lock lock{current.mutex};
-  if (level < current.level) {
+  if (level < current.level.load(std::memory_order_relaxed)) {
     return;
   }
   current.sink.get().write(Record{.level = level,

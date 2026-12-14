@@ -62,9 +62,11 @@ constexpr std::size_t RECORDS_PER_THREAD = 1000;
 constexpr std::size_t LINES_PER_THREAD = 5000;
 constexpr std::size_t RACE_WORKERS = 4;
 constexpr std::size_t RACE_RECORDS = 2000;
-constexpr int SWAP_ROUNDS = 500;
+constexpr std::size_t SWAP_ROUNDS = 500;
 constexpr std::size_t READ_CHUNK = 4096;
 constexpr std::size_t READ_ROUNDS = 200;
+constexpr std::array<Level, 3> LEVELS_KEEPING_INFO{Level::trace, Level::debug,
+                                                   Level::info};
 
 bool compiledIn(Level level)
 {
@@ -725,7 +727,7 @@ TEST_CASE(
         }
       });
     }
-    for (auto round = 0; round < SWAP_ROUNDS; ++round) {
+    for (auto round = std::size_t{0}; round < SWAP_ROUNDS; ++round) {
       nacar::log::configure(
           nacar::log::LogConfig{.sink = (round % 2 == 0) ? second : first,
                                 .clock = clock,
@@ -768,7 +770,7 @@ TEST_CASE("configure racing with logging threads never delivers a record below "
         }
       });
     }
-    for (auto round = 0; round < SWAP_ROUNDS; ++round) {
+    for (auto round = std::size_t{0}; round < SWAP_ROUNDS; ++round) {
       nacar::log::configure(nacar::log::LogConfig{.sink = sink,
                                                   .clock = clock,
                                                   .level = (round % 2 == 0)
@@ -785,4 +787,56 @@ TEST_CASE("configure racing with logging threads never delivers a record below "
   }
   CHECK(records.size() <= RACE_WORKERS * RACE_RECORDS);
   CHECK(captured.size() == records.size());
+}
+
+TEST_CASE("configure changes the level while four threads log at a level that "
+          "stays enabled")
+{
+  if (!compiledIn(Level::info)) {
+    SKIP("info calls are compiled out by NACAR_LOG_MIN_LEVEL");
+  }
+  auto sink = nacar::test::CaptureSink{};
+  const auto clock =
+      nacar::test::ManualClock{nacar::instantFromEpochMs(SAMPLE_EPOCH_MS)};
+  const auto scope = ConfigScope{nacar::log::LogConfig{.sink = sink,
+                                                       .clock = clock,
+                                                       .level = Level::info}};
+  auto disabled = std::atomic<std::size_t>{0};
+  {
+    auto workers = std::vector<std::jthread>{};
+    for (auto worker = std::size_t{0}; worker < RACE_WORKERS; ++worker) {
+      workers.emplace_back([worker, &disabled] {
+        for (auto index = std::size_t{0}; index < RACE_RECORDS; ++index) {
+          if (!nacar::log::detail::enabled(Level::info)) {
+            disabled.fetch_add(1);
+          }
+          nacar::log::info("worker {} record {}", worker, index);
+        }
+      });
+    }
+    for (auto round = std::size_t{0}; round < SWAP_ROUNDS; ++round) {
+      nacar::log::configure(
+          nacar::log::LogConfig{.sink = sink,
+                                .clock = clock,
+                                .level = LEVELS_KEEPING_INFO.at(
+                                    round % LEVELS_KEEPING_INFO.size())});
+    }
+  }
+
+  CHECK(disabled.load() == 0U);
+  const auto records = sink.records();
+  REQUIRE(records.size() == RACE_WORKERS * RACE_RECORDS);
+  auto captured = std::set<std::string>{};
+  for (const auto& record : records) {
+    CHECK(record.level == Level::info);
+    captured.insert(record.message);
+  }
+  auto expected = std::set<std::string>{};
+  for (auto worker = std::size_t{0}; worker < RACE_WORKERS; ++worker) {
+    for (auto index = std::size_t{0}; index < RACE_RECORDS; ++index) {
+      expected.insert(fmt::format("worker {} record {}", worker, index));
+    }
+  }
+  CHECK(captured.size() == records.size());
+  CHECK(captured == expected);
 }

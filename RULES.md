@@ -164,7 +164,8 @@ Time uses `nacar::base` (`include/nacar/base/time/`):
 - Control characters in a message are written as `\xHH` and a backslash as
   `\\`. A record is therefore always one line. The `Record` keeps the message
   unchanged.
-- The log configuration is process-wide and guarded by a mutex. A sink is
+- The log configuration is process-wide. The level is an atomic that a call
+  reads without a lock, and the sink and clock are guarded by a mutex. A sink is
   called under that mutex, so a sink must not log. A sink or clock must outlive
   its use: `configure` replaces both, and nothing uses the old one afterwards.
 - Messages at `info` and above carry no user content.
