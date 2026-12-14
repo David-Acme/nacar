@@ -4,6 +4,8 @@
 #include <gates/gate-errors.hxx>
 #include <gates/tree-gate.hxx>
 #include <gates/violation.hxx>
+#include <ios>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <string>
 #include <unistd.h>

@@ -10,9 +10,11 @@
 #include <algorithm>
 #include <array>
 #include <filesystem>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <string>
 #include <string_view>
+#include <tl/expected.hpp>
 #include <vector>
 
 namespace nacar::gates
