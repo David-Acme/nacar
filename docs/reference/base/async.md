@@ -111,5 +111,5 @@ repository the flag is applied to nacar targets by `nacar_apply_tail_calls` in `
 flag is GNU-only.
 
 The flag does not help under GCC's AddressSanitizer at `-O0`: ASan's stack instrumentation keeps every frame, so the
-transfer between tasks is never a tail call. With an 8 MiB stack, a chain of 3,000 synchronous awaits passed and one of
-10,000 overflowed, on both the success and the error path. Use clang for ASan builds, as the `asan` preset does.
+transfer between tasks is never a tail call. With an 8 MiB stack, a chain of 5,000 synchronous awaits passed and one of
+20,000 overflowed, on both the success and the error path. Use clang for ASan builds, as the `asan` preset does.
