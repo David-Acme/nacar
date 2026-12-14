@@ -43,6 +43,10 @@ the test suite. A rule with no mechanical check is marked "review".
 - `throw`, `try`, `catch`, `dynamic_cast` and `typeid` are banned in `include`,
   `src` and `tests`. Exceptions and RTTI are off in library targets.
 - The `Error::fields` list carries per-field validation failures.
+- `ErrorDefinition`, `FieldError` and `Error` compare with `==`. `Error` compares
+  its definition by address, so an error from one catalog never equals an error
+  from another, even with the same text. `ErrorDefinition` itself compares its
+  text.
 
 ## Attributes
 
@@ -90,12 +94,22 @@ Checked by review and by clang-tidy where a check exists.
   synchronization.
 - `time_t`, `std::tm`, `localtime*`, `gmtime*`, `strftime`, `mktime`.
 - `std::chrono::system_clock::now()` outside `SystemClock`.
-- Macros, except `NACAR_` platform and export macros and Catch2 macros in
-  `tests/`.
+- Preprocessor conditionals (`#if`, `#ifdef`, `#ifndef`, `#elif`, `#else`,
+  `#endif`) and `#define`, except: `NACAR_` platform and export macros and
+  their guards, the `#ifdef __cplusplus` / `extern "C"` block in
+  `include/nacar/nacar.h`, and Catch2 macros in `tests/`. `#pragma once` and
+  `#include` are always allowed.
+- Platform-specific code lives in separate files, not in `#ifdef` blocks:
+  `*-linux.cc`, `*-windows.cc`, `*-apple.cc`. CMake selects the file for the
+  target platform. A platform with no file is a CMake `FATAL_ERROR`.
 - `new` and `delete`, and raw owning pointers. Use `std::unique_ptr`, arenas or
   handles.
 - Global mutable state and singletons. The only root object is the `App` that
-  `main` creates.
+  `main` creates. Three process-wide states are the only exception: the log
+  configuration, the UUIDv7 monotonic counter and the time-zone database cache.
+  Each lives in one `.cc` file inside an anonymous namespace, is guarded by
+  `std::mutex` (or `std::once_flag` for one-time initialisation), and is never
+  exposed as a mutable global.
 - `char8_t` and `u8` literals in the API. Strings are UTF-8 in `std::string` and
   `std::string_view`. UTF-16 appears only inside Windows `.cc` files.
 
@@ -119,6 +133,11 @@ Time uses `nacar::base` (`include/nacar/base/time/`):
   separate task.
 - Text shown to users goes through the locale port, never through
   hand-written formats.
+- Supported years are 0000 to 9999 in UTC. `formatInstant` returns
+  `time.instant-out-of-range` for an instant outside that range, and
+  `parseInstant` returns the same code when a valid text moves the instant out
+  of it (for example `9999-12-31T23:59:59-01:00`). There is no silent output
+  outside the range.
 - Tests never depend on the process time zone and never sleep. Include
   daylight-saving, leap-day and year-end dates in tests.
 
@@ -130,6 +149,30 @@ Time uses `nacar::base` (`include/nacar/base/time/`):
   the network and do not depend on the time zone.
 - Unit test executables are named `nacar-test-<module>` and built by
   `nacar_unit_test`. Catch2 test names are plain English sentences.
+
+## Hardening
+
+Every library and test target gets these flags from `nacar_module` and
+`nacar_unit_test`. Non-MSVC only.
+
+| Flag or definition | Configs | Purpose |
+|---|---|---|
+| `-D_GLIBCXX_ASSERTIONS` | all | `operator[]` and other bounds checks in libstdc++ |
+| `_LIBCPP_HARDENING_MODE_FAST` | all, when libc++ is detected | the libc++ equivalent |
+| `-fstack-protector-strong`, `-fstack-clash-protection` | all | stack canaries and stack-clash probes |
+| `-fcf-protection=full` (x86_64) | all | control-flow (CET) branch protection |
+| `-mbranch-protection=standard` (aarch64) | all | pointer authentication and BTI |
+| `-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3` | Release, RelWithDebInfo, MinSizeRel, no sanitizer | checked libc calls |
+| `-Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack` | all, on linked targets | read-only relocations and non-executable stack |
+
+Release targets also get `-O2` (not CMake's `-O3`), ThinLTO or `-flto=auto`
+through `CheckIPOSupported`, `-ffunction-sections -fdata-sections` and
+`-Wl,--gc-sections`. Release targets on GCC and Clang use the LTO-aware archive
+tools (`gcc-ar`, `llvm-ar`).
+
+`hardening-bounds` (in `tests/hardening/`) runs a probe that indexes a vector
+out of range and checks that it aborts with the libstdc++ assertion, so the
+claim above is tested in every preset.
 
 ## Include and build targets
 

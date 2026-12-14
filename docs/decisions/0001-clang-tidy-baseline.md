@@ -38,8 +38,18 @@ dependency is worse than a reference that is always bound.
 ## cppcoreguidelines-pro-bounds-avoid-unchecked-container-access (excluded)
 
 The check requires `.at()`, which throws, and exceptions are banned in the core.
-The hardened standard library mode, which is on in release builds too, checks
-`operator[]`.
+The bounds checks come from the hardening flags instead, in every configuration
+(debug, sanitizer, coverage and release, GCC and Clang):
+
+- libstdc++: `-D_GLIBCXX_ASSERTIONS` is defined on every nacar target, so
+  `operator[]` aborts with an assertion when the index is out of range.
+- libc++: when `cmake/nacar-hardening.cmake` detects libc++ with
+  `check_cxx_symbol_exists(_LIBCPP_VERSION ...)`, it defines
+  `_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST`.
+
+The `hardening-bounds` test (`tests/hardening/bounds-probe.cc`, run by
+`cmake/nacar-hardening-check.cmake`) indexes a vector out of range and requires
+the abort and the libstdc++ assertion text. It runs in every preset.
 
 ## misc-non-private-member-variables-in-classes (excluded)
 
@@ -102,6 +112,14 @@ Argus does not fix it.
   does. `nacar::Task` will carry it when it exists.
 - `modernize-use-nodiscard` stays disabled because it would demand the
   attribute on functions.
+
+## Hardening and release configuration
+
+The flags are described in `RULES.md`, section Hardening. This ADR relies on
+them only for the `operator[]` check above. Release presets build at `-O2`.
+The libc++ branch is not exercised in this repository yet, because no libc++
+headers are installed; the libstdc++ branch is exercised by `hardening-bounds`
+in every preset.
 
 ## Consequences
 
