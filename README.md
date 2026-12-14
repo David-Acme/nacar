@@ -1,11 +1,10 @@
 # nacar
 
-nacar is an MIT-licensed declarative UI framework in strict C++20, in the spirit
-of Qt Quick and QML. Screens are described in `.nac` files and compiled against
-a C ABI with a header-only C++ wrapper.
-The current milestone is the `nacar::base` foundation: errors, time and test
-doubles. Rules are in [RULES.md](RULES.md), vocabulary in [CONTEXT.md](CONTEXT.md),
-and decisions in [docs/decisions](docs/decisions).
+nacar is an MIT-licensed declarative UI framework in strict C++20, in the spirit of Qt Quick and QML.
+Screens are described in `.nac` files; the public interface is a C ABI with a header-only C++ wrapper.
+This repository holds the `nacar::base` foundation (errors, time, test doubles) and the build system.
+
+Rules are in [RULES.md](RULES.md), vocabulary in [CONTEXT.md](CONTEXT.md), and decisions in [docs/decisions](docs/decisions).
 
 ## Requirements
 
