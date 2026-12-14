@@ -109,3 +109,7 @@ of synchronous awaits overflows the stack: in a scratch experiment, one task tha
 completed tasks crashed. Clang at `-O0` and GCC at `-O2` did not need the flag in the same experiment. In this
 repository the flag is applied to nacar targets by `nacar_apply_tail_calls` in `cmake/nacar-tail-calls.cmake`. The
 flag is GNU-only.
+
+The flag does not help under GCC's AddressSanitizer at `-O0`: ASan's stack instrumentation keeps every frame, so the
+transfer between tasks is never a tail call. With an 8 MiB stack, a chain of 3,000 synchronous awaits passed and one of
+10,000 overflowed, on both the success and the error path. Use clang for ASan builds, as the `asan` preset does.
