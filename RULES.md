@@ -43,10 +43,10 @@ the test suite. A rule with no mechanical check is marked "review".
 - `throw`, `try`, `catch`, `dynamic_cast` and `typeid` are banned in `include`,
   `src` and `tests`. Exceptions and RTTI are off in library targets.
 - The `Error::fields` list carries per-field validation failures.
-- `ErrorDefinition`, `FieldError` and `Error` compare with `==`. `Error` compares
-  its definition by address, so an error from one catalog never equals an error
-  from another, even with the same text. `ErrorDefinition` itself compares its
-  text.
+- `FieldError` and `Error` compare with `==`. `Error` compares its definition
+  by address, so an error from one catalog never equals an error from another,
+  even with the same text. `ErrorDefinition` has no `==`: a definition's
+  identity is its address.
 
 ## Attributes
 
@@ -133,11 +133,17 @@ Time uses `nacar::base` (`include/nacar/base/time/`):
   separate task.
 - Text shown to users goes through the locale port, never through
   hand-written formats.
-- Supported years are 0000 to 9999 in UTC. `formatInstant` returns
-  `time.instant-out-of-range` for an instant outside that range, and
-  `parseInstant` returns the same code when a valid text moves the instant out
-  of it (for example `9999-12-31T23:59:59-01:00`). There is no silent output
+- Supported years are 0000 to 9999 in UTC, for both instants and calendar
+  dates. `formatInstant` returns `time.instant-out-of-range` for an instant
+  outside that range, and `parseInstant` returns the same code when a valid text
+  moves the instant out of it (for example `9999-12-31T23:59:59-01:00`).
+  `formatCivilDate` returns `time.invalid-date` for a year outside 0000 to 9999
+  or a day that does not exist (February 30, month 13). There is no silent output
   outside the range.
+- Text in and out follows RFC 3339 section 5.6. Its NOTE says the `T` and `Z`
+  characters may be lower case (`t` and `z`), and `parseInstant` accepts both
+  cases. A space in place of `T` is rejected. `formatInstant` always writes
+  upper case.
 - Tests never depend on the process time zone and never sleep. Include
   daylight-saving, leap-day and year-end dates in tests.
 
