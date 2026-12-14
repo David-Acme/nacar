@@ -8,7 +8,7 @@
 
 **Tech Stack:** C++20 (GCC 16, Clang 23), CMake 3.28+, Ninja, Conan 2 (tl-expected 1.2.0, fmt 12.2.1, utf8proc 2.12.0, Catch2 3.16.1), clang-tidy/clang-format 23, ASan/UBSan/TSan, libFuzzer, llvm-cov, Rust (cargo + bindgen) for the ABI test.
 
-**Spec:** `/home/acme/Desktop/argus/research_notes/Framework UI propio/propuesta-nacar-v2-cpp.md` (§4 rulebook, §6 ABI, §7 base, §24 layout, §28 decisions) and `RULES.md` in this repository.
+**Spec:** the nacar v2 proposal, kept in the owner's research notes outside this repository (§4 rulebook, §6 ABI, §7 base, §24 layout, §28 decisions), and `RULES.md` in this repository.
 
 ## Global Constraints
 
@@ -34,7 +34,7 @@
 
 ## Process (every implementer)
 
-- Work only in your worktree `/home/acme/Desktop/nacar-wt/<task>` on branch `<task>`. Never touch other worktrees or the main checkout. No `sudo`, no global installs, never change git config. Do not spawn subagents.
+- Work only in your worktree `../nacar-wt/<task>` (next to the main checkout) on branch `<task>`. Never touch other worktrees or the main checkout. No `sudo`, no global installs, never change git config. Do not spawn subagents.
 - Research on the internet (WebSearch/WebFetch) whenever something is ambiguous; cite what you used in your report.
 - Build only your targets and limit parallelism: `cmake --build --preset <p> -j 2 --target <your test targets>`, `ctest --preset <p> -j 2 -R <your tests>`. The machine (16 cores, 30 GB) is shared by 10 agents: never use more than `-j 2`, and never build all targets.
 - Conan output folders are prepared for you as `build/conan-debug` and `build/conan-release` (symlinks). Do not run `conan install`.
