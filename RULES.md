@@ -105,11 +105,12 @@ Checked by review and by clang-tidy where a check exists.
 - `new` and `delete`, and raw owning pointers. Use `std::unique_ptr`, arenas or
   handles.
 - Global mutable state and singletons. The only root object is the `App` that
-  `main` creates. Three process-wide states are the only exception: the log
-  configuration, the UUIDv7 monotonic counter and the time-zone database cache.
-  Each lives in one `.cc` file inside an anonymous namespace, is guarded by
-  `std::mutex` (or `std::once_flag` for one-time initialisation), and is never
-  exposed as a mutable global.
+  `main` creates. Four states are the only exception: the log configuration,
+  the UUIDv7 monotonic counter, the time-zone database cache, and the current
+  executor of each thread (`thread_local`, set only by executors while they run
+  a handle). The first three each live in one `.cc` file inside an anonymous
+  namespace, are guarded by `std::mutex` (or `std::once_flag` for one-time
+  initialisation), and are never exposed as mutable globals.
 - `char8_t` and `u8` literals in the API. Strings are UTF-8 in `std::string` and
   `std::string_view`. UTF-16 appears only inside Windows `.cc` files.
 
