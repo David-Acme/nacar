@@ -1,0 +1,39 @@
+add_executable(nacar-abi-c-test abi-c-test.c)
+target_link_libraries(nacar-abi-c-test PRIVATE nacar::runtime)
+target_compile_definitions(nacar-abi-c-test PRIVATE
+  NACAR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
+  NACAR_VERSION_MINOR=${PROJECT_VERSION_MINOR}
+  NACAR_VERSION_PATCH=${PROJECT_VERSION_PATCH})
+target_compile_options(nacar-abi-c-test PRIVATE -Wall -Wextra -Werror -pedantic)
+set_target_properties(nacar-abi-c-test PROPERTIES
+  C_STANDARD 11
+  C_STANDARD_REQUIRED ON
+  C_EXTENSIONS OFF)
+nacar_apply_sanitizers(nacar-abi-c-test)
+nacar_apply_hardening(nacar-abi-c-test)
+nacar_apply_release(nacar-abi-c-test)
+
+add_test(NAME abi-c COMMAND nacar-abi-c-test)
+
+add_test(NAME abi-symbols
+  COMMAND ${CMAKE_COMMAND}
+  -DLIBRARY=$<TARGET_FILE:nacar_runtime>
+  -DSYMBOLS=${PROJECT_SOURCE_DIR}/abi/nacar.symbols
+  -P ${PROJECT_SOURCE_DIR}/cmake/nacar-check-abi.cmake)
+
+find_program(NACAR_CARGO cargo REQUIRED)
+set(NACAR_RUST_ENVIRONMENT
+  CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/tests/abi/rust-target
+  NACAR_INCLUDE_DIR=${PROJECT_SOURCE_DIR}/include
+  NACAR_LIBRARY_DIR=$<TARGET_FILE_DIR:nacar_runtime>
+  NACAR_EXPECTED_VERSION=${PROJECT_VERSION})
+if(NACAR_SANITIZE STREQUAL "address")
+  execute_process(
+    COMMAND ${CMAKE_CXX_COMPILER} -print-file-name=libclang_rt.asan-${CMAKE_SYSTEM_PROCESSOR}.so
+    OUTPUT_VARIABLE NACAR_ASAN_RUNTIME
+    OUTPUT_STRIP_TRAILING_WHITESPACE)
+  list(APPEND NACAR_RUST_ENVIRONMENT LD_PRELOAD=${NACAR_ASAN_RUNTIME})
+endif()
+add_test(NAME abi-rust COMMAND ${CMAKE_COMMAND} -E env ${NACAR_RUST_ENVIRONMENT}
+  ${NACAR_CARGO} run -j 2 --release --locked
+  --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml)

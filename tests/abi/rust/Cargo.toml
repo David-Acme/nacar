@@ -1,0 +1,10 @@
+[package]
+name = "nacar-abi-check"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+
+[build-dependencies]
+bindgen = "=0.73.2"
