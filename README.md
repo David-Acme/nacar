@@ -1,0 +1,56 @@
+# nacar
+
+nacar is an MIT-licensed declarative UI framework in strict C++20, in the spirit of Qt Quick and QML.
+Screens are described in `.nac` files; the public interface is a C ABI with a header-only C++ wrapper.
+This repository holds the `nacar::base` foundation (errors, time, test doubles) and the build system.
+
+Rules are in [RULES.md](RULES.md), vocabulary in [CONTEXT.md](CONTEXT.md), and decisions in [docs/decisions](docs/decisions).
+
+## Requirements
+
+- CMake 3.28 or later, Ninja, ccache
+- GCC 16 or Clang 23 (with clang-tidy and clang-format for the gates)
+- Conan 2
+
+## Install dependencies
+
+Run both commands once. They write `build/conan-debug` and `build/conan-release`,
+which the presets read.
+
+```sh
+conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
+conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20
+```
+
+## Configure, build and test
+
+Each preset configures, builds and tests in its own directory under `build/`.
+
+```sh
+cmake --preset debug && cmake --build --preset debug && ctest --preset debug
+```
+
+| Preset | Compiler | Build | Purpose |
+|---|---|---|---|
+| `debug` | GCC | Debug | Day-to-day development |
+| `clang-debug` | Clang | Debug | Second compiler gate |
+| `asan` | Clang | Debug, ASan and UBSan | Memory and undefined behaviour |
+| `tsan` | Clang | Debug, TSan | Data races |
+| `coverage` | Clang | Debug, source-based coverage | Coverage reports |
+| `release` | GCC | Release | Optimised build |
+
+Run the same three commands with any preset name. Warnings are errors unless
+`-DNACAR_WERROR=OFF` is passed. `NACAR_BUILD_TESTS`, `NACAR_SANITIZE`
+(`address` or `thread`), `NACAR_COVERAGE` and `NACAR_FUZZ` are the other CMake
+options.
+
+## Format and lint
+
+```sh
+clang-format --dry-run -Werror $(git ls-files '*.hxx' '*.cc')
+clang-tidy -p build/clang-debug --quiet --header-filter='.*/(include|src)/.*' src/base/time/instant.cc
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

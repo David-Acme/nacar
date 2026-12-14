@@ -1,0 +1,8 @@
+add_executable(nacar-hardening-bounds-probe bounds-probe.cc)
+nacar_apply_warnings(nacar-hardening-bounds-probe)
+nacar_apply_sanitizers(nacar-hardening-bounds-probe)
+nacar_apply_hardening(nacar-hardening-bounds-probe)
+nacar_apply_release(nacar-hardening-bounds-probe)
+add_test(NAME hardening-bounds
+  COMMAND ${CMAKE_COMMAND} -DPROBE=$<TARGET_FILE:nacar-hardening-bounds-probe>
+  -P ${PROJECT_SOURCE_DIR}/cmake/nacar-hardening-check.cmake)
