@@ -49,7 +49,7 @@ inline Error toError(const nacar_result& result)
   }
   const auto message =
       std::string_view{result.error_message.data, result.error_message.size};
-  return Error{.definition = nullptr,
+  return Error{.definition = &abi_errors::UNKNOWN_ERROR,
                .detail = std::string{code} + ": " + std::string{message},
                .fields = {}};
 }

@@ -49,7 +49,7 @@ struct nacar_app;
 NACAR_API struct nacar_version nacar_version_get(void);
 
 NACAR_API struct nacar_result
-nacar_app_create(const struct nacar_app_desc* desc, struct nacar_app** outApp);
+nacar_app_create(const struct nacar_app_desc* desc, struct nacar_app** out_app);
 
 NACAR_API void nacar_app_destroy(struct nacar_app* app);
 

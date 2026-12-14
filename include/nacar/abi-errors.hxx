@@ -16,4 +16,8 @@ inline constexpr ErrorDefinition
 inline constexpr ErrorDefinition INVALID_APP_ID{
     .code = "abi.invalid-app-id",
     .message = "Invalid app id, expected reverse-DNS like dev.nacar.app"};
+
+inline constexpr ErrorDefinition
+    UNKNOWN_ERROR{.code = "abi.unknown-error",
+                  .message = "Unknown error reported by the nacar runtime"};
 }

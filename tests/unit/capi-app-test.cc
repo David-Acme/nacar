@@ -365,7 +365,8 @@ TEST_CASE(
   CHECK(result.error().fields.empty());
 }
 
-TEST_CASE("an unknown result code is kept as an error without a definition")
+TEST_CASE(
+    "an unknown result code maps to UNKNOWN_ERROR and keeps its text as detail")
 {
   const auto result =
       nacar_result{.ok = 0,
@@ -374,7 +375,10 @@ TEST_CASE("an unknown result code is kept as an error without a definition")
 
   const auto error = nacar::detail::toError(result);
 
-  CHECK(error.definition == nullptr);
+  CHECK(nacar::is(error, nacar::abi_errors::UNKNOWN_ERROR));
+  CHECK(error.definition->code == "abi.unknown-error");
+  CHECK(error.definition->message ==
+        "Unknown error reported by the nacar runtime");
   CHECK(error.detail == "abi.future: future");
 }
 

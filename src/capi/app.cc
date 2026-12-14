@@ -77,12 +77,12 @@ bool isAppId(std::string_view id)
 }
 }
 
-nacar_result nacar_app_create(const nacar_app_desc* desc, nacar_app** outApp)
+nacar_result nacar_app_create(const nacar_app_desc* desc, nacar_app** out_app)
 {
-  if (outApp == nullptr) {
+  if (out_app == nullptr) {
     return failureResult(nacar::abi_errors::NULL_ARGUMENT);
   }
-  *outApp = nullptr;
+  *out_app = nullptr;
   if (desc == nullptr) {
     return failureResult(nacar::abi_errors::NULL_ARGUMENT);
   }
@@ -98,7 +98,7 @@ nacar_result nacar_app_create(const nacar_app_desc* desc, nacar_app** outApp)
   }
   auto app = std::make_unique<nacar_app>();
   app->id = std::string{id};
-  *outApp = app.release();
+  *out_app = app.release();
   return successResult();
 }
 

@@ -37,6 +37,7 @@ CheckOptions:
   readability-identifier-naming.NamespaceCase: lower_case
   readability-identifier-naming.FunctionIgnoredRegexp: '^nacar_[a-z0-9_]+$'
   readability-identifier-naming.StructIgnoredRegexp: '^nacar_[a-z0-9_]+$'
+  readability-identifier-naming.ParameterIgnoredRegexp: '^out_app$'
   cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor: true
   bugprone-easily-swappable-parameters.MinimumLength: 3
   bugprone-suspicious-stringview-data-usage.AllowedCallees: '::std::from_chars'
