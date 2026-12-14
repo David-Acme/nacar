@@ -104,6 +104,17 @@ Enumerators use lowerCamelCase, such as `Status::listening`, so that the same
 names appear in C++ and in `.nac`. This is decision 10 of design section 28;
 Argus does not fix it.
 
+## readability-identifier-naming.MethodIgnoredRegexp (tuned, module base-async)
+
+The C++20 coroutine protocol fixes the member names of awaiters and promises:
+`await_ready`, `await_suspend` and `await_resume` (see `[expr.await]`), and
+`initial_suspend`, `final_suspend`, `unhandled_exception`, `return_value`,
+`return_void` and `get_return_object` (see `[dcl.fct.def.coroutine]`). The
+compiler looks them up by these exact names, so they cannot take lowerCamelCase.
+The regex accepts exactly these nine names for methods and leaves every other
+method under the `camelBack` rule. Free functions and variables are not
+affected.
+
 ## [[nodiscard]] policy
 
 - Functions never carry `[[nodiscard]]`, including methods and virtual

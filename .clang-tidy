@@ -35,6 +35,7 @@ CheckOptions:
   readability-identifier-naming.ConstexprVariableCase: UPPER_CASE
   readability-identifier-naming.GlobalConstantCase: UPPER_CASE
   readability-identifier-naming.NamespaceCase: lower_case
+  readability-identifier-naming.MethodIgnoredRegexp: '^(await_ready|await_suspend|await_resume|initial_suspend|final_suspend|unhandled_exception|return_value|return_void|get_return_object)$'
   cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor: true
   bugprone-easily-swappable-parameters.MinimumLength: 3
   bugprone-suspicious-stringview-data-usage.AllowedCallees: '::std::from_chars'
