@@ -131,19 +131,24 @@ which symbols leave the shared library.
 
 - `tests/abi/rust` uses `bindgen = "=0.73.2"` as a build dependency, with
   `Cargo.lock` committed. It runs with `--locked`.
+- The Rust check is split into two ctests joined by a fixture. `abi-rust-build`
+  (`FIXTURES_SETUP abi-rust`) runs `cargo build --release --locked` with no
+  preload and no sanitizer options, so bindgen and `rustc` run as they do
+  outside the sanitizers. `abi-rust` (`FIXTURES_REQUIRED abi-rust`) runs the
+  built binary `rust-target/release/nacar-abi-check` directly. The library
+  path comes from the rpath that `build.rs` emits.
 - Under the `asan` and `tsan` presets the library carries the sanitizer runtime
-  dependency but the Rust binary does not link it. The `abi-rust` ctest
-  therefore preloads clang's runtime (`asan` or `tsan`) with `LD_PRELOAD`. Clang documents that a shared
-  sanitized library needs the runtime to be loaded by the process
+  dependency but the Rust binary does not link it. Only the `abi-rust` run
+  preloads clang's runtime (`asan` or `tsan`) with `LD_PRELOAD`. Clang documents
+  that a shared sanitized library needs the runtime to be loaded by the process
   (https://clang.llvm.org/docs/AddressSanitizer.html). The alternative
   `verify_asan_link_order=0` hides the check without loading the runtime first
   (https://github.com/google/sanitizers/issues/796), so it was not chosen.
-- The preload also reaches `cargo` and `rustc`, which run inside the same
-  `cargo run`. When `nacar.h` changes, `build.rs` reruns bindgen and `rustc`
-  compiles under the preload, and LeakSanitizer then reports leaks inside
-  `rustc`. The `abi-rust` environment therefore sets `ASAN_OPTIONS=detect_leaks=0`.
-  Leak detection stays on for `abi-c` and for the unit tests, which run the
-  same library code (M10 in the A9 mutation run was killed by LSan there).
+- Leak detection is on for the Rust binary under `asan`. An earlier version
+  preloaded the runtime into `cargo run`, so `rustc` ran instrumented and
+  either LeakSanitizer (asan) or ThreadSanitizer (tsan) reported inside the
+  compiler. The `ASAN_OPTIONS=detect_leaks=0` workaround from that version is
+  gone, and the split removes its cause.
 
 ## Consequences
 
