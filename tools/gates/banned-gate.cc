@@ -137,7 +137,7 @@ private:
   bool allowedCondition(std::string_view name) const
   {
     return startsWith(name, NACAR_PREFIX) ||
-           (isNacarHeader() && name == "__cplusplus");
+           (isNacarHeader() && (name == "__cplusplus" || name == "_WIN32"));
   }
 
   void checkToken(std::size_t index)

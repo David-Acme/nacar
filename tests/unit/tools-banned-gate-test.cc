@@ -359,6 +359,13 @@ TEST_CASE("nacar.h may test the cplusplus macro and any other header may not")
   CHECK(countOf("include/nacar/other.h", "#ifdef __cplusplus\n#endif\n") == 1);
 }
 
+TEST_CASE("nacar.h may select its export macro on the windows macro")
+{
+  CHECK(countOf("include/nacar/nacar.h",
+                "#if defined(_WIN32)\n#define NACAR_API x\n#endif\n") == 0);
+  CHECK(countOf("include/nacar/other.h", "#if defined(_WIN32)\n#endif\n") == 1);
+}
+
 TEST_CASE("a directive on a continued line is recognised")
 {
   CHECK(countOf("src/a.cc", "#define NACAR_X \\\n  1\n") == 0);
