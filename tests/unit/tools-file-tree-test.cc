@@ -2,9 +2,12 @@
 #include <filesystem>
 #include <fstream>
 #include <gates/file-tree.hxx>
-#include <nacar/base/error/result.hxx>
 #include <gates/gate-errors.hxx>
+#include <ios>
+#include <nacar/base/error/error-definition.hxx>
+#include <nacar/base/error/result.hxx>
 #include <string>
+#include <unistd.h>
 #include <vector>
 
 namespace
@@ -27,9 +30,11 @@ void writeFile(const fs::path& file, const std::string& content)
 }
 }
 
-TEST_CASE("listing a missing directory fails with an unreadable directory error")
+TEST_CASE(
+    "listing a missing directory fails with an unreadable directory error")
 {
-  const auto result = nacar::gates::listFiles(fs::temp_directory_path() / "nacar-gates-missing-dir-xyz");
+  const auto result = nacar::gates::listFiles(fs::temp_directory_path() /
+                                              "nacar-gates-missing-dir-xyz");
 
   REQUIRE(!result.has_value());
   CHECK(nacar::is(result.error(), nacar::gate_errors::UNREADABLE_DIRECTORY));
@@ -79,7 +84,8 @@ TEST_CASE("a build folder in a subdirectory is still listed")
   const auto root = scratchRoot("tree-nested-build");
   writeFile(root / "src" / "build" / "x.cc", "int x;\n");
 
-  CHECK(nacar::gates::listFiles(root).value() == std::vector<std::string>{"src/build/x.cc"});
+  CHECK(nacar::gates::listFiles(root).value() ==
+        std::vector<std::string>{"src/build/x.cc"});
   fs::remove_all(root);
 }
 
@@ -94,8 +100,38 @@ TEST_CASE("reading a file returns its bytes")
 
 TEST_CASE("reading a missing file fails with an unreadable file error")
 {
-  const auto result = nacar::gates::readFile(fs::temp_directory_path() / "nacar-gates-missing-file-xyz.cc");
+  const auto result = nacar::gates::readFile(fs::temp_directory_path() /
+                                             "nacar-gates-missing-file-xyz.cc");
 
   REQUIRE(!result.has_value());
   CHECK(nacar::is(result.error(), nacar::gate_errors::UNREADABLE_FILE));
+}
+
+TEST_CASE("a root given with a trailing slash lists the same relative paths")
+{
+  const auto root = scratchRoot("tree-trailing-slash");
+  writeFile(root / "src" / "a.cc", "int a;\n");
+
+  const auto files =
+      nacar::gates::listFiles(fs::path{root.string() + "/"}).value();
+
+  CHECK(files == std::vector<std::string>{"src/a.cc"});
+  fs::remove_all(root);
+}
+
+TEST_CASE("a subdirectory without read permission fails the listing")
+{
+  if (::geteuid() == 0) {
+    SKIP("root reads every directory");
+  }
+  const auto root = scratchRoot("tree-locked");
+  writeFile(root / "locked" / "a.cc", "int a;\n");
+  fs::permissions(root / "locked", fs::perms::none);
+
+  const auto result = nacar::gates::listFiles(root);
+  fs::permissions(root / "locked", fs::perms::owner_all);
+
+  REQUIRE(!result.has_value());
+  CHECK(nacar::is(result.error(), nacar::gate_errors::UNREADABLE_DIRECTORY));
+  fs::remove_all(root);
 }

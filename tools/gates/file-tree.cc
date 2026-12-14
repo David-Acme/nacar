@@ -1,8 +1,11 @@
 #include "file-tree.hxx"
+
 #include "gate-errors.hxx"
+
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <ios>
 #include <iterator>
 #include <nacar/base/error/result.hxx>
 #include <string>
@@ -23,25 +26,21 @@ bool isSkipped(std::string_view relative)
 Result<std::vector<std::string>> listFiles(const std::filesystem::path& root)
 {
   auto ec = std::error_code{};
-  if (!std::filesystem::is_directory(root, ec) || ec) {
-    return fail(gate_errors::UNREADABLE_DIRECTORY, root.string());
-  }
   auto iterator = std::filesystem::recursive_directory_iterator{root, ec};
   if (ec) {
     return fail(gate_errors::UNREADABLE_DIRECTORY, root.string());
   }
+  const auto base = root.has_filename() ? root : root.parent_path();
   auto files = std::vector<std::string>{};
   const auto end = std::filesystem::recursive_directory_iterator{};
   while (iterator != end) {
     const auto& entry = *iterator;
     const auto relative =
-        std::filesystem::relative(entry.path(), root, ec).generic_string();
-    if (ec) {
-      return fail(gate_errors::UNREADABLE_DIRECTORY, entry.path().string());
-    }
+        entry.path().lexically_relative(base).generic_string();
     if (entry.is_directory(ec) && isSkipped(relative)) {
       iterator.disable_recursion_pending();
-    } else if (entry.is_regular_file(ec)) {
+    }
+    else if (entry.is_regular_file(ec)) {
       files.push_back(relative);
     }
     iterator.increment(ec);
