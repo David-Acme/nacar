@@ -15,4 +15,8 @@ inline constexpr ErrorDefinition NONEXISTENT_LOCAL_TIME{
 inline constexpr ErrorDefinition INVALID_INSTANT{
     .code = "time.invalid-instant",
     .message = "Invalid instant, expected ISO 8601 with Z or a +HH:MM offset"};
+
+inline constexpr ErrorDefinition INSTANT_OUT_OF_RANGE{
+    .code = "time.instant-out-of-range",
+    .message = "Instant outside the supported range 0000-01-01 to 9999-12-31"};
 }

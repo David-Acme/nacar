@@ -1,5 +1,6 @@
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <fmt/format.h>
 #include <nacar/base/error/result.hxx>
 #include <nacar/base/time/civil-date.hxx>
@@ -22,10 +23,18 @@ constexpr int MINUTES_PER_HOUR = 60;
 constexpr int MAX_HOUR = 23;
 constexpr int MAX_MINUTE = 59;
 constexpr int MAX_SECOND = 59;
+constexpr std::int64_t MIN_SUPPORTED_MS = -62167219200000;
+constexpr std::int64_t MAX_SUPPORTED_MS = 253402300799999;
 
 bool isDigit(char value)
 {
   return value >= '0' && value <= '9';
+}
+
+bool isSupported(Instant value)
+{
+  return epochMs(value) >= MIN_SUPPORTED_MS &&
+         epochMs(value) <= MAX_SUPPORTED_MS;
 }
 
 std::optional<int> readDigits(std::string_view text, std::size_t offset,
@@ -124,8 +133,11 @@ std::optional<Instant> readInstant(std::string_view text)
 }
 }
 
-std::string formatInstant(Instant value)
+Result<std::string> formatInstant(Instant value)
 {
+  if (!isSupported(value)) {
+    return fail(time_errors::INSTANT_OUT_OF_RANGE);
+  }
   const auto day = std::chrono::floor<std::chrono::sys_days::duration>(value);
   const auto date = CivilDate{day};
   const auto timeOfDay = std::chrono::hh_mm_ss<Duration>{value - day};
@@ -143,6 +155,9 @@ Result<Instant> parseInstant(std::string_view text)
   const auto instant = readInstant(text);
   if (!instant) {
     return fail(time_errors::INVALID_INSTANT);
+  }
+  if (!isSupported(*instant)) {
+    return fail(time_errors::INSTANT_OUT_OF_RANGE);
   }
   return *instant;
 }

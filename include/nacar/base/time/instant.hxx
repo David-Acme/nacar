@@ -22,6 +22,6 @@ constexpr std::int64_t epochMs(Instant value) noexcept
   return value.time_since_epoch().count();
 }
 
-std::string formatInstant(Instant value);
+Result<std::string> formatInstant(Instant value);
 Result<Instant> parseInstant(std::string_view text);
 }
