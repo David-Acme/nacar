@@ -370,6 +370,17 @@ TEST_CASE("startOfDay is the instant a daylight saving gap ends when midnight "
   CHECK(*havanaStart == instantOf("2026-03-08T05:00:00Z"));
 }
 
+TEST_CASE("startOfDay of a skipped day is the start of the day after it")
+{
+  const auto& apia = zoneNamed("Pacific/Apia");
+
+  const auto skipped = apia.startOfDay(2011y / 12 / 30);
+
+  REQUIRE(skipped.has_value());
+  CHECK(*skipped == instantOf("2011-12-30T10:00:00Z"));
+  CHECK(*skipped == *apia.startOfDay(2011y / 12 / 31));
+}
+
 TEST_CASE("startOfDay uses the offset in effect at midnight on a non-gap day")
 {
   const auto& santiago = zoneNamed("America/Santiago");
