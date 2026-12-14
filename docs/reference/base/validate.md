@@ -18,30 +18,37 @@ when the value passes, or the rule's `ErrorDefinition` when it fails.
 | `email()` | string | valid e-mail address, see below | `validate.invalid-email` |
 | `range(min, max)` | integer or floating point except `bool` | `min <= value <= max` | `validate.out-of-range` |
 
+`notBlank`, `minLength`, `maxLength` and `length` report `validate.invalid-text`
+when the string is not well-formed UTF-8, before they test their own condition.
+`notEmpty` checks only the byte count, so it accepts any non-empty string.
+`email` reports `validate.invalid-email` for any byte outside ASCII.
+
 Strings are `std::string` or `std::string_view`. The bounds of `range` and the
 member type must be the same type: `range(1, 10)` applies to `int`, not to
 `long` or `double`.
 
 ### Code points
 
-Lengths count Unicode code points. A well-formed UTF-8 sequence (Unicode
-Standard, Table 3-7: no overlongs, no surrogates, nothing above U+10FFFF,
-no truncated sequences) counts as one code point. Every byte that does not
-start a well-formed sequence counts as one code point. Examples:
+Lengths count Unicode code points. Text must be well-formed UTF-8 (Unicode
+Standard, Table 3-7: no overlongs, no surrogates, nothing above U+10FFFF, no
+truncated sequences, no stray continuation bytes). Each well-formed sequence
+counts as one code point. Text that is not well-formed is never counted:
+`notBlank`, `minLength`, `maxLength` and `length` return
+`validate.invalid-text`. Examples of text that gets this error:
 
-- `añ€` is 3 code points and 6 bytes.
-- `E2 82` (truncated) is 2 code points.
-- `E2 82 41` is 3 code points: `E2` and `82` are invalid bytes, `41` is `A`.
-- `C0 80` (overlong NUL) is 2 code points.
+- `E2 82` (truncated sequence)
+- `C0 80` (overlong NUL)
+- `ED A0 80` (surrogate U+D800)
+- `F4 90 80 80` (above U+10FFFF)
+- `80` (continuation byte with no lead byte)
 
-No rule rejects invalid UTF-8 as such, because the error catalog has no code
-for it. Invalid bytes are never White_Space, so `notBlank` accepts them, and
-`email` rejects them because its check is ASCII-only.
+`añ€` is well-formed: 3 code points and 6 bytes.
 
 ### notBlank
 
 `notBlank` fails when every code point is White_Space, including the empty
-string. The set is the Unicode `White_Space` property of
+string. Text that is not well-formed UTF-8 fails with `validate.invalid-text`
+instead. The set is the Unicode `White_Space` property of
 [PropList.txt](https://www.unicode.org/Public/UCD/latest/ucd/PropList.txt)
 (Unicode 18.0.0):
 
@@ -64,19 +71,24 @@ U+200B, U+2060, U+FEFF.
 
 ### E-mail
 
-`email()` accepts the definition of a
-[valid e-mail address in the WHATWG HTML Standard](https://html.spec.whatwg.org/multipage/input.html#valid-e-mail-address),
-which is an ASCII subset of RFC 5322 with a simplified domain:
+`email()` accepts an ASCII address that follows the character set and domain
+rules of the
+[valid e-mail address definition in the WHATWG HTML Standard](https://html.spec.whatwg.org/multipage/input.html#valid-e-mail-address),
+with a stricter local part and the limits below:
 
-- local part: one or more of `A-Z a-z 0-9 . ! # $ % & ' * + / = ? ^ _ ` { | } ~ -`
+- local part: a Dot-string as defined by RFC 5321, section 4.1.2,
+  `Dot-string = Atom *("." Atom)` with `Atom = 1*atext`, where `atext` is
+  the set from RFC 5322. The local part is one or more atoms separated by
+  single dots, so a leading dot, a trailing dot or `..` is rejected. Quoted
+  local parts are not supported.
 - `@`, exactly one
 - domain: labels of `A-Z a-z 0-9 -` separated by `.`, each label 1 to 63
   characters, starting and ending with a letter or digit
 
-Following the cited definition, `.a@b.co`, `a..b@c.co` and `..@b.co` are
-accepted.
+The WHATWG local part accepts `.a@b.co`, `a.@b.co` and `a..b@c.co`. This rule
+rejects them, because RFC 5321 does not allow them.
 
-Three limits are added on top of the WHATWG definition:
+Beyond the WHATWG definition, `email()` also requires:
 
 - the domain has at least one `.`, so `a@localhost` is rejected;
 - the local part is at most 64 octets (RFC 5321, section 4.5.3.1.1);
