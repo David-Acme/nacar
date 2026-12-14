@@ -295,3 +295,16 @@ TEST_CASE("FixedZone dateOf keeps February in the same calendar year")
   CHECK(zone.dateOf(instantOf("2027-02-28T23:30:00Z")) == 2027y / 2 / 28);
   CHECK(zone.dateOf(instantOf("2026-03-01T00:00:00Z")) == 2026y / 3 / 1);
 }
+
+TEST_CASE("FixedZone dateOf follows the leap rules at century and 400-year "
+          "boundaries")
+{
+  const auto zone = nacar::test::FixedZone{std::chrono::minutes{0}};
+
+  CHECK(zone.dateOf(instantOf("2000-02-29T12:00:00Z")) == 2000y / 2 / 29);
+  CHECK(zone.dateOf(instantOf("2000-03-01T12:00:00Z")) == 2000y / 3 / 1);
+  CHECK(zone.dateOf(instantOf("1900-02-28T12:00:00Z")) == 1900y / 2 / 28);
+  CHECK(zone.dateOf(instantOf("1900-03-01T12:00:00Z")) == 1900y / 3 / 1);
+  CHECK(zone.dateOf(instantOf("2100-02-28T12:00:00Z")) == 2100y / 2 / 28);
+  CHECK(zone.dateOf(instantOf("2100-03-01T12:00:00Z")) == 2100y / 3 / 1);
+}
