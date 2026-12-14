@@ -48,7 +48,7 @@ which symbols leave the shared library.
 
 ### Ownership and failure
 
-- `nacar_app_create` writes `*outApp = NULL` before it validates the
+- `nacar_app_create` writes `*out_app = NULL` before it validates the
   descriptor, so every failure leaves the output null. A null output pointer is
   `abi.null-argument` and is not written.
 - Check order: output pointer, descriptor pointer, `struct_size`, id data
@@ -94,6 +94,10 @@ which symbols leave the shared library.
   `FunctionIgnoredRegexp` and `StructIgnoredRegexp` set to
   `^nacar_[a-z0-9_]+$`. The C names follow the C convention, and the public
   header is checked in every translation unit that includes it.
+- `ParameterIgnoredRegexp` is `^out_app$`. It exempts the one snake-case
+  parameter of the C ABI (`nacar_app_create`'s output), so the C name matches
+  the plan. The regex is exact on purpose: any other snake-case parameter is
+  still an error.
 - Rejected: a `src/capi/.clang-tidy` that switches functions to `lower_case`. It
   would force every C++ helper in `src/capi` (`isAppId`, `textOf`, ...) into
   snake case, which contradicts the naming table in RULES.md. The exception
@@ -106,8 +110,9 @@ which symbols leave the shared library.
   nothing, and the wrapper never destroys twice.
 - `App::create` returns `Result<App>`. A known code maps to its catalog
   definition with empty `detail`. An unknown code (a newer library than the
-  header) yields an error with no definition and `detail` set to
-  `code: message`.
+  header) maps to `abi_errors::UNKNOWN_ERROR` (`abi.unknown-error`) with
+  `detail` set to `code: message`. `definition` is never null, so callers may
+  read `definition->code` without a check.
 - `version()` is a free function returning `nacar::Version`.
 - The wrapper calls only `nacar.h`. The only C++ types crossing the boundary are
   in the wrapper, which is not part of the library.
@@ -126,13 +131,19 @@ which symbols leave the shared library.
 
 - `tests/abi/rust` uses `bindgen = "=0.73.2"` as a build dependency, with
   `Cargo.lock` committed. It runs with `--locked`.
-- Under the `asan` preset the library carries the ASan runtime dependency but
-  the Rust binary does not link it. The `abi-rust` ctest therefore preloads
-  clang's runtime with `LD_PRELOAD`. Clang documents that a shared
+- Under the `asan` and `tsan` presets the library carries the sanitizer runtime
+  dependency but the Rust binary does not link it. The `abi-rust` ctest
+  therefore preloads clang's runtime (`asan` or `tsan`) with `LD_PRELOAD`. Clang documents that a shared
   sanitized library needs the runtime to be loaded by the process
   (https://clang.llvm.org/docs/AddressSanitizer.html). The alternative
   `verify_asan_link_order=0` hides the check without loading the runtime first
   (https://github.com/google/sanitizers/issues/796), so it was not chosen.
+- The preload also reaches `cargo` and `rustc`, which run inside the same
+  `cargo run`. When `nacar.h` changes, `build.rs` reruns bindgen and `rustc`
+  compiles under the preload, and LeakSanitizer then reports leaks inside
+  `rustc`. The `abi-rust` environment therefore sets `ASAN_OPTIONS=detect_leaks=0`.
+  Leak detection stays on for `abi-c` and for the unit tests, which run the
+  same library code (M10 in the A9 mutation run was killed by LSan there).
 
 ## Consequences
 
