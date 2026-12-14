@@ -229,6 +229,8 @@ TEST_CASE("Money parse reports an invalid currency before a malformed amount")
 {
   expectParseError("not money", withMinorUnits(19),
                    nacar::money_errors::INVALID_CURRENCY);
+  expectParseError("", withMinorUnits(19),
+                   nacar::money_errors::INVALID_CURRENCY);
 }
 
 TEST_CASE("Money accepts eighteen minor units in both directions")
