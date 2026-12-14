@@ -39,3 +39,10 @@ if(NACAR_BUILD_TESTS)
   enable_testing()
   add_subdirectory(tests)
 endif()
+find_program(NACAR_RUN_CLANG_TIDY NAMES run-clang-tidy run-clang-tidy-23)
+if(NACAR_RUN_CLANG_TIDY)
+  add_custom_target(tidy
+    COMMAND ${NACAR_RUN_CLANG_TIDY} -j 2 -p ${CMAKE_BINARY_DIR} -quiet "(src|tools|tests/unit)/.*"
+    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+    VERBATIM)
+endif()
