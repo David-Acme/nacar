@@ -121,6 +121,15 @@ TEST_CASE("a backslash newline can form a line comment opener")
   CHECK(commentsOf("/\\\n/ c\nint x;\n").size() == 1);
 }
 
+TEST_CASE("a backslash newline can split the closer of a block comment")
+{
+  const auto comments = commentsOf("/* c *\\\n/ int x; /* d */\n");
+
+  REQUIRE(comments.size() == 2);
+  CHECK(comments[0] == Comment{.line = 1, .endLine = 2});
+  CHECK(comments[1] == Comment{.line = 2, .endLine = 2});
+}
+
 TEST_CASE("a backslash newline in a string keeps the string open")
 {
   CHECK(commentsOf("auto s = \"a\\\n// not a comment\";\n").empty());
