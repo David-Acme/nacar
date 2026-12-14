@@ -14,8 +14,21 @@ set(NACAR_SANITIZE "" CACHE STRING "Sanitizer: empty, address or thread")
 option(NACAR_COVERAGE "Build with clang source-based coverage" OFF)
 option(NACAR_FUZZ "Build libFuzzer targets" OFF)
 
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+  set(NACAR_LOG_MIN_LEVEL_DEFAULT debug)
+else()
+  set(NACAR_LOG_MIN_LEVEL_DEFAULT info)
+endif()
+set(NACAR_LOG_MIN_LEVEL "${NACAR_LOG_MIN_LEVEL_DEFAULT}" CACHE STRING
+  "Compile-time minimum log level: trace, debug, info, warn or error")
+set_property(CACHE NACAR_LOG_MIN_LEVEL PROPERTY STRINGS trace debug info warn error)
+
 if(NOT "${NACAR_SANITIZE}" MATCHES "^(|address|thread)$")
   message(FATAL_ERROR "NACAR_SANITIZE must be empty, address or thread")
+endif()
+
+if(NOT "${NACAR_LOG_MIN_LEVEL}" MATCHES "^(trace|debug|info|warn|error)$")
+  message(FATAL_ERROR "NACAR_LOG_MIN_LEVEL must be trace, debug, info, warn or error")
 endif()
 
 include(cmake/nacar-warnings.cmake)

@@ -147,6 +147,29 @@ Time uses `nacar::base` (`include/nacar/base/time/`):
 - Tests never depend on the process time zone and never sleep. Include
   daylight-saving, leap-day and year-end dates in tests.
 
+## Logging
+
+`nacar::log` (`include/nacar/base/log/log.hxx`) writes one line per record:
+
+- The calls are `nacar::log::trace`, `debug`, `info`, `warn` and `error`. The
+  format string is checked at compile time, as in
+  `nacar::log::info("db opened in {} ms", elapsed)`.
+- The build's minimum level is the CMake option `NACAR_LOG_MIN_LEVEL`. Its
+  default is `debug` for Debug builds and `info` otherwise. A call below that
+  level is removed at compile time, and a call below the runtime level set by
+  `configure` is never formatted. The caller still evaluates the arguments.
+- A record is `YYYY-MM-DDThh:mm:ss.mmmZ level message`, in UTC from the
+  injected `Clock`. An instant outside years 0000 to 9999 is written as
+  `@<epochMs>`, so no record is dropped.
+- Control characters in a message are written as `\xHH` and a backslash as
+  `\\`. A record is therefore always one line. The `Record` keeps the message
+  unchanged.
+- The log configuration is process-wide. The level is an atomic that a call
+  reads without a lock, and the sink and clock are guarded by a mutex. A sink is
+  called under that mutex, so a sink must not log. A sink or clock must outlive
+  its use: `configure` replaces both, and nothing uses the old one afterwards.
+- Messages at `info` and above carry no user content.
+
 ## Tests
 
 - Every unit ships with its test in the same change.
