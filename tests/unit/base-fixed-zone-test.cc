@@ -153,8 +153,8 @@ TEST_CASE(
 
 TEST_CASE("FixedZone toInstant rejects an instant outside 0000 to 9999 UTC")
 {
-  const auto west = nacar::test::FixedZone{std::chrono::minutes{-60}};
-  const auto east = nacar::test::FixedZone{std::chrono::minutes{60}};
+  const auto west = nacar::test::FixedZone{std::chrono::minutes{-1}};
+  const auto east = nacar::test::FixedZone{std::chrono::minutes{1}};
 
   const auto before = east.toInstant(
       nacar::ToInstantInput{.date = 0y / 1 / 1,
