@@ -16,7 +16,8 @@ namespace fs = std::filesystem;
 
 fs::path scratchRoot(const std::string& name)
 {
-  auto root = fs::temp_directory_path() / ("nacar-gates-" + name);
+  auto root = fs::temp_directory_path() /
+              ("nacar-gates-" + name + "-" + std::to_string(::getpid()));
   fs::remove_all(root);
   fs::create_directories(root);
   return root;
