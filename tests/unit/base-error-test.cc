@@ -44,7 +44,7 @@ constexpr nacar::ErrorDefinition SAME_TEXT_ERROR{.code = "test.first",
                                                  .message = "First failure"};
 }
 
-TEST_CASE("Error equality compares the definition by address")
+TEST_CASE("two Errors from two catalogs with identical text are not equal")
 {
   const auto base = nacar::Error{.definition = &FIRST_ERROR,
                                  .detail = "detail",
@@ -108,15 +108,6 @@ TEST_CASE("FieldError equality compares the field path and the rule")
   CHECK(base != nacar::FieldError{.field = "other", .rule = &FIRST_ERROR});
   CHECK(base != nacar::FieldError{.field = "name", .rule = &SECOND_ERROR});
   CHECK(base != nacar::FieldError{.field = "name", .rule = nullptr});
-}
-
-TEST_CASE("ErrorDefinition equality compares its code and message")
-{
-  CHECK(FIRST_ERROR == FIRST_ERROR);
-  CHECK(FIRST_ERROR == SAME_TEXT_ERROR);
-  CHECK(FIRST_ERROR != SECOND_ERROR);
-  CHECK(FIRST_ERROR !=
-        nacar::ErrorDefinition{.code = "test.first", .message = "Other text"});
 }
 
 TEST_CASE("fail stores a definition that compares equal to the same error")

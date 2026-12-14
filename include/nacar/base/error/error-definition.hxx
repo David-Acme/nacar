@@ -10,9 +10,6 @@ struct ErrorDefinition
 {
   std::string_view code;
   std::string_view message;
-
-  friend bool operator==(const ErrorDefinition&,
-                         const ErrorDefinition&) = default;
 };
 
 struct FieldError
