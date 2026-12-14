@@ -286,3 +286,12 @@ TEST_CASE(
   CHECK(behind.timeOf(smallest).hours() == std::chrono::hours{16});
   CHECK(behind.timeOf(smallest).minutes() == std::chrono::minutes{48});
 }
+
+TEST_CASE("FixedZone dateOf keeps February in the same calendar year")
+{
+  const auto zone = nacar::test::FixedZone{std::chrono::minutes{0}};
+
+  CHECK(zone.dateOf(instantOf("2028-02-29T12:00:00Z")) == 2028y / 2 / 29);
+  CHECK(zone.dateOf(instantOf("2027-02-28T23:30:00Z")) == 2027y / 2 / 28);
+  CHECK(zone.dateOf(instantOf("2026-03-01T00:00:00Z")) == 2026y / 3 / 1);
+}

@@ -11,6 +11,7 @@
 #include <nacar/base/time/instant.hxx>
 #include <nacar/base/time/time-errors.hxx>
 #include <nacar/base/time/time-zone.hxx>
+#include <string>
 #include <string_view>
 #include <thread>
 #include <vector>
@@ -72,10 +73,20 @@ TEST_CASE("findTimeZone resolves a link to the zone it points at")
 
 TEST_CASE("findTimeZone rejects a name that is not an IANA zone")
 {
-  const auto name =
-      GENERATE(as<std::string_view>{}, "Not/AZone", "", "America", "Z",
-               "america/new_york", "America/New_York ", "America/New_York/",
-               "../zoneinfo/UTC", "Etc/GMT+", "US/Eastern/");
+  const auto name = GENERATE(as<std::string_view>{}, "Not/AZone", "", "America",
+                             "Z", "zzz", "~", "america/new_york",
+                             "America/New_York ", "America/New_York/",
+                             "../zoneinfo/UTC", "Etc/GMT+", "US/Eastern/");
+
+  const auto zone = nacar::findTimeZone(name);
+
+  REQUIRE_FALSE(zone.has_value());
+  CHECK(nacar::is(zone.error(), nacar::time_errors::UNKNOWN_TIME_ZONE));
+}
+
+TEST_CASE("findTimeZone rejects an overlong name without reading past it")
+{
+  const auto name = std::string(100000, 'A');
 
   const auto zone = nacar::findTimeZone(name);
 
@@ -444,4 +455,14 @@ TEST_CASE("offsetAt truncates a sub-minute local mean time offset toward zero")
       nacar::instantFromEpochMs(std::numeric_limits<std::int64_t>::min());
 
   CHECK(zone.offsetAt(smallest) == std::chrono::minutes{-296});
+}
+
+TEST_CASE(
+    "dateOf keeps February in the same calendar year for a zone with an offset")
+{
+  const auto& zone = zoneNamed("America/New_York");
+
+  CHECK(zone.dateOf(instantOf("2026-02-28T12:00:00Z")) == 2026y / 2 / 28);
+  CHECK(zone.dateOf(instantOf("2026-03-01T04:00:00Z")) == 2026y / 2 / 28);
+  CHECK(zone.timeOf(instantOf("2026-03-01T04:00:00Z")).hours() == 23h);
 }
