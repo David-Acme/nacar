@@ -34,6 +34,17 @@ std::string_view textOf(nacar_str text)
 {
   return std::string_view{text.data, text.size};
 }
+
+nacar::App takeApp(nacar::App& source)
+{
+  return std::move(source);
+}
+
+struct CodeCase
+{
+  nacar_result result;
+  const nacar::ErrorDefinition* definition;
+};
 }
 
 TEST_CASE("the wrapper creates an app and reads its id back")
@@ -81,8 +92,13 @@ TEST_CASE("valid ids with the grammar's edge shapes are accepted")
 TEST_CASE("malformed ids are rejected with abi.invalid-app-id")
 {
   const auto invalid =
-      std::array<std::string_view, 17>{"",
+      std::array<std::string_view, 22>{"",
                                        "Dev.x",
+                                       "deV.x",
+                                       "dev.aB",
+                                       "dev.x~",
+                                       "dev{x.y",
+                                       "dev-x.y",
                                        "dev",
                                        "dev..x",
                                        "dev.x ",
@@ -299,6 +315,16 @@ TEST_CASE("the id keeps its address when the app is moved")
   CHECK(moved.id() == VALID_ID);
 }
 
+TEST_CASE("a moved-from App reports an empty id")
+{
+  auto source = nacar::App::create({.id = VALID_ID}).value();
+
+  const auto destination = takeApp(source);
+
+  CHECK(source.id().empty());
+  CHECK(destination.id() == VALID_ID);
+}
+
 TEST_CASE("a moved-from App is destroyed once by its new owner")
 {
   auto first = nacar::App::create({.id = VALID_ID}).value();
@@ -350,6 +376,40 @@ TEST_CASE("an unknown result code is kept as an error without a definition")
 
   CHECK(error.definition == nullptr);
   CHECK(error.detail == "abi.future: future");
+}
+
+TEST_CASE("each library code maps to its catalog definition without detail")
+{
+  const auto cases = std::array<CodeCase, 3>{
+      CodeCase{.result = nacar_result{.ok = 0,
+                                      .error_code =
+                                          nacar_str{.data = "abi.null-argument",
+                                                    .size = 17},
+                                      .error_message =
+                                          nacar_str{.data = "", .size = 0}},
+               .definition = &nacar::abi_errors::NULL_ARGUMENT},
+      CodeCase{.result =
+                   nacar_result{.ok = 0,
+                                .error_code =
+                                    nacar_str{.data = "abi.struct-too-small",
+                                              .size = 20},
+                                .error_message =
+                                    nacar_str{.data = "", .size = 0}},
+               .definition = &nacar::abi_errors::STRUCT_TOO_SMALL},
+      CodeCase{.result =
+                   nacar_result{.ok = 0,
+                                .error_code =
+                                    nacar_str{.data = "abi.invalid-app-id",
+                                              .size = 18},
+                                .error_message =
+                                    nacar_str{.data = "", .size = 0}},
+               .definition = &nacar::abi_errors::INVALID_APP_ID}};
+
+  for (const auto& mapping : cases) {
+    const auto error = nacar::detail::toError(mapping.result);
+    CHECK(error.definition == mapping.definition);
+    CHECK(error.detail.empty());
+  }
 }
 
 TEST_CASE("repeated create and destroy leave no handle behind")
