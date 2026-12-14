@@ -4,6 +4,7 @@
 #include <coroutine>
 #include <cstdlib>
 #include <nacar/base/async/executor.hxx>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <optional>
 #include <stop_token>

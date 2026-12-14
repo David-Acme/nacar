@@ -1,6 +1,7 @@
 #pragma once
 
 #include <nacar/base/async/task.hxx>
+#include <nacar/base/error/result.hxx>
 
 namespace nacar
 {
