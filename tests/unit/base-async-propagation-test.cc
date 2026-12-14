@@ -386,3 +386,108 @@ TEST_CASE("an error that arrives after an asynchronous hop propagates and "
   CHECK(slot.error().detail == "late");
   CHECK(reached == 0);
 }
+
+namespace
+{
+nacar::Task<nacar::Result<int>>
+failingLeaf(std::reference_wrapper<Counter> counter)
+{
+  const auto probe = Probe{counter.get()};
+  co_await checkedValue(-1);
+  co_return 0;
+}
+
+nacar::Task<nacar::Result<int>>
+passThrough(nacar::Task<nacar::Result<int>> inner,
+            std::reference_wrapper<Counter> counter,
+            std::reference_wrapper<int> after)
+{
+  const auto probe = Probe{counter.get()};
+  const auto value = co_await std::move(inner);
+  ++after.get();
+  co_return value + 1;
+}
+
+nacar::Task<nacar::Result<int>>
+parkedLeaf(std::reference_wrapper<nacar::Executor> executor,
+           std::reference_wrapper<Counter> counter)
+{
+  const auto probe = Probe{counter.get()};
+  co_await hop(executor);
+  co_return 1;
+}
+
+nacar::Task<void> receiveChain(nacar::Task<nacar::Result<int>> chain,
+                               std::reference_wrapper<nacar::Result<int>> slot)
+{
+  slot.get() = co_await nacar::attempt(std::move(chain));
+}
+}
+
+TEST_CASE("an error propagated through 100000 nested awaits destroys every "
+          "frame once")
+{
+  auto counter = Counter{};
+  auto after = 0;
+  auto chain = failingLeaf(std::ref(counter));
+  for (auto depth = 0; depth < 100000; ++depth) {
+    auto next =
+        passThrough(std::move(chain), std::ref(counter), std::ref(after));
+    chain = std::move(next);
+  }
+  const auto result = nacar::test::run(std::move(chain));
+
+  REQUIRE_FALSE(result.has_value());
+  CHECK(nacar::is(result.error(), FAILURE));
+  CHECK(result.error().detail == "negative");
+  CHECK(after == 0);
+  CHECK(counter.constructed == 100001);
+  CHECK(counter.destroyed == 100001);
+}
+
+TEST_CASE("a success through 100000 nested awaits returns the composed value "
+          "and destroys every frame once")
+{
+  auto counter = Counter{};
+  auto after = 0;
+  auto chain = leafResult(0, std::ref(counter));
+  for (auto depth = 0; depth < 100000; ++depth) {
+    auto next =
+        passThrough(std::move(chain), std::ref(counter), std::ref(after));
+    chain = std::move(next);
+  }
+  const auto result = nacar::test::run(std::move(chain));
+
+  REQUIRE(result.has_value());
+  CHECK(*result == 100000);
+  CHECK(after == 100000);
+  CHECK(counter.constructed == 100001);
+  CHECK(counter.destroyed == 100001);
+}
+
+TEST_CASE("a cancelled chain of 100000 nested awaits destroys every skipped "
+          "frame once")
+{
+  auto executor = nacar::ManualExecutor{};
+  auto counter = Counter{};
+  auto after = 0;
+  auto slot = nacar::Result<int>{0};
+  auto chain = parkedLeaf(std::ref(executor), std::ref(counter));
+  for (auto depth = 0; depth < 100000; ++depth) {
+    auto next =
+        passThrough(std::move(chain), std::ref(counter), std::ref(after));
+    chain = std::move(next);
+  }
+  auto scope = nacar::TaskScope{};
+  scope.spawn(executor, receiveChain(std::move(chain), std::ref(slot)));
+  CHECK(executor.runOne());
+  scope.requestStop();
+  while (scope.active() != 0) {
+    executor.waitAndRunOne(std::chrono::milliseconds{1000});
+  }
+
+  CHECK(slot.has_value());
+  CHECK(after == 0);
+  CHECK(counter.constructed == 100001);
+  CHECK(counter.destroyed == 100001);
+}

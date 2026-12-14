@@ -49,6 +49,7 @@ struct PromiseBase
   bool propagateErrors = false;
   std::coroutine_handle<> self;
   PromiseBase* awaiter = nullptr;
+  std::coroutine_handle<>* slot = nullptr;
   TaskScope* owner = nullptr;
   Executor* executor = nullptr;
   std::stop_token stop;
@@ -149,7 +150,7 @@ class TaskAwaiter
 {
 public:
   explicit TaskAwaiter(std::coroutine_handle<TaskPromise<T>> child) noexcept
-      : child_{child}
+      : frame_{child}
   {
   }
 
@@ -158,7 +159,12 @@ public:
   TaskAwaiter(TaskAwaiter&&) = delete;
   TaskAwaiter& operator=(TaskAwaiter&&) = delete;
 
-  ~TaskAwaiter() { child_.destroy(); }
+  ~TaskAwaiter()
+  {
+    if (frame_) {
+      frame_.destroy();
+    }
+  }
 
   bool await_ready() const noexcept { return false; }
 
@@ -174,11 +180,12 @@ public:
                     "coroutine; use nacar::attempt to receive the Result");
     }
     PromiseBase& waiting = awaiting.promise();
-    PromiseBase& child = child_.promise();
+    PromiseBase& child = childPromise();
     child.awaiter = &waiting;
+    child.slot = &frame_;
     child.stop = waiting.stop;
     child.propagateErrors = PROPAGATES;
-    return child_;
+    return frame_;
   }
 
   auto await_resume()
@@ -187,15 +194,21 @@ public:
       return;
     }
     else if constexpr (IsResult<T>::value && !Attempt) {
-      return unwrapResult(child_.promise().take());
+      return unwrapResult(childPromise().take());
     }
     else {
-      return child_.promise().take();
+      return childPromise().take();
     }
   }
 
 private:
-  std::coroutine_handle<TaskPromise<T>> child_;
+  TaskPromise<T>& childPromise() const noexcept
+  {
+    return std::coroutine_handle<TaskPromise<T>>::from_address(frame_.address())
+        .promise();
+  }
+
+  std::coroutine_handle<> frame_;
 };
 
 template <typename V>

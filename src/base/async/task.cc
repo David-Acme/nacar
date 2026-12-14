@@ -35,6 +35,8 @@ std::coroutine_handle<> finishTask(PromiseBase& task) noexcept
     else {
       return resumeOn(*awaiter);
     }
+    *current->slot = nullptr;
+    current->self.destroy();
     current = awaiter;
   }
 }
