@@ -34,3 +34,37 @@ TEST_CASE("formatCivilDate round-trips and nextDay crosses the year")
   CHECK(nacar::parseCivilDate(nacar::formatCivilDate(date)) == date);
   CHECK(nacar::nextDay(date) == 2027y / 1 / 1);
 }
+
+TEST_CASE("parseCivilDate rejects a sign or a space inside a field")
+{
+  const auto text =
+      GENERATE(as<std::string_view>{}, "-202-01-01", "2026--1-01", "2026-01--1",
+               "+202-01-01", " 026-01-01", "2026-0 -01");
+
+  const auto date = nacar::parseCivilDate(text);
+
+  REQUIRE_FALSE(date.has_value());
+  CHECK(nacar::is(date.error(), nacar::time_errors::INVALID_DATE));
+}
+
+TEST_CASE("parseCivilDate rejects a non-digit in any field")
+{
+  const auto text = GENERATE(as<std::string_view>{}, "20x6-01-01", "2026-1x-01",
+                             "2026-01-0x");
+
+  const auto date = nacar::parseCivilDate(text);
+
+  REQUIRE_FALSE(date.has_value());
+  CHECK(nacar::is(date.error(), nacar::time_errors::INVALID_DATE));
+}
+
+TEST_CASE("parseCivilDate rejects a wrong separator")
+{
+  const auto text =
+      GENERATE(as<std::string_view>{}, "2026/12-01", "2026-12/01");
+
+  const auto date = nacar::parseCivilDate(text);
+
+  REQUIRE_FALSE(date.has_value());
+  CHECK(nacar::is(date.error(), nacar::time_errors::INVALID_DATE));
+}
