@@ -1,0 +1,26 @@
+if(NOT DEFINED CXX OR NOT DEFINED SOURCE OR NOT DEFINED EXPECT OR NOT DEFINED INCLUDES)
+  message(FATAL_ERROR "CXX, SOURCE, EXPECT and INCLUDES must be defined")
+endif()
+set(NACAR_INCLUDE_FLAGS)
+foreach(NACAR_INCLUDE_DIR IN LISTS INCLUDES)
+  list(APPEND NACAR_INCLUDE_FLAGS "-I${NACAR_INCLUDE_DIR}")
+endforeach()
+execute_process(
+  COMMAND "${CXX}" -std=c++20 -fsyntax-only -Wall -Wextra -Werror ${NACAR_INCLUDE_FLAGS} "${SOURCE}"
+  RESULT_VARIABLE NACAR_COMPILE_RESULT
+  OUTPUT_QUIET
+  ERROR_VARIABLE NACAR_COMPILE_STDERR)
+if(EXPECT STREQUAL "pass")
+  if(NOT NACAR_COMPILE_RESULT EQUAL 0)
+    message(FATAL_ERROR "${SOURCE} must compile:\n${NACAR_COMPILE_STDERR}")
+  endif()
+elseif(EXPECT STREQUAL "fail")
+  if(NACAR_COMPILE_RESULT EQUAL 0)
+    message(FATAL_ERROR "${SOURCE} must not compile")
+  endif()
+  if(NOT NACAR_COMPILE_STDERR MATCHES "log formatting was instantiated")
+    message(FATAL_ERROR "${SOURCE} failed for another reason:\n${NACAR_COMPILE_STDERR}")
+  endif()
+else()
+  message(FATAL_ERROR "EXPECT must be pass or fail")
+endif()
