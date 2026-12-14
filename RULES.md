@@ -108,8 +108,9 @@ Checked by review and by clang-tidy where a check exists.
   `main` creates. Three process-wide states are the only exception: the log
   configuration, the UUIDv7 monotonic counter and the time-zone database cache.
   Each lives in one `.cc` file inside an anonymous namespace, is guarded by
-  `std::mutex` (or `std::once_flag` for one-time initialisation), and is never
-  exposed as a mutable global.
+  `std::mutex` (or `std::once_flag` for one-time initialisation, or
+  `std::atomic` for a value read without the lock), and is never exposed as a
+  mutable global.
 - `char8_t` and `u8` literals in the API. Strings are UTF-8 in `std::string` and
   `std::string_view`. UTF-16 appears only inside Windows `.cc` files.
 
