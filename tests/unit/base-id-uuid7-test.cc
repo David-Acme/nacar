@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/id/id-errors.hxx>
 #include <nacar/base/id/uuid7.hxx>
 #include <nacar/base/time/instant.hxx>
@@ -62,7 +63,7 @@ TEST_CASE("parse rejects a version 4 UUID with NOT_VERSION_7")
   const auto parsed =
       nacar::Uuid7::parse("f47ac10b-58cc-4372-a567-0e02b2c3d479");
 
-  REQUIRE_FALSE(parsed.has_value());
+  REQUIRE(!parsed.has_value());
   CHECK(nacar::is(parsed.error(), nacar::id_errors::NOT_VERSION_7));
 }
 
@@ -82,7 +83,7 @@ TEST_CASE("parse rejects text that is not the 8-4-4-4-12 form")
 
   for (const auto text : malformed) {
     const auto parsed = nacar::Uuid7::parse(text);
-    CHECK_FALSE(parsed.has_value());
+    CHECK(!parsed.has_value());
     CHECK(nacar::is(parsed.error(), nacar::id_errors::INVALID_UUID));
   }
 }
@@ -100,7 +101,7 @@ TEST_CASE("parse rejects every non hexadecimal character at a digit position")
       auto text = std::string{RFC_TEXT};
       text[position] = replacement;
       const auto parsed = nacar::Uuid7::parse(text);
-      CHECK_FALSE(parsed.has_value());
+      CHECK(!parsed.has_value());
       CHECK(nacar::is(parsed.error(), nacar::id_errors::INVALID_UUID));
     }
   }
@@ -115,7 +116,7 @@ TEST_CASE("parse rejects a hyphen replaced by any other character")
       auto text = std::string{RFC_TEXT};
       text[static_cast<std::size_t>(position)] = replacement;
       const auto parsed = nacar::Uuid7::parse(text);
-      CHECK_FALSE(parsed.has_value());
+      CHECK(!parsed.has_value());
       CHECK(nacar::is(parsed.error(), nacar::id_errors::INVALID_UUID));
     }
   }
@@ -140,16 +141,16 @@ TEST_CASE("parse accepts every hexadecimal digit at a digit position")
 
 TEST_CASE("fromBytes accepts only version 7 and reports other versions")
 {
-  for (auto version = std::uint8_t{0}; version < 16; ++version) {
+  for (auto version = 0U; version < 16U; ++version) {
     auto bytes = rfcBytes();
-    bytes[6] = static_cast<std::uint8_t>((version << 4U) | 0x0C);
+    bytes[6] = static_cast<std::uint8_t>((version << 4U) | 0x0CU);
     const auto result = nacar::Uuid7::fromBytes(bytes);
 
-    if (version == 7) {
+    if (version == 7U) {
       CHECK(result.has_value());
     }
     else {
-      REQUIRE_FALSE(result.has_value());
+      REQUIRE(!result.has_value());
       CHECK(nacar::is(result.error(), nacar::id_errors::NOT_VERSION_7));
     }
   }
@@ -157,16 +158,16 @@ TEST_CASE("fromBytes accepts only version 7 and reports other versions")
 
 TEST_CASE("fromBytes accepts only the RFC 9562 variant 0b10")
 {
-  for (auto octet = 0; octet < 256; ++octet) {
+  for (auto octet = 0U; octet < 256U; ++octet) {
     auto bytes = rfcBytes();
     bytes[8] = static_cast<std::uint8_t>(octet);
     const auto result = nacar::Uuid7::fromBytes(bytes);
 
-    if ((octet >> 6) == 0b10) {
+    if ((octet >> 6U) == 0b10U) {
       CHECK(result.has_value());
     }
     else {
-      REQUIRE_FALSE(result.has_value());
+      REQUIRE(!result.has_value());
       CHECK(nacar::is(result.error(), nacar::id_errors::INVALID_UUID));
     }
   }
@@ -179,7 +180,7 @@ TEST_CASE("fromBytes checks the version before the variant")
   bytes[8] = 0x00;
   const auto result = nacar::Uuid7::fromBytes(bytes);
 
-  REQUIRE_FALSE(result.has_value());
+  REQUIRE(!result.has_value());
   CHECK(nacar::is(result.error(), nacar::id_errors::NOT_VERSION_7));
 }
 
@@ -269,12 +270,13 @@ TEST_CASE("equal ids hash equally and changing any byte changes the hash")
   const auto hasher = std::hash<nacar::Uuid7>{};
   CHECK(hasher(*original) == hasher(*same));
 
-  for (auto position = std::size_t{0}; position < 16; ++position) {
-    auto bytes = rfcBytes();
-    bytes[position] = static_cast<std::uint8_t>(bytes[position] ^ 0x01U);
-    const auto altered = nacar::Uuid7::fromBytes(bytes);
+  auto altered = rfcBytes();
+  for (auto& octet : altered) {
+    octet = static_cast<std::uint8_t>(octet ^ 0x01U);
+    const auto flipped = nacar::Uuid7::fromBytes(altered);
 
-    REQUIRE(altered.has_value());
-    CHECK(hasher(*altered) != hasher(*original));
+    REQUIRE(flipped.has_value());
+    CHECK(hasher(*flipped) != hasher(*original));
+    octet = static_cast<std::uint8_t>(octet ^ 0x01U);
   }
 }
