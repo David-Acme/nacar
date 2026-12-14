@@ -90,7 +90,7 @@ std::optional<Sequence> sequenceFor(std::uint8_t lead)
 char continuation(char32_t value, unsigned int shift)
 {
   return static_cast<char>(CONTINUATION_MARK |
-                           ((value >> shift) & CONTINUATION_BITS));
+                           ((value >> shift) & CONTINUATION_PAYLOAD));
 }
 }
 
