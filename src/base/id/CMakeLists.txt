@@ -4,4 +4,4 @@ else()
   message(FATAL_ERROR "nacar base-id has no secure random source for ${CMAKE_SYSTEM_NAME}")
 endif()
 
-nacar_module(NAME base-id SOURCES uuid7.cc ${NACAR_SECURE_RANDOM_SOURCE} DEPENDS nacar::base-error nacar::base-time)
+nacar_module(NAME base-id SOURCES uuid7.cc secure-random.cc ${NACAR_SECURE_RANDOM_SOURCE} DEPENDS nacar::base-error nacar::base-time)
