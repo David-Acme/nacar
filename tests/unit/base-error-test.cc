@@ -37,3 +37,93 @@ TEST_CASE("fail leaves the detail empty when none is given")
 
   CHECK(error.detail.empty());
 }
+
+namespace
+{
+constexpr nacar::ErrorDefinition SAME_TEXT_ERROR{.code = "test.first",
+                                                 .message = "First failure"};
+}
+
+TEST_CASE("Error equality compares the definition by address")
+{
+  const auto base = nacar::Error{.definition = &FIRST_ERROR,
+                                 .detail = "detail",
+                                 .fields = {}};
+
+  CHECK(base == nacar::Error{.definition = &FIRST_ERROR,
+                             .detail = "detail",
+                             .fields = {}});
+  CHECK(base != nacar::Error{.definition = &SECOND_ERROR,
+                             .detail = "detail",
+                             .fields = {}});
+  CHECK(base != nacar::Error{.definition = &SAME_TEXT_ERROR,
+                             .detail = "detail",
+                             .fields = {}});
+}
+
+TEST_CASE("Error equality compares the detail")
+{
+  const auto base = nacar::Error{.definition = &FIRST_ERROR,
+                                 .detail = "detail",
+                                 .fields = {}};
+
+  CHECK(base != nacar::Error{.definition = &FIRST_ERROR,
+                             .detail = "other",
+                             .fields = {}});
+}
+
+TEST_CASE("Error equality compares the field errors")
+{
+  const auto base =
+      nacar::Error{.definition = &FIRST_ERROR,
+                   .detail = "detail",
+                   .fields = {nacar::FieldError{.field = "lines[2].amount",
+                                                .rule = &SECOND_ERROR}}};
+
+  CHECK(base ==
+        nacar::Error{.definition = &FIRST_ERROR,
+                     .detail = "detail",
+                     .fields = {nacar::FieldError{.field = "lines[2].amount",
+                                                  .rule = &SECOND_ERROR}}});
+  CHECK(base != nacar::Error{.definition = &FIRST_ERROR,
+                             .detail = "detail",
+                             .fields = {}});
+  CHECK(base !=
+        nacar::Error{.definition = &FIRST_ERROR,
+                     .detail = "detail",
+                     .fields = {nacar::FieldError{.field = "lines[3].amount",
+                                                  .rule = &SECOND_ERROR}}});
+  CHECK(base !=
+        nacar::Error{.definition = &FIRST_ERROR,
+                     .detail = "detail",
+                     .fields = {nacar::FieldError{.field = "lines[2].amount",
+                                                  .rule = &FIRST_ERROR}}});
+}
+
+TEST_CASE("FieldError equality compares the field path and the rule")
+{
+  const auto base = nacar::FieldError{.field = "name", .rule = &FIRST_ERROR};
+
+  CHECK(base == nacar::FieldError{.field = "name", .rule = &FIRST_ERROR});
+  CHECK(base != nacar::FieldError{.field = "other", .rule = &FIRST_ERROR});
+  CHECK(base != nacar::FieldError{.field = "name", .rule = &SECOND_ERROR});
+  CHECK(base != nacar::FieldError{.field = "name", .rule = nullptr});
+}
+
+TEST_CASE("ErrorDefinition equality compares its code and message")
+{
+  CHECK(FIRST_ERROR == FIRST_ERROR);
+  CHECK(FIRST_ERROR == SAME_TEXT_ERROR);
+  CHECK(FIRST_ERROR != SECOND_ERROR);
+  CHECK(FIRST_ERROR !=
+        nacar::ErrorDefinition{.code = "test.first", .message = "Other text"});
+}
+
+TEST_CASE("fail stores a definition that compares equal to the same error")
+{
+  const auto error = nacar::fail(FIRST_ERROR, "detail").value();
+
+  CHECK(error == nacar::Error{.definition = &FIRST_ERROR,
+                              .detail = "detail",
+                              .fields = {}});
+}
