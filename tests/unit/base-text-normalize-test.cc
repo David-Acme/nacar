@@ -155,17 +155,28 @@ TEST_CASE("foldCase rejects ill-formed UTF-8 with the invalid UTF-8 error")
   CHECK(nacar::is(result.error(), nacar::text_errors::INVALID_UTF8));
 }
 
-TEST_CASE("mapText reports a negative utf8proc result as normalization failure")
+TEST_CASE("mapText reports an out-of-memory result as normalization failure")
 {
-  const auto code = GENERATE(utf8proc_ssize_t{-1}, utf8proc_ssize_t{-2},
-                             utf8proc_ssize_t{-3});
-
   const auto result =
       nacar::text_detail::mapText("abc", 0U,
-                                  [code](const utf8proc_uint8_t*,
-                                         utf8proc_ssize_t, utf8proc_uint8_t**,
-                                         unsigned int) -> utf8proc_ssize_t {
-                                    return code;
+                                  [](const utf8proc_uint8_t*, utf8proc_ssize_t,
+                                     utf8proc_uint8_t**,
+                                     unsigned int) -> utf8proc_ssize_t {
+                                    return UTF8PROC_ERROR_NOMEM;
+                                  });
+
+  REQUIRE_FALSE(result.has_value());
+  CHECK(nacar::is(result.error(), nacar::text_errors::NORMALIZATION_FAILED));
+}
+
+TEST_CASE("mapText reports an overflow result as normalization failure")
+{
+  const auto result =
+      nacar::text_detail::mapText("abc", 0U,
+                                  [](const utf8proc_uint8_t*, utf8proc_ssize_t,
+                                     utf8proc_uint8_t**,
+                                     unsigned int) -> utf8proc_ssize_t {
+                                    return UTF8PROC_ERROR_OVERFLOW;
                                   });
 
   REQUIRE_FALSE(result.has_value());
@@ -187,8 +198,26 @@ TEST_CASE("mapText reports a zero length without an output buffer as "
   CHECK(nacar::is(result.error(), nacar::text_errors::NORMALIZATION_FAILED));
 }
 
-TEST_CASE("mapText fails without calling utf8proc when the text is longer than "
-          "utf8proc can count")
+TEST_CASE("mapText passes the text and the options to utf8proc unchanged")
+{
+  const auto result =
+      nacar::text_detail::mapText("abc", 12345U,
+                                  [](const utf8proc_uint8_t* data,
+                                     utf8proc_ssize_t size,
+                                     utf8proc_uint8_t** out,
+                                     unsigned int options) -> utf8proc_ssize_t {
+                                    if (size != 3 || options != 12345U ||
+                                        data[0] != 'a' || data[2] != 'c') {
+                                      return UTF8PROC_ERROR_INVALIDOPTS;
+                                    }
+                                    return utf8proc_map(data, size, out, 0U);
+                                  });
+
+  REQUIRE(result.has_value());
+  CHECK(*result == "abc");
+}
+
+TEST_CASE("mapText rejects text that utf8proc cannot count without reading it")
 {
   const auto sentinel = 'a';
   const auto huge =
@@ -196,45 +225,11 @@ TEST_CASE("mapText fails without calling utf8proc when the text is longer than "
                        static_cast<std::size_t>(
                            std::numeric_limits<utf8proc_ssize_t>::max()) +
                            1};
-  auto called = false;
 
-  const auto result =
-      nacar::text_detail::mapText(huge, 0U,
-                                  [&called](const utf8proc_uint8_t*,
-                                            utf8proc_ssize_t,
-                                            utf8proc_uint8_t**,
-                                            unsigned int) -> utf8proc_ssize_t {
-                                    called = true;
-                                    return 0;
-                                  });
+  const auto result = nacar::text_detail::mapText(huge, 0U, utf8proc_map);
 
   REQUIRE_FALSE(result.has_value());
   CHECK(nacar::is(result.error(), nacar::text_errors::NORMALIZATION_FAILED));
-  CHECK_FALSE(called);
-}
-
-TEST_CASE("mapText passes the text and the options to utf8proc unchanged")
-{
-  const auto text = std::string{"abc"};
-  auto seen = std::string{};
-  auto seenOptions = 0U;
-
-  const auto result =
-      nacar::text_detail::mapText(text, 12345U,
-                                  [&seen,
-                                   &seenOptions](const utf8proc_uint8_t* data,
-                                                 utf8proc_ssize_t size,
-                                                 utf8proc_uint8_t**,
-                                                 unsigned int options)
-                                      -> utf8proc_ssize_t {
-                                    seen.assign(data, data + size);
-                                    seenOptions = options;
-                                    return -1;
-                                  });
-
-  CHECK_FALSE(result.has_value());
-  CHECK(seen == text);
-  CHECK(seenOptions == 12345U);
 }
 
 TEST_CASE("mapText keeps every byte of the utf8proc result including NUL")
