@@ -132,6 +132,12 @@ TEST_CASE("foldCase composes before it folds")
   CHECK(folded("E\xCC\x81") == folded("\xC3\x89"));
 }
 
+TEST_CASE("foldCase keeps compatibility characters because it is not NFKC")
+{
+  CHECK(folded("\xC2\xB2") == "\xC2\xB2");
+  CHECK(folded("\xEF\xBC\xA1") == "\xEF\xBD\x81");
+}
+
 TEST_CASE("foldCase returns the empty text for the empty text")
 {
   CHECK(folded(std::string_view{}).empty());
