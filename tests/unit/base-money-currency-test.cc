@@ -153,6 +153,9 @@ TEST_CASE("Money error catalog carries the module codes and English messages")
   CHECK(nacar::money_errors::OVERFLOW.code == "money.overflow");
   CHECK(nacar::money_errors::INVALID_AMOUNT.code == "money.invalid-amount");
   CHECK(nacar::money_errors::UNKNOWN_CURRENCY.code == "money.unknown-currency");
+  CHECK(nacar::money_errors::INVALID_CURRENCY.code == "money.invalid-currency");
+  CHECK(nacar::money_errors::INVALID_CURRENCY.message ==
+        "Invalid currency, minor units must be between 0 and 18");
   CHECK(nacar::money_errors::INVALID_RATIO.code == "money.invalid-ratio");
   CHECK(nacar::money_errors::INVALID_WEIGHTS.code == "money.invalid-weights");
   CHECK_FALSE(nacar::money_errors::OVERFLOW.message.empty());

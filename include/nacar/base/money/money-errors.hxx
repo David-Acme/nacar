@@ -21,6 +21,10 @@ inline constexpr ErrorDefinition UNKNOWN_CURRENCY{
     .code = "money.unknown-currency",
     .message = "Unknown currency, expected an uppercase ISO 4217 code"};
 
+inline constexpr ErrorDefinition INVALID_CURRENCY{
+    .code = "money.invalid-currency",
+    .message = "Invalid currency, minor units must be between 0 and 18"};
+
 inline constexpr ErrorDefinition INVALID_RATIO{
     .code = "money.invalid-ratio",
     .message = "Invalid ratio, the denominator must be greater than zero"};

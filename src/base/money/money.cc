@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <limits>
 #include <nacar/base/error/result.hxx>
 #include <nacar/base/money/currency.hxx>
@@ -25,6 +24,11 @@ constexpr auto MAGNITUDE_OF_MIN = std::uint64_t{1} << 63U;
 constexpr auto MAX_POSITIVE_MAGNITUDE = MAGNITUDE_OF_MIN - 1;
 constexpr auto DECIMAL_BASE = std::uint64_t{10};
 constexpr auto MAX_MINOR_UNITS = std::int32_t{18};
+
+bool hasValidMinorUnits(Currency currency)
+{
+  return currency.minorUnits >= 0 && currency.minorUnits <= MAX_MINOR_UNITS;
+}
 
 std::uint64_t magnitudeOf(std::int64_t value)
 {
@@ -183,8 +187,8 @@ Result<std::vector<Money>> allocate(Money total,
 
 Result<Money> parseMoney(std::string_view text, Currency currency)
 {
-  if (currency.minorUnits < 0 || currency.minorUnits > MAX_MINOR_UNITS) {
-    return fail(money_errors::INVALID_AMOUNT);
+  if (!hasValidMinorUnits(currency)) {
+    return fail(money_errors::INVALID_CURRENCY);
   }
   const auto negative = text.starts_with('-');
   if (negative) {
@@ -214,13 +218,12 @@ Result<Money> parseMoney(std::string_view text, Currency currency)
   return Money{.minor = signedFrom(magnitude, negative), .currency = currency};
 }
 
-std::string formatMoneyPlain(Money value)
+Result<std::string> formatMoneyPlain(Money value)
 {
-  const auto minorUnits = value.currency.minorUnits;
-  if (minorUnits < 0 || minorUnits > MAX_MINOR_UNITS) {
-    std::abort();
+  if (!hasValidMinorUnits(value.currency)) {
+    return fail(money_errors::INVALID_CURRENCY);
   }
-  const auto scale = static_cast<std::size_t>(minorUnits);
+  const auto scale = static_cast<std::size_t>(value.currency.minorUnits);
   auto digits = std::to_string(magnitudeOf(value.minor));
   if (digits.size() <= scale) {
     digits.insert(0, scale + 1 - digits.size(), '0');

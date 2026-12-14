@@ -31,5 +31,5 @@ Result<Money> multiply(Money value, Ratio ratio);
 Result<std::vector<Money>> allocate(Money total,
                                     std::span<const std::int64_t> weights);
 Result<Money> parseMoney(std::string_view text, Currency currency);
-std::string formatMoneyPlain(Money value);
+Result<std::string> formatMoneyPlain(Money value);
 }

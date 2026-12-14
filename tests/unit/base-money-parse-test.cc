@@ -43,6 +43,13 @@ nacar::Currency withMinorUnits(std::int32_t minorUnits)
   return nacar::Currency{.code = "XXX", .minorUnits = minorUnits};
 }
 
+std::string formatted(nacar::Money value)
+{
+  const auto text = nacar::formatMoneyPlain(value);
+  REQUIRE(text.has_value());
+  return *text;
+}
+
 void expectParsed(std::string_view text, nacar::Currency currency,
                   std::int64_t expected)
 {
@@ -204,74 +211,99 @@ TEST_CASE("Money parse reports a very long amount as OVERFLOW")
                    nacar::money_errors::OVERFLOW);
 }
 
-TEST_CASE("Money parse rejects minor units outside zero to eighteen")
+TEST_CASE("Money parse and format reject minor units outside zero to eighteen")
 {
-  expectParseError("1", withMinorUnits(-1),
-                   nacar::money_errors::INVALID_AMOUNT);
-  expectParseError("1", withMinorUnits(19),
-                   nacar::money_errors::INVALID_AMOUNT);
-  expectParseError("0", withMinorUnits(-1),
-                   nacar::money_errors::INVALID_AMOUNT);
+  const auto currency =
+      GENERATE(as<nacar::Currency>{}, withMinorUnits(-1), withMinorUnits(19),
+               withMinorUnits(std::numeric_limits<std::int32_t>::max()),
+               withMinorUnits(std::numeric_limits<std::int32_t>::min()));
+
+  expectParseError("1", currency, nacar::money_errors::INVALID_CURRENCY);
+  const auto text =
+      nacar::formatMoneyPlain(nacar::Money{.minor = 1, .currency = currency});
+  REQUIRE(!text.has_value());
+  CHECK(nacar::is(text.error(), nacar::money_errors::INVALID_CURRENCY));
+}
+
+TEST_CASE("Money parse reports an invalid currency before a malformed amount")
+{
+  expectParseError("not money", withMinorUnits(19),
+                   nacar::money_errors::INVALID_CURRENCY);
+}
+
+TEST_CASE("Money accepts eighteen minor units in both directions")
+{
+  const auto eighteen = withMinorUnits(18);
+
+  expectParsed("0.000000000000000001", eighteen, 1);
+  expectParsed("9.223372036854775807", eighteen, MAX_INT64);
+  CHECK(formatted(nacar::Money{.minor = 1, .currency = eighteen}) ==
+        "0.000000000000000001");
+  CHECK(formatted(nacar::Money{.minor = MAX_INT64, .currency = eighteen}) ==
+        "9.223372036854775807");
+}
+
+TEST_CASE("Money format returns its text as a Result")
+{
+  const auto text = nacar::formatMoneyPlain(usd(-1234));
+
+  REQUIRE(text.has_value());
+  CHECK(*text == "-12.34");
 }
 
 TEST_CASE("Money format writes the minor units of every amount")
 {
-  CHECK(nacar::formatMoneyPlain(usd(-1234)) == "-12.34");
-  CHECK(nacar::formatMoneyPlain(usd(5)) == "0.05");
-  CHECK(nacar::formatMoneyPlain(usd(-5)) == "-0.05");
-  CHECK(nacar::formatMoneyPlain(usd(1)) == "0.01");
-  CHECK(nacar::formatMoneyPlain(usd(100)) == "1.00");
-  CHECK(nacar::formatMoneyPlain(usd(0)) == "0.00");
+  CHECK(formatted(usd(-1234)) == "-12.34");
+  CHECK(formatted(usd(5)) == "0.05");
+  CHECK(formatted(usd(-5)) == "-0.05");
+  CHECK(formatted(usd(1)) == "0.01");
+  CHECK(formatted(usd(100)) == "1.00");
+  CHECK(formatted(usd(0)) == "0.00");
 }
 
 TEST_CASE("Money format writes no decimal point for zero minor units")
 {
-  CHECK(nacar::formatMoneyPlain(
-            nacar::Money{.minor = 1500, .currency = nacar::currencies::CLP}) ==
-        "1500");
-  CHECK(nacar::formatMoneyPlain(
-            nacar::Money{.minor = 0, .currency = nacar::currencies::CLP}) ==
-        "0");
-  CHECK(nacar::formatMoneyPlain(
-            nacar::Money{.minor = -1, .currency = nacar::currencies::CLP}) ==
-        "-1");
+  CHECK(formatted(nacar::Money{.minor = 1500,
+                               .currency = nacar::currencies::CLP}) == "1500");
+  CHECK(formatted(nacar::Money{.minor = 0,
+                               .currency = nacar::currencies::CLP}) == "0");
+  CHECK(formatted(nacar::Money{.minor = -1,
+                               .currency = nacar::currencies::CLP}) == "-1");
 }
 
 TEST_CASE("Money format writes four decimals for CLF")
 {
-  CHECK(nacar::formatMoneyPlain(
+  CHECK(formatted(
             nacar::Money{.minor = -1, .currency = nacar::currencies::CLF}) ==
         "-0.0001");
-  CHECK(nacar::formatMoneyPlain(
-            nacar::Money{.minor = 5, .currency = nacar::currencies::CLF}) ==
-        "0.0005");
-  CHECK(nacar::formatMoneyPlain(
-            nacar::Money{.minor = 0, .currency = nacar::currencies::CLF}) ==
-        "0.0000");
+  CHECK(
+      formatted(nacar::Money{.minor = 5, .currency = nacar::currencies::CLF}) ==
+      "0.0005");
+  CHECK(
+      formatted(nacar::Money{.minor = 0, .currency = nacar::currencies::CLF}) ==
+      "0.0000");
 }
 
 TEST_CASE("Money format writes the int64 limits without overflow")
 {
-  CHECK(nacar::formatMoneyPlain(usd(MIN_INT64)) == "-92233720368547758.08");
-  CHECK(nacar::formatMoneyPlain(usd(MAX_INT64)) == "92233720368547758.07");
-  CHECK(nacar::formatMoneyPlain(
+  CHECK(formatted(usd(MIN_INT64)) == "-92233720368547758.08");
+  CHECK(formatted(usd(MAX_INT64)) == "92233720368547758.07");
+  CHECK(formatted(
             nacar::Money{.minor = MIN_INT64, .currency = withMinorUnits(0)}) ==
         "-9223372036854775808");
-  CHECK(nacar::formatMoneyPlain(
+  CHECK(formatted(
             nacar::Money{.minor = MIN_INT64, .currency = withMinorUnits(18)}) ==
         "-9.223372036854775808");
-  CHECK(nacar::formatMoneyPlain(
+  CHECK(formatted(
             nacar::Money{.minor = MAX_INT64, .currency = withMinorUnits(18)}) ==
         "9.223372036854775807");
 }
 
 TEST_CASE("Money format pads a tiny amount to the minor units")
 {
-  CHECK(nacar::formatMoneyPlain(
-            nacar::Money{.minor = 1, .currency = withMinorUnits(18)}) ==
+  CHECK(formatted(nacar::Money{.minor = 1, .currency = withMinorUnits(18)}) ==
         "0.000000000000000001");
-  CHECK(nacar::formatMoneyPlain(
-            nacar::Money{.minor = 0, .currency = withMinorUnits(18)}) ==
+  CHECK(formatted(nacar::Money{.minor = 0, .currency = withMinorUnits(18)}) ==
         "0.000000000000000000");
 }
 
@@ -286,8 +318,8 @@ TEST_CASE("Money parse and format round trip every catalog currency for the "
         std::array<std::int64_t, 8>{MIN_INT64, MAX_INT64, 0,   1,
                                     -1,        10,        -10, 100};
     for (const auto value : values) {
-      const auto text = nacar::formatMoneyPlain(
-          nacar::Money{.minor = value, .currency = currency});
+      const auto text =
+          formatted(nacar::Money{.minor = value, .currency = currency});
       const auto parsed = nacar::parseMoney(text, currency);
       if (!parsed.has_value() || parsed->minor != value) {
         ++failures;
@@ -295,8 +327,8 @@ TEST_CASE("Money parse and format round trip every catalog currency for the "
     }
     for (auto caseIndex = 0; caseIndex < 2000; ++caseIndex) {
       const auto value = generator.between(MIN_INT64, MAX_INT64);
-      const auto text = nacar::formatMoneyPlain(
-          nacar::Money{.minor = value, .currency = currency});
+      const auto text =
+          formatted(nacar::Money{.minor = value, .currency = currency});
       const auto parsed = nacar::parseMoney(text, currency);
       if (!parsed.has_value() || parsed->minor != value) {
         ++failures;
@@ -314,7 +346,7 @@ TEST_CASE("Money format always writes exactly the minor units of the currency")
 
   for (const auto currency : CATALOG) {
     for (auto caseIndex = 0; caseIndex < 200; ++caseIndex) {
-      const auto text = nacar::formatMoneyPlain(
+      const auto text = formatted(
           nacar::Money{.minor = generator.between(MIN_INT64, MAX_INT64),
                        .currency = currency});
       const auto point = text.find('.');
@@ -353,8 +385,8 @@ TEST_CASE(
       continue;
     }
     ++accepted;
-    const auto again = nacar::parseMoney(nacar::formatMoneyPlain(*parsed),
-                                         nacar::currencies::USD);
+    const auto again =
+        nacar::parseMoney(formatted(*parsed), nacar::currencies::USD);
     if (!again.has_value() || again->minor != parsed->minor) {
       ++failures;
     }
@@ -371,17 +403,14 @@ TEST_CASE("Money parse and format handle a single minor unit")
   expectParsed("0.5", tenths, 5);
   expectParsed("-12.3", tenths, -123);
   expectParseError("0.55", tenths, nacar::money_errors::INVALID_AMOUNT);
-  CHECK(nacar::formatMoneyPlain(nacar::Money{.minor = 5, .currency = tenths}) ==
-        "0.5");
-  CHECK(nacar::formatMoneyPlain(
-            nacar::Money{.minor = -123, .currency = tenths}) == "-12.3");
-  CHECK(nacar::formatMoneyPlain(
-            nacar::Money{.minor = 40, .currency = tenths}) == "4.0");
+  CHECK(formatted(nacar::Money{.minor = 5, .currency = tenths}) == "0.5");
+  CHECK(formatted(nacar::Money{.minor = -123, .currency = tenths}) == "-12.3");
+  CHECK(formatted(nacar::Money{.minor = 40, .currency = tenths}) == "4.0");
 }
 
 TEST_CASE("Money format writes a cent amount that parses back")
 {
-  const auto text = nacar::formatMoneyPlain(usd(12));
+  const auto text = formatted(usd(12));
 
   CHECK(text == "0.12");
   CHECK(nacar::parseMoney(text, nacar::currencies::USD).has_value());
