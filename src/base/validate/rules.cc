@@ -180,6 +180,13 @@ bool hasValidLabels(std::string_view domain)
   }
 }
 
+bool isDotString(std::string_view local)
+{
+  return !local.empty() && local.front() != '.' && local.back() != '.' &&
+         local.find("..") == std::string_view::npos &&
+         std::ranges::all_of(local, isLocalCharacter);
+}
+
 bool isValidEmail(std::string_view text)
 {
   const auto at = text.find('@');
@@ -188,8 +195,7 @@ bool isValidEmail(std::string_view text)
   }
   const auto local = text.substr(0, at);
   const auto domain = text.substr(at + 1);
-  return !local.empty() && local.size() <= MAX_LOCAL_OCTETS &&
-         std::ranges::all_of(local, isLocalCharacter) &&
+  return local.size() <= MAX_LOCAL_OCTETS && isDotString(local) &&
          domain.find('.') != std::string_view::npos && hasValidLabels(domain);
 }
 }

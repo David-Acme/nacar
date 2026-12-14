@@ -218,10 +218,18 @@ TEST_CASE("email accepts addresses that the WHATWG definition accepts")
   const auto address =
       GENERATE(as<std::string>{}, "a@b.co", "first.last+tag@sub.example.org",
                "USER@EXAMPLE.COM", "x@a-b.c", "user@xn--ab.co",
-               "!#$%&'*+/=?^_`{|}~-@x.yz", "a.b.c@d.e.f", "a..b@c.co",
-               ".a@b.co", ".@b.co", "..@b.co", "1@2.3", "a@0-9.co");
+               "!#$%&'*+/=?^_`{|}~-@x.yz", "a.b.c@d.e.f", "1@2.3", "a@0-9.co");
 
   CHECK(nacar::email().check(address) == nullptr);
+}
+
+TEST_CASE("email rejects a local part that starts, ends or repeats a dot")
+{
+  const auto address =
+      GENERATE(as<std::string>{}, ".a@b.co", "a.@b.co", "a..b@c.co", "..@b.co",
+               ".@b.co", "a.b..c@d.co");
+
+  CHECK(nacar::email().check(address) == &errors::INVALID_EMAIL);
 }
 
 TEST_CASE("email accepts the longest local part")
