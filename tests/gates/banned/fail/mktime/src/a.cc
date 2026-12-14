@@ -1,0 +1,1 @@
+auto t = mktime(&x);

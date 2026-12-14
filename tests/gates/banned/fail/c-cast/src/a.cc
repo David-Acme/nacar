@@ -1,0 +1,1 @@
+auto x = (int)value;
