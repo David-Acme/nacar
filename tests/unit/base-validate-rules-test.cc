@@ -206,6 +206,8 @@ TEST_CASE("length counts each byte of a malformed sequence as one code point")
       {"\xC3", 1},
       {"\xE2\xE2\x82\xAC", 2},
       {"\xE3\x80", 2},
+      {"\xC2\xC0", 2},
+      {"\xE2\x82\xC0", 3},
   }));
 
   CHECK(nacar::length(count).check(text) == nullptr);
@@ -219,7 +221,7 @@ TEST_CASE("email accepts addresses that the WHATWG definition accepts")
       GENERATE(as<std::string>{}, "a@b.co", "first.last+tag@sub.example.org",
                "USER@EXAMPLE.COM", "x@a-b.c", "user@xn--ab.co",
                "!#$%&'*+/=?^_`{|}~-@x.yz", "a.b.c@d.e.f", "a..b@c.co",
-               ".a@b.co", "1@2.3", "a@0-9.co");
+               ".a@b.co", ".@b.co", "..@b.co", "1@2.3", "a@0-9.co");
 
   CHECK(nacar::email().check(address) == nullptr);
 }
