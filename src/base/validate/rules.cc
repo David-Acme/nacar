@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <nacar/base/error/error-definition.hxx>
+#include <nacar/base/text/utf8.hxx>
 #include <nacar/base/validate/rules.hxx>
 #include <nacar/base/validate/validate-errors.hxx>
 #include <optional>
@@ -12,34 +13,10 @@ namespace nacar
 {
 namespace
 {
-constexpr std::uint8_t ASCII_MAX = 0x7F;
-constexpr std::uint32_t CONTINUATION_BITS = 6;
-constexpr std::uint8_t CONTINUATION_MASK = 0x3F;
 constexpr std::size_t MAX_LOCAL_OCTETS = 64;
 constexpr std::size_t MAX_LABEL_OCTETS = 63;
 constexpr std::size_t MAX_ADDRESS_OCTETS = 254;
 constexpr std::string_view LOCAL_SYMBOLS = ".!#$%&'*+/=?^_`{|}~-";
-
-struct ByteRange
-{
-  std::uint8_t low;
-  std::uint8_t high;
-};
-
-constexpr ByteRange ANY_CONTINUATION{.low = 0x80, .high = 0xBF};
-
-struct LeadShape
-{
-  std::size_t length;
-  std::uint8_t bits;
-  ByteRange second;
-};
-
-struct Decoded
-{
-  std::size_t length;
-  std::uint32_t value;
-};
 
 struct CodePointRange
 {
@@ -60,55 +37,6 @@ constexpr auto WHITE_SPACE = std::array<CodePointRange, 10>{{
     {.first = 0x3000, .last = 0x3000},
 }};
 
-LeadShape leadShape(std::uint8_t lead)
-{
-  if (lead >= 0xC2 && lead <= 0xDF) {
-    return {.length = 2, .bits = 0x1F, .second = ANY_CONTINUATION};
-  }
-  if (lead == 0xE0) {
-    return {.length = 3, .bits = 0x0F, .second = {.low = 0xA0, .high = 0xBF}};
-  }
-  if ((lead >= 0xE1 && lead <= 0xEC) || lead == 0xEE || lead == 0xEF) {
-    return {.length = 3, .bits = 0x0F, .second = ANY_CONTINUATION};
-  }
-  if (lead == 0xED) {
-    return {.length = 3, .bits = 0x0F, .second = {.low = 0x80, .high = 0x9F}};
-  }
-  if (lead == 0xF0) {
-    return {.length = 4, .bits = 0x07, .second = {.low = 0x90, .high = 0xBF}};
-  }
-  if (lead >= 0xF1 && lead <= 0xF3) {
-    return {.length = 4, .bits = 0x07, .second = ANY_CONTINUATION};
-  }
-  if (lead == 0xF4) {
-    return {.length = 4, .bits = 0x07, .second = {.low = 0x80, .high = 0x8F}};
-  }
-  return {.length = 0, .bits = 0, .second = ANY_CONTINUATION};
-}
-
-Decoded decodeAt(std::string_view text, std::size_t index)
-{
-  const auto lead = static_cast<std::uint8_t>(text[index]);
-  if (lead <= ASCII_MAX) {
-    return {.length = 1, .value = lead};
-  }
-  const auto shape = leadShape(lead);
-  if (shape.length == 0 || text.size() - index < shape.length) {
-    return {.length = 0, .value = 0};
-  }
-  auto value = static_cast<std::uint32_t>(lead & shape.bits);
-  for (auto offset = std::size_t{1}; offset < shape.length; ++offset) {
-    const auto byte = static_cast<std::uint8_t>(text[index + offset]);
-    const auto range = offset == 1 ? shape.second : ANY_CONTINUATION;
-    if (byte < range.low || byte > range.high) {
-      return {.length = 0, .value = 0};
-    }
-    value = (value << CONTINUATION_BITS) |
-            static_cast<std::uint32_t>(byte & CONTINUATION_MASK);
-  }
-  return {.length = shape.length, .value = value};
-}
-
 bool isWhiteSpace(std::uint32_t value)
 {
   return std::ranges::any_of(WHITE_SPACE, [value](const CodePointRange& range) {
@@ -127,13 +55,13 @@ std::optional<TextScan> scanText(std::string_view text)
   auto scan = TextScan{.codePoints = 0, .blank = true};
   auto index = std::size_t{0};
   while (index < text.size()) {
-    const auto decoded = decodeAt(text, index);
-    if (decoded.length == 0) {
+    const auto decoded = nacar::decodeUtf8(text.substr(index));
+    if (!decoded) {
       return std::nullopt;
     }
-    scan.blank = scan.blank && isWhiteSpace(decoded.value);
+    scan.blank = scan.blank && isWhiteSpace(decoded->value);
     ++scan.codePoints;
-    index += decoded.length;
+    index += decoded->size;
   }
   return scan;
 }
