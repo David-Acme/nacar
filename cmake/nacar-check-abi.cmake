@@ -1,0 +1,25 @@
+if(NOT DEFINED LIBRARY OR NOT DEFINED SYMBOLS)
+  message(FATAL_ERROR "LIBRARY and SYMBOLS must be set")
+endif()
+execute_process(
+  COMMAND nm -D --defined-only "${LIBRARY}"
+  RESULT_VARIABLE NACAR_NM_RESULT
+  OUTPUT_VARIABLE NACAR_NM_OUTPUT
+  ERROR_VARIABLE NACAR_NM_STDERR)
+if(NOT NACAR_NM_RESULT EQUAL 0)
+  message(FATAL_ERROR "nm failed on ${LIBRARY}: ${NACAR_NM_STDERR}")
+endif()
+string(REPLACE "\n" ";" NACAR_NM_LINES "${NACAR_NM_OUTPUT}")
+set(NACAR_EXPORTED)
+foreach(NACAR_NM_LINE IN LISTS NACAR_NM_LINES)
+  if(NACAR_NM_LINE MATCHES "^[0-9a-fA-F]+ [A-Za-z] (.+)$")
+    list(APPEND NACAR_EXPORTED "${CMAKE_MATCH_1}")
+  endif()
+endforeach()
+list(SORT NACAR_EXPORTED)
+file(STRINGS "${SYMBOLS}" NACAR_EXPECTED)
+if(NOT "${NACAR_EXPECTED}" STREQUAL "${NACAR_EXPORTED}")
+  message(FATAL_ERROR "exported symbols of ${LIBRARY} differ from ${SYMBOLS}\n"
+    "expected: ${NACAR_EXPECTED}\nexported: ${NACAR_EXPORTED}")
+endif()
+message(STATUS "abi-symbols: ${NACAR_EXPORTED}")
