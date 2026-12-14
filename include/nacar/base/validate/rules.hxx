@@ -38,84 +38,47 @@ concept ValidatableMember =
     ArithmeticValue<typename OptionalInner<Member>::type>;
 
 template <typename Rule, typename Value>
-concept RuleFor = requires(const Rule& rule, const Value& value) {
-  { rule.check(value) } -> std::same_as<const ErrorDefinition*>;
-};
-
-namespace validate_detail
-{
-std::size_t codePointCount(std::string_view text);
-bool isBlankText(std::string_view text);
-bool isValidEmail(std::string_view text);
-}
+concept RuleFor = (StringValue<Value> || ArithmeticValue<Value>) &&
+                  requires(const Rule& rule, const Value& value) {
+                    {
+                      rule.check(value)
+                    } -> std::same_as<const ErrorDefinition*>;
+                  };
 
 struct NotEmptyRule
 {
-  template <StringValue Value>
-  const ErrorDefinition* check(const Value& value) const
-  {
-    return value.empty() ? &validate_errors::EMPTY : nullptr;
-  }
+  const ErrorDefinition* check(std::string_view value) const;
 };
 
 struct NotBlankRule
 {
-  template <StringValue Value>
-  const ErrorDefinition* check(const Value& value) const
-  {
-    return validate_detail::isBlankText(value) ? &validate_errors::BLANK
-                                               : nullptr;
-  }
+  const ErrorDefinition* check(std::string_view value) const;
 };
 
 struct MinLengthRule
 {
   std::size_t minimum;
 
-  template <StringValue Value>
-  const ErrorDefinition* check(const Value& value) const
-  {
-    return validate_detail::codePointCount(value) < minimum
-               ? &validate_errors::TOO_SHORT
-               : nullptr;
-  }
+  const ErrorDefinition* check(std::string_view value) const;
 };
 
 struct MaxLengthRule
 {
   std::size_t maximum;
 
-  template <StringValue Value>
-  const ErrorDefinition* check(const Value& value) const
-  {
-    return validate_detail::codePointCount(value) > maximum
-               ? &validate_errors::TOO_LONG
-               : nullptr;
-  }
+  const ErrorDefinition* check(std::string_view value) const;
 };
 
 struct LengthRule
 {
   std::size_t expected;
 
-  template <StringValue Value>
-  const ErrorDefinition* check(const Value& value) const
-  {
-    return validate_detail::codePointCount(value) != expected
-               ? &validate_errors::WRONG_LENGTH
-               : nullptr;
-  }
+  const ErrorDefinition* check(std::string_view value) const;
 };
 
 struct EmailRule
 {
-  template <StringValue Value>
-  const ErrorDefinition* check(const Value& value) const
-  {
-    return validate_detail::isValidEmail(value)
-               ? nullptr
-               : &validate_errors::INVALID_EMAIL;
-  }
+  const ErrorDefinition* check(std::string_view value) const;
 };
 
 template <RangeValue Number>

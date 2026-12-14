@@ -2,10 +2,12 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/validate/rules.hxx>
+#include <nacar/base/validate/validate-errors.hxx>
 #include <string_view>
 
-namespace nacar::validate_detail
+namespace nacar
 {
 namespace
 {
@@ -113,6 +115,30 @@ bool isWhiteSpace(std::uint32_t value)
   });
 }
 
+std::size_t codePointCount(std::string_view text)
+{
+  auto count = std::size_t{0};
+  auto index = std::size_t{0};
+  while (index < text.size()) {
+    index += std::max(decodeAt(text, index).length, std::size_t{1});
+    ++count;
+  }
+  return count;
+}
+
+bool isBlankText(std::string_view text)
+{
+  auto index = std::size_t{0};
+  while (index < text.size()) {
+    const auto decoded = decodeAt(text, index);
+    if (decoded.length == 0 || !isWhiteSpace(decoded.value)) {
+      return false;
+    }
+    index += decoded.length;
+  }
+  return true;
+}
+
 bool isAsciiLetterOrDigit(char value)
 {
   return (value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z') ||
@@ -154,31 +180,6 @@ bool hasValidLabels(std::string_view domain)
     start = dot + 1;
   }
 }
-}
-
-std::size_t codePointCount(std::string_view text)
-{
-  auto count = std::size_t{0};
-  auto index = std::size_t{0};
-  while (index < text.size()) {
-    index += std::max(decodeAt(text, index).length, std::size_t{1});
-    ++count;
-  }
-  return count;
-}
-
-bool isBlankText(std::string_view text)
-{
-  auto index = std::size_t{0};
-  while (index < text.size()) {
-    const auto decoded = decodeAt(text, index);
-    if (decoded.length == 0 || !isWhiteSpace(decoded.value)) {
-      return false;
-    }
-    index += decoded.length;
-  }
-  return true;
-}
 
 bool isValidEmail(std::string_view text)
 {
@@ -191,5 +192,38 @@ bool isValidEmail(std::string_view text)
   return !local.empty() && local.size() <= MAX_LOCAL_OCTETS &&
          std::ranges::all_of(local, isLocalCharacter) &&
          domain.find('.') != std::string_view::npos && hasValidLabels(domain);
+}
+}
+
+const ErrorDefinition* NotEmptyRule::check(std::string_view value) const
+{
+  return value.empty() ? &validate_errors::EMPTY : nullptr;
+}
+
+const ErrorDefinition* NotBlankRule::check(std::string_view value) const
+{
+  return isBlankText(value) ? &validate_errors::BLANK : nullptr;
+}
+
+const ErrorDefinition* MinLengthRule::check(std::string_view value) const
+{
+  return codePointCount(value) < minimum ? &validate_errors::TOO_SHORT
+                                         : nullptr;
+}
+
+const ErrorDefinition* MaxLengthRule::check(std::string_view value) const
+{
+  return codePointCount(value) > maximum ? &validate_errors::TOO_LONG : nullptr;
+}
+
+const ErrorDefinition* LengthRule::check(std::string_view value) const
+{
+  return codePointCount(value) != expected ? &validate_errors::WRONG_LENGTH
+                                           : nullptr;
+}
+
+const ErrorDefinition* EmailRule::check(std::string_view value) const
+{
+  return isValidEmail(value) ? nullptr : &validate_errors::INVALID_EMAIL;
 }
 }
