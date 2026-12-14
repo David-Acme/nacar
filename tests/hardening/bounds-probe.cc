@@ -3,7 +3,7 @@
 #include <cstring>
 #include <vector>
 
-int main(int argc, char*[])
+int main(int argc, char**)
 {
   const auto source = std::array<char, 2>{'x', '\0'};
   auto buffer = std::array<char, 16>{};
