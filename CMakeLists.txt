@@ -33,6 +33,7 @@ if(NACAR_BUILD_TESTS)
 endif()
 
 add_subdirectory(src)
+add_subdirectory(tools)
 
 if(NACAR_BUILD_TESTS)
   enable_testing()
