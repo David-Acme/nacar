@@ -5,7 +5,6 @@
 #include <cstdint>
 #include <limits>
 #include <nacar/base/error/error-definition.hxx>
-#include <nacar/base/error/result.hxx>
 #include <nacar/base/time/civil-date.hxx>
 #include <nacar/base/time/civil-time.hxx>
 #include <nacar/base/time/instant.hxx>
@@ -41,15 +40,6 @@ nacar::CivilTime civilTime(int hour, int minute)
   return nacar::CivilTime{std::chrono::minutes{hour * 60 + minute}};
 }
 
-nacar::Result<nacar::Instant> localInstant(const nacar::TimeZone& zone,
-                                           nacar::CivilDate date,
-                                           nacar::CivilTime time,
-                                           nacar::Ambiguity ambiguity)
-{
-  return zone.toInstant(nacar::ToInstantInput{.date = date,
-                                              .time = time,
-                                              .ambiguity = ambiguity});
-}
 }
 
 TEST_CASE("findTimeZone resolves a zone name with its canonical name")
@@ -65,10 +55,14 @@ TEST_CASE("findTimeZone resolves a link to the zone it points at")
   const auto& zone = zoneNamed("America/New_York");
 
   CHECK(link.name() == "America/New_York");
-  CHECK(localInstant(link, 2026y / 12 / 14, civilTime(9, 15),
-                     nacar::Ambiguity::earliest) ==
-        localInstant(zone, 2026y / 12 / 14, civilTime(9, 15),
-                     nacar::Ambiguity::earliest));
+  CHECK(link.toInstant(
+            nacar::ToInstantInput{.date = 2026y / 12 / 14,
+                                  .time = civilTime(9, 15),
+                                  .ambiguity = nacar::Ambiguity::earliest}) ==
+        zone.toInstant(
+            nacar::ToInstantInput{.date = 2026y / 12 / 14,
+                                  .time = civilTime(9, 15),
+                                  .ambiguity = nacar::Ambiguity::earliest}));
 }
 
 TEST_CASE("findTimeZone rejects a name that is not an IANA zone")
@@ -138,8 +132,10 @@ TEST_CASE("toInstant converts a unique local time with the offset in effect")
 {
   const auto& zone = zoneNamed("America/New_York");
 
-  const auto instant = localInstant(zone, 2026y / 12 / 14, civilTime(9, 15),
-                                    nacar::Ambiguity::earliest);
+  const auto instant = zone.toInstant(
+      nacar::ToInstantInput{.date = 2026y / 12 / 14,
+                            .time = civilTime(9, 15),
+                            .ambiguity = nacar::Ambiguity::earliest});
 
   REQUIRE(instant.has_value());
   CHECK(*instant == instantOf("2026-12-14T14:15:00Z"));
@@ -150,8 +146,10 @@ TEST_CASE("toInstant reports a local time skipped by a daylight saving gap")
   const auto& zone = zoneNamed("America/New_York");
   const auto minute = GENERATE(as<int>{}, 0, 30, 59);
 
-  const auto instant = localInstant(zone, 2026y / 3 / 8, civilTime(2, minute),
-                                    nacar::Ambiguity::earliest);
+  const auto instant = zone.toInstant(
+      nacar::ToInstantInput{.date = 2026y / 3 / 8,
+                            .time = civilTime(2, minute),
+                            .ambiguity = nacar::Ambiguity::earliest});
 
   REQUIRE_FALSE(instant.has_value());
   CHECK(nacar::is(instant.error(), nacar::time_errors::NONEXISTENT_LOCAL_TIME));
@@ -162,10 +160,14 @@ TEST_CASE(
 {
   const auto& zone = zoneNamed("America/New_York");
 
-  const auto before = localInstant(zone, 2026y / 3 / 8, civilTime(1, 59),
-                                   nacar::Ambiguity::earliest);
-  const auto after = localInstant(zone, 2026y / 3 / 8, civilTime(3, 0),
-                                  nacar::Ambiguity::earliest);
+  const auto before = zone.toInstant(
+      nacar::ToInstantInput{.date = 2026y / 3 / 8,
+                            .time = civilTime(1, 59),
+                            .ambiguity = nacar::Ambiguity::earliest});
+  const auto after = zone.toInstant(
+      nacar::ToInstantInput{.date = 2026y / 3 / 8,
+                            .time = civilTime(3, 0),
+                            .ambiguity = nacar::Ambiguity::earliest});
 
   REQUIRE(before.has_value());
   REQUIRE(after.has_value());
@@ -178,10 +180,14 @@ TEST_CASE(
 {
   const auto& zone = zoneNamed("America/New_York");
   const auto minute = GENERATE(as<int>{}, 0, 30, 59);
-  const auto earliest = localInstant(zone, 2026y / 11 / 1, civilTime(1, minute),
-                                     nacar::Ambiguity::earliest);
-  const auto latest = localInstant(zone, 2026y / 11 / 1, civilTime(1, minute),
-                                   nacar::Ambiguity::latest);
+  const auto earliest = zone.toInstant(
+      nacar::ToInstantInput{.date = 2026y / 11 / 1,
+                            .time = civilTime(1, minute),
+                            .ambiguity = nacar::Ambiguity::earliest});
+  const auto latest = zone.toInstant(
+      nacar::ToInstantInput{.date = 2026y / 11 / 1,
+                            .time = civilTime(1, minute),
+                            .ambiguity = nacar::Ambiguity::latest});
 
   REQUIRE(earliest.has_value());
   REQUIRE(latest.has_value());
@@ -192,10 +198,14 @@ TEST_CASE("toInstant returns the documented instants for a repeated local time")
 {
   const auto& zone = zoneNamed("America/New_York");
 
-  const auto earliest = localInstant(zone, 2026y / 11 / 1, civilTime(1, 30),
-                                     nacar::Ambiguity::earliest);
-  const auto latest = localInstant(zone, 2026y / 11 / 1, civilTime(1, 30),
-                                   nacar::Ambiguity::latest);
+  const auto earliest = zone.toInstant(
+      nacar::ToInstantInput{.date = 2026y / 11 / 1,
+                            .time = civilTime(1, 30),
+                            .ambiguity = nacar::Ambiguity::earliest});
+  const auto latest = zone.toInstant(
+      nacar::ToInstantInput{.date = 2026y / 11 / 1,
+                            .time = civilTime(1, 30),
+                            .ambiguity = nacar::Ambiguity::latest});
 
   REQUIRE(earliest.has_value());
   REQUIRE(latest.has_value());
@@ -208,8 +218,10 @@ TEST_CASE("toInstant rejects a repeated local time when the policy is reject")
   const auto& zone = zoneNamed("America/New_York");
   const auto minute = GENERATE(as<int>{}, 0, 59);
 
-  const auto instant = localInstant(zone, 2026y / 11 / 1, civilTime(1, minute),
-                                    nacar::Ambiguity::reject);
+  const auto instant = zone.toInstant(
+      nacar::ToInstantInput{.date = 2026y / 11 / 1,
+                            .time = civilTime(1, minute),
+                            .ambiguity = nacar::Ambiguity::reject});
 
   REQUIRE_FALSE(instant.has_value());
   CHECK(nacar::is(instant.error(), nacar::time_errors::AMBIGUOUS_LOCAL_TIME));
@@ -219,8 +231,10 @@ TEST_CASE("toInstant reads the local time after a repeated hour as unique")
 {
   const auto& zone = zoneNamed("America/New_York");
 
-  const auto after = localInstant(zone, 2026y / 11 / 1, civilTime(2, 0),
-                                  nacar::Ambiguity::reject);
+  const auto after = zone.toInstant(
+      nacar::ToInstantInput{.date = 2026y / 11 / 1,
+                            .time = civilTime(2, 0),
+                            .ambiguity = nacar::Ambiguity::reject});
 
   REQUIRE(after.has_value());
   CHECK(*after == instantOf("2026-11-01T07:00:00Z"));
@@ -233,8 +247,10 @@ TEST_CASE("toInstant rejects an invalid date")
       GENERATE(as<nacar::CivilDate>{}, 2026y / 2 / 30, 2026y / 13 / 1,
                10000y / 1 / 1, -1y / 1 / 1, nacar::CivilDate{});
 
-  const auto instant =
-      localInstant(zone, date, civilTime(12, 0), nacar::Ambiguity::earliest);
+  const auto instant = zone.toInstant(
+      nacar::ToInstantInput{.date = date,
+                            .time = civilTime(12, 0),
+                            .ambiguity = nacar::Ambiguity::earliest});
 
   REQUIRE_FALSE(instant.has_value());
   CHECK(nacar::is(instant.error(), nacar::time_errors::INVALID_DATE));
@@ -247,8 +263,10 @@ TEST_CASE("toInstant rejects a time outside the day")
                              nacar::CivilTime{std::chrono::minutes{24 * 60}},
                              nacar::CivilTime{std::chrono::minutes{-1}});
 
-  const auto instant =
-      localInstant(zone, 2026y / 12 / 14, time, nacar::Ambiguity::earliest);
+  const auto instant = zone.toInstant(
+      nacar::ToInstantInput{.date = 2026y / 12 / 14,
+                            .time = time,
+                            .ambiguity = nacar::Ambiguity::earliest});
 
   REQUIRE_FALSE(instant.has_value());
   CHECK(nacar::is(instant.error(), nacar::time_errors::INVALID_TIME));
@@ -259,10 +277,14 @@ TEST_CASE("toInstant rejects a result outside 0000 to 9999 UTC")
   const auto& newYork = zoneNamed("America/New_York");
   const auto& kolkata = zoneNamed("Asia/Kolkata");
 
-  const auto past = localInstant(kolkata, 0y / 1 / 1, civilTime(0, 0),
-                                 nacar::Ambiguity::earliest);
-  const auto future = localInstant(newYork, 9999y / 12 / 31, civilTime(23, 59),
-                                   nacar::Ambiguity::earliest);
+  const auto past = kolkata.toInstant(
+      nacar::ToInstantInput{.date = 0y / 1 / 1,
+                            .time = civilTime(0, 0),
+                            .ambiguity = nacar::Ambiguity::earliest});
+  const auto future = newYork.toInstant(
+      nacar::ToInstantInput{.date = 9999y / 12 / 31,
+                            .time = civilTime(23, 59),
+                            .ambiguity = nacar::Ambiguity::earliest});
 
   REQUIRE_FALSE(past.has_value());
   CHECK(nacar::is(past.error(), nacar::time_errors::INSTANT_OUT_OF_RANGE));
@@ -275,10 +297,14 @@ TEST_CASE("toInstant accepts the first and last minute of the supported range")
   const auto& utc = zoneNamed("UTC");
   const auto& kiritimati = zoneNamed("Pacific/Kiritimati");
 
-  const auto first = localInstant(utc, 0y / 1 / 1, civilTime(0, 0),
-                                  nacar::Ambiguity::earliest);
-  const auto last = localInstant(kiritimati, 9999y / 12 / 31, civilTime(23, 59),
-                                 nacar::Ambiguity::earliest);
+  const auto first = utc.toInstant(
+      nacar::ToInstantInput{.date = 0y / 1 / 1,
+                            .time = civilTime(0, 0),
+                            .ambiguity = nacar::Ambiguity::earliest});
+  const auto last = kiritimati.toInstant(
+      nacar::ToInstantInput{.date = 9999y / 12 / 31,
+                            .time = civilTime(23, 59),
+                            .ambiguity = nacar::Ambiguity::earliest});
 
   REQUIRE(first.has_value());
   REQUIRE(last.has_value());
@@ -339,10 +365,14 @@ TEST_CASE(
 {
   const auto& santiago = zoneNamed("America/Santiago");
 
-  const auto skipped = localInstant(santiago, 2022y / 9 / 11, civilTime(0, 30),
-                                    nacar::Ambiguity::earliest);
-  const auto after = localInstant(santiago, 2022y / 9 / 11, civilTime(1, 0),
-                                  nacar::Ambiguity::earliest);
+  const auto skipped = santiago.toInstant(
+      nacar::ToInstantInput{.date = 2022y / 9 / 11,
+                            .time = civilTime(0, 30),
+                            .ambiguity = nacar::Ambiguity::earliest});
+  const auto after = santiago.toInstant(
+      nacar::ToInstantInput{.date = 2022y / 9 / 11,
+                            .time = civilTime(1, 0),
+                            .ambiguity = nacar::Ambiguity::earliest});
 
   REQUIRE_FALSE(skipped.has_value());
   CHECK(nacar::is(skipped.error(), nacar::time_errors::NONEXISTENT_LOCAL_TIME));
@@ -354,12 +384,18 @@ TEST_CASE("toInstant resolves a repeated midnight by policy on the same day")
 {
   const auto& havana = zoneNamed("America/Havana");
 
-  const auto earliest = localInstant(havana, 2025y / 11 / 2, civilTime(0, 30),
-                                     nacar::Ambiguity::earliest);
-  const auto latest = localInstant(havana, 2025y / 11 / 2, civilTime(0, 30),
-                                   nacar::Ambiguity::latest);
-  const auto rejected = localInstant(havana, 2025y / 11 / 2, civilTime(0, 30),
-                                     nacar::Ambiguity::reject);
+  const auto earliest = havana.toInstant(
+      nacar::ToInstantInput{.date = 2025y / 11 / 2,
+                            .time = civilTime(0, 30),
+                            .ambiguity = nacar::Ambiguity::earliest});
+  const auto latest = havana.toInstant(
+      nacar::ToInstantInput{.date = 2025y / 11 / 2,
+                            .time = civilTime(0, 30),
+                            .ambiguity = nacar::Ambiguity::latest});
+  const auto rejected = havana.toInstant(
+      nacar::ToInstantInput{.date = 2025y / 11 / 2,
+                            .time = civilTime(0, 30),
+                            .ambiguity = nacar::Ambiguity::reject});
 
   REQUIRE(earliest.has_value());
   REQUIRE(latest.has_value());
@@ -464,5 +500,6 @@ TEST_CASE(
 
   CHECK(zone.dateOf(instantOf("2026-02-28T12:00:00Z")) == 2026y / 2 / 28);
   CHECK(zone.dateOf(instantOf("2026-03-01T04:00:00Z")) == 2026y / 2 / 28);
-  CHECK(zone.timeOf(instantOf("2026-03-01T04:00:00Z")).hours() == 23h);
+  CHECK(zone.timeOf(instantOf("2026-03-01T04:00:00Z")).hours() ==
+        std::chrono::hours{23});
 }
