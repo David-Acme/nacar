@@ -18,9 +18,6 @@ constexpr std::int64_t SECONDS_PER_HOUR = 3600;
 constexpr std::int64_t SECONDS_PER_DAY = 86400;
 constexpr std::int64_t HOURS_PER_DAY = 24;
 constexpr std::int64_t MAX_YEAR = 9999;
-constexpr std::int64_t DAYS_FROM_0000_03_01_TO_EPOCH = 719468;
-constexpr std::int64_t DAYS_PER_ERA = 146097;
-constexpr std::int64_t YEARS_PER_ERA = 400;
 
 std::int64_t floorDiv(std::int64_t value, std::int64_t divisor)
 {
@@ -61,21 +58,13 @@ Result<Instant> instantOfSeconds(std::int64_t seconds)
 
 CivilDate civilDateOf(std::int64_t localSeconds)
 {
-  const auto shifted =
-      floorDiv(localSeconds, SECONDS_PER_DAY) + DAYS_FROM_0000_03_01_TO_EPOCH;
-  const auto era = floorDiv(shifted, DAYS_PER_ERA);
-  const auto dayOfEra = shifted - era * DAYS_PER_ERA;
-  const auto yearOfEra =
-      (dayOfEra - dayOfEra / 1460 + dayOfEra / 36524 - dayOfEra / 146096) / 365;
-  const auto dayOfYear =
-      dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100);
-  const auto monthIndex = (5 * dayOfYear + 2) / 153;
-  const auto day = dayOfYear - (153 * monthIndex + 2) / 5 + 1;
-  const auto month = monthIndex < 10 ? monthIndex + 3 : monthIndex - 9;
-  const auto year = yearOfEra + era * YEARS_PER_ERA + (month <= 2 ? 1 : 0);
-  return CivilDate{std::chrono::year{static_cast<int>(year)},
-                   std::chrono::month{static_cast<unsigned>(month)},
-                   std::chrono::day{static_cast<unsigned>(day)}};
+  const auto days = floorDiv(localSeconds, SECONDS_PER_DAY);
+  if (days < floorDiv(FIRST_SUPPORTED_SECOND, SECONDS_PER_DAY) ||
+      days > floorDiv(LAST_SUPPORTED_SECOND, SECONDS_PER_DAY)) {
+    return CivilDate{};
+  }
+  return CivilDate{
+      std::chrono::sys_days{std::chrono::days{static_cast<int>(days)}}};
 }
 
 CivilTime civilTimeOf(std::int64_t localSeconds)

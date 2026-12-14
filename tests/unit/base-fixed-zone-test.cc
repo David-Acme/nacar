@@ -268,23 +268,40 @@ TEST_CASE(
   const auto ahead = nacar::test::FixedZone{std::chrono::minutes{330}};
   const auto behind = nacar::test::FixedZone{std::chrono::minutes{-1439}};
 
-  CHECK(utc.dateOf(largest) == std::chrono::year{292278994} / 8 / 17);
+  CHECK_FALSE(utc.dateOf(largest).ok());
   CHECK(utc.timeOf(largest).hours() == std::chrono::hours{7});
   CHECK(utc.timeOf(largest).minutes() == std::chrono::minutes{12});
-  CHECK(ahead.dateOf(largest) == std::chrono::year{292278994} / 8 / 17);
+  CHECK_FALSE(ahead.dateOf(largest).ok());
   CHECK(ahead.timeOf(largest).hours() == std::chrono::hours{12});
   CHECK(ahead.timeOf(largest).minutes() == std::chrono::minutes{42});
-  CHECK(behind.dateOf(largest) == std::chrono::year{292278994} / 8 / 16);
+  CHECK_FALSE(behind.dateOf(largest).ok());
   CHECK(behind.timeOf(largest).hours() == std::chrono::hours{7});
   CHECK(behind.timeOf(largest).minutes() == std::chrono::minutes{13});
-  CHECK(utc.dateOf(smallest) == std::chrono::year{-292275055} / 5 / 16);
+  CHECK_FALSE(utc.dateOf(smallest).ok());
   CHECK(utc.timeOf(smallest).hours() == std::chrono::hours{16});
   CHECK(utc.timeOf(smallest).minutes() == std::chrono::minutes{47});
   CHECK(ahead.timeOf(smallest).hours() == std::chrono::hours{22});
   CHECK(ahead.timeOf(smallest).minutes() == std::chrono::minutes{17});
-  CHECK(behind.dateOf(smallest) == std::chrono::year{-292275055} / 5 / 15);
+  CHECK_FALSE(behind.dateOf(smallest).ok());
   CHECK(behind.timeOf(smallest).hours() == std::chrono::hours{16});
   CHECK(behind.timeOf(smallest).minutes() == std::chrono::minutes{48});
+}
+
+TEST_CASE("FixedZone dateOf is not a valid date when the local date leaves "
+          "0000 to 9999")
+{
+  const auto utc = nacar::test::FixedZone{std::chrono::minutes{0}};
+  const auto ahead = nacar::test::FixedZone{std::chrono::minutes{120}};
+  const auto behind = nacar::test::FixedZone{std::chrono::minutes{-60}};
+  const auto far = nacar::instantFromEpochMs(
+      nacar::epochMs(instantOf("2026-06-15T00:00:00Z")) +
+      164LL * 146097 * 86400000LL);
+
+  CHECK(utc.dateOf(instantOf("0000-01-01T00:00:00Z")) == 0y / 1 / 1);
+  CHECK(utc.dateOf(instantOf("9999-12-31T12:00:00Z")) == 9999y / 12 / 31);
+  CHECK_FALSE(behind.dateOf(instantOf("0000-01-01T00:30:00Z")).ok());
+  CHECK_FALSE(ahead.dateOf(instantOf("9999-12-31T23:00:00Z")).ok());
+  CHECK_FALSE(utc.dateOf(far).ok());
 }
 
 TEST_CASE("FixedZone dateOf keeps February in the same calendar year")

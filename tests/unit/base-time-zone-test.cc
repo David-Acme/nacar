@@ -467,12 +467,34 @@ TEST_CASE("dateOf and timeOf handle the largest and smallest instants")
   const auto smallest =
       nacar::instantFromEpochMs(std::numeric_limits<std::int64_t>::min());
 
-  CHECK(zone.dateOf(largest) == std::chrono::year{292278994} / 8 / 17);
+  CHECK_FALSE(zone.dateOf(largest).ok());
   CHECK(zone.timeOf(largest).hours() == std::chrono::hours{2});
   CHECK(zone.timeOf(largest).minutes() == std::chrono::minutes{12});
-  CHECK(zone.dateOf(smallest) == std::chrono::year{-292275055} / 5 / 16);
+  CHECK_FALSE(zone.dateOf(smallest).ok());
   CHECK(zone.timeOf(smallest).hours() == std::chrono::hours{11});
   CHECK(zone.timeOf(smallest).minutes() == std::chrono::minutes{51});
+}
+
+TEST_CASE("dateOf is not a valid date when the local date leaves 0000 to 9999")
+{
+  const auto& utc = zoneNamed("Etc/UTC");
+  const auto& newYork = zoneNamed("America/New_York");
+  const auto& kiritimati = zoneNamed("Pacific/Kiritimati");
+  const auto far = nacar::instantFromEpochMs(
+      nacar::epochMs(instantOf("2026-06-15T00:00:00Z")) +
+      164LL * 146097 * 86400000LL);
+
+  CHECK(utc.dateOf(instantOf("0000-01-01T00:00:00Z")) == 0y / 1 / 1);
+  CHECK(utc.dateOf(instantOf("9999-12-31T12:00:00Z")) == 9999y / 12 / 31);
+  CHECK_FALSE(newYork.dateOf(instantOf("0000-01-01T00:30:00Z")).ok());
+  CHECK_FALSE(kiritimati.dateOf(instantOf("9999-12-31T11:00:00Z")).ok());
+  CHECK_FALSE(utc.dateOf(far).ok());
+  CHECK_FALSE(utc.dateOf(nacar::instantFromEpochMs(
+                             std::numeric_limits<std::int64_t>::max()))
+                  .ok());
+  CHECK_FALSE(utc.dateOf(nacar::instantFromEpochMs(
+                             std::numeric_limits<std::int64_t>::min()))
+                  .ok());
 }
 
 TEST_CASE("offsetAt uses the offset of the last supported instant past 9999")
