@@ -52,8 +52,9 @@ std::optional<int> readDigits(std::string_view text, std::size_t offset,
 
 bool hasLocalSeparators(std::string_view text)
 {
-  return text[4] == '-' && text[7] == '-' && text[10] == 'T' &&
-         text[13] == ':' && text[16] == ':';
+  return text[4] == '-' && text[7] == '-' &&
+         (text[10] == 'T' || text[10] == 't') && text[13] == ':' &&
+         text[16] == ':';
 }
 
 std::optional<int> readFractionMs(std::string_view& rest)
@@ -80,7 +81,7 @@ std::optional<int> readFractionMs(std::string_view& rest)
 
 std::optional<int> readOffsetMinutes(std::string_view rest)
 {
-  if (rest == "Z") {
+  if (rest == "Z" || rest == "z") {
     return 0;
   }
   if (rest.size() != OFFSET_LENGTH || (rest[0] != '+' && rest[0] != '-') ||

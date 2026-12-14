@@ -160,8 +160,39 @@ TEST_CASE("parseInstant rejects a wrong separator in any position")
 {
   const auto text = GENERATE(as<std::string_view>{}, "2026/12-14T15:30:00Z",
                              "2026-12/14T15:30:00Z", "2026-12-14 15:30:00Z",
-                             "2026-12-14T15-30:00Z", "2026-12-14T15:30-00Z",
-                             "2026-12-14t15:30:00Z");
+                             "2026-12-14T15-30:00Z", "2026-12-14T15:30-00Z");
+
+  const auto instant = nacar::parseInstant(text);
+
+  REQUIRE_FALSE(instant.has_value());
+  CHECK(nacar::is(instant.error(), nacar::time_errors::INVALID_INSTANT));
+}
+
+TEST_CASE("parseInstant accepts lower case t and z as RFC 3339 allows")
+{
+  const auto lower = nacar::parseInstant("2026-12-14t15:30:00z");
+  const auto upper = nacar::parseInstant("2026-12-14T15:30:00Z");
+
+  REQUIRE(lower.has_value());
+  REQUIRE(upper.has_value());
+  CHECK(nacar::epochMs(*lower) == nacar::epochMs(*upper));
+}
+
+TEST_CASE("parseInstant accepts a lower case t with a fraction and an offset")
+{
+  const auto lower = nacar::parseInstant("2026-12-14t15:30:00.5+01:00");
+  const auto upper = nacar::parseInstant("2026-12-14T14:30:00.500Z");
+
+  REQUIRE(lower.has_value());
+  REQUIRE(upper.has_value());
+  CHECK(nacar::epochMs(*lower) == nacar::epochMs(*upper));
+}
+
+TEST_CASE("parseInstant rejects any offset sign other than plus or minus")
+{
+  const auto sign = GENERATE(as<char>{}, '~', 'x', ' ', '0', '\0');
+  auto text = std::string{"2026-12-14T15:30:00+05:30"};
+  text[19] = sign;
 
   const auto instant = nacar::parseInstant(text);
 
