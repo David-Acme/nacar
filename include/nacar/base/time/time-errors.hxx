@@ -20,4 +20,17 @@ inline constexpr ErrorDefinition INVALID_INSTANT{
 inline constexpr ErrorDefinition INSTANT_OUT_OF_RANGE{
     .code = "time.instant-out-of-range",
     .message = "Instant outside the supported range 0000-01-01 to 9999-12-31"};
+
+inline constexpr ErrorDefinition
+    INVALID_TIME{.code = "time.invalid-time",
+                 .message = "Invalid time, expected HH:MM from 00:00 to 23:59"};
+
+inline constexpr ErrorDefinition
+    AMBIGUOUS_LOCAL_TIME{.code = "time.ambiguous-local-time",
+                         .message =
+                             "Local time repeated by a daylight saving change"};
+
+inline constexpr ErrorDefinition
+    UNKNOWN_TIME_ZONE{.code = "time.unknown-time-zone",
+                      .message = "Unknown IANA time zone name"};
 }
