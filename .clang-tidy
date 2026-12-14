@@ -35,6 +35,7 @@ CheckOptions:
   readability-identifier-naming.ConstexprVariableCase: UPPER_CASE
   readability-identifier-naming.GlobalConstantCase: UPPER_CASE
   readability-identifier-naming.NamespaceCase: lower_case
+  readability-identifier-naming.FunctionIgnoredRegexp: '^LLVMFuzzerTestOneInput$'
   cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor: true
   bugprone-easily-swappable-parameters.MinimumLength: 3
   bugprone-suspicious-stringview-data-usage.AllowedCallees: '::std::from_chars'

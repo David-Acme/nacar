@@ -74,6 +74,19 @@
       }
     },
     {
+      "name": "fuzz",
+      "inherits": "common",
+      "displayName": "clang Debug libFuzzer",
+      "toolchainFile": "${sourceDir}/build/conan-debug/conan_toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "NACAR_FUZZ": "ON",
+        "NACAR_SANITIZE": "address"
+      }
+    },
+    {
       "name": "release-base",
       "hidden": true,
       "inherits": "common",
@@ -125,6 +138,10 @@
       "configurePreset": "coverage"
     },
     {
+      "name": "fuzz",
+      "configurePreset": "fuzz"
+    },
+    {
       "name": "release",
       "configurePreset": "release"
     },
@@ -165,6 +182,13 @@
     {
       "name": "coverage",
       "configurePreset": "coverage",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "fuzz",
+      "configurePreset": "fuzz",
       "output": {
         "outputOnFailure": true
       }
