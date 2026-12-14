@@ -1,0 +1,110 @@
+# 0001. clang-tidy baseline and the [[nodiscard]] policy
+
+Status: accepted, 2026-12-14.
+
+## Context
+
+clang-tidy starts from zero diagnostics. Every check that is excluded or tuned
+needs a recorded reason, so that a future change to `.clang-tidy` has to answer
+the same question again. The checks not listed here are enabled as the
+`.clang-tidy` file has them.
+
+## Decision
+
+The repository `.clang-tidy` is the baseline. It enables `bugprone-*`,
+`cert-err33-c`, `clang-analyzer-*`, `concurrency-*`, `cppcoreguidelines-*`,
+`misc-*`, `modernize-*`, `performance-*`, `portability-*`, the readability
+checks listed there and `WarningsAsErrors: '*'`. The exclusions and tuned
+options below are the only changes.
+
+## cppcoreguidelines-avoid-magic-numbers (excluded)
+
+Render and SIMD code is full of layout and unit constants whose meaning is
+clear in context. Forcing named constants there hides the arithmetic. Reactivate
+it if the first full phase shows it is not needed.
+
+## cppcoreguidelines-pro-bounds-pointer-arithmetic (excluded)
+
+Rasterizers and batching code walk buffers with pointers on purpose. The check
+would force `std::span` rewrites in hot loops. Reactivate it if the hot loops
+do not need pointer walks.
+
+## cppcoreguidelines-avoid-const-or-ref-data-members (excluded)
+
+Dependencies are injected by reference, for example `EventRepository& events_`.
+The check would push authors to pointers, which can be null. A null
+dependency is worse than a reference that is always bound.
+
+## cppcoreguidelines-pro-bounds-avoid-unchecked-container-access (excluded)
+
+The check requires `.at()`, which throws, and exceptions are banned in the core.
+The hardened standard library mode, which is on in release builds too, checks
+`operator[]`.
+
+## misc-non-private-member-variables-in-classes (excluded)
+
+Plain data is a `struct`: parameter structs (C5), `ErrorDefinition`, `Error` and
+`FieldError` are aggregates with designated initializers. Classes keep their
+state private, so the check would only add noise. This exclusion is not argued
+in design section 4.3; it was added in this baseline.
+
+## modernize-use-trailing-return-type (excluded)
+
+The house style, inherited from Argus and expressed in `.clang-format`, uses
+leading return types. Design section 4.3 lists this exclusion without a reason;
+the reason recorded here is style consistency.
+
+## portability-avoid-pragma-once (excluded)
+
+`#pragma once` is kept, as in Argus. Every target compiler supports it.
+
+## modernize-use-nodiscard (excluded)
+
+See the [[nodiscard]] policy below. The check would require the attribute on
+every getter and every virtual function, which the policy forbids.
+
+## bugprone-easily-swappable-parameters.MinimumLength: 3 (tuned)
+
+The check flags three or more consecutive parameters of the same type, which is
+the case rule C5 turns into a parameter struct. Two-parameter functions are not
+flagged.
+
+## cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor: true (tuned)
+
+Interfaces such as `Clock` and `TimeZone` declare only `virtual ~Clock() =
+default;`, without the rule of five. The check would otherwise demand the whole
+set on every port.
+
+## bugprone-suspicious-stringview-data-usage.AllowedCallees: '::std::from_chars' (tuned)
+
+`std::from_chars` takes a complete range, so passing `string_view::data()` with
+the matching size is safe. Other callees are still checked.
+
+## misc-include-cleaner (enabled, observed behaviour)
+
+`misc-include-cleaner` is the automated include gate. In this repository it did
+not attribute the template argument in `std::chrono::floor<std::chrono::days>`
+to `<chrono>`, although `<chrono>` is included. The code uses
+`std::chrono::floor<std::chrono::sys_days::duration>` instead, which the check
+accepts and which names the same type.
+
+## readability-identifier-naming: enumerators in lowerCamelCase (tuned)
+
+Enumerators use lowerCamelCase, such as `Status::listening`, so that the same
+names appear in C++ and in `.nac`. This is decision 10 of design section 28;
+Argus does not fix it.
+
+## [[nodiscard]] policy
+
+- Functions never carry `[[nodiscard]]`, including methods and virtual
+  functions.
+- Types carry it. `tl::expected`, and therefore `nacar::Result<T>`, already
+  does. `nacar::Task` will carry it when it exists.
+- `modernize-use-nodiscard` stays disabled because it would demand the
+  attribute on functions.
+
+## Consequences
+
+Any new exclusion or tuned option is added here in the same change, with its
+reason. No `NOLINT` comments are added. A check that does not fit the code leads
+to a redesign or to a new decision in this folder.
