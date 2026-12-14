@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <memory>
 #include <nacar/base/error/error-definition.hxx>
+#include <nacar/base/error/result.hxx>
 #include <nacar/base/validate/rules.hxx>
 #include <nacar/base/validate/validate-errors.hxx>
 #include <nacar/base/validate/validate.hxx>
@@ -52,6 +53,13 @@ struct Raw
 {
   const char* text = nullptr;
 };
+
+template <typename T>
+std::vector<nacar::FieldError> failedFields(const nacar::Result<T>& result)
+{
+  REQUIRE_FALSE(result.has_value());
+  return result.error().fields;
+}
 
 template <typename Owner, typename Member, typename... Rules>
 concept CanFieldWith = requires(Member Owner::* member, Rules... rules) {
@@ -168,20 +176,20 @@ TEST_CASE("validate reports one error for each failing rule of a field")
 
   CHECK(check("abc").has_value());
   CHECK(
-      check("").error().fields ==
+      failedFields(check("")) ==
       std::vector<nacar::FieldError>{nacar::FieldError{.field = "name",
                                                        .rule = &errors::EMPTY},
                                      nacar::FieldError{.field = "name",
                                                        .rule =
                                                            &errors::BLANK}});
-  CHECK(check("   ").error().fields ==
+  CHECK(failedFields(check("   ")) ==
         std::vector<nacar::FieldError>{
             nacar::FieldError{.field = "name", .rule = &errors::BLANK}});
-  CHECK(check("abcd").error().fields ==
+  CHECK(failedFields(check("abcd")) ==
         std::vector<nacar::FieldError>{
             nacar::FieldError{.field = "name", .rule = &errors::TOO_LONG}});
   CHECK(
-      check("    ").error().fields ==
+      failedFields(check("    ")) ==
       std::vector<nacar::FieldError>{nacar::FieldError{.field = "name",
                                                        .rule = &errors::BLANK},
                                      nacar::FieldError{.field = "name",
@@ -198,7 +206,7 @@ TEST_CASE("validate checks a string_view member like a string")
       nacar::validate(View{.text = "x"},
                       nacar::field("text", &View::text, nacar::notEmpty()));
 
-  CHECK(empty.error().fields ==
+  CHECK(failedFields(empty) ==
         std::vector<nacar::FieldError>{
             nacar::FieldError{.field = "text", .rule = &errors::EMPTY}});
   CHECK(filled.has_value());
@@ -233,7 +241,7 @@ TEST_CASE("a present optional member is checked by every rule")
           nacar::FieldError{.field = "level", .rule = &errors::OUT_OF_RANGE}});
 }
 
-TEST_CASE("a present optional member with a valid value passes")
+TEST_CASE("a present optional member fails only when its value is invalid")
 {
   const auto longNickname =
       nacar::validate(Profile{.nickname = std::string{"abcd"}, .level = 5},
@@ -248,7 +256,7 @@ TEST_CASE("a present optional member with a valid value passes")
                       nacar::field("level", &Profile::level,
                                    nacar::range(1, 10)));
 
-  CHECK(longNickname.error().fields ==
+  CHECK(failedFields(longNickname) ==
         std::vector<nacar::FieldError>{
             nacar::FieldError{.field = "nickname", .rule = &errors::TOO_LONG}});
   CHECK(valid.has_value());
