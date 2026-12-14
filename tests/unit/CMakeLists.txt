@@ -10,3 +10,5 @@ target_compile_definitions(nacar-test-capi PRIVATE
   NACAR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
   NACAR_VERSION_MINOR=${PROJECT_VERSION_MINOR}
   NACAR_VERSION_PATCH=${PROJECT_VERSION_PATCH})
+nacar_unit_test(NAME tools SOURCES tools-source-scanner-test.cc tools-banned-gate-test.cc tools-comments-gate-test.cc tools-layout-gate-test.cc tools-file-tree-test.cc tools-tree-gate-test.cc DEPENDS nacar::tools-gates)
+target_include_directories(nacar-test-tools PRIVATE ${PROJECT_SOURCE_DIR}/tools)

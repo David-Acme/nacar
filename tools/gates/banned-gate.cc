@@ -1,0 +1,446 @@
+#include "banned-gate.hxx"
+
+#include "source-files.hxx"
+#include "source-scanner.hxx"
+#include "violation.hxx"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace nacar::gates
+{
+namespace
+{
+constexpr auto BANNED_IDENTIFIERS =
+    std::array<std::string_view, 30>{"throw",        "try",      "catch",
+                                     "dynamic_cast", "typeid",   "goto",
+                                     "NULL",         "rand",     "srand",
+                                     "time_t",       "mktime",   "strftime",
+                                     "char8_t",      "printf",   "fprintf",
+                                     "sprintf",      "snprintf", "vprintf",
+                                     "vfprintf",     "vsprintf", "vsnprintf",
+                                     "wprintf",      "fwprintf", "swprintf",
+                                     "scanf",        "fscanf",   "sscanf",
+                                     "vscanf",       "vfscanf",  "vsscanf"};
+constexpr auto UTF16_IDENTIFIERS =
+    std::array<std::string_view, 3>{"char16_t", "u16string", "u16string_view"};
+constexpr auto STD_BANNED_NAMES =
+    std::array<std::string_view, 6>{"bind",   "endl",  "regex",
+                                    "future", "async", "tm"};
+constexpr auto RETURN_LIKE =
+    std::array<std::string_view, 15>{"return",   "co_return", "co_yield",
+                                     "co_await", "throw",     "case",
+                                     "else",     "do",        "not",
+                                     "and",      "or",        "delete",
+                                     "new",      "sizeof",    "typedef"};
+constexpr auto EXPRESSION_KEYWORDS =
+    std::array<std::string_view, 11>{"return",   "co_return", "co_yield",
+                                     "co_await", "throw",     "case",
+                                     "else",     "do",        "not",
+                                     "and",      "or"};
+constexpr auto BUILTIN_TYPES =
+    std::array<std::string_view, 14>{"bool",     "char",    "char32_t",
+                                     "double",   "float",   "int",
+                                     "long",     "short",   "signed",
+                                     "unsigned", "void",    "wchar_t",
+                                     "const",    "volatile"};
+constexpr auto NON_CAST_FOLLOWERS =
+    std::array<std::string_view, 10>{"const",    "volatile", "noexcept",
+                                     "mutable",  "override", "final",
+                                     "requires", "throw",    "if",
+                                     "else"};
+constexpr auto FOLLOWING_PUNCTUATORS =
+    std::array<std::string_view, 7>{"(", "*", "&", "+", "-", "!", "~"};
+constexpr auto FORBIDDEN_LOCALTIME = std::string_view{"localtime"};
+constexpr auto FORBIDDEN_GMTIME = std::string_view{"gmtime"};
+constexpr auto NACAR_PREFIX = std::string_view{"NACAR_"};
+constexpr auto INCLUDE_IOSTREAM = std::string_view{"<iostream>"};
+constexpr auto SYSTEM_CLOCK_FILE =
+    std::string_view{"src/base/time/system-clock.cc"};
+
+bool contains(const auto& names, std::string_view text)
+{
+  return std::ranges::find(names, text) != names.end();
+}
+
+bool isBuiltinType(std::string_view text)
+{
+  return contains(BUILTIN_TYPES, text);
+}
+
+class BannedChecker
+{
+public:
+  BannedChecker(std::string_view path, std::vector<Token> tokens)
+      : path_{path}, tokens_{std::move(tokens)}
+  {
+  }
+
+  std::vector<Violation> run()
+  {
+    for (auto index = std::size_t{0}; index < tokens_.size(); ++index) {
+      if (startsDirective(index)) {
+        checkDirective(index);
+      }
+      checkToken(index);
+    }
+    closeConditionals();
+    return violations_;
+  }
+
+private:
+  std::string_view textAt(std::size_t index) const
+  {
+    return tokens_[index].text;
+  }
+
+  bool isPunctuator(std::size_t index, std::string_view text) const
+  {
+    return index < tokens_.size() &&
+           tokens_[index].kind == TokenKind::punctuator &&
+           tokens_[index].text == text;
+  }
+
+  bool isIdentifier(std::size_t index, std::string_view text) const
+  {
+    return index < tokens_.size() &&
+           tokens_[index].kind == TokenKind::identifier &&
+           tokens_[index].text == text;
+  }
+
+  bool startsDirective(std::size_t index) const
+  {
+    if (!isPunctuator(index, "#")) {
+      return false;
+    }
+    return index == 0 || tokens_[index - 1].kind == TokenKind::endOfLine;
+  }
+
+  std::size_t lineAt(std::size_t index) const { return tokens_[index].line; }
+
+  void report(std::size_t index, std::string message)
+  {
+    violations_.push_back(Violation{.path = std::string{path_},
+                                    .line = lineAt(index),
+                                    .message = std::move(message)});
+  }
+
+  bool isCFile() const { return endsWith(path_, ".c"); }
+
+  bool isNacarHeader() const { return path_ == "include/nacar/nacar.h"; }
+
+  bool allowedCondition(std::string_view name) const
+  {
+    return startsWith(name, NACAR_PREFIX) ||
+           (isNacarHeader() && (name == "__cplusplus" || name == "_WIN32"));
+  }
+
+  void checkToken(std::size_t index)
+  {
+    const auto& token = tokens_[index];
+    if (token.kind == TokenKind::punctuator && token.text == "[" &&
+        !isCFile()) {
+      checkCArray(index);
+    }
+    if (token.kind == TokenKind::punctuator && token.text == "(" &&
+        !isCFile()) {
+      checkCast(index);
+    }
+    if (token.kind != TokenKind::identifier) {
+      return;
+    }
+    const auto text = std::string_view{token.text};
+    if (contains(BANNED_IDENTIFIERS, text)) {
+      report(index, std::string{text} + " is not allowed");
+    }
+    if (startsWith(text, FORBIDDEN_LOCALTIME) ||
+        startsWith(text, FORBIDDEN_GMTIME)) {
+      report(index,
+             std::string{text} + " is not allowed; use nacar::base time");
+    }
+    checkNewDelete(index);
+    if (text == "typedef" && !isCFile()) {
+      report(index, "typedef is not allowed; use using");
+    }
+    checkLiteralPrefix(index);
+    if (contains(UTF16_IDENTIFIERS, text) && !endsWith(path_, "-windows.cc")) {
+      report(index, std::string{text} + " is only allowed in Windows sources");
+    }
+    checkTestsOnly(index);
+    checkSystemClock(index);
+    checkStdName(index);
+    if (text == "tm" && isIdentifier(index - 1, "struct")) {
+      report(index, "struct tm is not allowed; use nacar::base time");
+    }
+  }
+
+  void checkNewDelete(std::size_t index)
+  {
+    const auto text = textAt(index);
+    const auto operatorBefore =
+        index > 0 && isIdentifier(index - 1, "operator");
+    if (text == "new" && !operatorBefore) {
+      report(index, "new is not allowed; use std::unique_ptr or handles");
+    }
+    if (text == "delete" && !operatorBefore &&
+        (index == 0 || !isPunctuator(index - 1, "="))) {
+      report(index, "delete is not allowed; use std::unique_ptr or handles");
+    }
+  }
+
+  void checkLiteralPrefix(std::size_t index)
+  {
+    const auto text = textAt(index);
+    const auto literalNext = index + 1 < tokens_.size() &&
+                             tokens_[index + 1].kind == TokenKind::literal;
+    if (!literalNext) {
+      return;
+    }
+    if ((text == "u8" || text == "u8R") && startsWith(path_, "include/")) {
+      report(index, "u8 literals are not allowed in the public API");
+    }
+    if ((text == "u" || text == "uR") && !endsWith(path_, "-windows.cc")) {
+      report(index, "UTF-16 literals are only allowed in Windows sources");
+    }
+  }
+
+  void checkTestsOnly(std::size_t index)
+  {
+    const auto text = textAt(index);
+    if (startsWith(path_, "tests/") &&
+        (text == "sleep_for" || text == "sleep_until")) {
+      report(index, std::string{text} + " is not allowed in tests");
+    }
+  }
+
+  void checkSystemClock(std::size_t index)
+  {
+    if (textAt(index) != "system_clock" || !isPunctuator(index + 1, ":") ||
+        !isPunctuator(index + 2, ":") || !isIdentifier(index + 3, "now")) {
+      return;
+    }
+    if (path_ != SYSTEM_CLOCK_FILE) {
+      report(index, "system_clock::now is only allowed in SystemClock");
+    }
+  }
+
+  void checkStdName(std::size_t index)
+  {
+    if (textAt(index) != "std" || !isPunctuator(index + 1, ":") ||
+        !isPunctuator(index + 2, ":") || index + 3 >= tokens_.size()) {
+      return;
+    }
+    const auto name = textAt(index + 3);
+    if (contains(STD_BANNED_NAMES, name)) {
+      report(index, "std::" + std::string{name} + " is not allowed");
+    }
+  }
+
+  void checkCArray(std::size_t index)
+  {
+    if (index == 0 || tokens_[index - 1].kind != TokenKind::identifier) {
+      return;
+    }
+    const auto name = tokens_[index - 1].text;
+    if (contains(RETURN_LIKE, name) || name == "operator" || name == "auto") {
+      return;
+    }
+    if (isBuiltinType(name)) {
+      report(index, "C arrays are not allowed; use std::array");
+      return;
+    }
+    if (index < 2 || tokens_[index - 2].kind != TokenKind::identifier ||
+        contains(RETURN_LIKE, tokens_[index - 2].text)) {
+      return;
+    }
+    report(index, "C arrays are not allowed; use std::array");
+  }
+
+  void checkCast(std::size_t index)
+  {
+    if (index > 0 && tokens_[index - 1].kind == TokenKind::identifier &&
+        !contains(EXPRESSION_KEYWORDS, tokens_[index - 1].text)) {
+      return;
+    }
+    auto close = index + 1;
+    auto builtin = false;
+    while (close < tokens_.size() && !isPunctuator(close, ")")) {
+      const auto& token = tokens_[close];
+      if (token.kind == TokenKind::identifier) {
+        builtin = builtin || isBuiltinType(token.text);
+      }
+      else if (token.kind != TokenKind::punctuator ||
+               (token.text != ":" && token.text != "*" && token.text != "&")) {
+        return;
+      }
+      ++close;
+    }
+    if (close >= tokens_.size() || close == index + 1 ||
+        close + 1 >= tokens_.size()) {
+      return;
+    }
+    const auto next = close + 1;
+    const auto& follower = tokens_[next];
+    const auto typeFollower = follower.kind == TokenKind::identifier
+                                  ? !contains(NON_CAST_FOLLOWERS, follower.text)
+                                  : follower.kind == TokenKind::number ||
+                                        follower.kind == TokenKind::literal;
+    const auto unaryFollower = builtin &&
+                               follower.kind == TokenKind::punctuator &&
+                               contains(FOLLOWING_PUNCTUATORS, follower.text) &&
+                               !isPunctuator(next + 1, ">");
+    if (typeFollower || unaryFollower) {
+      report(index, "C-style casts are not allowed; use static_cast");
+    }
+  }
+
+  void checkDirective(std::size_t index)
+  {
+    auto end = index + 1;
+    while (end < tokens_.size() && tokens_[end].kind != TokenKind::endOfLine) {
+      ++end;
+    }
+    if (index + 1 >= end) {
+      return;
+    }
+    if (tokens_[index + 1].kind != TokenKind::identifier) {
+      report(index, "preprocessor directive not allowed");
+      return;
+    }
+    const auto name = tokens_[index + 1].text;
+    if (name == "include") {
+      checkInclude(index, end);
+    }
+    else if (name == "pragma") {
+      if (index + 2 >= end || tokens_[index + 2].text != "once") {
+        report(index, "only #pragma once is allowed");
+      }
+    }
+    else if (name == "define" || name == "undef") {
+      checkMacroName(index, end);
+    }
+    else if (name == "if" || name == "ifdef" || name == "ifndef" ||
+             name == "elif") {
+      checkConditional(index, end, name);
+    }
+    else if (name == "else" || name == "endif") {
+      checkBranchEnd(index, name);
+    }
+    else {
+      report(index, "preprocessor directive not allowed");
+    }
+  }
+
+  void checkInclude(std::size_t index, std::size_t end)
+  {
+    auto header = std::string{};
+    for (auto cursor = index + 2; cursor < end; ++cursor) {
+      header += tokens_[cursor].text;
+    }
+    if (header == INCLUDE_IOSTREAM) {
+      report(index, "<iostream> is not allowed");
+    }
+  }
+
+  void checkMacroName(std::size_t index, std::size_t end)
+  {
+    if (index + 2 >= end || tokens_[index + 2].kind != TokenKind::identifier ||
+        !startsWith(tokens_[index + 2].text, NACAR_PREFIX)) {
+      report(index, "macros are not allowed except NACAR_ names");
+    }
+  }
+
+  bool conditionAllowed(std::size_t index, std::size_t end,
+                        std::string_view name)
+  {
+    if (name == "ifdef" || name == "ifndef") {
+      return index + 2 < end &&
+             tokens_[index + 2].kind == TokenKind::identifier &&
+             allowedCondition(tokens_[index + 2].text);
+    }
+    auto identifiers = std::size_t{0};
+    for (auto cursor = index + 2; cursor < end; ++cursor) {
+      if (tokens_[cursor].kind != TokenKind::identifier ||
+          tokens_[cursor].text == "defined") {
+        continue;
+      }
+      ++identifiers;
+      if (!allowedCondition(tokens_[cursor].text)) {
+        return false;
+      }
+    }
+    return identifiers > 0;
+  }
+
+  void checkConditional(std::size_t index, std::size_t end,
+                        std::string_view name)
+  {
+    const auto allowed = conditionAllowed(index, end, name);
+    if (name == "elif") {
+      if (conditionals_.empty()) {
+        report(index, "#elif without #if");
+      }
+      else if (!allowed) {
+        report(index, "conditionals are only allowed on NACAR_ macros");
+      }
+      return;
+    }
+    conditionals_.push_back(Conditional{.allowed = allowed, .index = index});
+    if (!allowed) {
+      report(index, "conditionals are only allowed on NACAR_ macros");
+    }
+  }
+
+  void checkBranchEnd(std::size_t index, std::string_view name)
+  {
+    if (conditionals_.empty()) {
+      report(index, "#" + std::string{name} + " without #if");
+      return;
+    }
+    if (name == "endif") {
+      conditionals_.pop_back();
+    }
+  }
+
+  void closeConditionals()
+  {
+    for (const auto& conditional : conditionals_) {
+      if (conditional.allowed) {
+        report(conditional.index, "conditional without #endif");
+      }
+    }
+  }
+
+  struct Conditional
+  {
+    bool allowed = false;
+    std::size_t index = 0;
+  };
+
+  std::string_view path_;
+  std::vector<Token> tokens_;
+  std::vector<Violation> violations_;
+  std::vector<Conditional> conditionals_;
+};
+}
+
+std::vector<Violation> checkBanned(std::string_view path, std::string_view text)
+{
+  if (!isCppPath(path) || endsWith(path, ".in")) {
+    return {};
+  }
+  auto scanned = scanSource(text);
+  if (!scanned) {
+    return {
+        Violation{.path = std::string{path},
+                  .line = errorLine(scanned.error()),
+                  .message = std::string{scanned.error().definition->message}}};
+  }
+  return BannedChecker{path, tokenize(scanned->code)}.run();
+}
+}

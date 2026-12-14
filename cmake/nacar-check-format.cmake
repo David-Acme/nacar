@@ -1,0 +1,27 @@
+if(NOT DEFINED CLANG_FORMAT)
+  message(FATAL_ERROR "CLANG_FORMAT is not set")
+endif()
+if(NOT DEFINED ROOT)
+  message(FATAL_ERROR "ROOT is not set")
+endif()
+file(GLOB_RECURSE NACAR_FORMAT_CANDIDATES LIST_DIRECTORIES false
+  "${ROOT}/*.c" "${ROOT}/*.cc" "${ROOT}/*.h" "${ROOT}/*.hxx")
+set(NACAR_FORMAT_FILES)
+foreach(NACAR_FORMAT_FILE IN LISTS NACAR_FORMAT_CANDIDATES)
+  file(RELATIVE_PATH NACAR_FORMAT_RELATIVE "${ROOT}" "${NACAR_FORMAT_FILE}")
+  if(NOT NACAR_FORMAT_RELATIVE MATCHES "^(build|tests/gates|\\.git)/")
+    list(APPEND NACAR_FORMAT_FILES "${NACAR_FORMAT_FILE}")
+  endif()
+endforeach()
+list(LENGTH NACAR_FORMAT_FILES NACAR_FORMAT_COUNT)
+if(NACAR_FORMAT_COUNT EQUAL 0)
+  message(FATAL_ERROR "no C or C++ files found under ${ROOT}")
+endif()
+execute_process(
+  COMMAND "${CLANG_FORMAT}" --dry-run -Werror ${NACAR_FORMAT_FILES}
+  RESULT_VARIABLE NACAR_FORMAT_RESULT
+  ERROR_VARIABLE NACAR_FORMAT_ERROR)
+if(NOT NACAR_FORMAT_RESULT EQUAL 0)
+  message(FATAL_ERROR "clang-format reports differences:\n${NACAR_FORMAT_ERROR}")
+endif()
+message(STATUS "clang-format clean: ${NACAR_FORMAT_COUNT} files")

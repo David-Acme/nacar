@@ -1,0 +1,1 @@
+auto t = typeid(int);

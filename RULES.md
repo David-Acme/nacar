@@ -96,8 +96,9 @@ Checked by review and by clang-tidy where a check exists.
 - `std::chrono::system_clock::now()` outside `SystemClock`.
 - Preprocessor conditionals (`#if`, `#ifdef`, `#ifndef`, `#elif`, `#else`,
   `#endif`) and `#define`, except: `NACAR_` platform and export macros and
-  their guards, the `#ifdef __cplusplus` / `extern "C"` block in
-  `include/nacar/nacar.h`, and Catch2 macros in `tests/`. `#pragma once` and
+  their guards, the `_WIN32` test that selects `NACAR_API` and the
+  `#ifdef __cplusplus` / `extern "C"` block in `include/nacar/nacar.h`, and
+  Catch2 macros in `tests/`. `#pragma once` and
   `#include` are always allowed.
 - Platform-specific code lives in separate files, not in `#ifdef` blocks:
   `*-linux.cc`, `*-windows.cc`, `*-apple.cc`. CMake selects the file for the
