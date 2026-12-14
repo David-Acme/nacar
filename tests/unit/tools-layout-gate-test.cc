@@ -10,25 +10,27 @@ namespace
 using nacar::gates::checkLayout;
 using nacar::gates::Violation;
 
-std::vector<Violation> check(std::string_view path, std::string_view text = "#pragma once\n")
+std::vector<Violation> check(std::string_view path,
+                             std::string_view text = "#pragma once\n")
 {
   return checkLayout(path, text);
 }
 
-std::size_t countOf(std::string_view path, std::string_view text = "#pragma once\n")
+std::size_t countOf(std::string_view path,
+                    std::string_view text = "#pragma once\n")
 {
   return check(path, text).size();
 }
 
 constexpr auto DIRECTORY_MESSAGE =
     "directory name not allowed (scripts, utils, util, common, helpers, misc)";
-constexpr auto ROOT_MESSAGE =
-    "C or C++ file outside include, src, tests, tools, plugins, hosts or examples";
+constexpr auto ROOT_MESSAGE = "C or C++ file outside include, src, tests, "
+                              "tools, plugins, hosts or examples";
 constexpr auto KEBAB_MESSAGE = "file name must be kebab-case";
 constexpr auto UNIT_MESSAGE = "unit test file name must end in -test.cc";
 constexpr auto PRAGMA_MESSAGE = "header must start with #pragma once";
-constexpr auto MARKDOWN_MESSAGE =
-    "markdown is only allowed under docs/ or as README.md, RULES.md or CONTEXT.md";
+constexpr auto MARKDOWN_MESSAGE = "markdown is only allowed under docs/ or as "
+                                  "README.md, RULES.md or CONTEXT.md";
 }
 
 TEST_CASE("a file in a banned directory name is reported without a line")
@@ -36,12 +38,15 @@ TEST_CASE("a file in a banned directory name is reported without a line")
   const auto violations = check("src/utils/a.cc", "int a;\n");
 
   REQUIRE(violations.size() == 1);
-  CHECK(violations.front() == Violation{.path = "src/utils/a.cc", .line = 0, .message = DIRECTORY_MESSAGE});
+  CHECK(violations.front() == Violation{.path = "src/utils/a.cc",
+                                        .line = 0,
+                                        .message = DIRECTORY_MESSAGE});
 }
 
 TEST_CASE("every banned directory name is reported")
 {
-  for (const auto name : {"scripts", "utils", "util", "common", "helpers", "misc"}) {
+  for (const auto name :
+       {"scripts", "utils", "util", "common", "helpers", "misc"}) {
     const auto path = std::string{"tools/"} + name + "/a.cc";
     CHECK(countOf(path, "int a;\n") >= 1);
   }
@@ -58,7 +63,8 @@ TEST_CASE("a C or C++ file outside the allowed roots is reported")
 
 TEST_CASE("each allowed root accepts C++ files")
 {
-  for (const auto root : {"include/", "src/", "tests/", "tools/", "plugins/", "hosts/", "examples/"}) {
+  for (const auto root : {"include/", "src/", "tests/", "tools/", "plugins/",
+                          "hosts/", "examples/"}) {
     CHECK(countOf(std::string{root} + "a.cc", "int a;\n") == 0);
   }
 }
@@ -71,7 +77,8 @@ TEST_CASE("a kebab-case file name is accepted")
 
 TEST_CASE("a file name that is not kebab-case is reported")
 {
-  for (const auto path : {"src/Bad.cc", "src/a_b.cc", "src/a--b.cc", "src/-a.cc", "src/a-.cc", "src/a b.cc"}) {
+  for (const auto path : {"src/Bad.cc", "src/a_b.cc", "src/a--b.cc",
+                          "src/-a.cc", "src/a-.cc", "src/a b.cc"}) {
     const auto violations = check(path, "int a;\n");
     REQUIRE(!violations.empty());
     CHECK(violations.front().message == KEBAB_MESSAGE);
@@ -156,4 +163,33 @@ TEST_CASE("a CMake file is not checked by the layout gate")
 {
   CHECK(countOf("CMakeLists.txt", "set(A 1)\n") == 0);
   CHECK(countOf("cmake/nacar-x.cmake", "set(A 1)\n") == 0);
+}
+
+TEST_CASE("a kebab-case name rejects bytes after z")
+{
+  CHECK(countOf("src/a{b.cc", "int a;\n") >= 1);
+  CHECK(countOf("src/a\xC3\xA9.cc", "int a;\n") >= 1);
+}
+
+TEST_CASE("a header of only blank lines has no pragma once")
+{
+  const auto violations = check("src/a.hxx", "\n\n");
+
+  REQUIRE(violations.size() == 1);
+  CHECK(violations.front().message == PRAGMA_MESSAGE);
+}
+
+TEST_CASE("a header that starts with another directive has no pragma once")
+{
+  CHECK(countOf("src/a.hxx", "#define A 1\n") == 1);
+}
+
+TEST_CASE("a header with an unknown pragma word has no pragma once")
+{
+  CHECK(countOf("src/a.hxx", "#pragma twice\n") == 1);
+}
+
+TEST_CASE("a header that is only a pragma keyword has no pragma once")
+{
+  CHECK(countOf("src/a.hxx", "#pragma") == 1);
 }

@@ -1,6 +1,9 @@
 #include "layout-gate.hxx"
+
 #include "source-files.hxx"
 #include "source-scanner.hxx"
+#include "violation.hxx"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -13,12 +16,14 @@ namespace nacar::gates
 {
 namespace
 {
-constexpr auto ALLOWED_ROOTS = std::array<std::string_view, 7>{
-    "include/", "src/", "tests/", "tools/", "plugins/", "hosts/", "examples/"};
-constexpr auto BANNED_DIRECTORIES = std::array<std::string_view, 6>{
-    "scripts", "utils", "util", "common", "helpers", "misc"};
-constexpr auto ROOT_MARKDOWN = std::array<std::string_view, 3>{
-    "README.md", "RULES.md", "CONTEXT.md"};
+constexpr auto ALLOWED_ROOTS =
+    std::array<std::string_view, 7>{"include/", "src/",   "tests/",   "tools/",
+                                    "plugins/", "hosts/", "examples/"};
+constexpr auto BANNED_DIRECTORIES =
+    std::array<std::string_view, 6>{"scripts", "utils",   "util",
+                                    "common",  "helpers", "misc"};
+constexpr auto ROOT_MARKDOWN =
+    std::array<std::string_view, 3>{"README.md", "RULES.md", "CONTEXT.md"};
 constexpr auto HXX_IN_SUFFIX = std::string_view{".hxx.in"};
 constexpr auto NACAR_HEADER = std::string_view{"include/nacar/nacar.h"};
 
@@ -95,15 +100,18 @@ std::vector<Violation> checkLayout(std::string_view path, std::string_view text)
 {
   auto violations = std::vector<Violation>{};
   const auto add = [&violations, path](std::string message) {
-    violations.push_back(
-        Violation{.path = std::string{path}, .line = 0, .message = std::move(message)});
+    violations.push_back(Violation{.path = std::string{path},
+                                   .line = 0,
+                                   .message = std::move(message)});
   };
   if (hasBannedDirectory(path)) {
-    add("directory name not allowed (scripts, utils, util, common, helpers, misc)");
+    add("directory name not allowed (scripts, utils, util, common, helpers, "
+        "misc)");
   }
   if (isCppPath(path)) {
     if (!inAllowedRoot(path)) {
-      add("C or C++ file outside include, src, tests, tools, plugins, hosts or examples");
+      add("C or C++ file outside include, src, tests, tools, plugins, hosts or "
+          "examples");
     }
     if (!isKebabCase(stemOf(baseName(path)))) {
       add("file name must be kebab-case");
@@ -111,7 +119,8 @@ std::vector<Violation> checkLayout(std::string_view path, std::string_view text)
     if (startsWith(path, "tests/unit/") && !endsWith(path, "-test.cc")) {
       add("unit test file name must end in -test.cc");
     }
-    if (!endsWith(path, ".hxx.in") && (endsWith(path, ".hxx") || endsWith(path, ".h")) &&
+    if (!endsWith(path, ".hxx.in") &&
+        (endsWith(path, ".hxx") || endsWith(path, ".h")) &&
         path != NACAR_HEADER) {
       const auto scanned = scanSource(text);
       if (scanned && !startsWithPragmaOnce(tokenize(scanned->code))) {
@@ -121,7 +130,8 @@ std::vector<Violation> checkLayout(std::string_view path, std::string_view text)
   }
   if (endsWith(path, ".md") && !startsWith(path, "docs/") &&
       !contains(ROOT_MARKDOWN, path)) {
-    add("markdown is only allowed under docs/ or as README.md, RULES.md or CONTEXT.md");
+    add("markdown is only allowed under docs/ or as README.md, RULES.md or "
+        "CONTEXT.md");
   }
   return violations;
 }

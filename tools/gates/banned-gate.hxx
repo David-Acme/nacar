@@ -1,8 +1,9 @@
 #pragma once
 
+#include "violation.hxx"
+
 #include <string_view>
 #include <vector>
-#include "violation.hxx"
 
 namespace nacar::gates
 {

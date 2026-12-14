@@ -3,16 +3,14 @@
 #include <gates/comments-gate.hxx>
 #include <gates/source-scanner.hxx>
 #include <gates/violation.hxx>
-#include <nacar/base/error/result.hxx>
-#include <string>
 #include <string_view>
 #include <vector>
 
 namespace
 {
-using nacar::gates::Comment;
 using nacar::gates::checkComments;
 using nacar::gates::cmakeComments;
+using nacar::gates::Comment;
 using nacar::gates::Violation;
 
 std::size_t countOf(std::string_view path, std::string_view text)
@@ -28,12 +26,14 @@ TEST_CASE("a C++ line comment is reported on its line")
   REQUIRE(violations.size() == 1);
   CHECK(violations.front().path == "src/a.cc");
   CHECK(violations.front().line == 2);
-  CHECK(violations.front().message == "comment not allowed; documentation lives in docs/");
+  CHECK(violations.front().message ==
+        "comment not allowed; documentation lives in docs/");
 }
 
 TEST_CASE("every C++ comment is reported, block comments by their first line")
 {
-  const auto violations = checkComments("include/nacar/a.hxx", "/* a\n b */ int x; // c\n");
+  const auto violations =
+      checkComments("include/nacar/a.hxx", "/* a\n b */ int x; // c\n");
 
   REQUIRE(violations.size() == 2);
   CHECK(violations[0].line == 1);
@@ -49,7 +49,8 @@ TEST_CASE("C and header and template files are checked as C++")
 
 TEST_CASE("comment markers inside literals are not comments")
 {
-  CHECK(countOf("src/a.cc", "auto s = \"// x\";\nauto r = R\"(/* y */)\";\n") == 0);
+  CHECK(countOf("src/a.cc", "auto s = \"// x\";\nauto r = R\"(/* y */)\";\n") ==
+        0);
 }
 
 TEST_CASE("a scan failure is reported with its line")
@@ -69,7 +70,8 @@ TEST_CASE("files that are neither C++ nor CMake are not checked")
 
 TEST_CASE("a hash comment in CMake is reported on its line")
 {
-  const auto violations = checkComments("CMakeLists.txt", "project(a)\nset(A 1) # note\n");
+  const auto violations =
+      checkComments("CMakeLists.txt", "project(a)\nset(A 1) # note\n");
 
   REQUIRE(violations.size() == 1);
   CHECK(violations.front().path == "CMakeLists.txt");
@@ -93,12 +95,15 @@ TEST_CASE("an escaped quote in a CMake argument keeps the argument open")
 
 TEST_CASE("a quoted CMake argument may span lines and keeps counting lines")
 {
-  CHECK(cmakeComments("set(A \"a\n#b\")\n# c\n") == std::vector<Comment>{Comment{.line = 3, .endLine = 3}});
+  CHECK(cmakeComments("set(A \"a\n#b\")\n# c\n") ==
+        std::vector<Comment>{Comment{.line = 3, .endLine = 3}});
 }
 
-TEST_CASE("an escaped newline inside a quoted CMake argument keeps counting lines")
+TEST_CASE(
+    "an escaped newline inside a quoted CMake argument keeps counting lines")
 {
-  CHECK(cmakeComments("set(A \"a\\\n#b\")\n# c\n") == std::vector<Comment>{Comment{.line = 3, .endLine = 3}});
+  CHECK(cmakeComments("set(A \"a\\\n#b\")\n# c\n") ==
+        std::vector<Comment>{Comment{.line = 3, .endLine = 3}});
 }
 
 TEST_CASE("a quoted CMake argument that ends the file is not a comment")
@@ -168,7 +173,8 @@ TEST_CASE("an escaped newline in an unquoted CMake argument joins lines")
 
 TEST_CASE("a clean CMake file has no comments")
 {
-  CHECK(countOf("CMakeLists.txt", "project(nacar VERSION 0.1.0)\nset(A \"#x\")\n") == 0);
+  CHECK(countOf("CMakeLists.txt",
+                "project(nacar VERSION 0.1.0)\nset(A \"#x\")\n") == 0);
 }
 
 TEST_CASE("comments are reported with the violation path")
@@ -176,7 +182,22 @@ TEST_CASE("comments are reported with the violation path")
   const auto violations = checkComments("tools/gates/main.cc", "// x\n");
 
   REQUIRE(violations.size() == 1);
-  CHECK(violations.front() == Violation{.path = "tools/gates/main.cc",
-                                        .line = 1,
-                                        .message = "comment not allowed; documentation lives in docs/"});
+  CHECK(violations.front() ==
+        Violation{.path = "tools/gates/main.cc",
+                  .line = 1,
+                  .message =
+                      "comment not allowed; documentation lives in docs/"});
+}
+
+TEST_CASE("a hash at the end of a CMake file is an empty comment")
+{
+  CHECK(cmakeComments("#") ==
+        std::vector<Comment>{Comment{.line = 1, .endLine = 1}});
+}
+
+TEST_CASE(
+    "a CMake bracket opener at the end of a file is not a bracket argument")
+{
+  CHECK(cmakeComments("set(A [=").empty());
+  CHECK(cmakeComments("[=").empty());
 }

@@ -1,12 +1,18 @@
 #include "source-scanner.hxx"
+
 #include "gate-errors.hxx"
+
 #include <algorithm>
 #include <array>
 #include <charconv>
 #include <cstddef>
+#include <cstdint>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <string>
 #include <string_view>
+#include <system_error>
+#include <tl/expected.hpp>
 #include <vector>
 
 namespace nacar::gates
@@ -21,7 +27,12 @@ constexpr auto RAW_PREFIXES =
 constexpr auto STRING_PREFIXES =
     std::array<std::string_view, 4>{"L", "u", "U", "u8"};
 
-enum class Directive { none, hash, include };
+enum class Directive : std::uint8_t
+{
+  none,
+  hash,
+  include
+};
 
 bool isSpace(char value)
 {
@@ -53,8 +64,8 @@ bool isExponentMark(char value)
 bool isDelimiterCharacter(char value)
 {
   return static_cast<unsigned char>(value) < 0x80 && value != ' ' &&
-         value != '(' && value != ')' && value != '\\' && value != '\t' &&
-         value != '\v' && value != '\f' && value != '\n';
+         value != ')' && value != '\\' && value != '\t' && value != '\v' &&
+         value != '\f' && value != '\n';
 }
 
 bool isRawPrefix(std::string_view text)
@@ -106,7 +117,8 @@ public:
       if (atSplice(position_)) {
         code_ += "\\\n";
         position_ = spliceEnd(position_);
-      } else if (const auto stepped = step(); !stepped) {
+      }
+      else if (const auto stepped = step(); !stepped) {
         return tl::unexpected<Error>{stepped.error()};
       }
     }
@@ -148,24 +160,19 @@ private:
         std::ranges::upper_bound(lineStarts_, offset) - lineStarts_.begin());
   }
 
-  std::size_t countSplices(std::size_t from, std::size_t to) const
+  std::size_t leadingSplices(std::size_t position) const
   {
     auto count = std::size_t{0};
-    auto cursor = from;
-    while (cursor < to) {
-      if (atSplice(cursor)) {
-        ++count;
-        cursor = spliceEnd(cursor);
-      } else {
-        ++cursor;
-      }
+    while (atSplice(position)) {
+      ++count;
+      position = spliceEnd(position);
     }
     return count;
   }
 
   void moveTo(std::size_t index)
   {
-    pendingSplices_ += countSplices(position_, index);
+    pendingSplices_ += leadingSplices(position_);
     position_ = index;
   }
 
@@ -190,9 +197,11 @@ private:
     lineHasToken_ = true;
     if (startsLine && text == "#") {
       directive_ = Directive::hash;
-    } else if (directive_ == Directive::hash && text == "include") {
+    }
+    else if (directive_ == Directive::hash && text == "include") {
       directive_ = Directive::include;
-    } else {
+    }
+    else {
       directive_ = Directive::none;
     }
   }
@@ -241,7 +250,8 @@ private:
       readNumber();
       return {};
     }
-    if (directive_ == Directive::include && (current == '<' || current == '"')) {
+    if (directive_ == Directive::include &&
+        (current == '<' || current == '"')) {
       readHeaderName();
       return {};
     }
@@ -264,8 +274,8 @@ private:
       }
       takeAt(index);
     }
-    comments_.push_back(Comment{.line = lineOf(start),
-                                .endLine = lineOf(position_ - 1)});
+    comments_.push_back(
+        Comment{.line = lineOf(start), .endLine = lineOf(position_ - 1)});
     return {};
   }
 
@@ -290,8 +300,8 @@ private:
       }
       takeAt(index);
     }
-    comments_.push_back(Comment{.line = lineOf(start),
-                                .endLine = lineOf(position_ - 1)});
+    comments_.push_back(
+        Comment{.line = lineOf(start), .endLine = lineOf(position_ - 1)});
     return {};
   }
 
@@ -325,13 +335,15 @@ private:
         break;
       }
       const auto value = text_[index];
-      const auto separated = value == '\'' &&
-                             isIdentifierPart(charAt(logicalFrom(index + 1)));
-      const auto signed_ = (value == '+' || value == '-') &&
-                           isExponentMark(text.back());
-      if (isIdentifierPart(value) || value == '.' || separated || signed_) {
+      const auto separated =
+          value == '\'' && isIdentifierPart(charAt(logicalFrom(index + 1)));
+      const auto exponentSign =
+          (value == '+' || value == '-') && isExponentMark(text.back());
+      if (isIdentifierPart(value) || value == '.' || separated ||
+          exponentSign) {
         text += takeAt(index);
-      } else {
+      }
+      else {
         break;
       }
     }
@@ -441,26 +453,30 @@ std::vector<Token> tokenize(std::string_view code)
     const auto current = code[cursor];
     const auto next = cursor + 1 < code.size() ? code[cursor + 1] : '\0';
     if (current == '\n') {
-      tokens.push_back(Token{.kind = TokenKind::endOfLine,
-                             .text = "\n",
-                             .line = line});
+      tokens.push_back(
+          Token{.kind = TokenKind::endOfLine, .text = "\n", .line = line});
       ++line;
       ++cursor;
-    } else if (current == '\\' && next == '\n') {
+    }
+    else if (current == '\\' && next == '\n') {
       ++line;
       cursor += 2;
-    } else if (isSpace(current)) {
+    }
+    else if (isSpace(current)) {
       ++cursor;
-    } else if (isIdentifierStart(current)) {
+    }
+    else if (isIdentifierStart(current)) {
       auto end = cursor + 1;
       while (end < code.size() && isIdentifierPart(code[end])) {
         ++end;
       }
-      tokens.push_back(Token{.kind = TokenKind::identifier,
-                             .text = std::string{code.substr(cursor, end - cursor)},
-                             .line = line});
+      tokens.push_back(
+          Token{.kind = TokenKind::identifier,
+                .text = std::string{code.substr(cursor, end - cursor)},
+                .line = line});
       cursor = end;
-    } else if (isDigit(current) || (current == '.' && isDigit(next))) {
+    }
+    else if (isDigit(current) || (current == '.' && isDigit(next))) {
       auto end = cursor + 1;
       while (end < code.size() &&
              (isIdentifierPart(code[end]) || code[end] == '.' ||
@@ -470,11 +486,13 @@ std::vector<Token> tokenize(std::string_view code)
                isExponentMark(code[end - 1])))) {
         ++end;
       }
-      tokens.push_back(Token{.kind = TokenKind::number,
-                             .text = std::string{code.substr(cursor, end - cursor)},
-                             .line = line});
+      tokens.push_back(
+          Token{.kind = TokenKind::number,
+                .text = std::string{code.substr(cursor, end - cursor)},
+                .line = line});
       cursor = end;
-    } else if (current == '"' || current == '\'') {
+    }
+    else if (current == '"' || current == '\'') {
       auto end = cursor + 1;
       while (end < code.size() && code[end] != current && code[end] != '\n') {
         ++end;
@@ -482,11 +500,13 @@ std::vector<Token> tokenize(std::string_view code)
       if (end < code.size() && code[end] == current) {
         ++end;
       }
-      tokens.push_back(Token{.kind = TokenKind::literal,
-                             .text = std::string{code.substr(cursor, end - cursor)},
-                             .line = line});
+      tokens.push_back(
+          Token{.kind = TokenKind::literal,
+                .text = std::string{code.substr(cursor, end - cursor)},
+                .line = line});
       cursor = end;
-    } else {
+    }
+    else {
       tokens.push_back(Token{.kind = TokenKind::punctuator,
                              .text = std::string{current},
                              .line = line});
@@ -500,7 +520,8 @@ std::size_t errorLine(const Error& error)
 {
   auto line = std::size_t{0};
   const auto& detail = error.detail;
-  const auto parsed = std::from_chars(detail.data(), detail.data() + detail.size(), line);
+  const auto parsed =
+      std::from_chars(detail.data(), detail.data() + detail.size(), line);
   return parsed.ec == std::errc{} ? line : 0;
 }
 }

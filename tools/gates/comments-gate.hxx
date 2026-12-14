@@ -1,10 +1,11 @@
 #pragma once
 
+#include "source-scanner.hxx"
+#include "violation.hxx"
+
 #include <nacar/base/error/result.hxx>
 #include <string_view>
 #include <vector>
-#include "source-scanner.hxx"
-#include "violation.hxx"
 
 namespace nacar::gates
 {

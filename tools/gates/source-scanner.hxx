@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <nacar/base/error/result.hxx>
 #include <string>
 #include <string_view>
@@ -22,7 +23,14 @@ struct ScannedSource
   std::vector<Comment> comments;
 };
 
-enum class TokenKind { identifier, number, literal, punctuator, endOfLine };
+enum class TokenKind : std::uint8_t
+{
+  identifier,
+  number,
+  literal,
+  punctuator,
+  endOfLine
+};
 
 struct Token
 {

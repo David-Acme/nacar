@@ -2,7 +2,6 @@
 #include <cstddef>
 #include <gates/banned-gate.hxx>
 #include <gates/violation.hxx>
-#include <string>
 #include <string_view>
 #include <vector>
 
@@ -51,7 +50,8 @@ TEST_CASE("throw try and catch are banned in library code")
 TEST_CASE("throw try and catch are banned in tests too")
 {
   CHECK(countOf("tests/unit/a-test.cc", "void f() { throw 1; }\n") == 1);
-  CHECK(countOf("tests/unit/a-test.cc", "void f() { try {} catch (...) {} }\n") == 2);
+  CHECK(countOf("tests/unit/a-test.cc",
+                "void f() { try {} catch (...) {} }\n") == 2);
 }
 
 TEST_CASE("banned keywords inside a string or a comment are not reported")
@@ -118,7 +118,8 @@ TEST_CASE("localtime and gmtime families are banned by prefix")
   CHECK(countOf("src/a.cc", "int mygmtimes = 1;\n") == 0);
 }
 
-TEST_CASE("std bind endl regex future async and tm are banned in the std namespace")
+TEST_CASE(
+    "std bind endl regex future async and tm are banned in the std namespace")
 {
   CHECK(countOf("src/a.cc", "auto f = std::bind(g);\n") == 1);
   CHECK(countOf("src/a.cc", "std::cout << std::endl;\n") == 1);
@@ -131,12 +132,14 @@ TEST_CASE("std bind endl regex future async and tm are banned in the std namespa
 
 TEST_CASE("a local variable named like a banned std name is not reported")
 {
-  CHECK(countOf("src/a.cc", "auto tm = 1;\nint bind = 2;\nint endl = 3;\n") == 0);
+  CHECK(countOf("src/a.cc", "auto tm = 1;\nint bind = 2;\nint endl = 3;\n") ==
+        0);
 }
 
 TEST_CASE("a std name not in the banned list is not reported")
 {
-  CHECK(countOf("src/a.cc", "std::string s;\nauto v = std::vector<int>{};\n") == 0);
+  CHECK(countOf("src/a.cc", "std::string s;\nauto v = std::vector<int>{};\n") ==
+        0);
 }
 
 TEST_CASE("typedef is banned in C++ files and allowed in C files")
@@ -176,7 +179,8 @@ TEST_CASE("system_clock without now is not reported")
 
 TEST_CASE("sleep_for and sleep_until are banned in tests only")
 {
-  CHECK(countOf("tests/unit/a-test.cc", "std::this_thread::sleep_for(d);\n") == 1);
+  CHECK(countOf("tests/unit/a-test.cc", "std::this_thread::sleep_for(d);\n") ==
+        1);
   CHECK(countOf("tests/unit/a-test.cc", "sleep_until(t);\n") == 1);
   CHECK(countOf("src/a.cc", "std::this_thread::sleep_for(d);\n") == 0);
 }
@@ -215,10 +219,13 @@ TEST_CASE("a C array declaration is banned")
 TEST_CASE("indexing an existing value is not a C array")
 {
   CHECK(countOf("src/a.cc", "int f(int* v, int i) { return v[i]; }\n") == 0);
-  CHECK(countOf("src/a.cc", "int g(int* v) { int x = v[0]; return x; }\n") == 0);
+  CHECK(countOf("src/a.cc", "int g(int* v) { int x = v[0]; return x; }\n") ==
+        0);
   CHECK(countOf("src/a.cc", "auto [a, b] = pair;\n") == 0);
   CHECK(countOf("src/a.cc", "struct S { int operator[](int i); };\n") == 0);
-  CHECK(countOf("src/a.cc", "auto f = [](int) { return 1; };\nint z = a[1] + b[2];\n") == 0);
+  CHECK(countOf("src/a.cc",
+                "auto f = [](int) { return 1; };\nint z = a[1] + b[2];\n") ==
+        0);
   CHECK(countOf("src/a.cc", "[[nodiscard]] int h();\n") == 0);
 }
 
@@ -259,7 +266,8 @@ TEST_CASE("C-style casts are allowed in C files")
   CHECK(countOf("tests/abi/abi-c-test.c", "auto x = (int)value;\n") == 0);
 }
 
-TEST_CASE("a directive other than include pragma define or conditional is banned")
+TEST_CASE(
+    "a directive other than include pragma define or conditional is banned")
 {
   CHECK(countOf("src/a.cc", "#error no\n") == 1);
   CHECK(countOf("src/a.cc", "#pragma message(\"x\")\n") == 1);
@@ -299,9 +307,11 @@ TEST_CASE("a define with a NACAR name is allowed and any other name is banned")
 
 TEST_CASE("a NACAR conditional is allowed and its else and endif match it")
 {
-  CHECK(countOf("src/a.cc", "#ifdef NACAR_X\nint a;\n#else\nint b;\n#endif\n") == 0);
+  CHECK(countOf("src/a.cc",
+                "#ifdef NACAR_X\nint a;\n#else\nint b;\n#endif\n") == 0);
   CHECK(countOf("src/a.cc", "#ifndef NACAR_X\n#endif\n") == 0);
-  CHECK(countOf("src/a.cc", "#if defined(NACAR_A) && defined(NACAR_B)\n#endif\n") == 0);
+  CHECK(countOf("src/a.cc",
+                "#if defined(NACAR_A) && defined(NACAR_B)\n#endif\n") == 0);
 }
 
 TEST_CASE("a conditional on a macro that is not a NACAR name is banned")
@@ -314,12 +324,15 @@ TEST_CASE("a conditional on a macro that is not a NACAR name is banned")
 
 TEST_CASE("a conditional with a mixed condition is banned")
 {
-  CHECK(countOf("src/a.cc", "#if defined(NACAR_A) && defined(B)\n#endif\n") == 1);
+  CHECK(countOf("src/a.cc", "#if defined(NACAR_A) && defined(B)\n#endif\n") ==
+        1);
 }
 
-TEST_CASE("an elif on a NACAR name is allowed and an elif on another name is banned")
+TEST_CASE(
+    "an elif on a NACAR name is allowed and an elif on another name is banned")
 {
-  CHECK(countOf("src/a.cc", "#ifdef NACAR_A\n#elif defined(NACAR_B)\n#endif\n") == 0);
+  CHECK(countOf("src/a.cc",
+                "#ifdef NACAR_A\n#elif defined(NACAR_B)\n#endif\n") == 0);
   CHECK(countOf("src/a.cc", "#ifdef NACAR_A\n#elif defined(B)\n#endif\n") == 1);
 }
 
@@ -341,7 +354,8 @@ TEST_CASE("an allowed conditional without endif is reported at its opener")
 
 TEST_CASE("nacar.h may test the cplusplus macro and any other header may not")
 {
-  CHECK(countOf("include/nacar/nacar.h", "#ifdef __cplusplus\nextern \"C\" {\n#endif\n") == 0);
+  CHECK(countOf("include/nacar/nacar.h",
+                "#ifdef __cplusplus\nextern \"C\" {\n#endif\n") == 0);
   CHECK(countOf("include/nacar/other.h", "#ifdef __cplusplus\n#endif\n") == 1);
 }
 
@@ -368,13 +382,118 @@ TEST_CASE("markdown code and other files are not checked by the banned gate")
 
 TEST_CASE("a header file in a .in template is not checked by the banned gate")
 {
-  CHECK(countOf("src/base/log/log-config.hxx.in", "#cmakedefine NACAR_X\n") == 0);
+  CHECK(countOf("src/base/log/log-config.hxx.in", "#cmakedefine NACAR_X\n") ==
+        0);
 }
 
 TEST_CASE("a clean library file has no violations")
 {
+  CHECK(countOf("src/a.cc", "#include <nacar/base/error/result.hxx>\n"
+                            "namespace nacar\n{\nint add(int a, int b)\n{\n"
+                            "  return a + b;\n}\n}\n") == 0);
+}
+
+TEST_CASE("a hash in the middle of a line is not a directive")
+{
+  CHECK(countOf("src/a.cc", "int a = 1; # 2\n") == 0);
+}
+
+TEST_CASE(
+    "a macro-looking include at the end of a file without newline is scanned")
+{
+  CHECK(countOf("src/a.cc", "#error") == 1);
+}
+
+TEST_CASE("std without a scope operator is not reported")
+{
+  CHECK(countOf("src/a.cc", "int x = std;\n") == 0);
+  CHECK(countOf("src/a.cc", "int y = std ;\n") == 0);
+  CHECK(countOf("src/a.cc", "std") == 0);
+  CHECK(countOf("src/a.cc", "std:") == 0);
+}
+
+TEST_CASE(
+    "std followed by a scope operator at the end of a file is not reported")
+{
+  CHECK(countOf("src/a.cc", "std::") == 0);
+}
+
+TEST_CASE("a system_clock scope that is not now is not reported")
+{
   CHECK(countOf("src/a.cc",
-                "#include <nacar/base/error/result.hxx>\n"
-                "namespace nacar\n{\nint add(int a, int b)\n{\n"
-                "  return a + b;\n}\n}\n") == 0);
+                "using d = std::chrono::system_clock::duration;\n") == 0);
+}
+
+TEST_CASE("tm at the start of a file is not reported")
+{
+  CHECK(countOf("src/a.cc", "tm\n") == 0);
+}
+
+TEST_CASE("an identifier at the end of a file is not a literal prefix")
+{
+  CHECK(countOf("include/nacar/a.hxx", "#pragma once\nu8") == 0);
+  CHECK(countOf("src/a.cc", "u") == 0);
+}
+
+TEST_CASE("a lambda after return is not a C array")
+{
+  CHECK(countOf("src/a.cc", "int g() { return [] { return 1; }(); }\n") == 0);
+}
+
+TEST_CASE("an index at the start of a file is not a C array")
+{
+  CHECK(countOf("src/a.cc", "v[0] = 1;\n") == 0);
+}
+
+TEST_CASE("an unmatched parenthesis at the end of a file is not a cast")
+{
+  CHECK(countOf("src/a.cc", "(int") == 0);
+  CHECK(countOf("src/a.cc", "(int)") == 0);
+}
+
+TEST_CASE("an empty parenthesis pair is not a cast")
+{
+  CHECK(countOf("src/a.cc", "x = ();\n") == 0);
+}
+
+TEST_CASE("a C-style cast before a number or a literal is reported")
+{
+  CHECK(countOf("src/a.cc", "auto x = (int)3;\n") == 1);
+  CHECK(countOf("src/a.cc", "auto x = (char)\"\";\n") == 1);
+}
+
+TEST_CASE("a directive without a newline at the end of a file is scanned")
+{
+  CHECK(countOf("src/a.cc", "#error") == 1);
+}
+
+TEST_CASE("an ifdef with a non identifier name is banned")
+{
+  CHECK(countOf("src/a.cc", "#ifdef 1\n#endif\n") == 1);
+}
+
+TEST_CASE("an unclosed banned conditional is reported once")
+{
+  CHECK(countOf("src/a.cc", "#ifdef DEBUG\n") == 1);
+}
+
+TEST_CASE("a nacar header conditional on another name is banned")
+{
+  CHECK(countOf("include/nacar/nacar.h", "#ifdef DEBUG\n#endif\n") == 1);
+}
+
+TEST_CASE("system_clock at the end of input is not a clock read")
+{
+  CHECK(countOf("src/a.cc", "system_clock") == 0);
+}
+
+TEST_CASE("system_clock with a single colon is not a clock read")
+{
+  CHECK(countOf("src/a.cc", "x = system_clock:now;\n") == 0);
+}
+
+TEST_CASE("system_clock with colons at the end of input is not a clock read")
+{
+  CHECK(countOf("src/a.cc", "system_clock::") == 0);
+  CHECK(countOf("src/a.cc", "system_clock:") == 0);
 }
