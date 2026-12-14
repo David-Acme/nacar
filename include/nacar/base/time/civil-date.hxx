@@ -10,7 +10,7 @@ namespace nacar
 using CivilDate = std::chrono::year_month_day;
 
 Result<CivilDate> parseCivilDate(std::string_view text);
-std::string formatCivilDate(CivilDate date);
+Result<std::string> formatCivilDate(CivilDate date);
 
 constexpr CivilDate nextDay(CivilDate date) noexcept
 {

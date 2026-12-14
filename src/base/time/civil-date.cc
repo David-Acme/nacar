@@ -13,6 +13,8 @@ namespace nacar
 {
 namespace
 {
+constexpr int MAX_YEAR = 9999;
+
 std::optional<unsigned> readNumber(std::string_view text)
 {
   auto value = 0U;
@@ -45,8 +47,12 @@ Result<CivilDate> parseCivilDate(std::string_view text)
   return date;
 }
 
-std::string formatCivilDate(CivilDate date)
+Result<std::string> formatCivilDate(CivilDate date)
 {
+  const auto year = static_cast<int>(date.year());
+  if (!date.ok() || year < 0 || year > MAX_YEAR) {
+    return fail(time_errors::INVALID_DATE);
+  }
   return fmt::format("{:04}-{:02}-{:02}", static_cast<int>(date.year()),
                      static_cast<unsigned>(date.month()),
                      static_cast<unsigned>(date.day()));
