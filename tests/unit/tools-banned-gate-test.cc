@@ -581,6 +581,13 @@ TEST_CASE("the std time zone database functions are banned in src")
                 "const auto* zone = std::chrono::current_zone();\n") == 1);
   CHECK(countOf("src/base/time/a.cc",
                 "const auto* zone = std::chrono::locate_zone(name);\n") == 1);
+  CHECK(countOf("src/base/time/a.cc",
+                "const auto& db = std::chrono::get_tzdb_list();\n") == 1);
+  CHECK(countOf("src/base/time/a.cc", "std::chrono::reload_tzdb();\n") == 1);
+  CHECK(countOf("src/base/time/a.cc",
+                "const auto v = std::chrono::remote_version();\n") == 1);
+  CHECK(countOf("src/base/time/a.cc",
+                "std::chrono::zoned_time<std::chrono::seconds> zt{};\n") == 1);
 }
 
 TEST_CASE("the std time zone database functions are reported on their line")
@@ -596,6 +603,13 @@ TEST_CASE("the std time zone database functions are allowed outside src")
                 "const auto* zone = std::chrono::locate_zone(name);\n") == 0);
   CHECK(countOf("tests/unit/a.cc",
                 "const auto& db = std::chrono::get_tzdb();\n") == 0);
+  CHECK(countOf("tests/unit/a.cc",
+                "std::chrono::zoned_time<std::chrono::seconds> zt{};\n") == 0);
+  CHECK(countOf("tests/unit/a.cc",
+                "const auto& db = std::chrono::get_tzdb_list();\n") == 0);
+  CHECK(countOf("tests/unit/a.cc", "std::chrono::reload_tzdb();\n") == 0);
+  CHECK(countOf("tests/unit/a.cc",
+                "const auto v = std::chrono::remote_version();\n") == 0);
 }
 
 TEST_CASE(
@@ -603,4 +617,8 @@ TEST_CASE(
 {
   CHECK(countOf("src/base/time/a.cc", "int get_tzdb_count = 0;\n") == 0);
   CHECK(countOf("src/base/time/a.cc", "auto zone = my_current_zone;\n") == 0);
+  CHECK(countOf("src/base/time/a.cc", "int reload_tzdb_count = 0;\n") == 0);
+  CHECK(countOf("src/base/time/a.cc", "auto v = my_remote_version;\n") == 0);
+  CHECK(countOf("src/base/time/a.cc", "using zoned_time_offset = int;\n") == 0);
+  CHECK(countOf("src/base/time/a.cc", "int get_tzdb_list_size = 0;\n") == 0);
 }

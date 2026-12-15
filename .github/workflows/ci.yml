@@ -4,18 +4,21 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: '41 2 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   gates:
     name: gates, clang-format and clang-tidy (LLVM 23.1.5)
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -53,11 +56,13 @@ jobs:
         run: |
           cmake --preset debug
           cmake --build --preset debug --target nacar-gate --parallel 4
-      - name: Run the comments, banned and layout gates
+      - name: Run the comments, banned, layout, log-content and deps gates
         run: |
           build/debug/tools/gates/nacar-gate comments .
           build/debug/tools/gates/nacar-gate banned .
           build/debug/tools/gates/nacar-gate layout .
+          build/debug/tools/gates/nacar-gate log-content .
+          build/debug/tools/gates/nacar-gate deps .
       - name: Check clang-format (repository checker)
         run: cmake -DCLANG_FORMAT="$(command -v clang-format)" -DROOT="$GITHUB_WORKSPACE" -P cmake/nacar-check-format.cmake
       - name: Configure the clang-debug preset and run the tidy target (run-clang-tidy)
@@ -67,6 +72,7 @@ jobs:
 
   distributions:
     name: debug build and tests on ${{ matrix.slug }}${{ matrix.runner == 'ubuntu-24.04-arm' && ' (arm64)' || '' }}
+    if: github.event_name != 'schedule'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     env:
@@ -148,6 +154,7 @@ jobs:
 
   sanitizers:
     name: ${{ matrix.preset }} on archlinux
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
@@ -189,8 +196,59 @@ jobs:
               ctest --preset "$PRESET" --parallel 4 -E ^format$
             '
 
+  fuzz:
+    name: ${{ github.event_name == 'schedule' && 'fuzz nightly (1 h per target)' || 'fuzz smoke (60 s per target)' }}
+    if: ${{ github.event_name != 'schedule' || github.repository == 'David-Acme/nacar' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ github.event_name == 'schedule' && 330 || 30 }}
+    env:
+      NACAR_FUZZ_SECONDS: ${{ github.event_name == 'schedule' && '3600' || '60' }}
+    steps:
+      - name: Check out the repository (actions/checkout v7.0.1)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Point Conan at the runner temp directory
+        run: echo "CONAN_HOME=$RUNNER_TEMP/conan-home" >> "$GITHUB_ENV"
+      - name: Restore Conan packages (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/conan-home/p
+          key: conan-${{ runner.os }}-${{ runner.arch }}-clang-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+      - name: Build the fuzz targets and run ctest -L fuzz in archlinux:latest
+        run: |
+          docker run --rm --name nacar-p8-arch-fuzz \
+            -e CONAN_HOME=/conan-home \
+            -e NACAR_FUZZ_SECONDS \
+            -v "$GITHUB_WORKSPACE:/work" \
+            -v "$RUNNER_TEMP/conan-home:/conan-home" \
+            -w /work \
+            archlinux:latest \
+            bash -euxo pipefail -c '
+              pacman -Syu --noconfirm --needed gcc make clang cmake ninja ccache python cargo
+              python -m venv /opt/conan
+              /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0
+              export PATH=/opt/conan/bin:$PATH
+              conan profile detect --force
+              conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
+              cmake --preset fuzz -DNACAR_FUZZ_SECONDS="$NACAR_FUZZ_SECONDS"
+              cmake --build --preset fuzz --target nacar-fuzz --parallel 4
+              ctest --preset fuzz -L fuzz --parallel 4
+            '
+      - name: Upload the crash files and the ctest log (actions/upload-artifact v7.0.2)
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fuzz-crashes-${{ github.event_name }}
+          path: |
+            build/fuzz/tests/fuzz/*/artifacts/
+            build/fuzz/Testing/Temporary/LastTest.log
+          if-no-files-found: warn
+          retention-days: 14
+
   manylinux:
     name: AppImage and libnacar on manylinux_2_28 (gcc-toolset 14, static libstdc++)
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -274,6 +332,7 @@ jobs:
 
   manylinux-arm64:
     name: AppImage and libnacar on manylinux_2_28 aarch64 (gcc-toolset 14, static libstdc++)
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     steps:

@@ -42,6 +42,9 @@ add_test(NAME abi-symbols
   -DTOOL=${NACAR_EXPORT_TOOL}
   -DSOURCE_ROOT=${PROJECT_SOURCE_DIR}
   -P ${PROJECT_SOURCE_DIR}/cmake/nacar-check-abi.cmake)
+if(NOT CMAKE_CROSSCOMPILING)
+  add_test(NAME abi-signatures COMMAND nacar-gate abi ${PROJECT_SOURCE_DIR})
+endif()
 
 find_program(NACAR_CARGO cargo)
 if(NACAR_CARGO AND NOT CMAKE_CROSSCOMPILING)
