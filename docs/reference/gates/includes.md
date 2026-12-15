@@ -59,6 +59,8 @@ which is the one place to add a name:
 | `embedded-file.hxx` | `"..."` | `cmake/nacar-embed.cmake` |
 | `jsonTestSuiteFiles.hxx` | `"..."`, one per `nacar_embed_files` NAME | `cmake/nacar-embed.cmake` |
 | `embedFixtureFiles.hxx` | `"..."`, one per `nacar_embed_files` NAME | `cmake/nacar-embed.cmake` |
+| `cldrPluralSampleFiles.hxx` | `"..."`, one per `nacar_embed_files` NAME | `cmake/nacar-embed.cmake` |
+| `cldrPluralToolFiles.hxx` | `"..."`, one per `nacar_embed_files` NAME | `cmake/nacar-embed.cmake` |
 
 A new `nacar_embed_files(NAME x)` needs `x.hxx` added to the list, or its
 test fails rule c.

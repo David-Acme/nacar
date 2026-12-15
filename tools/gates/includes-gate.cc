@@ -23,10 +23,13 @@ namespace nacar::gates
 namespace
 {
 constexpr auto GENERATED_HEADERS =
-    std::array<std::string_view, 5>{"nacar/base/log/log-config.hxx",
-                                    "tzdata-config.hxx", "embedded-file.hxx",
+    std::array<std::string_view, 7>{"nacar/base/log/log-config.hxx",
+                                    "tzdata-config.hxx",
+                                    "embedded-file.hxx",
                                     "jsonTestSuiteFiles.hxx",
-                                    "embedFixtureFiles.hxx"};
+                                    "embedFixtureFiles.hxx",
+                                    "cldrPluralSampleFiles.hxx",
+                                    "cldrPluralToolFiles.hxx"};
 constexpr auto PUBLIC_PREFIX = std::string_view{"nacar/"};
 constexpr auto INCLUDE_PREFIX = std::string_view{"include/"};
 constexpr auto TESTS_PREFIX = std::string_view{"tests/"};

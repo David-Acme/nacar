@@ -62,6 +62,10 @@ TEST_CASE("the generated quoted headers are allowed from src")
   CHECK(countOf({{.path = "tests/unit/base-json-suite-test.cc",
                   .text = "#include \"embedded-file.hxx\"\n"
                           "#include \"jsonTestSuiteFiles.hxx\"\n"}}) == 0);
+  CHECK(countOf({{.path = "tests/unit/base-locale-plural-samples-test.cc",
+                  .text = "#include \"cldrPluralSampleFiles.hxx\"\n"}}) == 0);
+  CHECK(countOf({{.path = "tests/unit/tools-plurals-test.cc",
+                  .text = "#include \"cldrPluralToolFiles.hxx\"\n"}}) == 0);
 }
 
 TEST_CASE("a quoted include that is not a known generated header is reported")
