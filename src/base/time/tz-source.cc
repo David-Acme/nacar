@@ -20,6 +20,7 @@
 #include <string_view>
 #include <system_error>
 #include <tl/expected.hpp>
+#include <utility>
 #include <vector>
 
 namespace nacar::tz_detail
@@ -28,6 +29,7 @@ namespace
 {
 constexpr std::size_t MAX_ZONE_NAME_SIZE = 39;
 constexpr std::size_t MAX_COMPONENT_SIZE = 14;
+constexpr std::size_t MAX_LINK_HOPS = 8;
 constexpr std::string_view UTC_ZONE_NAME = "UTC";
 
 bool isAllowedCharacter(char value)
@@ -117,6 +119,24 @@ bool hasEntryNamed(const std::filesystem::path& directory,
   }
   return false;
 }
+
+std::optional<std::string> linkTarget(const std::filesystem::path& zoneinfo,
+                                      std::string_view alias)
+{
+  auto stream = std::ifstream{zoneinfo / "tzdata.zi"};
+  for (auto line = std::string{}; std::getline(stream, line);) {
+    const auto text = std::string_view{line};
+    if (!text.starts_with("L ")) {
+      continue;
+    }
+    const auto pair = text.substr(2);
+    const auto space = pair.find(' ');
+    if (space != std::string_view::npos && pair.substr(space + 1) == alias) {
+      return std::string{pair.substr(0, space)};
+    }
+  }
+  return std::nullopt;
+}
 }
 
 std::optional<std::filesystem::path>
@@ -143,6 +163,25 @@ exactZoneFile(const std::filesystem::path& zoneinfo, std::string_view ianaName)
   return directory;
 }
 
+std::optional<std::filesystem::path>
+systemZoneFile(const std::filesystem::path& zoneinfo, std::string_view ianaName)
+{
+  auto name = std::string{ianaName};
+  for (std::size_t hops = 0;; ++hops) {
+    if (auto file = exactZoneFile(zoneinfo, name)) {
+      return file;
+    }
+    if (hops == MAX_LINK_HOPS) {
+      return std::nullopt;
+    }
+    auto target = linkTarget(zoneinfo, name);
+    if (!target || !isValidZoneName(*target)) {
+      return std::nullopt;
+    }
+    name = std::move(*target);
+  }
+}
+
 std::optional<std::string_view> ianaZoneForWindowsKey(std::string_view key)
 {
   const auto found =
@@ -161,7 +200,9 @@ Result<std::vector<std::uint8_t>> loadZoneData(std::string_view ianaName)
   if constexpr (TZDATA_BUNDLED) {
     return zoneDataFromTzdata(bundledTzdata(), ianaName);
   }
-  return systemZoneData(processEnvironment(), ianaName);
+  else {
+    return systemZoneData(processEnvironment(), ianaName);
+  }
 }
 
 Result<std::vector<std::uint8_t>>

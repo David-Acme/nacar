@@ -52,7 +52,7 @@ systemZoneData(const ZoneEnvironment& environment, std::string_view ianaName)
 {
   for (const auto directory : SYSTEM_ZONEINFO) {
     if (const auto file =
-            exactZoneFile(environment.root / directory, ianaName)) {
+            systemZoneFile(environment.root / directory, ianaName)) {
       return readZoneFile(*file);
     }
   }

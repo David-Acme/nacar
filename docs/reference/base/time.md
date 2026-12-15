@@ -36,6 +36,12 @@ copy. A build with `NACAR_TZDATA_SOURCE=bundled` uses the bundled copy on every 
 bundled copy is one pinned IANA release, so its rules can differ from a system copy that is newer
 or older.
 
+On a system zoneinfo directory, a name with no file is looked up in that directory's `tzdata.zi`
+link lines, and the target's data is loaded under the requested name. This keeps backward names
+such as `US/Eastern` working on Debian and Ubuntu, which ship them in a separate package. At most
+eight links are followed. A missing or unreadable `tzdata.zi` means no link, so the name is
+unknown. ADR 0005 has the details.
+
 ### The system zone
 
 `findSystemTimeZone()` returns the zone the platform reports as current. The `TZ` variable names
