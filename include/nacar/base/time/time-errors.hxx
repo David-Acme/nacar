@@ -43,6 +43,15 @@ inline constexpr ErrorDefinition
                           .message = "Invalid packed time zone database"};
 
 inline constexpr ErrorDefinition
+    TZDATA_UNAVAILABLE{.code = "time.tzdata-unavailable",
+                       .message = "Time zone data or the current time zone is "
+                                  "unavailable"};
+
+inline constexpr ErrorDefinition
+    INVALID_TIME_ZONE_NAME{.code = "time.invalid-time-zone-name",
+                           .message = "Invalid IANA time zone name"};
+
+inline constexpr ErrorDefinition
     INVALID_TZ_RULE{.code = "time.invalid-tz-rule",
                     .message = "Invalid POSIX TZ rule in a TZif footer"};
 }

@@ -14,3 +14,11 @@ test probe-base-log-stderr-sink
 test probe-base-log-control
 test probe-base-log-platform-sink
 test platform-check
+test nacar-test-base-time-packed-tzdata_NOT_BUILT
+test nacar-test-base-time-tzif_NOT_BUILT
+test nacar-test-base-time-tzif-zone_NOT_BUILT
+test nacar-test-tools-tzpack_NOT_BUILT
+test probe-base-time-tz-control
+test probe-base-time-tz-tz-empty
+test probe-base-time-tz-tz-environment
+test probe-base-time-tz-tz-invalid
