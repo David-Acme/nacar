@@ -79,6 +79,13 @@ The lookup reads the rule set for the locale and returns the first category whos
 condition holds, in the order `zero`, `one`, `two`, `few`, `many`, `other`.
 When no condition holds, the result is `other`.
 
+The operands are checked before the lookup, because a `PluralOperands` can also be
+built by hand without `parsePluralOperands`. The lookup fails with
+`locale.invalid-operand` unless `integer` is a non-empty string of digits,
+`fraction` is a string of digits (it may be empty), and `exponent` is at most 18.
+Leading zeros in `integer` are accepted. The locale is checked first, so a bad
+locale fails with `locale.invalid-identifier` even when the operands are also bad.
+
 ### Locale identifiers
 
 The locale is a BCP 47 language tag with an optional script and region:
@@ -126,7 +133,7 @@ writes `i = 0..1` when a decimal below 2 should count as `one`.
 | Code | When |
 |---|---|
 | `locale.invalid-identifier` | the locale is not a language with an optional script and region |
-| `locale.invalid-operand` | `parsePluralOperands` rejects the text, or an exponent is above 18 |
+| `locale.invalid-operand` | `parsePluralOperands` rejects the text, or a lookup gets operands that are not digits or have an exponent above 18 |
 | `locale.invalid-table` | the embedded table is corrupt (bad magic, version, offsets or counts) |
 
 The generator reports `plural-pack.malformed-xml`, `plural-pack.missing-plurals`,

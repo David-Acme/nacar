@@ -2,6 +2,7 @@
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/locale/locale-errors.hxx>
 #include <nacar/base/locale/plural.hxx>
+#include <string>
 #include <string_view>
 
 namespace
@@ -11,8 +12,20 @@ using nacar::is;
 using nacar::ordinalCategory;
 using nacar::parsePluralOperands;
 using nacar::PluralCategory;
+using nacar::PluralOperands;
 using nacar::pluralOperands;
 using nacar::locale_errors::INVALID_IDENTIFIER;
+using nacar::locale_errors::INVALID_OPERAND;
+
+void rejectedAsInvalidOperand(const PluralOperands& operands)
+{
+  const auto cardinal = cardinalCategory("en", operands);
+  REQUIRE(!cardinal.has_value());
+  CHECK(is(cardinal.error(), INVALID_OPERAND));
+  const auto ordinal = ordinalCategory("en", operands);
+  REQUIRE(!ordinal.has_value());
+  CHECK(is(ordinal.error(), INVALID_OPERAND));
+}
 
 PluralCategory cardinal(std::string_view locale, std::string_view number)
 {
@@ -190,4 +203,57 @@ TEST_CASE("ordinal rejects a malformed locale identifier")
   const auto category = ordinalCategory("en-", *operands);
   REQUIRE(!category.has_value());
   CHECK(is(category.error(), INVALID_IDENTIFIER));
+}
+
+TEST_CASE("cardinal and ordinal reject an operand with an empty integer")
+{
+  rejectedAsInvalidOperand(PluralOperands{.integer = "", .fraction = {}});
+  rejectedAsInvalidOperand(PluralOperands{.integer = "", .fraction = "5"});
+}
+
+TEST_CASE("cardinal and ordinal reject an integer that is not digits")
+{
+  for (const auto integer : {std::string_view{"1,5"}, std::string_view{"-1"},
+                             std::string_view{"+1"}, std::string_view{"1.5"},
+                             std::string_view{"1 "}, std::string_view{"x"}}) {
+    rejectedAsInvalidOperand(
+        PluralOperands{.integer = std::string{integer}, .fraction = {}});
+  }
+}
+
+TEST_CASE("cardinal and ordinal reject a fraction that is not digits")
+{
+  for (const auto fraction : {std::string_view{"x"}, std::string_view{"-5"},
+                              std::string_view{"5."}, std::string_view{"5 "}}) {
+    rejectedAsInvalidOperand(
+        PluralOperands{.integer = "1", .fraction = std::string{fraction}});
+  }
+}
+
+TEST_CASE("cardinal and ordinal reject an exponent above 18")
+{
+  rejectedAsInvalidOperand(
+      PluralOperands{.integer = "1", .fraction = {}, .exponent = 19});
+  rejectedAsInvalidOperand(
+      PluralOperands{.integer = "1", .fraction = {}, .exponent = 40});
+  rejectedAsInvalidOperand(
+      PluralOperands{.integer = "1", .fraction = {}, .exponent = 4000000000u});
+}
+
+TEST_CASE("cardinal and ordinal accept an exponent of 18 and an integer with "
+          "leading zeros")
+{
+  const auto many = cardinalCategory("fr", PluralOperands{.integer = "1000000",
+                                                          .fraction = {},
+                                                          .exponent = 18});
+  REQUIRE(many.has_value());
+  CHECK(*many == PluralCategory::many);
+  const auto one =
+      cardinalCategory("en", PluralOperands{.integer = "0001", .fraction = {}});
+  REQUIRE(one.has_value());
+  CHECK(*one == PluralCategory::one);
+  const auto two =
+      ordinalCategory("en", PluralOperands{.integer = "0002", .fraction = {}});
+  REQUIRE(two.has_value());
+  CHECK(*two == PluralCategory::two);
 }

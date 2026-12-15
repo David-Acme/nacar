@@ -1,3 +1,5 @@
+#include "base/locale/plural-operands.hxx"
+
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -11,8 +13,6 @@ namespace nacar
 {
 namespace
 {
-constexpr std::uint32_t MAX_EXPONENT = 18;
-
 std::size_t leadingDigits(std::string_view text)
 {
   return static_cast<std::size_t>(
@@ -33,6 +33,17 @@ std::string withoutLeadingZeros(std::string_view digits)
   const auto first = digits.find_first_not_of('0');
   return first == std::string_view::npos ? std::string{"0"}
                                          : std::string{digits.substr(first)};
+}
+}
+
+namespace locale_detail
+{
+bool isValidOperands(const PluralOperands& operands)
+{
+  return !operands.integer.empty() &&
+         leadingDigits(operands.integer) == operands.integer.size() &&
+         leadingDigits(operands.fraction) == operands.fraction.size() &&
+         operands.exponent <= MAX_EXPONENT;
 }
 }
 
@@ -69,7 +80,7 @@ Result<PluralOperands> parsePluralOperands(std::string_view text)
     }
     for (const auto digit : rest.substr(0, exponentLength)) {
       exponent = exponent * 10 + static_cast<std::uint32_t>(digit - '0');
-      if (exponent > MAX_EXPONENT) {
+      if (exponent > locale_detail::MAX_EXPONENT) {
         return fail(locale_errors::INVALID_OPERAND, std::string{text});
       }
     }
