@@ -54,6 +54,7 @@ include(cmake/nacar-hardening.cmake)
 include(cmake/nacar-release.cmake)
 include(cmake/nacar-tail-calls.cmake)
 include(cmake/nacar-module.cmake)
+include(cmake/nacar-embed.cmake)
 
 find_package(tl-expected REQUIRED)
 find_package(fmt REQUIRED)
