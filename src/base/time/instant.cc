@@ -127,8 +127,8 @@ std::optional<Instant> readInstant(std::string_view text)
   if (!offset) {
     return std::nullopt;
   }
-  const auto local = std::chrono::sys_days{date} + std::chrono::hours{*hour} +
-                     std::chrono::minutes{*minute} +
+  const auto local = Instant{std::chrono::sys_days{date}} +
+                     std::chrono::hours{*hour} + std::chrono::minutes{*minute} +
                      std::chrono::seconds{*second} + Duration{*millis};
   return local - std::chrono::minutes{*offset};
 }
