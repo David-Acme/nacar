@@ -20,6 +20,7 @@ using nacar::test_support::writeFile;
 using nacar::time_errors::TZDATA_UNAVAILABLE;
 using nacar::time_errors::UNKNOWN_TIME_ZONE;
 using nacar::tz_detail::currentZoneNameIn;
+using nacar::tz_detail::exactZoneFile;
 using nacar::tz_detail::systemZoneData;
 using nacar::tz_detail::ZoneEnvironment;
 
@@ -166,4 +167,147 @@ TEST_CASE("system zone data reports an unreadable zone file")
   const auto data = systemZoneData({.root = scratch.path()}, "Europe/London");
   REQUIRE_FALSE(data.has_value());
   CHECK(is(data.error(), TZDATA_UNAVAILABLE));
+}
+
+TEST_CASE("exact zone file returns the path whose spelling matches the name")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / ZONEINFO / "Europe/London", LONDON_DATA);
+  const auto file = exactZoneFile(scratch.path() / ZONEINFO, "Europe/London");
+  REQUIRE(file.has_value());
+  CHECK(file.value_or(std::filesystem::path{}) ==
+        scratch.path() / ZONEINFO / "Europe/London");
+}
+
+TEST_CASE("exact zone file rejects a name whose spelling differs from the file")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / ZONEINFO / "Europe/London", LONDON_DATA);
+  for (const auto name :
+       {std::string_view{"europe/london"}, std::string_view{"Europe/london"},
+        std::string_view{"EUROPE/LONDON"}, std::string_view{"Europe/LONDON"}}) {
+    CHECK_FALSE(exactZoneFile(scratch.path() / ZONEINFO, name).has_value());
+  }
+}
+
+TEST_CASE("exact zone file refuses dot components even though the file exists")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto zoneinfo = scratch.path() / ZONEINFO;
+  writeFile(zoneinfo / "Europe/London", LONDON_DATA);
+  REQUIRE(exactZoneFile(zoneinfo, "Europe/London").has_value());
+  for (const auto name : {std::string_view{"Europe/../Europe/London"},
+                          std::string_view{"./Europe/London"},
+                          std::string_view{"Europe/./London"}}) {
+    CHECK_FALSE(exactZoneFile(zoneinfo, name).has_value());
+  }
+}
+
+TEST_CASE("exact zone file follows a link and rejects directories and misses")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto zoneinfo = scratch.path() / ZONEINFO;
+  writeFile(zoneinfo / "America/New_York", LONDON_DATA);
+  auto error = std::error_code{};
+  std::filesystem::create_directories(zoneinfo / "US", error);
+  std::filesystem::create_symlink("../America/New_York",
+                                  zoneinfo / "US/Eastern", error);
+  CHECK(exactZoneFile(zoneinfo, "US/Eastern").has_value());
+  CHECK_FALSE(exactZoneFile(zoneinfo, "America").has_value());
+  CHECK_FALSE(exactZoneFile(zoneinfo, "America/Chicago").has_value());
+  CHECK_FALSE(exactZoneFile(zoneinfo, "America/New_York/x").has_value());
+  CHECK_FALSE(exactZoneFile(zoneinfo, "America/").has_value());
+  CHECK_FALSE(
+      exactZoneFile(scratch.path() / "absent", "America/New_York").has_value());
+}
+
+TEST_CASE("system zone data loads the target of a tzdata.zi link whose file is "
+          "missing")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto zoneinfo = scratch.path() / ZONEINFO;
+  writeFile(zoneinfo / "Europe/London", LONDON_DATA);
+  writeFile(zoneinfo / "tzdata.zi", "# backward names\nL Europe/London GB\n");
+  const auto data = systemZoneData({.root = scratch.path()}, "GB");
+  REQUIRE(data.has_value());
+  CHECK(*data == toBytes(LONDON_DATA));
+}
+
+TEST_CASE("system zone data reports a tzdata.zi link whose target has no file "
+          "as unknown")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / ZONEINFO / "tzdata.zi",
+            "L America/Chicago US/Central\n");
+  const auto data = systemZoneData({.root = scratch.path()}, "US/Central");
+  REQUIRE_FALSE(data.has_value());
+  CHECK(is(data.error(), UNKNOWN_TIME_ZONE));
+}
+
+TEST_CASE("system zone data reports a tzdata.zi link loop as unknown")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / ZONEINFO / "tzdata.zi",
+            "L Loop/B Loop/A\nL Loop/A Loop/B\n");
+  const auto data = systemZoneData({.root = scratch.path()}, "Loop/A");
+  REQUIRE_FALSE(data.has_value());
+  CHECK(is(data.error(), UNKNOWN_TIME_ZONE));
+}
+
+TEST_CASE(
+    "system zone data does not follow a tzdata.zi link to an invalid name")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "etc/passwd", TOKYO_DATA);
+  writeFile(scratch.path() / ZONEINFO / "tzdata.zi",
+            "L ../../../etc/passwd Evil/Zone\n");
+  const auto data = systemZoneData({.root = scratch.path()}, "Evil/Zone");
+  REQUIRE_FALSE(data.has_value());
+  CHECK(is(data.error(), UNKNOWN_TIME_ZONE));
+  const auto zoneinfo = scratch.path() / ZONEINFO;
+  writeFile(zoneinfo / "Europe/FifteenLetters1", LONDON_DATA);
+  writeFile(zoneinfo / "Europe/Lon~don", LONDON_DATA);
+  writeFile(zoneinfo / "tzdata.zi", "L Europe/FifteenLetters1 Evil/Long\n"
+                                    "L Europe/Lon~don Evil/Tilde\n");
+  for (const auto alias :
+       {std::string_view{"Evil/Long"}, std::string_view{"Evil/Tilde"}}) {
+    const auto invalid = systemZoneData({.root = scratch.path()}, alias);
+    REQUIRE_FALSE(invalid.has_value());
+    CHECK(is(invalid.error(), UNKNOWN_TIME_ZONE));
+  }
+}
+
+TEST_CASE(
+    "system zone data treats a missing or unreadable tzdata.zi as no link")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto zoneinfo = scratch.path() / ZONEINFO;
+  writeFile(zoneinfo / "Europe/London", LONDON_DATA);
+  const auto absent = systemZoneData({.root = scratch.path()}, "GB");
+  REQUIRE_FALSE(absent.has_value());
+  CHECK(is(absent.error(), UNKNOWN_TIME_ZONE));
+  auto error = std::error_code{};
+  std::filesystem::create_directories(zoneinfo / "tzdata.zi", error);
+  const auto unreadable = systemZoneData({.root = scratch.path()}, "GB");
+  REQUIRE_FALSE(unreadable.has_value());
+  CHECK(is(unreadable.error(), UNKNOWN_TIME_ZONE));
+}
+
+TEST_CASE("system zone data follows at most eight tzdata.zi links")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto zoneinfo = scratch.path() / ZONEINFO;
+  writeFile(zoneinfo / "Europe/London", LONDON_DATA);
+  auto links = std::string{"L Europe/London Hop/1\n"};
+  for (int hop = 1; hop < 9; ++hop) {
+    links += "L Hop/" + std::to_string(hop) + " Hop/" +
+             std::to_string(hop + 1) + "\n";
+  }
+  writeFile(zoneinfo / "tzdata.zi", links);
+  const auto eighth = systemZoneData({.root = scratch.path()}, "Hop/8");
+  REQUIRE(eighth.has_value());
+  CHECK(*eighth == toBytes(LONDON_DATA));
+  const auto ninth = systemZoneData({.root = scratch.path()}, "Hop/9");
+  REQUIRE_FALSE(ninth.has_value());
+  CHECK(is(ninth.error(), UNKNOWN_TIME_ZONE));
 }

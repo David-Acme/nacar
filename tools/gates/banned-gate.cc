@@ -77,6 +77,8 @@ constexpr auto PLATFORM_MACRO_NAMES =
                                      "cdecl"};
 constexpr auto QUALIFIED_MACRO_NAMES =
     std::array<std::string_view, 2>{"min", "max"};
+constexpr auto TIME_ZONE_DATABASE_NAMES =
+    std::array<std::string_view, 3>{"get_tzdb", "current_zone", "locate_zone"};
 constexpr auto UTF16_IDENTIFIERS =
     std::array<std::string_view, 3>{"char16_t", "u16string", "u16string_view"};
 constexpr auto STD_BANNED_NAMES =
@@ -234,6 +236,7 @@ private:
     checkTestsOnly(index);
     checkSystemClock(index);
     checkStdName(index);
+    checkTimeZoneDatabase(index);
     if (text == "tm" && isIdentifier(index - 1, "struct")) {
       report(index, "struct tm is not allowed; use nacar::base time");
     }
@@ -298,6 +301,16 @@ private:
     const auto name = textAt(index + 3);
     if (contains(STD_BANNED_NAMES, name)) {
       report(index, "std::" + std::string{name} + " is not allowed");
+    }
+  }
+
+  void checkTimeZoneDatabase(std::size_t index)
+  {
+    const auto text = textAt(index);
+    if (startsWith(path_, "src/") && contains(TIME_ZONE_DATABASE_NAMES, text)) {
+      report(index, std::string{text} +
+                        " is not allowed in src; time zones come from the "
+                        "TZif engine");
     }
   }
 

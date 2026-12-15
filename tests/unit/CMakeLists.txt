@@ -1,4 +1,4 @@
-nacar_unit_test(NAME base-time SOURCES base-civil-date-test.cc base-civil-time-test.cc base-fixed-zone-test.cc base-instant-test.cc base-manual-clock-test.cc base-system-clock-test.cc base-time-zone-test.cc base-time-tz-source-test.cc base-time-posix-tz-test.cc DEPENDS nacar::base-time)
+nacar_unit_test(NAME base-time SOURCES base-civil-date-test.cc base-civil-time-test.cc base-fixed-zone-test.cc base-instant-test.cc base-manual-clock-test.cc base-system-clock-test.cc base-time-zone-test.cc base-time-tz-source-test.cc base-time-posix-tz-test.cc DEPENDS nacar::base-time nacar::base-time-tzdata)
 nacar_unit_test(NAME base-error SOURCES base-error-test.cc DEPENDS nacar::base-error)
 nacar_unit_test(NAME base-validate SOURCES base-validate-rules-test.cc base-validate-validate-test.cc DEPENDS nacar::base-validate)
 nacar_unit_test(NAME base-money SOURCES base-money-currency-test.cc base-money-arithmetic-test.cc base-money-allocate-test.cc base-money-parse-test.cc base-money-wide-integer-test.cc DEPENDS nacar::base-money)
@@ -27,7 +27,16 @@ endif()
 nacar_unit_test(NAME base-time-tzif-zone SOURCES base-time-tzif-zone-test.cc ../support/tz-bytes.cc DEPENDS nacar::base-time)
 target_include_directories(nacar-test-base-time-tzif-zone PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 include(CheckCXXSymbolExists)
+include(CheckCXXSourceCompiles)
 check_cxx_symbol_exists(__GLIBCXX__ version NACAR_LIBSTDCXX)
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NACAR_LIBSTDCXX)
-  nacar_unit_test(NAME base-time-tzif-oracle SOURCES base-time-tzif-oracle-test.cc DEPENDS nacar::base-time)
+check_cxx_source_compiles("
+#include <version>
+#if !defined(__GLIBCXX__) || !defined(_GLIBCXX_RELEASE) || _GLIBCXX_RELEASE < 16
+#error the TZif oracle needs libstdc++ 16 or newer (libstdc++ bug 116110)
+#endif
+int main() { return 0; }
+" NACAR_LIBSTDCXX16)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NACAR_LIBSTDCXX AND NACAR_LIBSTDCXX16)
+  nacar_unit_test(NAME base-time-tzif-oracle SOURCES base-time-tzif-oracle-test.cc ../support/chrono-time-zone.cc DEPENDS nacar::base-time)
+  target_include_directories(nacar-test-base-time-tzif-oracle PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 endif()

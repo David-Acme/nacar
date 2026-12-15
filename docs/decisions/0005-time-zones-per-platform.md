@@ -33,7 +33,7 @@ open.
 
 | Platform | Zone data | Current zone |
 |---|---|---|
-| Linux | `TZDIR`, else `/usr/share/zoneinfo/<name>` | `TZ`, else the target of the `/etc/localtime` link |
+| Linux | `TZDIR`, else `/usr/share/zoneinfo/<name>`, else the target of a `tzdata.zi` link line | `TZ`, else the target of the `/etc/localtime` link |
 | Android | the packed file `/apex/com.android.tzdata/etc/tz/tzdata`, else `/system/usr/share/zoneinfo/tzdata` | `TZ`, else the `persist.sys.timezone` property, else UTC |
 | macOS, iOS | `/var/db/timezone/zoneinfo`, else `/usr/share/zoneinfo`, else the bundled copy | `TZ`, else `CFTimeZoneCopySystem` |
 | Windows | the bundled copy | `TZ`, else `GetDynamicTimeZoneInformation` mapped through CLDR `windowsZones` |
@@ -45,6 +45,15 @@ open.
   forces the bundled source so its code path is tested natively.
 - Zone names are validated before they reach a file path: IANA names only
   (letters, digits, `_`, `-`, `+`, `/`), no empty component, no `.` or `..`.
+- On a system zoneinfo directory (Linux, and Apple before the bundled copy), a
+  name with no file is looked up in that directory's `tzdata.zi` link lines
+  (`L <target> <name>`), and the target's file is loaded under the requested
+  name. Debian and Ubuntu moved the backward names (`US/Eastern`,
+  `Asia/Calcutta`) out of `/usr/share/zoneinfo` into `tzdata-legacy`, but
+  `tzdata.zi` still lists them, and libstdc++ resolved them through that file
+  before P12. At most eight link lines are followed, each target must pass the
+  name check, and a missing or unreadable `tzdata.zi` means no link. The file is
+  read only when a name has no file, and only up to the matching line.
 - `std::chrono` tzdb stays in the test suite on Linux as an oracle: the engine's
   answers are compared with libstdc++ over the same million queries A1 used.
 
@@ -54,6 +63,13 @@ open.
   dependency on experimental standard library features.
 - nacar now parses untrusted binary input. The TZif parser, the POSIX rule
   parser and the packed-file reader are libFuzzer targets.
+- Debian and Ubuntu keep the backward names that libstdc++ resolved before P12.
+  The fallback needs `tzdata.zi` next to the zone files; without it, a backward
+  name whose file is missing is unknown on that system.
+- `systemTimeZone()` falls back to UTC without writing a log record: `base-log`
+  depends on `base-time` (records carry an instant), so `base-time` cannot log
+  without a dependency cycle. Callers that need the reason call
+  `findSystemTimeZone()`, which returns the error.
 - The bundled copy must be regenerated for each IANA release; Windows and the
   iOS fallback ship with the nacar release that contains it. Linux, Android and
   Apple use the data the OS updates.

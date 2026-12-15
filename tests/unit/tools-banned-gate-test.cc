@@ -572,3 +572,35 @@ TEST_CASE("min and max without a scope qualifier are reported")
   CHECK(countOf("src/a.cc", "auto a = max(1, 2);\n") == 1);
   CHECK(countOf("src/a.cc", "auto b = flag ? 1 : max;\n") == 1);
 }
+
+TEST_CASE("the std time zone database functions are banned in src")
+{
+  CHECK(countOf("src/base/time/a.cc",
+                "const auto& db = std::chrono::get_tzdb();\n") == 1);
+  CHECK(countOf("src/base/time/a.cc",
+                "const auto* zone = std::chrono::current_zone();\n") == 1);
+  CHECK(countOf("src/base/time/a.cc",
+                "const auto* zone = std::chrono::locate_zone(name);\n") == 1);
+}
+
+TEST_CASE("the std time zone database functions are reported on their line")
+{
+  CHECK(reportsLine("src/base/time/a.cc",
+                    "int x = 1;\nauto* zone = std::chrono::locate_zone(n);\n",
+                    2));
+}
+
+TEST_CASE("the std time zone database functions are allowed outside src")
+{
+  CHECK(countOf("tests/unit/a.cc",
+                "const auto* zone = std::chrono::locate_zone(name);\n") == 0);
+  CHECK(countOf("tests/unit/a.cc",
+                "const auto& db = std::chrono::get_tzdb();\n") == 0);
+}
+
+TEST_CASE(
+    "a time zone database name inside a longer identifier is not reported")
+{
+  CHECK(countOf("src/base/time/a.cc", "int get_tzdb_count = 0;\n") == 0);
+  CHECK(countOf("src/base/time/a.cc", "auto zone = my_current_zone;\n") == 0);
+}

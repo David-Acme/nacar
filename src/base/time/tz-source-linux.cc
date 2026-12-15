@@ -53,10 +53,10 @@ systemZoneData(const ZoneEnvironment& environment, std::string_view ianaName)
   if (!std::filesystem::is_directory(zoneinfo, error)) {
     return fail(time_errors::TZDATA_UNAVAILABLE, zoneinfo.string());
   }
-  const auto file = zoneinfo / std::filesystem::path{ianaName};
-  if (!std::filesystem::is_regular_file(file, error)) {
+  const auto file = systemZoneFile(zoneinfo, ianaName);
+  if (!file) {
     return fail(time_errors::UNKNOWN_TIME_ZONE, std::string{ianaName});
   }
-  return readZoneFile(file);
+  return readZoneFile(*file);
 }
 }

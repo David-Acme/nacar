@@ -18,20 +18,41 @@ ASCII digits, hours from 00 to 23 and minutes from 00 to 59. Any other text fail
 
 `findTimeZone(name)` returns the zone for an IANA zone name or link from the tz database. Names
 are matched exactly: case, spacing and a trailing slash all count, so `america/new_york` fails.
-An unknown name fails with `time.unknown-time-zone`.
+An unknown name fails with `time.unknown-time-zone`, and so does a name that is not a valid IANA
+name. The error detail holds the name.
 
 - `name()` returns the name the zone was looked up by. `findTimeZone("US/Eastern")` reports
   `US/Eastern`, not `America/New_York`. A link has the same offsets as its target.
 - Looking up the same name again returns the same object. Zone objects live for the whole process.
-- `systemTimeZone()` returns the zone the runtime reports as current. Its `name()` is that zone's name.
 - `nacar::test::FixedZone` has a constant offset, clamped to -23:59 through +23:59. Its name is
   `UTC` for a zero offset, otherwise `UTC+HH:MM` or `UTC-HH:MM`.
 
-### When the tz database cannot be read
+### Where the zone data comes from
 
-The C++ runtime then falls back to a database that contains only UTC. Real zone names fail with
-`time.unknown-time-zone`, and the runtime does not report the failure, so that error is the only
-sign of it.
+Each platform reads the zone data from its own source, and every source feeds the same TZif
+reader. ADR 0005 has the table. In short, Linux and Android read the copy the system keeps,
+Apple reads the system copy and falls back to nacar's bundled copy, and Windows uses the bundled
+copy. A build with `NACAR_TZDATA_SOURCE=bundled` uses the bundled copy on every platform. The
+bundled copy is one pinned IANA release, so its rules can differ from a system copy that is newer
+or older.
+
+On a system zoneinfo directory, a name with no file is looked up in that directory's `tzdata.zi`
+link lines, and the target's data is loaded under the requested name. This keeps backward names
+such as `US/Eastern` working on Debian and Ubuntu, which ship them in a separate package. At most
+eight links are followed. A missing or unreadable `tzdata.zi` means no link, so the name is
+unknown. ADR 0005 has the details.
+
+### The system zone
+
+`findSystemTimeZone()` returns the zone the platform reports as current. The `TZ` variable names
+the zone when it is set. Without it, each platform reports its own setting. Once a zone is found,
+it is kept for the whole process.
+
+`systemTimeZone()` returns the same zone. When the system zone cannot be found, it returns UTC
+instead: a zone named `UTC` with offset zero at every instant. Use `findSystemTimeZone()` to see
+the error. It fails with `time.tzdata-unavailable`, `time.invalid-time-zone-name`,
+`time.unknown-time-zone`, `time.invalid-tzif` or `time.invalid-packed-tzdata`. The `name()` of the
+system zone is the name the platform reports, for example `America/New_York`.
 
 ## Supported range
 
@@ -92,3 +113,5 @@ zones have) with `time.invalid-tzif`. Such a file counts leap seconds in its tra
 | `time.ambiguous-local-time` | the local time is repeated and the policy is `reject` |
 | `time.instant-out-of-range` | the instant is outside 0000 to 9999 UTC |
 | `time.unknown-time-zone` | the name is not an IANA zone name or link |
+| `time.tzdata-unavailable` | the zone data or the current zone cannot be read |
+| `time.invalid-tzif` | the zone data is not valid TZif |

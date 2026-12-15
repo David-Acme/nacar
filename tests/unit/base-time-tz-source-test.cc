@@ -15,6 +15,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace
 {
@@ -24,7 +25,6 @@ using nacar::time_errors::INVALID_TIME_ZONE_NAME;
 using nacar::time_errors::TZDATA_UNAVAILABLE;
 using nacar::time_errors::UNKNOWN_TIME_ZONE;
 using nacar::tz_detail::bundledTzdata;
-using nacar::tz_detail::bundledZoneData;
 using nacar::tz_detail::currentZoneName;
 using nacar::tz_detail::currentZoneNameIn;
 using nacar::tz_detail::environmentValue;
@@ -69,6 +69,11 @@ bool startsWith(std::span<const std::uint8_t> bytes, std::string_view prefix)
     }
   }
   return true;
+}
+
+Result<std::vector<std::uint8_t>> bundledZoneData(std::string_view ianaName)
+{
+  return zoneDataFromTzdata(bundledTzdata(), ianaName);
 }
 }
 

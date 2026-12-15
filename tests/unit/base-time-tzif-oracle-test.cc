@@ -1,7 +1,7 @@
-#include "base/time/chrono-time-zone.hxx"
 #include "base/time/posix-tz.hxx"
 #include "base/time/tzif-time-zone.hxx"
 #include "base/time/tzif.hxx"
+#include "chrono-time-zone.hxx"
 
 #include <array>
 #include <catch2/catch_message.hpp>
@@ -225,7 +225,7 @@ TEST_CASE("TzifTimeZone matches ChronoTimeZone on every zone of tzdata.zi")
     REQUIRE(engine.has_value());
     const auto* zone = std::chrono::locate_zone(name);
     REQUIRE(zone != nullptr);
-    const auto expected = nacar::ChronoTimeZone{name, *zone};
+    const auto expected = nacar::test_support::ChronoTimeZone{name, *zone};
 
     auto comparison = Comparison{expected, **engine, name};
     for (auto sample = std::size_t{0}; sample < RANDOM_SAMPLES; ++sample) {

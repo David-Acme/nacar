@@ -38,5 +38,6 @@ public:
 };
 
 const TimeZone& systemTimeZone();
+Result<const TimeZone*> findSystemTimeZone();
 Result<const TimeZone*> findTimeZone(std::string_view ianaName);
 }

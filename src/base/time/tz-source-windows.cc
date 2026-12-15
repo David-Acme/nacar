@@ -52,6 +52,6 @@ Result<std::string> currentZoneName()
 Result<std::vector<std::uint8_t>> systemZoneData(const ZoneEnvironment&,
                                                  std::string_view ianaName)
 {
-  return bundledZoneData(ianaName);
+  return zoneDataFromTzdata(bundledTzdata(), ianaName);
 }
 }

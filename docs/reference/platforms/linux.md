@@ -9,7 +9,8 @@ tested, the failures that remain, and how the AppImage is built and run.
 Measured at commit 164bccb, before `main` (P1 to P11) was merged into this
 branch. The full suite (808 tests) passed only with libstdc++ 16: GCC 16.2.1 and
 Clang 23.1.7. Older toolchains built, but some time-zone tests failed. The
-probable cause is in libstdc++'s time-zone code, not confirmed (see
+cause is in libstdc++'s time-zone code: libstdc++ bug 116110 reports the same
+fault. P12 stops `TimeZone` from using that code (see
 [Known failures](#known-failures)). The merged tree has not been measured per
 distribution.
 
@@ -51,17 +52,13 @@ normal user to exercise them.
 
 These are not caused by the Linux distributions themselves.
 
-- Time zones: `tests/unit/base-time-zone-test.cc` lines 380-381 (the Apia skipped
-  day, `startOfDay`), 515-516 (`timeOf` at the smallest and largest instants)
-  and 556 (a sub-minute local mean time offset). They fail on libstdc++ 13 and 14
-  and, for the Apia case only, on libstdc++ 15. The probable cause is GCC PR
-  116110: libstdc++ reads UNTIL times written in standard time as UTC. A patch
-  series for it is in
-  [gcc-patches, March 2026](https://gcc.gnu.org/pipermail/gcc-patches/2026-March/710962.html).
-  This is not confirmed as the root cause. The same tests pass on libstdc++ 16.
-  P12 will replace the std::chrono time-zone backend with nacar's own TZif
-  engine. That is expected to remove these failures on older libstdc++; it is
-  not measured here.
+- Time zones (fixed by P12, to be confirmed by CI): the Apia skipped day, `timeOf` at the
+  smallest and largest instants and the sub-minute local mean time offset in
+  `tests/unit/base-time-zone-test.cc` failed on libstdc++ 13 and 14, and the Apia case on 15.
+  P12 reads zones with nacar's own TZif engine instead of `std::chrono`, so `TimeZone` no longer
+  depends on libstdc++'s time zone code, and those tests no longer exercise it. The distribution
+  matrix in CI checks them on Ubuntu 24.04, Debian 13 and Fedora 43; that check is not run here.
+  The one test that still uses libstdc++'s time zones is described in the next section.
 - `format` (`tests/gates/CMakeLists.txt`) is registered only when the
   `clang-format` on the path reports version 23; otherwise configure logs
   "format test not registered". The gates job runs the same checker with LLVM
@@ -73,6 +70,20 @@ These are not caused by the Linux distributions themselves.
   version 4. cargo 1.75 (Ubuntu 24.04) fails with "lock file version 4 requires
   `-Znext-lockfile-bump`". cargo 1.85 and later work. bindgen also needs
   libclang.
+
+## libstdc++ time-zone oracle
+
+`tests/unit/base-time-tzif-oracle-test.cc` compares `TzifTimeZone` with
+`std::chrono::time_zone` for every zone in `tzdata.zi`. It is built only on
+Linux with libstdc++ 16 or newer: `tests/unit/CMakeLists.txt` requires the
+`NACAR_LIBSTDCXX16` check, which fails when `_GLIBCXX_RELEASE` is below 16. On
+libstdc++ 13 and 15 the oracle reports mismatches, so those versions are the
+wrong reference. The mismatches match libstdc++ bug 116110, where transition
+times are computed as UTC
+([PR 116110](https://gcc.gnu.org/bugzilla/show_bug.cgi?id=116110)). A patch
+series posted in March 2026 is a partial fix, and no merge was found. The
+oracle is the only code in the repository that calls the `std::chrono` time
+zone functions.
 
 ## AppImage
 
@@ -111,6 +122,8 @@ and `uuid7`, and exits 0. On the final build of this branch it ran this way in
 Ubuntu 24.04, Debian 13, Debian 12, Fedora 43, Arch Linux, openSUSE Tumbleweed
 and Rocky Linux 9 (all exit 0).
 
-The AppImage embeds libstdc++ 14, so non-UTC zone lookups inside it inherit the
-libstdc++ 14 time-zone problems above. The zone name it prints in the test
-containers was `Etc/UTC`.
+The AppImage embeds libstdc++ 14. Since P12 its non-UTC zone lookups use
+nacar's TZif engine, so they no longer inherit the libstdc++ 14 time-zone
+problems above. The run described here was made before P12 and the AppImage has
+not been rebuilt since; CI must confirm the rebuilt one. The zone name it
+printed in the test containers was `Etc/UTC`.
