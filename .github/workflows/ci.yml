@@ -237,6 +237,26 @@ jobs:
               if grep -q libstdc /tmp/readelf.txt; then echo "libstdc++ is a dynamic dependency"; exit 1; fi
               cmake -DNACAR_BUILD_DIR=/work/build/release -DNACAR_SOURCE_DIR=/work -DNACAR_APPIMAGETOOL=/tools/appimagetool-x86_64.AppImage -DNACAR_ARCH=x86_64 -DNACAR_OUTPUT=/work/dist/nacar-platform-check-0.1.0-x86_64.AppImage -DNACAR_VERSION=0.1.0 -P packaging/linux/appimage/nacar-appimage.cmake
             '
+      - name: Smoke-run the AppImage on the runner (TZ set and unset)
+        env:
+          SMOKE_APPIMAGE: dist/nacar-platform-check-0.1.0-x86_64.AppImage
+          SMOKE_ZONE: America/New_York
+        run: |
+          set -euo pipefail
+          test -x "$SMOKE_APPIMAGE" || { echo "::error::AppImage missing or not executable: $SMOKE_APPIMAGE"; exit 1; }
+          tz_log="$RUNNER_TEMP/smoke-tz.log"
+          plain_log="$RUNNER_TEMP/smoke-plain.log"
+          tz_status=0
+          env TZ="$SMOKE_ZONE" "$SMOKE_APPIMAGE" --appimage-extract-and-run > "$tz_log" 2>&1 || tz_status=$?
+          echo "--- AppImage with TZ=$SMOKE_ZONE (exit $tz_status)"
+          cat "$tz_log"
+          if [ "$tz_status" -ne 0 ]; then echo "::error::AppImage exited with $tz_status when run with TZ=$SMOKE_ZONE"; exit 1; fi
+          if ! grep -qx "zone=$SMOKE_ZONE" "$tz_log"; then echo "::error::AppImage did not print zone=$SMOKE_ZONE with TZ=$SMOKE_ZONE"; exit 1; fi
+          plain_status=0
+          env -u TZ "$SMOKE_APPIMAGE" --appimage-extract-and-run > "$plain_log" 2>&1 || plain_status=$?
+          echo "--- AppImage with TZ unset (exit $plain_status)"
+          cat "$plain_log"
+          if [ "$plain_status" -ne 0 ]; then echo "::error::AppImage exited with $plain_status with TZ unset"; exit 1; fi
       - name: Upload the AppImage (actions/upload-artifact v7.0.2)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -300,6 +320,26 @@ jobs:
               if grep -q libstdc /tmp/readelf.txt; then echo "libstdc++ is a dynamic dependency"; exit 1; fi
               cmake -DNACAR_BUILD_DIR=/work/build/release -DNACAR_SOURCE_DIR=/work -DNACAR_APPIMAGETOOL=/tools/appimagetool-aarch64.AppImage -DNACAR_ARCH=aarch64 -DNACAR_OUTPUT=/work/dist/nacar-platform-check-0.1.0-aarch64.AppImage -DNACAR_VERSION=0.1.0 -P packaging/linux/appimage/nacar-appimage.cmake
             '
+      - name: Smoke-run the AppImage on the runner (TZ set and unset)
+        env:
+          SMOKE_APPIMAGE: dist/nacar-platform-check-0.1.0-aarch64.AppImage
+          SMOKE_ZONE: America/New_York
+        run: |
+          set -euo pipefail
+          test -x "$SMOKE_APPIMAGE" || { echo "::error::AppImage missing or not executable: $SMOKE_APPIMAGE"; exit 1; }
+          tz_log="$RUNNER_TEMP/smoke-tz.log"
+          plain_log="$RUNNER_TEMP/smoke-plain.log"
+          tz_status=0
+          env TZ="$SMOKE_ZONE" "$SMOKE_APPIMAGE" --appimage-extract-and-run > "$tz_log" 2>&1 || tz_status=$?
+          echo "--- AppImage with TZ=$SMOKE_ZONE (exit $tz_status)"
+          cat "$tz_log"
+          if [ "$tz_status" -ne 0 ]; then echo "::error::AppImage exited with $tz_status when run with TZ=$SMOKE_ZONE"; exit 1; fi
+          if ! grep -qx "zone=$SMOKE_ZONE" "$tz_log"; then echo "::error::AppImage did not print zone=$SMOKE_ZONE with TZ=$SMOKE_ZONE"; exit 1; fi
+          plain_status=0
+          env -u TZ "$SMOKE_APPIMAGE" --appimage-extract-and-run > "$plain_log" 2>&1 || plain_status=$?
+          echo "--- AppImage with TZ unset (exit $plain_status)"
+          cat "$plain_log"
+          if [ "$plain_status" -ne 0 ]; then echo "::error::AppImage exited with $plain_status with TZ unset"; exit 1; fi
       - name: Upload the AppImage (actions/upload-artifact v7.0.2)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

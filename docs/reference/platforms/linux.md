@@ -134,5 +134,8 @@ containers was `Etc/UTC`.
 
 The aarch64 AppImage has not been built or run on the development machine: no arm64
 interpreter is registered in binfmt_misc there, so no arm64 container runs. The
-`manylinux-arm64` job of `.github/workflows/ci.yml` builds it. That job does not run
-the AppImage in any distribution container.
+`manylinux-arm64` job of `.github/workflows/ci.yml` builds it and then smoke-runs it on
+the `ubuntu-24.04-arm` runner itself, not in a distribution container: once with
+`TZ=America/New_York` and once with `TZ` unset. Both runs must exit 0, and the
+`TZ=America/New_York` run must print `zone=America/New_York`. The `manylinux` job
+runs the same smoke step on the x86_64 AppImage.
