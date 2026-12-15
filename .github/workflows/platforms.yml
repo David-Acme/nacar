@@ -373,9 +373,8 @@ jobs:
           version=$(xcodebuild -version)
           printf '%s\n' "$version"
           case "$version" in "Xcode 26."*) ;; *) exit 1 ;; esac
-      - name: Install ccache and Conan 2.30.0 in a venv
+      - name: Install Conan 2.30.0 in a venv
         run: |
-          brew install ccache
           python3 -m venv "$RUNNER_TEMP/conan-venv"
           "$RUNNER_TEMP/conan-venv/bin/pip" install --disable-pip-version-check conan==2.30.0
           echo "$RUNNER_TEMP/conan-venv/bin" >> "$GITHUB_PATH"
@@ -387,7 +386,7 @@ jobs:
       - name: Configure and build ${{ matrix.preset }}
         timeout-minutes: 90
         run: |
-          cmake --preset "$PRESET"
+          cmake --preset "$PRESET" -DCMAKE_CXX_COMPILER_LAUNCHER=
           cmake --build --preset "$PRESET" --parallel 4 -- -k 0
       - name: Run the tests
         timeout-minutes: 60

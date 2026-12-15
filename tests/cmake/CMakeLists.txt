@@ -39,3 +39,23 @@ nacar_platform_case(NAME unknown-system-fails SYSTEM Plan9
   FILES "widget-linux.cc" ERROR "nacar does not support CMAKE_SYSTEM_NAME 'Plan9'")
 nacar_platform_case(NAME empty-system-fails SYSTEM ""
   FILES "widget-linux.cc" ERROR "nacar does not support CMAKE_SYSTEM_NAME ''")
+
+add_executable(nacar-test-tzpack-read tzpack-read.cc)
+target_include_directories(nacar-test-tzpack-read PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(nacar-test-tzpack-read PRIVATE nacar::base-time fmt::fmt)
+nacar_apply_platform(nacar-test-tzpack-read)
+nacar_apply_warnings(nacar-test-tzpack-read)
+nacar_apply_sanitizers(nacar-test-tzpack-read)
+nacar_apply_hardening(nacar-test-tzpack-read)
+nacar_apply_release(nacar-test-tzpack-read)
+nacar_apply_tail_calls(nacar-test-tzpack-read)
+
+foreach(TZPACK_CASE IN ITEMS usage missing-tree invalid-version unwritable-output packs)
+  add_test(NAME tools-tzpack-cli-${TZPACK_CASE} COMMAND ${CMAKE_COMMAND}
+    -DTOOL=$<TARGET_FILE:nacar-tzpack>
+    -DREADER=$<TARGET_FILE:nacar-test-tzpack-read>
+    -DCASE=${TZPACK_CASE}
+    -DWORK=${CMAKE_CURRENT_BINARY_DIR}/tzpack-cli/${TZPACK_CASE}
+    -DEMULATOR=$<TARGET_PROPERTY:nacar-tzpack,CROSSCOMPILING_EMULATOR>
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/tzpack-check.cmake)
+endforeach()

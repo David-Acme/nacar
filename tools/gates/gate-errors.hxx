@@ -20,10 +20,16 @@ inline constexpr ErrorDefinition UNREADABLE_FILE{.code = "gate.unreadable-file",
                                                  .message =
                                                      "File cannot be read"};
 
+inline constexpr ErrorDefinition UNKNOWN_GATE{
+    .code = "gate.unknown-gate",
+    .message = "Unknown gate, expected comments, banned, layout, log-content, "
+               "abi or deps"};
+
 inline constexpr ErrorDefinition
-    UNKNOWN_GATE{.code = "gate.unknown-gate",
-                 .message =
-                     "Unknown gate, expected comments, banned or layout"};
+    UNSUPPORTED_DECLARATION{.code = "gate.unsupported-declaration",
+                            .message = "Declaration form not supported by the "
+                                       "ABI list, see "
+                                       "docs/reference/gates/abi.md"};
 
 inline constexpr ErrorDefinition
     UNREADABLE_DIRECTORY{.code = "gate.unreadable-directory",

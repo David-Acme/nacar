@@ -46,8 +46,9 @@ cmake --preset debug && cmake --build --preset debug && ctest --preset debug
 
 Run the same three commands with any preset name. Warnings are errors unless
 `-DNACAR_WERROR=OFF` is passed. `NACAR_BUILD_TESTS`, `NACAR_SANITIZE`
-(`address` or `thread`), `NACAR_COVERAGE` and `NACAR_FUZZ` are the other CMake
-options.
+(`address` or `thread`), `NACAR_COVERAGE`, `NACAR_FUZZ` and `NACAR_FUZZ_SECONDS`
+(seconds per fuzz target, default 60; see [docs/reference/fuzzing.md](docs/reference/fuzzing.md))
+are the other CMake options.
 
 ## Format and lint
 

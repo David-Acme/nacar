@@ -68,6 +68,19 @@ void appendU32(Bytes& out, std::uint32_t value)
   }
 }
 
+bool isZoneEntry(const std::filesystem::directory_entry& entry)
+{
+  auto error = std::error_code{};
+  return entry.is_symlink(error) || entry.is_regular_file(error);
+}
+
+bool isInsideTree(const std::filesystem::path& file,
+                  const std::filesystem::path& tree)
+{
+  const auto relative = file.lexically_relative(tree);
+  return !relative.empty() && relative.begin()->string() != "..";
+}
+
 Result<Zones> collectZones(const std::filesystem::path& root)
 {
   auto zones = Zones{};
@@ -76,15 +89,30 @@ Result<Zones> collectZones(const std::filesystem::path& root)
   if (error) {
     return fail(pack_errors::UNREADABLE_TREE, root.string());
   }
+  const auto tree = std::filesystem::canonical(root, error);
+  if (error) {
+    return fail(pack_errors::UNREADABLE_TREE, root.string());
+  }
   const auto end = std::filesystem::recursive_directory_iterator{};
   while (entry != end) {
-    if (entry->is_regular_file(error)) {
-      const auto name = std::filesystem::relative(entry->path(), root, error)
-                            .generic_string();
-      if (error || !tz_detail::isValidZoneName(name)) {
+    if (isZoneEntry(*entry)) {
+      const auto name = entry->path().lexically_relative(root).generic_string();
+      if (!tz_detail::isValidZoneName(name)) {
         return fail(pack_errors::INVALID_ZONE_NAME, name);
       }
-      auto bytes = tz_detail::readZoneFile(entry->path());
+      auto resolveError = std::error_code{};
+      const auto file = std::filesystem::canonical(entry->path(), resolveError);
+      if (resolveError) {
+        return fail(pack_errors::UNREADABLE_FILE, name);
+      }
+      if (!isInsideTree(file, tree)) {
+        return fail(pack_errors::LINK_OUTSIDE_TREE, name);
+      }
+      auto kindError = std::error_code{};
+      if (!std::filesystem::is_regular_file(file, kindError)) {
+        return fail(pack_errors::UNREADABLE_FILE, name);
+      }
+      auto bytes = tz_detail::readZoneFile(file);
       if (!bytes) {
         return fail(pack_errors::UNREADABLE_FILE, name);
       }
