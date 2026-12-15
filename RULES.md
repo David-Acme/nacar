@@ -181,6 +181,12 @@ Time uses `nacar::base` (`include/nacar/base/time/`):
   the network and do not depend on the time zone.
 - Unit test executables are named `nacar-test-<module>` and built by
   `nacar_unit_test`. Catch2 test names are plain English sentences.
+- Unit tests contain no POSIX or Win32 calls (`fork`, `pipe`, `dup2`, `getpid`,
+  `geteuid`, `<unistd.h>`, `<sys/wait.h>`, `<windows.h>`). A behaviour that ends
+  the process or writes to a standard stream is a probe: `nacar_probe_test`
+  builds `nacar-probe-<name>`, and `cmake/nacar-check-probe.cmake` runs one
+  scenario and accepts only the expected outcome (an abort, or identical stdout
+  and stderr). A probe that cannot start, exits 0 or exits 1 fails.
 
 ## Hardening
 
