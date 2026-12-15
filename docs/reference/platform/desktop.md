@@ -1,0 +1,132 @@
+# nacar::platform on desktop
+
+Module `platform`: `src/platform/` (private headers, `platform.hxx`,
+`window.hxx`, `events.hxx`, `platform-state.hxx`, `platform-errors.hxx`).
+It is built only when `NACAR_PLATFORM` is `linux`, `windows` or `macos`, and it
+depends on `nacar::base-error`, `nacar::base-text` and SDL3. Android and iOS do
+not build it; their hosts own their windows and input.
+
+## Start and stop
+
+`Platform::start(PlatformDesc{.videoDriver})` returns `Result<Platform>`.
+
+- It starts only the SDL video and events subsystems.
+- A non-empty `videoDriver` is forced with `SDL_HINT_OVERRIDE`, so an
+  environment variable such as `SDL_VIDEODRIVER` cannot change it. After
+  `SDL_Init`, the active driver must equal the requested name, or start fails
+  with `platform.driver-mismatch`. An empty name uses SDL's own choice, which
+  honours the environment.
+- A second start while one platform is alive fails with
+  `platform.already-started`. The check is SDL's own video state, so any code
+  that started SDL video in the process counts too.
+- `Platform` is move-only. A moved-from object answers every call with
+  `platform.not-started`.
+- Destroying the platform destroys its windows and quits the subsystems it
+  started.
+
+Thread rule: every call on a platform must come from the thread that called
+`start`. Debug builds check it with `assert`, so a call from another thread
+aborts. Release builds do not check it.
+
+## Windows
+
+- `createWindow(WindowDesc{title, width, height, resizable, hidden})` returns a
+  `WindowId` made of a slot index and a generation. Width and height must be
+  whole numbers from 1 to 16384 (`platform.invalid-window-size`). The title must
+  be UTF-8 without NUL bytes (`platform.invalid-text`).
+- Windows are created with `SDL_WINDOW_HIGH_PIXEL_DENSITY`.
+- `destroyWindow`, `windowMetrics` and `setTitle` take an id. An id whose slot
+  is free or reused, or that was never issued, fails with
+  `platform.unknown-window`. A reused slot gets a new generation, so the old id
+  stays stale.
+- `windowMetrics` returns the logical size, the pixel size from SDL, and
+  `displayScale` from `SDL_GetWindowDisplayScale`.
+
+## Events
+
+`pollEvents(out)` appends every translated event in the queue to `out`.
+`waitEvents(out, timeout)` blocks up to `timeout` with `SDL_WaitEventTimeout`,
+then drains the rest of the queue. A negative timeout fails with
+`platform.invalid-timeout`. A timeout above `INT_MAX` milliseconds is capped.
+
+`Event` is a `std::variant` of these structs:
+
+| Struct | Produced by | Payload |
+|---|---|---|
+| `QuitRequested` | `SDL_EVENT_QUIT` | none |
+| `WindowCloseRequested` | `SDL_EVENT_WINDOW_CLOSE_REQUESTED` | window |
+| `WindowResized` | `SDL_EVENT_WINDOW_RESIZED`, `SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED` | window, metrics |
+| `WindowScaleChanged` | `SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED` | window, metrics |
+| `PointerMoved` | `SDL_EVENT_MOUSE_MOTION` | window, x, y |
+| `PointerPressed`, `PointerReleased` | mouse button down and up | window, x, y, button |
+| `PointerWheel` | `SDL_EVENT_MOUSE_WHEEL` | window, x, y, deltaX, deltaY |
+| `KeyPressed`, `KeyReleased` | key down and up | window, key, modifiers, and for presses `repeat` |
+| `TextInput` | `SDL_EVENT_TEXT_INPUT` | window, UTF-8 text |
+
+Coordinates are SDL's window-relative logical coordinates, as doubles.
+Buttons are `left`, `middle`, `right`, `extra1` and `extra2`; any other button
+is `unknown`. Keys are the `Key` enum: letters `a` to `z`, digits `digit0` to
+`digit9`, `enter`, `escape`, `backspace`, `deleteKey`, `tab`, `space`, the
+arrows, `home`, `end`, `pageUp`, `pageDown`, `insert`, and the modifier keys
+`shift`, `control`, `alt` and `meta`. A key outside this list is `unknown`, and
+its event is still sent. Modifiers are four flags, and left and right keys
+set the same flag.
+
+An SDL event that is not translated (IME composition, clipboard updates, user
+events, events for a window the platform does not own) is skipped.
+`skippedEventCount()` counts them. An event for a destroyed window is also
+skipped and counted.
+
+## Clipboard
+
+`clipboardText()` and `setClipboardText(text)` use the system clipboard of the
+active driver. The `dummy` and `offscreen` drivers keep the clipboard inside
+the process, so on them both calls fail with `platform.clipboard-unavailable`
+rather than returning empty text. `setClipboardText` checks the UTF-8 and NUL
+rules first, so invalid text fails with `platform.invalid-text` on any driver.
+
+## Errors
+
+| Code | Meaning |
+|---|---|
+| `platform.already-started` | video is already started |
+| `platform.not-started` | the platform is moved from or not started |
+| `platform.init-failed` | SDL could not start video and events; the detail has SDL's text |
+| `platform.driver-mismatch` | SDL started another driver than the one requested |
+| `platform.invalid-window-size` | width or height is not a whole number from 1 to 16384 |
+| `platform.invalid-text` | title or clipboard text is not UTF-8, or has a NUL |
+| `platform.invalid-timeout` | negative wait timeout |
+| `platform.unknown-window` | the window id is stale, reused or never issued |
+| `platform.window-create-failed` | `SDL_CreateWindow` failed |
+| `platform.window-failed` | an SDL window query or update failed |
+| `platform.clipboard-unavailable` | the active driver has no system clipboard |
+| `platform.clipboard-failed` | SDL failed to read or set the clipboard |
+
+## Build and dependency
+
+`conanfile.py` (replacing `conanfile.txt`) adds `sdl/3.4.16` (zlib licence,
+https://www.libsdl.org) on `Linux`, `Windows` and `Macos`. Its options are
+reduced to the video subsystem: audio, camera, GPU, render, joystick, haptic,
+HID, power, sensor, dialogs, tray, OpenGL, OpenGL ES and Vulkan are off, plus
+DirectX on Windows, Metal on macOS, and on Linux X11, Wayland, D-Bus and libudev.
+
+Linux therefore has no window system in this build. The SDL video drivers
+that remain are `offscreen` and `dummy`. Its reasons:
+
+- X11 needs `xorg/system`, and the recipe checks the `libxres` system package,
+  which is not installed on the development machine. Installing it needs root.
+- Wayland pulls libdecor, cairo and pango, and cairo pulls `xorg/system` too.
+
+Enabling real Linux windows is an owner decision: install `libxres` for X11, or
+accept the Wayland chain and the same system package requirement.
+
+## Not in this module
+
+GPU and presentation, rendering, IME composition, tray, dialogs, drag and drop,
+cursors, multi-monitor enumeration, and Android or iOS hosts.
+
+## Tests
+
+`tests/unit/platform-*-test.cc` (target `nacar-test-platform`) use only the
+`offscreen` and `dummy` drivers and never open a window on a desktop. The probe
+`nacar-probe-platform` checks the debug thread rule in a separate process.
