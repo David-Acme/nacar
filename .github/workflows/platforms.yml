@@ -66,12 +66,7 @@ jobs:
           api-level: 35
           target: default
           arch: x86_64
-          script: |
-            export PATH="$ANDROID_HOME/platform-tools:$PATH"
-            export NACAR_ANDROID_RUN_ID=ci
-            export NACAR_ANDROID_SERIAL="$(adb devices | awk '$2 == "device" && $1 ~ /^emulator-/ { print $1; exit }')"
-            test -n "$NACAR_ANDROID_SERIAL"
-            ctest --preset android-x86_64-debug -j 1 --timeout 300 || true
+          script: PATH="$ANDROID_HOME/platform-tools:$PATH" NACAR_ANDROID_SERIAL=emulator-5554 NACAR_ANDROID_RUN_ID=ci ctest --preset android-x86_64-debug -j 1 --timeout 300 || true
       - name: Compare the Android test failures with the expected list
         run: |
           failed=build/android-x86_64-debug/Testing/Temporary/LastTestsFailed.log

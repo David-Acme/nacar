@@ -17,7 +17,9 @@ nacar_apply_release(nacar-abi-c-test)
 add_test(NAME abi-c COMMAND nacar-abi-c-test)
 
 if(NACAR_OBJECT_FORMAT STREQUAL "pe")
-  find_program(NACAR_EXPORT_TOOL NAMES llvm-readobj REQUIRED)
+  get_filename_component(NACAR_COMPILER_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
+  find_program(NACAR_EXPORT_TOOL NAMES llvm-readobj
+    HINTS "${NACAR_COMPILER_DIR}" "$ENV{VCINSTALLDIR}/Tools/Llvm/x64/bin" REQUIRED)
 elseif(CMAKE_NM)
   set(NACAR_EXPORT_TOOL ${CMAKE_NM})
 else()
