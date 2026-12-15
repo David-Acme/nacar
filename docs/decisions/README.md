@@ -1,0 +1,66 @@
+# Architecture decision records
+
+This folder holds the decisions of nacar, one record per decision, numbered in
+the order they were written. Only the owner accepts a record. The status of each
+record is the one in its file. The numbers do not follow Appendix C of the
+proposal (`propuesta-nacar-v2-cpp.md`, §26 and Appendix C), so the second table
+maps each Appendix C number to the record that covers it.
+
+## Index of the records in this folder
+
+| Number | Title | Status | Source (spike or proposal section) |
+|---|---|---|---|
+| [0001](0001-clang-tidy-baseline.md) | clang-tidy baseline and the [[nodiscard]] policy | accepted, 2026-12-14 | proposal §4.1 C16, §4.3 |
+| [0002](0002-c-abi-naming.md) | C ABI naming, struct versioning and the C++ wrapper | accepted, 2026-12-14 | proposal §6.1, §6.2 |
+| [0003](0003-libfuzzer-entry-point.md) | libFuzzer entry point name | accepted, 2026-12-14 | proposal §4.3, §19.1 |
+| [0004](0004-platform-support.md) | Platform support: targets, platform files and verification | accepted, 2026-12-14 | proposal §7.6, §18, §28 item 11 |
+| [0005](0005-time-zones-per-platform.md) | Time zones: one TZif engine, one data source per platform | accepted, 2026-12-14 | spike S8 (`docs/spikes/s8-locale.md`); proposal §7.2 |
+| [0006](0006-environment-reads.md) | Environment reads and the concurrency-mt-unsafe function set | accepted, 2026-12-14 | no proposal section; tunes ADR 0001 and follows ADR 0005 |
+| [0007](0007-locale-ports-per-platform.md) | Locale: one port, one platform formatter per platform | Proposed, 2026-12-15 | spike S8 (`docs/spikes/s8-locale.md`); proposal §7.6 |
+| [0008](0008-nac-bytecode-execution-path.md) | One execution path for .nac: bytecode in dev and release | Proposed, 2026-12-15 | spike S3 (`docs/spikes/s3-lang.md`); proposal §2.1, §9.2 |
+| [0009](0009-gpu-backend.md) | GPU backend: SDL_GPU for drawing, presentation decided separately | proposed, 2026-12-15 | spike S1 (`docs/spikes/s1-render.md`); proposal §11, §22 |
+| [0010](0010-paragraph-layout.md) | Paragraph layout: own pipeline on HarfBuzz and ICU, native fonts and IME | proposed, 2026-12-15 | spike S2 (`docs/spikes/s2-text.md`); proposal §14 |
+| [0011](0011-accessibility-semantic-tree.md) | Accessibility: one semantic tree, thin platform adapters, AT-SPI2 over D-Bus | Proposed, 2026-12-15 | spike S5 (`docs/spikes/s5-a11y.md`); proposal §15 |
+| 0012 | not in this folder: dev loop (spike S6) | in progress on branch `spike-s6-devloop`; no file committed there when checked | spike S6; proposal §26 |
+| 0013 | not in this folder: IME per platform | Proposed, on branch `spike-s4-ime` (commit 30616aa); not merged | spike S4; proposal §14.3, §28 item 4 |
+| [0014](0014-mit-licence.md) | MIT licence and the dependency licence allowlist | Proposed, 2026-12-15 | proposal §1, §23; Appendix C 0001 |
+| [0015](0015-cpp20-core-and-c-abi.md) | C++20 core, public C ABI and the header-only C++ wrapper | Proposed, 2026-12-15 | proposal §5, §6, §28 item 8; Appendix C 0002 |
+| [0016](0016-rulebook-flags-and-gates.md) | Rulebook, compiler flags and gates | Proposed, 2026-12-15 | proposal §3.3, §4, §19.3; Appendix C 0003 |
+| [0017](0017-no-exceptions-and-result.md) | No exceptions and no RTTI in the core; Result and ErrorDefinition | Proposed, 2026-12-15 | proposal §28 item 1, §3.3 point 2, §7.1; Appendix C 0004 |
+| [0018](0018-naming-convention.md) | Naming convention, UPPER_SNAKE constants, lowerCamelCase enumerators and the Windows macro safeguards | Proposed, 2026-12-15 | proposal §28 items 2 and 10, §3.3 point 4, §4.1 C12; Appendix C 0005 |
+| [0019](0019-base-standards.md) | nacar::base standards: one standard per problem | Proposed, 2026-12-15 | proposal §7, §7.11; Appendix C 0006 |
+| [0020](0020-flex-layout-yoga.md) | Flex layout with Yoga 3 | Proposed, 2026-12-15 | proposal §5.1, §10; Appendix C 0012 |
+| [0021](0021-test-pyramid-and-done.md) | Test pyramid and the definition of done | Proposed, 2026-12-15 | proposal §4.1 (T1 to T6), §19; Appendix C 0024 |
+
+Records 0012 and 0013 are not in `wave3`, and this folder does not contain them.
+The spike documents `docs/spikes/s4-*.md` and `docs/spikes/s6-*.md` are not in
+`wave3` either.
+
+## Appendix C of the proposal, mapped to the records
+
+| Appendix C | Title in the proposal | Record in this folder | Note |
+|---|---|---|---|
+| 0001 | Licencia MIT | [0014](0014-mit-licence.md) | |
+| 0002 | C++20 en el núcleo y ABI C pública con envoltorio C++ | [0015](0015-cpp20-core-and-c-abi.md) | Relates to [0002](0002-c-abi-naming.md). |
+| 0003 | Reglamento, flags y gates | [0016](0016-rulebook-flags-and-gates.md) | Relates to [0001](0001-clang-tidy-baseline.md). |
+| 0004 | Sin excepciones ni RTTI en el núcleo; `Result` + `ErrorDefinition` | [0017](0017-no-exceptions-and-result.md) | |
+| 0005 | Convención de nombres (UPPER_SNAKE y salvaguardas de Windows) | [0018](0018-naming-convention.md) | |
+| 0006 | `nacar::base`: tiempo, texto, dinero, IDs, formato, logs y validación | [0019](0019-base-standards.md) | Relates to 0005, 0006 and 0007. |
+| 0007 | Zonas horarias y locale detrás de puertos (resultado de S8) | [0005](0005-time-zones-per-platform.md) and [0007](0007-locale-ports-per-platform.md) | Time zones are decided in 0005; locale is proposed in 0007. |
+| 0008 | Sintaxis y tipos de `.nac` | not written yet | The repository's 0008 is the bytecode record, which Appendix C numbers 0010. |
+| 0009 | Contrato `state` y acciones como `Task<void>` | not written yet | |
+| 0010 | Un solo camino de ejecución (bytecode en dev y en release) (resultado de S3) | [0008](0008-nac-bytecode-execution-path.md) | Numbering differs; 0008 asks for reconciliation before acceptance. |
+| 0011 | Reactividad y memoria | partly, in [0008](0008-nac-bytecode-execution-path.md) | 0008 covers dirty propagation and the §9.3 memory budget. The reactive model of §9 has no record of its own. |
+| 0012 | Layout con Yoga 3 | [0020](0020-flex-layout-yoga.md) | The module is on branch `layout-yoga`, not in `wave3`. |
+| 0013 | Capa GPU propia o SDL_GPU (resultado de S1) | [0009](0009-gpu-backend.md) | Numbering differs. |
+| 0014 | Primitivas instanciadas, clip en instancia y AA analítico | not written yet | 0009 uses the S1 scene as evidence but does not decide the primitive set. |
+| 0015 | Damage tracking y presentación parcial | not written yet | 0009 defers partial presentation to a separate record. |
+| 0016 | Pila de texto y layout de párrafo propio (resultado de S2) | [0010](0010-paragraph-layout.md) | Numbering differs. |
+| 0017 | IME por plataforma (resultado de S4) | 0013, on branch `spike-s4-ime` | Not in `wave3`, so no link here. |
+| 0018 | Árbol semántico y adaptadores de accesibilidad (resultado de S5) | [0011](0011-accessibility-semantic-tree.md) | Numbering differs. |
+| 0019 | Iconos: SVG → atlas a píxeles de dispositivo | not written yet | |
+| 0020 | Componentes: behaviours + plantillas copiadas | not written yet | §28 item 7 decides the approach; no record yet. |
+| 0021 | Plugins por flag, registro generado y manifiestos fusionados | not written yet | |
+| 0022 | Plugin `sqlite`: escritor + lectores + `watch` | not written yet | |
+| 0023 | Bucle de desarrollo y runtime dinámico (resultado de S6) | 0012, in progress on branch `spike-s6-devloop` | No file committed there when checked. |
+| 0024 | Pirámide de pruebas y definición de "terminado" | [0021](0021-test-pyramid-and-done.md) | |
