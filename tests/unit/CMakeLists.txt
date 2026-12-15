@@ -61,3 +61,7 @@ nacar_unit_test(NAME base-id-property SOURCES base-id-property-test.cc ../suppor
 target_include_directories(nacar-test-base-id-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_unit_test(NAME embed-files SOURCES embed-files-test.cc)
 nacar_embed_files(TARGET nacar-test-embed-files NAME embedFixtureFiles FILES ${PROJECT_SOURCE_DIR}/tests/data/embed-fixture/zero-byte.bin ${PROJECT_SOURCE_DIR}/tests/data/embed-fixture/nul-byte.bin)
+if(NACAR_PLATFORM MATCHES "^(linux|windows|macos)$")
+  nacar_unit_test(NAME platform SOURCES platform-start-test.cc platform-window-test.cc platform-events-test.cc platform-wait-test.cc platform-clipboard-test.cc ../support/platform-move.cc DEPENDS nacar::platform)
+  target_include_directories(nacar-test-platform PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+endif()
