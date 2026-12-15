@@ -10,4 +10,5 @@ namespace nacar::tzpack
 {
 Result<std::vector<std::uint8_t>>
 packZoneTree(const std::filesystem::path& root, std::string_view version);
+Result<std::uint32_t> checkedPackedSize(std::uint64_t size);
 }

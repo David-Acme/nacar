@@ -3,6 +3,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
+#include <fstream>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/time/time-errors.hxx>
 #include <string>
@@ -12,6 +13,7 @@
 namespace
 {
 using nacar::is;
+using nacar::test_support::RestoredPermissions;
 using nacar::test_support::ScratchDirectory;
 using nacar::test_support::toBytes;
 using nacar::test_support::writeFile;
@@ -140,4 +142,19 @@ TEST_CASE("TZ takes precedence over the localtime link")
       {.root = scratch.path(), .tz = std::string{"Asia/Tokyo"}});
   REQUIRE(zone.has_value());
   CHECK(*zone == "Asia/Tokyo");
+}
+
+TEST_CASE("system zone data reports an unreadable zone file")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto zone = scratch.path() / ZONEINFO / "Europe/London";
+  writeFile(zone, LONDON_DATA);
+  const auto restore = RestoredPermissions{zone};
+  std::filesystem::permissions(zone, std::filesystem::perms::none);
+  if (std::ifstream{zone}.is_open()) {
+    SKIP("the process can still read a file without read permission");
+  }
+  const auto data = systemZoneData({.root = scratch.path()}, "Europe/London");
+  REQUIRE_FALSE(data.has_value());
+  CHECK(is(data.error(), TZDATA_UNAVAILABLE));
 }

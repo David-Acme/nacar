@@ -29,6 +29,9 @@ Result<std::string> zoneNameFromTz(std::string_view tz);
 Result<std::vector<std::uint8_t>>
 readZoneFile(const std::filesystem::path& file);
 Result<std::vector<std::uint8_t>> bundledZoneData(std::string_view ianaName);
+Result<std::vector<std::uint8_t>>
+zoneDataFromTzdata(std::span<const std::uint8_t> tzdata,
+                   std::string_view ianaName);
 std::optional<std::string_view> ianaZoneForWindowsKey(std::string_view key);
 
 Result<std::string> currentZoneNameIn(const ZoneEnvironment& environment);

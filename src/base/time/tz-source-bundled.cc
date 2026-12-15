@@ -12,16 +12,23 @@
 
 namespace nacar::tz_detail
 {
-Result<std::vector<std::uint8_t>> bundledZoneData(std::string_view ianaName)
+Result<std::vector<std::uint8_t>>
+zoneDataFromTzdata(std::span<const std::uint8_t> tzdata,
+                   std::string_view ianaName)
 {
-  const auto tzdata = parsePackedTzdata(bundledTzdata());
-  if (!tzdata) {
-    return tl::unexpected{tzdata.error()};
+  const auto packed = parsePackedTzdata(tzdata);
+  if (!packed) {
+    return tl::unexpected{packed.error()};
   }
-  const auto zone = findZone(*tzdata, ianaName);
+  const auto zone = findZone(*packed, ianaName);
   if (!zone) {
     return fail(time_errors::UNKNOWN_TIME_ZONE, std::string{ianaName});
   }
   return std::vector<std::uint8_t>(zone->begin(), zone->end());
+}
+
+Result<std::vector<std::uint8_t>> bundledZoneData(std::string_view ianaName)
+{
+  return zoneDataFromTzdata(bundledTzdata(), ianaName);
 }
 }

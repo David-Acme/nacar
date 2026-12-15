@@ -23,6 +23,20 @@ private:
   std::filesystem::path path_;
 };
 
+class RestoredPermissions
+{
+public:
+  explicit RestoredPermissions(std::filesystem::path path);
+  ~RestoredPermissions();
+  RestoredPermissions(const RestoredPermissions&) = delete;
+  RestoredPermissions& operator=(const RestoredPermissions&) = delete;
+  RestoredPermissions(RestoredPermissions&&) = delete;
+  RestoredPermissions& operator=(RestoredPermissions&&) = delete;
+
+private:
+  std::filesystem::path path_;
+};
+
 void writeFile(const std::filesystem::path& file, std::string_view contents);
 std::vector<std::uint8_t> toBytes(std::string_view text);
 }

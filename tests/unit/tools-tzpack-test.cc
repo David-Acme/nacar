@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <nacar/base/error/error-definition.hxx>
 #include <span>
 #include <string_view>
@@ -19,16 +20,21 @@ using nacar::pack_errors::EMPTY_TREE;
 using nacar::pack_errors::INVALID_VERSION;
 using nacar::pack_errors::INVALID_ZONE_FILE;
 using nacar::pack_errors::INVALID_ZONE_NAME;
+using nacar::pack_errors::TOO_LARGE;
+using nacar::pack_errors::UNREADABLE_FILE;
 using nacar::pack_errors::UNREADABLE_TREE;
+using nacar::test_support::RestoredPermissions;
 using nacar::test_support::ScratchDirectory;
 using nacar::test_support::toBytes;
 using nacar::test_support::writeFile;
 using nacar::tz_detail::findZone;
 using nacar::tz_detail::parsePackedTzdata;
+using nacar::tzpack::checkedPackedSize;
 using nacar::tzpack::packZoneTree;
 
 constexpr std::string_view VERSION = "2026f";
 constexpr std::string_view LONDON = "TZif2 London rules";
+constexpr std::uint64_t MAX_PACKED_SIZE = 0xFFFFFFFFU;
 constexpr std::string_view NEW_YORK = "TZif2 New York rules";
 constexpr std::size_t HEADER_SIZE = 24;
 constexpr std::size_t INDEX_ENTRY_SIZE = 52;
@@ -149,6 +155,48 @@ TEST_CASE("a zone tree that does not exist is reported")
 {
   const auto scratch = ScratchDirectory{};
   const auto packed = packZoneTree(scratch.path() / "missing", VERSION);
+  REQUIRE_FALSE(packed.has_value());
+  CHECK(is(packed.error(), UNREADABLE_TREE));
+}
+
+TEST_CASE("packed sizes above the 32-bit header fields are rejected")
+{
+  const auto largest = checkedPackedSize(MAX_PACKED_SIZE);
+  REQUIRE(largest.has_value());
+  CHECK(*largest == MAX_PACKED_SIZE);
+  const auto tooLarge = checkedPackedSize(MAX_PACKED_SIZE + 1);
+  REQUIRE_FALSE(tooLarge.has_value());
+  CHECK(is(tooLarge.error(), TOO_LARGE));
+}
+
+TEST_CASE("an unreadable zone file is reported")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto file = scratch.path() / "Europe/London";
+  writeFile(file, LONDON);
+  const auto restore = RestoredPermissions{file};
+  std::filesystem::permissions(file, std::filesystem::perms::none);
+  if (std::ifstream{file}.is_open()) {
+    SKIP("the process can still read a file without read permission");
+  }
+  const auto packed = packZoneTree(scratch.path(), VERSION);
+  REQUIRE_FALSE(packed.has_value());
+  CHECK(is(packed.error(), UNREADABLE_FILE));
+}
+
+TEST_CASE("an unreadable directory in the zone tree is reported")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto hidden = scratch.path() / "Hidden";
+  writeFile(hidden / "Zone", LONDON);
+  const auto restore = RestoredPermissions{hidden};
+  std::filesystem::permissions(hidden, std::filesystem::perms::none);
+  auto error = std::error_code{};
+  const auto listing = std::filesystem::directory_iterator{hidden, error};
+  if (!error) {
+    SKIP("the process can still list a directory without read permission");
+  }
+  const auto packed = packZoneTree(scratch.path(), VERSION);
   REQUIRE_FALSE(packed.has_value());
   CHECK(is(packed.error(), UNREADABLE_TREE));
 }

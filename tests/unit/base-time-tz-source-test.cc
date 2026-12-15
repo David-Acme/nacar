@@ -2,6 +2,7 @@
 #include "base/time/tzdata/windows-zones.hxx"
 #include "base/time/tzif.hxx"
 
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
@@ -29,6 +30,7 @@ using nacar::tz_detail::ianaZoneForWindowsKey;
 using nacar::tz_detail::isValidZoneName;
 using nacar::tz_detail::loadZoneData;
 using nacar::tz_detail::parseTzif;
+using nacar::tz_detail::zoneDataFromTzdata;
 using nacar::tz_detail::ZoneEnvironment;
 
 constexpr std::string_view TZIF_MAGIC = "TZif";
@@ -234,4 +236,23 @@ TEST_CASE("Windows zone keys map to the territory 001 IANA names")
   CHECK(ianaZoneForWindowsKey("Dateline Standard Time") ==
         std::optional<std::string_view>{"Etc/GMT+12"});
   CHECK_FALSE(ianaZoneForWindowsKey("Not A Windows Zone").has_value());
+}
+
+TEST_CASE("zone data from a corrupt packed tzdata is an error")
+{
+  const auto corrupt = std::array<std::uint8_t, 4>{'j', 'u', 'n', 'k'};
+  const auto data = zoneDataFromTzdata(corrupt, "Europe/London");
+  CHECK_FALSE(data.has_value());
+}
+
+TEST_CASE("loadZoneData returns TZif data or a known error for a valid name")
+{
+  const auto loaded = loadZoneData("Europe/London");
+  if (loaded) {
+    CHECK(startsWith(*loaded, TZIF_MAGIC));
+  }
+  else {
+    CHECK((is(loaded.error(), TZDATA_UNAVAILABLE) ||
+           is(loaded.error(), UNKNOWN_TIME_ZONE)));
+  }
 }

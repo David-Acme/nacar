@@ -102,6 +102,14 @@ Result<Zones> collectZones(const std::filesystem::path& root)
 }
 }
 
+Result<std::uint32_t> checkedPackedSize(std::uint64_t size)
+{
+  if (size > MAX_TOTAL_SIZE) {
+    return fail(pack_errors::TOO_LARGE, std::to_string(size));
+  }
+  return static_cast<std::uint32_t>(size);
+}
+
 Result<Bytes> packZoneTree(const std::filesystem::path& root,
                            std::string_view version)
 {
@@ -130,17 +138,17 @@ Result<Bytes> packZoneTree(const std::filesystem::path& root,
   }
   const auto indexOffset = HEADER_SIZE;
   const auto dataOffset = indexOffset + index.size();
-  const auto totalSize = dataOffset + data.size();
-  if (totalSize > MAX_TOTAL_SIZE) {
-    return fail(pack_errors::TOO_LARGE, std::to_string(totalSize));
+  const auto totalSize = checkedPackedSize(dataOffset + data.size());
+  if (!totalSize) {
+    return tl::unexpected{totalSize.error()};
   }
   auto out = Bytes{};
-  out.reserve(totalSize);
+  out.reserve(*totalSize);
   appendText(out, std::string{VERSION_PREFIX} + std::string{version},
              VERSION_FIELD_SIZE);
   appendU32(out, static_cast<std::uint32_t>(indexOffset));
   appendU32(out, static_cast<std::uint32_t>(dataOffset));
-  appendU32(out, static_cast<std::uint32_t>(totalSize));
+  appendU32(out, *totalSize);
   out.insert(out.end(), index.begin(), index.end());
   out.insert(out.end(), data.begin(), data.end());
   return out;

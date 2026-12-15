@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace nacar::test_support
@@ -48,6 +49,17 @@ ScratchDirectory::~ScratchDirectory()
 const std::filesystem::path& ScratchDirectory::path() const
 {
   return path_;
+}
+
+RestoredPermissions::RestoredPermissions(std::filesystem::path path)
+    : path_{std::move(path)}
+{
+}
+
+RestoredPermissions::~RestoredPermissions()
+{
+  auto error = std::error_code{};
+  std::filesystem::permissions(path_, std::filesystem::perms::owner_all, error);
 }
 
 void writeFile(const std::filesystem::path& file, std::string_view contents)
