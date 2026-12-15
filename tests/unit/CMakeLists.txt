@@ -19,3 +19,8 @@ nacar_unit_test(NAME base-time-packed-tzdata SOURCES base-time-packed-tzdata-tes
 target_include_directories(nacar-test-base-time-packed-tzdata PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_unit_test(NAME base-time-tzif-zone SOURCES base-time-tzif-zone-test.cc ../support/tz-bytes.cc DEPENDS nacar::base-time)
 target_include_directories(nacar-test-base-time-tzif-zone PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+include(CheckCXXSymbolExists)
+check_cxx_symbol_exists(__GLIBCXX__ version NACAR_LIBSTDCXX)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NACAR_LIBSTDCXX)
+  nacar_unit_test(NAME base-time-tzif-oracle SOURCES base-time-tzif-oracle-test.cc DEPENDS nacar::base-time)
+endif()
