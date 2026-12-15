@@ -1,6 +1,10 @@
+#include <windows.h>
+
+#include <algorithm>
 #include <cstddef>
 #include <cstdio>
 #include <debugapi.h>
+#include <limits>
 #include <nacar/base/log/level.hxx>
 #include <nacar/base/log/log.hxx>
 #include <string>
@@ -14,7 +18,8 @@ namespace
 {
 std::wstring utf16(const std::string& text)
 {
-  const auto size = static_cast<int>(text.size());
+  const auto size = static_cast<int>(
+      std::min(text.size(), std::size_t{std::numeric_limits<int>::max()}));
   const auto length =
       MultiByteToWideChar(CP_UTF8, 0, text.data(), size, nullptr, 0);
   auto wide = std::wstring(static_cast<std::size_t>(length), L'\0');
