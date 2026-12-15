@@ -7,9 +7,11 @@
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_video.h>
 #include <catch2/catch_test_macros.hpp>
+#include <memory>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <string>
+#include <thread>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -22,6 +24,13 @@ using nacar::platform::WindowDesc;
 using nacar::platform::WindowId;
 namespace platform_errors = nacar::platform_errors;
 using nacar::platform::test::moveOutOf;
+
+template <typename T>
+bool refusedOffThread(const nacar::Result<T>& result)
+{
+  return !result.has_value() &&
+         nacar::is(result.error(), platform_errors::WRONG_THREAD);
+}
 
 Platform startWith(const char* driver)
 {
@@ -157,6 +166,45 @@ TEST_CASE("move assignment hands the running platform to the target")
   auto events = std::vector<nacar::platform::Event>{};
   CHECK(source.pollEvents(events).has_value());
   CHECK(SDL_WasInit(SDL_INIT_VIDEO) != 0);
+}
+
+TEST_CASE(
+    "calls from a second thread are refused and the owner keeps the platform")
+{
+  auto platform = startWith("offscreen");
+  auto refused = std::vector<bool>{};
+
+  auto worker = std::thread{[&platform, &refused] {
+    auto events = std::vector<nacar::platform::Event>{};
+    refused.push_back(refusedOffThread(platform.createWindow(
+        WindowDesc{.title = "x", .width = 10, .height = 10})));
+    refused.push_back(refusedOffThread(platform.pollEvents(events)));
+    refused.push_back(refusedOffThread(platform.skippedEventCount()));
+  }};
+  worker.join();
+
+  CHECK(refused == std::vector<bool>{true, true, true});
+  CHECK(platform.skippedEventCount().has_value());
+  const auto window = platform.createWindow(
+      WindowDesc{.title = "x", .width = 10, .height = 10});
+  REQUIRE(window.has_value());
+  CHECK(platform.destroyWindow(window.value()).has_value());
+}
+
+TEST_CASE("destroying the platform on a second thread leaves SDL running")
+{
+  auto platform = std::make_unique<Platform>(startWith("offscreen"));
+
+  auto worker =
+      std::thread{[owned = std::move(platform)]() mutable { owned.reset(); }};
+  worker.join();
+
+  CHECK(SDL_WasInit(SDL_INIT_VIDEO) != 0);
+  const auto restarted =
+      Platform::start(PlatformDesc{.videoDriver = "offscreen"});
+  REQUIRE_FALSE(restarted.has_value());
+  CHECK(nacar::is(restarted.error(), platform_errors::ALREADY_STARTED));
+  SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS);
 }
 
 TEST_CASE("a platform is move constructible and not copyable")

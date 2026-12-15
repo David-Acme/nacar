@@ -9,7 +9,6 @@
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_video.h>
 #include <algorithm>
-#include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -45,7 +44,9 @@ Result<PlatformState*> activeState(const std::unique_ptr<PlatformState>& state)
   if (!state) {
     return fail(platform_errors::NOT_STARTED);
   }
-  assert(std::this_thread::get_id() == state->owner);
+  if (std::this_thread::get_id() != state->owner) {
+    return fail(platform_errors::WRONG_THREAD);
+  }
   return state.get();
 }
 
@@ -114,7 +115,7 @@ Platform::Platform(Platform&& other) noexcept : state_{std::move(other.state_)}
 Platform& Platform::operator=(Platform&& other) noexcept
 {
   if (this != &other) {
-    shutdown();
+    static_cast<void>(shutdown());
     state_ = std::move(other.state_);
   }
   return *this;
@@ -122,15 +123,17 @@ Platform& Platform::operator=(Platform&& other) noexcept
 
 Platform::~Platform()
 {
-  shutdown();
+  static_cast<void>(shutdown());
 }
 
-void Platform::shutdown()
+Result<void> Platform::shutdown()
 {
   if (!state_) {
-    return;
+    return {};
   }
-  assert(std::this_thread::get_id() == state_->owner);
+  if (std::this_thread::get_id() != state_->owner) {
+    return fail(platform_errors::WRONG_THREAD);
+  }
   for (auto& slot : state_->windows) {
     if (slot.live) {
       SDL_DestroyWindow(slot.window);
@@ -140,6 +143,7 @@ void Platform::shutdown()
   }
   SDL_QuitSubSystem(SDL_SUBSYSTEMS);
   state_.reset();
+  return {};
 }
 
 Result<Platform> Platform::start(const PlatformDesc& desc)

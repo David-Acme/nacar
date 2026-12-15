@@ -13,6 +13,11 @@ inline constexpr ErrorDefinition
                 .message = "The platform is not started or was moved from"};
 
 inline constexpr ErrorDefinition
+    WRONG_THREAD{.code = "platform.wrong-thread",
+                 .message = "The platform may be used only on the thread that "
+                            "started it"};
+
+inline constexpr ErrorDefinition
     INIT_FAILED{.code = "platform.init-failed",
                 .message =
                     "SDL could not start the video and events subsystems"};

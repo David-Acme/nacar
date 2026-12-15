@@ -25,8 +25,13 @@ not build it; their hosts own their windows and input.
   started.
 
 Thread rule: every call on a platform must come from the thread that called
-`start`. Debug builds check it with `assert`, so a call from another thread
-aborts. Release builds do not check it.
+`start`. The check runs in every build. A call from another thread returns
+`platform.wrong-thread` without touching SDL, and the platform stays usable on
+its own thread. Destroying the platform or move-assigning over it from another
+thread also skips SDL: the platform's own memory is freed, but SDL stays
+initialized and its windows stay open, and a later `start` fails with
+`platform.already-started`. SDL is never called off its thread; this leak is
+accepted.
 
 ## Windows
 
@@ -91,6 +96,7 @@ rules first, so invalid text fails with `platform.invalid-text` on any driver.
 |---|---|
 | `platform.already-started` | video is already started |
 | `platform.not-started` | the platform is moved from or not started |
+| `platform.wrong-thread` | the call or destruction came from a thread other than the one that started the platform |
 | `platform.init-failed` | SDL could not start video and events; the detail has SDL's text |
 | `platform.driver-mismatch` | SDL started another driver than the one requested |
 | `platform.invalid-window-size` | width or height is not a whole number from 1 to 16384 |
@@ -128,5 +134,5 @@ cursors, multi-monitor enumeration, and Android or iOS hosts.
 ## Tests
 
 `tests/unit/platform-*-test.cc` (target `nacar-test-platform`) use only the
-`offscreen` and `dummy` drivers and never open a window on a desktop. The probe
-`nacar-probe-platform` checks the debug thread rule in a separate process.
+`offscreen` and `dummy` drivers and never open a window on a desktop. The
+thread rule is tested from a second thread, including the destructor path.

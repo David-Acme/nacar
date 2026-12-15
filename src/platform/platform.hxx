@@ -46,7 +46,7 @@ public:
 
 private:
   explicit Platform(std::unique_ptr<PlatformState> state);
-  void shutdown();
+  Result<void> shutdown();
 
   std::unique_ptr<PlatformState> state_;
 };
