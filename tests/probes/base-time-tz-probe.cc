@@ -1,7 +1,7 @@
 #include "base/time/tz-source.hxx"
 
 #include <cstdio>
-#include <nacar/base/error/result.hxx>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/time/time-errors.hxx>
 #include <string>
 #include <string_view>

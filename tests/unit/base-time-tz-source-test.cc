@@ -5,13 +5,14 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <nacar/base/time/time-errors.hxx>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace
 {
@@ -36,7 +37,21 @@ constexpr std::size_t PACKED_VERSION_FIELD = 12;
 
 std::string repeated(char value, std::size_t count)
 {
-  return std::string(count, value);
+  auto text = std::string{};
+  text.assign(count, value);
+  return text;
+}
+
+std::string joinedWithSlash(std::initializer_list<std::string> parts)
+{
+  auto joined = std::string{};
+  for (const auto& part : parts) {
+    if (!joined.empty()) {
+      joined.append("/");
+    }
+    joined.append(part);
+  }
+  return joined;
 }
 
 bool startsWith(std::span<const std::uint8_t> bytes, std::string_view prefix)
@@ -99,14 +114,15 @@ TEST_CASE("zone names reject NUL bytes, backslashes, spaces and non-ASCII")
 TEST_CASE("zone names respect the packed index and component length limits")
 {
   const auto fourteen = repeated('b', 14);
-  CHECK(isValidZoneName(fourteen + "/" + fourteen + "/" + repeated('c', 9)));
-  CHECK_FALSE(
-      isValidZoneName(fourteen + "/" + fourteen + "/" + repeated('c', 10)));
+  CHECK(
+      isValidZoneName(joinedWithSlash({fourteen, fourteen, repeated('c', 9)})));
+  CHECK_FALSE(isValidZoneName(
+      joinedWithSlash({fourteen, fourteen, repeated('c', 10)})));
   CHECK(isValidZoneName(repeated('b', 14)));
   CHECK_FALSE(isValidZoneName(repeated('b', 15)));
   CHECK_FALSE(isValidZoneName("a/" + repeated('b', 15)));
-  CHECK_FALSE(isValidZoneName(fourteen + "/" + fourteen + "/" + "c/" +
-                              repeated('d', 14)));
+  CHECK_FALSE(isValidZoneName(
+      joinedWithSlash({fourteen, fourteen, "c", repeated('d', 14)})));
 }
 
 TEST_CASE("loadZoneData rejects unsafe names before any file is read")
@@ -204,7 +220,7 @@ TEST_CASE("every Windows zone key maps to a bundled IANA zone")
     CHECK(isValidZoneName(mapping.ianaName));
     const auto mapped = ianaZoneForWindowsKey(mapping.windowsName);
     REQUIRE(mapped.has_value());
-    CHECK(*mapped == mapping.ianaName);
+    CHECK(mapped == std::optional<std::string_view>{mapping.ianaName});
     CHECK(bundledZoneData(mapping.ianaName).has_value());
   }
 }

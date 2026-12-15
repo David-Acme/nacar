@@ -7,7 +7,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <nacar/base/error/result.hxx>
+#include <nacar/base/error/error-definition.hxx>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -33,6 +34,11 @@ constexpr std::size_t HEADER_SIZE = 24;
 constexpr std::size_t INDEX_ENTRY_SIZE = 52;
 constexpr std::size_t VERSION_FIELD_SIZE = 12;
 constexpr std::size_t BYTE_BITS = 8;
+
+std::vector<std::uint8_t> bytesOf(std::span<const std::uint8_t> bytes)
+{
+  return {bytes.begin(), bytes.end()};
+}
 
 std::uint32_t bigEndianAt(const std::vector<std::uint8_t>& bytes,
                           std::size_t offset)
@@ -63,11 +69,11 @@ TEST_CASE("packed tzdata round trips every zone through the packed reader")
   CHECK(tzdata->zones.size() == 3);
   const auto london = findZone(*tzdata, "Europe/London");
   REQUIRE(london.has_value());
-  CHECK(std::vector<std::uint8_t>(london->begin(), london->end()) ==
+  CHECK(bytesOf(london.value_or(std::span<const std::uint8_t>{})) ==
         toBytes(LONDON));
   const auto eastern = findZone(*tzdata, "US/Eastern");
   REQUIRE(eastern.has_value());
-  CHECK(std::vector<std::uint8_t>(eastern->begin(), eastern->end()) ==
+  CHECK(bytesOf(eastern.value_or(std::span<const std::uint8_t>{})) ==
         toBytes(NEW_YORK));
   CHECK_FALSE(findZone(*tzdata, "Europe/Paris").has_value());
 }
