@@ -122,7 +122,7 @@
 
 **Files:** create `examples/platform-check/` (a console program and its `CMakeLists.txt`), `packaging/linux/appimage/` (desktop file, icon, recipe as a CMake script), `docs/reference/platforms/linux.md`; modify `CMakeLists.txt` (add `examples` behind `NACAR_BUILD_EXAMPLES`, default ON), `README.md` (requirements).
 
-- [ ] `nacar-platform-check` prints one `key=value` line each for nacar version, platform, compiler, standard library, current zone name, the current UTC instant, a UUIDv7 and the count of secure random bytes read, then exits 0; any failure prints the error and exits 1.
+- [ ] `nacar-platform-check` prints one `key=value` line each for nacar version, platform, compiler, standard library, current zone name, the current UTC instant and a UUIDv7 that must parse back (its generation reads the secure random source, so an example needs no private API), then exits 0; any failure prints the error and exits 1.
 - [ ] In Docker, build `debug` and `release` and run all tests on `ubuntu:24.04`, `debian:13`, `fedora:43`, `archlinux:latest` and `opensuse/tumbleweed`, installing each distribution's own compilers, CMake, Ninja and Conan (pip in a venv). Measure the oldest GCC and Clang that pass and write that floor in `README.md` and `linux.md`. Fix portability problems you find in code you own; report the rest with file and line.
 - [ ] Build `nacar-platform-check` and `libnacar.so` on `quay.io/pypa/manylinux_2_28_x86_64` with its newest gcc-toolset and a static libstdc++, package an AppImage with appimagetool (download it with a checksum into `~/.local/share/nacar-toolchains/`), and run it with `--appimage-extract-and-run` in each of the five containers plus `rockylinux:9` and `debian:12`. Paste every run.
 
