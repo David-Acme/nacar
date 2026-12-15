@@ -1,4 +1,5 @@
 add_executable(nacar-probe-fixture probe-fixture.cc)
+nacar_apply_platform(nacar-probe-fixture)
 nacar_apply_warnings(nacar-probe-fixture)
 nacar_apply_sanitizers(nacar-probe-fixture)
 nacar_apply_hardening(nacar-probe-fixture)
