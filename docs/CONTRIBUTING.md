@@ -33,7 +33,7 @@ A change must pass the gates and the lint checks that CI runs (see `.github/work
 
 Every change ships with the tests that cover it. See the Tests section of [RULES.md](../RULES.md).
 
-Test data is embedded, not read from a host path (Android and iOS run the binary elsewhere): list it in `nacar_embed_files` in `tests/unit/CMakeLists.txt`, and an edit to a listed file reruns CMake, which regenerates the table.
+Test data is embedded, not read from a host path (Android and iOS run the binary elsewhere): list it in `nacar_embed_files` in `tests/unit/CMakeLists.txt`, and an edit to a listed file regenerates the table at the next build.
 
 ### Property tests
 
