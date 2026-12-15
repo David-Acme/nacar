@@ -83,7 +83,7 @@ std::string expectedVersion()
 }
 }
 
-TEST_CASE("--version prints the version of the C ABI and exits 0")
+TEST_CASE("nacar --version prints the version of the C ABI and exits 0")
 {
   const auto result = invoke({"--version"});
   CHECK(result.code == 0);
@@ -91,14 +91,14 @@ TEST_CASE("--version prints the version of the C ABI and exits 0")
   CHECK(versionText() == expectedVersion());
 }
 
-TEST_CASE("--version with extra arguments is a usage error")
+TEST_CASE("nacar --version with extra arguments is a usage error")
 {
   const auto result = invoke({"--version", "x"});
   CHECK(result.code == 2);
   CHECK(result.err.find("cli.usage") != std::string::npos);
 }
 
-TEST_CASE("--help and help list the commands and exit 0")
+TEST_CASE("nacar --help and help list the commands and exit 0")
 {
   for (const auto* flag : {"--help", "help"}) {
     const auto result = invoke({flag});
