@@ -6,10 +6,12 @@ tested, the failures that remain, and how the AppImage is built and run.
 
 ## Compiler floor
 
-The full suite (808 tests) passes only with libstdc++ 16: GCC 16.2.1 and
-Clang 23.1.7. Older toolchains build, but some time-zone tests fail. The
-failures come from how libstdc++ reads the tzdata source, not from nacar's own
-code (see [Known failures](#known-failures)).
+Measured at commit 164bccb, before `main` (P1 to P11) was merged into this
+branch. The full suite (808 tests) passed only with libstdc++ 16: GCC 16.2.1 and
+Clang 23.1.7. Older toolchains built, but some time-zone tests failed. The
+probable cause is in libstdc++'s time-zone code, not confirmed (see
+[Known failures](#known-failures)). The merged tree has not been measured per
+distribution.
 
 | Compiler | libstdc++ | Builds | Full suite |
 |---|---|---|---|
@@ -28,7 +30,7 @@ and clang-format 19, and passes both.
 
 ## Distributions
 
-Each row is one container run of the presets named in the table. Debug and
+Measured at commit 164bccb. Each row is one container run of the presets named in the table. Debug and
 release were built and tested with each distribution's own compilers, CMake,
 Ninja, ccache, cargo, libclang, clang-format and tzdata, with Conan installed in a
 virtual environment.
@@ -57,6 +59,9 @@ These are not caused by the Linux distributions themselves.
   series for it is in
   [gcc-patches, March 2026](https://gcc.gnu.org/pipermail/gcc-patches/2026-March/710962.html).
   This is not confirmed as the root cause. The same tests pass on libstdc++ 16.
+  P12 will replace the std::chrono time-zone backend with nacar's own TZif
+  engine. That is expected to remove these failures on older libstdc++; it is
+  not measured here.
 - `format` (`tests/gates/CMakeLists.txt`) runs whichever `clang-format` is on the
   path. clang-format 18 reports three differences the repository's formatter
   (clang-format 23) does not: `include/nacar/base/validate/validate.hxx:45`,
@@ -99,10 +104,10 @@ the digest GitHub publishes for the release.
 
 Run it in any distribution with
 `./nacar-platform-check-0.1.0-x86_64.AppImage --appimage-extract-and-run`. The
-program prints `nacar`, `platform`, `compiler`, `standard_library`, `zone`, `utc`,
-`uuid7` and `secure_random_bytes`, and exits 0. It ran this way in Ubuntu 24.04,
-Debian 13, Debian 12, Fedora 43, Arch Linux, openSUSE Tumbleweed and Rocky Linux 9
-(all exit 0).
+program prints `nacar`, `platform`, `compiler`, `standard_library`, `zone`, `utc`
+and `uuid7`, and exits 0. On the final build of this branch it ran this way in
+Ubuntu 24.04, Debian 13, Debian 12, Fedora 43, Arch Linux, openSUSE Tumbleweed
+and Rocky Linux 9 (all exit 0).
 
 The AppImage embeds libstdc++ 14, so non-UTC zone lookups inside it inherit the
 libstdc++ 14 time-zone problems above. The zone name it prints in the test
