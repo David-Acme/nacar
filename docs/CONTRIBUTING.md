@@ -33,6 +33,24 @@ A change must pass the gates and the lint checks that CI runs (see `.github/work
 
 Every change ships with the tests that cover it. See the Tests section of [RULES.md](../RULES.md).
 
+### Time zone of a test run
+
+`NACAR_TEST_TZ` sets the `TZ` variable of every registered test. Leave it empty to inherit the zone of the shell, give a zone name such as `Pacific/Kiritimati`, or give `random`. With `random`, configure picks one zone from the list in [cmake/nacar-test-tz.cmake](../cmake/nacar-test-tz.cmake) and prints it with its seed:
+
+```
+-- Test time zone: Pacific/Kiritimati (NACAR_TEST_TZ=random, NACAR_TEST_TZ_SEED=20261215101112)
+```
+
+To replay a run, configure with the same seed and the same preset, then build and test:
+
+```sh
+cmake --preset debug -DNACAR_TEST_TZ=random -DNACAR_TEST_TZ_SEED=20261215101112
+cmake --build --preset debug
+ctest --preset debug
+```
+
+The seed is kept in the build directory, so a later configure keeps the zone. To pick a new zone, clear the seed with `-DNACAR_TEST_TZ_SEED=`. Build again after a configure that changes the zone: Catch2 writes the unit tests' properties when each test executable is linked. A test that sets `TZ` itself, such as the probes in [tests/probes/CMakeLists.txt](../tests/probes/CMakeLists.txt), keeps its own value.
+
 ## Commits and pull requests
 
 Commit messages and pull request titles follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/):
