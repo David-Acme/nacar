@@ -74,8 +74,12 @@ if(NACAR_BUILD_EXAMPLES)
 endif()
 find_program(NACAR_RUN_CLANG_TIDY NAMES run-clang-tidy run-clang-tidy-23)
 if(NACAR_RUN_CLANG_TIDY)
+  set(NACAR_TIDY_SOURCE "${PROJECT_SOURCE_DIR}")
+  foreach(NACAR_TIDY_CHAR IN ITEMS "\\" "." "^" "$" "*" "+" "?" "{" "}" "[" "]" "|" "(" ")")
+    string(REPLACE "${NACAR_TIDY_CHAR}" "\\${NACAR_TIDY_CHAR}" NACAR_TIDY_SOURCE "${NACAR_TIDY_SOURCE}")
+  endforeach()
   add_custom_target(tidy
-    COMMAND ${NACAR_RUN_CLANG_TIDY} -p ${CMAKE_BINARY_DIR} -quiet "(src|tools|tests/(unit|fuzz|probes|support))/.*"
+    COMMAND ${NACAR_RUN_CLANG_TIDY} -p ${CMAKE_BINARY_DIR} -quiet "^${NACAR_TIDY_SOURCE}/(src|tools|tests|examples)/"
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
     VERBATIM)
 endif()

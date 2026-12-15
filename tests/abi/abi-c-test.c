@@ -7,9 +7,9 @@
 static int expectTrue(int condition, const char* name, int* failures)
 {
   if (!condition) {
-    fputs("FAILED: ", stderr);
-    fputs(name, stderr);
-    fputs("\n", stderr);
+    (void)fputs("FAILED: ", stderr);
+    (void)fputs(name, stderr);
+    (void)fputs("\n", stderr);
     *failures += 1;
   }
   return condition;
