@@ -7,16 +7,6 @@
 #include <span>
 #include <string_view>
 
-namespace
-{
-void require(bool condition)
-{
-  if (!condition) {
-    std::abort();
-  }
-}
-}
-
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
                                       std::size_t size)
 {
