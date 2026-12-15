@@ -20,10 +20,10 @@ inline constexpr ErrorDefinition UNREADABLE_FILE{.code = "gate.unreadable-file",
                                                  .message =
                                                      "File cannot be read"};
 
-inline constexpr ErrorDefinition
-    UNKNOWN_GATE{.code = "gate.unknown-gate",
-                 .message =
-                     "Unknown gate, expected comments, banned or layout"};
+inline constexpr ErrorDefinition UNKNOWN_GATE{
+    .code = "gate.unknown-gate",
+    .message =
+        "Unknown gate, expected comments, banned, layout or log-content"};
 
 inline constexpr ErrorDefinition
     UNREADABLE_DIRECTORY{.code = "gate.unreadable-directory",
