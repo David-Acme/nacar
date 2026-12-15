@@ -5,6 +5,8 @@ nacar_apply_hardening(nacar-probe-fixture)
 nacar_apply_release(nacar-probe-fixture)
 
 nacar_probe_test(NAME base-async SOURCES base-async-probe.cc DEPENDS nacar::base-async EXPECT abort SCENARIOS escape-void escape-value destroy-active-scope control)
+nacar_probe_test(NAME base-id SOURCES base-id-probe.cc DEPENDS nacar::base-id nacar::base-time EXPECT abort SCENARIOS read-fails read-makes-no-progress read-overcounts read-overcounts-later counter-overflows control)
+nacar_probe_test(NAME base-log SOURCES base-log-probe.cc DEPENDS nacar::base-log EXPECT stderr-matches-stdout SCENARIOS stderr-sink control)
 
 set(NACAR_PROBE_CHECK ${PROJECT_SOURCE_DIR}/cmake/nacar-check-probe.cmake)
 
