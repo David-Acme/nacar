@@ -1,12 +1,14 @@
 # Windows
 
-Targets: `mingw-x86_64-debug` and `mingw-x86_64-release` (cross-compiled from Linux with llvm-mingw, tests run under Wine), `windows-msvc-debug`, `windows-msvc-release` and `windows-clang-cl-debug` (native, on a Windows host with MSVC 2022 17.14 or later or clang-cl, as ADR 0004 requires).
+Targets: `mingw-x86_64-debug` and `mingw-x86_64-release` (cross-compiled from Linux with llvm-mingw, tests run under Wine), `windows-msvc-debug`, `windows-msvc-release` and `windows-clang-cl-debug` (native, on a Windows host with MSVC 2022 17.14 or later or clang-cl, as ADR 0004 requires). `windows-msvc-debug` and `windows-msvc-release` also run natively on arm64 (`conan/profiles/windows-msvc-arm64`) on a `windows-11-arm` host.
 
 ## Status
 
 - `mingw-x86_64-debug` configures and builds every target with no warnings, and under Wine all 924 registered tests pass (`100% tests passed, 0 tests failed out of 924`). Four tests report "Skipped" because Wine does not enforce read permission, and ctest counts a skip as passed: two in `tools-tzpack`, one in `tools-file-tree` and one in `tools-tree-gate`. `.github/expected-failures/mingw-x86_64-debug.txt` is empty. The time module builds on MinGW because `TimeZone` reads zones with the TZif engine instead of `std::chrono::time_zone`, which llvm-mingw's libc++ lacks (ADR 0005).
+- `mingw-x86_64-release` builds and runs the same suite under Wine. `.github/expected-failures/mingw-x86_64-release.txt` is empty, like the debug file.
 - libc++ in fast hardening mode traps without a message. Under Wine the bounds probe exits with 29, the low byte of `0xC000001D`; natively it is `0xC000001D`, or `0xC0000409` when the MSVC STL fails fast.
 - The MSVC and clang-cl presets run in the `windows` job of `.github/workflows/platforms.yml` on GitHub's `windows-2025` runner (Visual Studio 18, MSVC 14.52). clang-cl must be the one Visual Studio ships: the MSVC 14.52 STL rejects clang older than 22 (error STL1000), and the runner's own LLVM in `C:\Program Files\LLVM` is older, so the job puts `VC\Tools\Llvm\x64\bin` first on `PATH` and stops if `clang-cl` resolves anywhere else.
+- The arm64 MSVC presets run in the same `windows` job on `windows-11-arm` (`TARGET_ARCH=arm64`). The job picks the Visual Studio install that has `Microsoft.VisualStudio.Component.VC.Tools.ARM64` and enters that install's developer environment for arm64. The runner-images readme for `windows-11-arm` (`images/windows/Windows11-Arm64-Readme.md`) lists Visual Studio 2022 Enterprise 17.14 with the ARM64 tools, LLVM 22.1.8, Python 3.13, CMake 4.4.4, Ninja 1.13.2, Chocolatey and Rust 1.99. GitHub has said the label moves to Visual Studio 2026; the job does not depend on the version. clang-cl is not run on arm64. The ABI test looks for `llvm-readobj` in `VC\Tools\Llvm\ARM64\bin` on an ARM64 host, then in `VC\Tools\Llvm\x64\bin`, then on `PATH`. Whether Visual Studio ships the ARM64 folder was not checked. The arm64 jobs are proven only in CI.
 
 ## MSVC notes
 

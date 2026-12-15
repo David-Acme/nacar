@@ -48,6 +48,13 @@ The container runs execute as root, so the two tests that need an unreadable
 file or directory report "Skipped", and ctest counts them as passed. Run as a
 normal user to exercise them.
 
+The `distributions` job of `.github/workflows/ci.yml` also runs the debug build
+and tests on `ubuntu-24.04-arm` (arm64) for Ubuntu 24.04, Debian 13, Fedora 43
+and openSUSE Tumbleweed. Each of these images publishes a `linux/arm64` manifest
+(checked on Docker Hub, 15 December 2026). `archlinux:latest` publishes only
+`linux/amd64`, so Arch Linux has no arm64 row. The arm64 rows are proven only in
+CI. Their results and compiler floor have not been measured.
+
 ## Known failures
 
 These are not caused by the Linux distributions themselves.
@@ -92,6 +99,10 @@ zone functions.
 gcc-toolset-14 (GCC 14.2.1). libstdc++ is linked statically, so the program needs
 only glibc. The highest glibc symbol version the binaries use is GLIBC_2.25.
 
+The aarch64 AppImage is built the same way on `quay.io/pypa/manylinux_2_28_aarch64`
+by the `manylinux-arm64` job, on `ubuntu-24.04-arm`. That job is the only proof of
+it: see the end of this section.
+
 Steps, run inside the container with a writable work folder:
 
 1. Enable the gcc-toolset and create a virtual environment with `conan>=2,<3`,
@@ -104,7 +115,8 @@ Steps, run inside the container with a writable work folder:
    Tests are off because the image has no cargo.
 4. Build: `cmake --build <build> -j 4 --target nacar-platform-check nacar_runtime`.
 5. Package:
-   `cmake -DNACAR_BUILD_DIR=<build> -DNACAR_SOURCE_DIR=<source> -DNACAR_APPIMAGETOOL=<appimagetool> -DNACAR_OUTPUT=<output>/nacar-platform-check-0.1.0-x86_64.AppImage -DNACAR_VERSION=0.1.0 -P <source>/packaging/linux/appimage/nacar-appimage.cmake`.
+   `cmake -DNACAR_BUILD_DIR=<build> -DNACAR_SOURCE_DIR=<source> -DNACAR_APPIMAGETOOL=<appimagetool> -DNACAR_ARCH=<x86_64 or aarch64> -DNACAR_OUTPUT=<output>/nacar-platform-check-0.1.0-<x86_64 or aarch64>.AppImage -DNACAR_VERSION=0.1.0 -P <source>/packaging/linux/appimage/nacar-appimage.cmake`.
+   `NACAR_ARCH` is required; the recipe passes it to appimagetool as `ARCH`.
    The recipe installs into `<build>/AppDir`, adds the desktop entry, icon and
    `AppRun`, and runs appimagetool with `APPIMAGE_EXTRACT_AND_RUN=1`, so no FUSE
    is needed inside the build container.
@@ -114,6 +126,11 @@ appimagetool 1.9.1 is pinned: download
 (15,092,216 bytes) and check it against
 `ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0`, which matches
 the digest GitHub publishes for the release.
+
+The aarch64 build uses `https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-aarch64.AppImage`
+(14,678,536 bytes) and checks it against `f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158`.
+That digest matches the one GitHub publishes for the release asset. It was computed on
+15 December 2026 from a download of the file.
 
 Run it in any distribution with
 `./nacar-platform-check-0.1.0-x86_64.AppImage --appimage-extract-and-run`. The
@@ -127,3 +144,11 @@ nacar's TZif engine, so they no longer inherit the libstdc++ 14 time-zone
 problems above. The run described here was made before P12 and the AppImage has
 not been rebuilt since; CI must confirm the rebuilt one. The zone name it
 printed in the test containers was `Etc/UTC`.
+
+The aarch64 AppImage has not been built or run on the development machine: no arm64
+interpreter is registered in binfmt_misc there, so no arm64 container runs. The
+`manylinux-arm64` job of `.github/workflows/ci.yml` builds it and then smoke-runs it on
+the `ubuntu-24.04-arm` runner itself, not in a distribution container: once with
+`TZ=America/New_York` and once with `TZ` unset. Both runs must exit 0, and the
+`TZ=America/New_York` run must print `zone=America/New_York`. The `manylinux` job
+runs the same smoke step on the x86_64 AppImage.

@@ -4,4 +4,11 @@ The presets `macos-debug`, `macos-release`, `ios-simulator-debug` and `ios-arm64
 
 The iOS simulator runner calls `xcrun simctl spawn <device> <program> <arguments>`. The device defaults to `booted`; set `NACAR_IOS_SIMULATOR` to pick another. The simulator uses the host file system, so the runner does not copy the program or its arguments. `simctl spawn` passes the program only the variables named `SIMCTL_CHILD_<NAME>`, as `<NAME>`, so the runner sends `TZ` that way; an empty `TZ` arrives empty and an unset one stays unset. The runner forwards the exit status that `simctl spawn` reports; that status has not been checked on a Mac yet.
 
-These presets were written on a Linux machine and have not been built or run there. The repository has no CI workflow yet (`.github` does not exist), so nothing runs them automatically.
+These presets were written on a Linux machine and have not been built or run there. `.github/workflows/platforms.yml` runs them on GitHub's macOS runners.
+
+The macOS presets run on two hosts:
+
+- `macos-15` (arm64, Conan profile `macos`, `arch=armv8`), which selects the newest Xcode 26.
+- `macos-15-intel` (x86_64, Conan profile `macos-x86_64`, `arch=x86_64`), which keeps the same deployment target of 13.3. The runner's image readme lists Xcode 26.0.1, 26.1.1, 26.2 and 26.3, so the job selects Xcode 26.3.
+
+Both hosts build and run the tests of `macos-debug` and `macos-release`. The iOS device build is compiled but not run on a device. The Intel jobs are proven only in CI.

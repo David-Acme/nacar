@@ -29,7 +29,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-gcc-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
       - name: Install ccache and Conan 2.30.0 in a venv
         run: |
           sudo apt-get update
@@ -66,8 +66,8 @@ jobs:
           cmake --build --preset clang-debug --target tidy
 
   distributions:
-    name: debug build and tests on ${{ matrix.slug }}
-    runs-on: ubuntu-24.04
+    name: debug build and tests on ${{ matrix.slug }}${{ matrix.runner == 'ubuntu-24.04-arm' && ' (arm64)' || '' }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     env:
       CONTAINER_NAME: nacar-p8-${{ matrix.slug }}
@@ -78,18 +78,39 @@ jobs:
       matrix:
         include:
           - slug: ubuntu-24.04
+            runner: ubuntu-24.04
             image: ubuntu:24.04
             install: apt-get update && apt-get install -y --no-install-recommends build-essential ccache cmake ninja-build python3-venv curl ca-certificates libclang-dev && curl --fail --location --silent --show-error --output /tmp/rustup-init https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-unknown-linux-gnu/rustup-init && echo "b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55  /tmp/rustup-init" | sha256sum --check && chmod +x /tmp/rustup-init && /tmp/rustup-init -y --profile minimal --default-toolchain 1.100.1 && export PATH=/root/.cargo/bin:$PATH
           - slug: debian-13
+            runner: ubuntu-24.04
             image: debian:13
             install: apt-get update && apt-get install -y --no-install-recommends build-essential ccache cmake ninja-build python3-venv cargo libclang-dev
           - slug: fedora-43
+            runner: ubuntu-24.04
             image: fedora:43
             install: dnf install -y --setopt=install_weak_deps=False gcc gcc-c++ make cmake ninja-build ccache python3 which cargo clang-devel
           - slug: archlinux
+            runner: ubuntu-24.04
             image: archlinux:latest
             install: pacman -Syu --noconfirm --needed gcc make cmake ninja ccache python cargo clang
           - slug: opensuse-tumbleweed
+            runner: ubuntu-24.04
+            image: opensuse/tumbleweed
+            install: for attempt in 1 2 3; do zypper --non-interactive clean --all && zypper --non-interactive refresh && break; if test "$attempt" = 3; then echo 'zypper could not refresh the repositories after 3 attempts' >&2; exit 1; fi; sleep 60; done && zypper --non-interactive install --no-recommends gcc gcc-c++ cmake ninja ccache python3 cargo clang-devel
+          - slug: ubuntu-24.04
+            runner: ubuntu-24.04-arm
+            image: ubuntu:24.04
+            install: apt-get update && apt-get install -y --no-install-recommends build-essential ccache cmake ninja-build python3-venv curl ca-certificates libclang-dev && curl --fail --location --silent --show-error --output /tmp/rustup-init https://static.rust-lang.org/rustup/archive/1.29.3/aarch64-unknown-linux-gnu/rustup-init && echo "9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282  /tmp/rustup-init" | sha256sum --check && chmod +x /tmp/rustup-init && /tmp/rustup-init -y --profile minimal --default-toolchain 1.100.1 && export PATH=/root/.cargo/bin:$PATH
+          - slug: debian-13
+            runner: ubuntu-24.04-arm
+            image: debian:13
+            install: apt-get update && apt-get install -y --no-install-recommends build-essential ccache cmake ninja-build python3-venv cargo libclang-dev
+          - slug: fedora-43
+            runner: ubuntu-24.04-arm
+            image: fedora:43
+            install: dnf install -y --setopt=install_weak_deps=False gcc gcc-c++ make cmake ninja-build ccache python3 which cargo clang-devel
+          - slug: opensuse-tumbleweed
+            runner: ubuntu-24.04-arm
             image: opensuse/tumbleweed
             install: for attempt in 1 2 3; do zypper --non-interactive clean --all && zypper --non-interactive refresh && break; if test "$attempt" = 3; then echo 'zypper could not refresh the repositories after 3 attempts' >&2; exit 1; fi; sleep 60; done && zypper --non-interactive install --no-recommends gcc gcc-c++ cmake ninja ccache python3 cargo clang-devel
     steps:
@@ -103,7 +124,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-${{ matrix.slug }}-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-${{ matrix.slug }}-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
       - name: Build and test the debug preset in ${{ matrix.image }}
         run: |
           docker run --rm --name "$CONTAINER_NAME" \
@@ -146,7 +167,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-clang-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-clang-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
       - name: Build and test the ${{ matrix.preset }} preset in archlinux:latest
         run: |
           docker run --rm --name "nacar-p8-arch-$PRESET" \
@@ -183,7 +204,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-gcc14-manylinux-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc14-manylinux-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
       - name: Download appimagetool 1.9.1 (sha256 checked)
         run: |
           dir="$RUNNER_TEMP/appimagetool"
@@ -214,8 +235,28 @@ jobs:
               test -f build/release/src/capi/libnacar.so
               readelf -d build/release/src/capi/libnacar.so > /tmp/readelf.txt
               if grep -q libstdc /tmp/readelf.txt; then echo "libstdc++ is a dynamic dependency"; exit 1; fi
-              cmake -DNACAR_BUILD_DIR=/work/build/release -DNACAR_SOURCE_DIR=/work -DNACAR_APPIMAGETOOL=/tools/appimagetool-x86_64.AppImage -DNACAR_OUTPUT=/work/dist/nacar-platform-check-0.1.0-x86_64.AppImage -DNACAR_VERSION=0.1.0 -P packaging/linux/appimage/nacar-appimage.cmake
+              cmake -DNACAR_BUILD_DIR=/work/build/release -DNACAR_SOURCE_DIR=/work -DNACAR_APPIMAGETOOL=/tools/appimagetool-x86_64.AppImage -DNACAR_ARCH=x86_64 -DNACAR_OUTPUT=/work/dist/nacar-platform-check-0.1.0-x86_64.AppImage -DNACAR_VERSION=0.1.0 -P packaging/linux/appimage/nacar-appimage.cmake
             '
+      - name: Smoke-run the AppImage on the runner (TZ set and unset)
+        env:
+          SMOKE_APPIMAGE: dist/nacar-platform-check-0.1.0-x86_64.AppImage
+          SMOKE_ZONE: America/New_York
+        run: |
+          set -euo pipefail
+          test -x "$SMOKE_APPIMAGE" || { echo "::error::AppImage missing or not executable: $SMOKE_APPIMAGE"; exit 1; }
+          tz_log="$RUNNER_TEMP/smoke-tz.log"
+          plain_log="$RUNNER_TEMP/smoke-plain.log"
+          tz_status=0
+          env TZ="$SMOKE_ZONE" "$SMOKE_APPIMAGE" --appimage-extract-and-run > "$tz_log" 2>&1 || tz_status=$?
+          echo "--- AppImage with TZ=$SMOKE_ZONE (exit $tz_status)"
+          cat "$tz_log"
+          if [ "$tz_status" -ne 0 ]; then echo "::error::AppImage exited with $tz_status when run with TZ=$SMOKE_ZONE"; exit 1; fi
+          if ! grep -qx "zone=$SMOKE_ZONE" "$tz_log"; then echo "::error::AppImage did not print zone=$SMOKE_ZONE with TZ=$SMOKE_ZONE"; exit 1; fi
+          plain_status=0
+          env -u TZ "$SMOKE_APPIMAGE" --appimage-extract-and-run > "$plain_log" 2>&1 || plain_status=$?
+          echo "--- AppImage with TZ unset (exit $plain_status)"
+          cat "$plain_log"
+          if [ "$plain_status" -ne 0 ]; then echo "::error::AppImage exited with $plain_status with TZ unset"; exit 1; fi
       - name: Upload the AppImage (actions/upload-artifact v7.0.2)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -227,6 +268,89 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: libnacar-manylinux_2_28
+          path: build/release/src/capi/libnacar.so*
+          if-no-files-found: error
+          retention-days: 14
+
+  manylinux-arm64:
+    name: AppImage and libnacar on manylinux_2_28 aarch64 (gcc-toolset 14, static libstdc++)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - name: Check out the repository (actions/checkout v7.0.1)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Point Conan at the runner temp directory
+        run: echo "CONAN_HOME=$RUNNER_TEMP/conan-home" >> "$GITHUB_ENV"
+      - name: Restore Conan packages (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/conan-home/p
+          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc14-manylinux-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+      - name: Download appimagetool 1.9.1 aarch64 (sha256 checked)
+        run: |
+          dir="$RUNNER_TEMP/appimagetool"
+          mkdir -p "$dir"
+          curl --fail --location --silent --show-error --output "$dir/appimagetool-aarch64.AppImage" https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-aarch64.AppImage
+          echo "f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158  $dir/appimagetool-aarch64.AppImage" | sha256sum --check
+          chmod +x "$dir/appimagetool-aarch64.AppImage"
+      - name: Build nacar-platform-check, libnacar and the AppImage in manylinux_2_28 aarch64
+        run: |
+          mkdir -p dist
+          docker run --rm --name nacar-p8-manylinux-2-28-aarch64 \
+            -e CONAN_HOME=/conan-home \
+            -e APPIMAGE_EXTRACT_AND_RUN=1 \
+            -v "$GITHUB_WORKSPACE:/work" \
+            -v "$RUNNER_TEMP/conan-home:/conan-home" \
+            -v "$RUNNER_TEMP/appimagetool:/tools:ro" \
+            -w /work \
+            quay.io/pypa/manylinux_2_28_aarch64 \
+            bash -euxo pipefail -c '
+              source /opt/rh/gcc-toolset-14/enable
+              /opt/python/cp313-cp313/bin/python3 -m venv /opt/conan
+              /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0 cmake==3.31.6 ninja==1.13.2
+              export PATH=/opt/conan/bin:$PATH
+              conan profile detect --force
+              conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20
+              cmake --preset release -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DCMAKE_CXX_COMPILER_LAUNCHER= -DNACAR_BUILD_TESTS=OFF "-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc" "-DCMAKE_SHARED_LINKER_FLAGS=-static-libstdc++ -static-libgcc"
+              cmake --build --preset release --target nacar-platform-check nacar_runtime --parallel 4
+              test -f build/release/src/capi/libnacar.so
+              readelf -d build/release/src/capi/libnacar.so > /tmp/readelf.txt
+              if grep -q libstdc /tmp/readelf.txt; then echo "libstdc++ is a dynamic dependency"; exit 1; fi
+              cmake -DNACAR_BUILD_DIR=/work/build/release -DNACAR_SOURCE_DIR=/work -DNACAR_APPIMAGETOOL=/tools/appimagetool-aarch64.AppImage -DNACAR_ARCH=aarch64 -DNACAR_OUTPUT=/work/dist/nacar-platform-check-0.1.0-aarch64.AppImage -DNACAR_VERSION=0.1.0 -P packaging/linux/appimage/nacar-appimage.cmake
+            '
+      - name: Smoke-run the AppImage on the runner (TZ set and unset)
+        env:
+          SMOKE_APPIMAGE: dist/nacar-platform-check-0.1.0-aarch64.AppImage
+          SMOKE_ZONE: America/New_York
+        run: |
+          set -euo pipefail
+          test -x "$SMOKE_APPIMAGE" || { echo "::error::AppImage missing or not executable: $SMOKE_APPIMAGE"; exit 1; }
+          tz_log="$RUNNER_TEMP/smoke-tz.log"
+          plain_log="$RUNNER_TEMP/smoke-plain.log"
+          tz_status=0
+          env TZ="$SMOKE_ZONE" "$SMOKE_APPIMAGE" --appimage-extract-and-run > "$tz_log" 2>&1 || tz_status=$?
+          echo "--- AppImage with TZ=$SMOKE_ZONE (exit $tz_status)"
+          cat "$tz_log"
+          if [ "$tz_status" -ne 0 ]; then echo "::error::AppImage exited with $tz_status when run with TZ=$SMOKE_ZONE"; exit 1; fi
+          if ! grep -qx "zone=$SMOKE_ZONE" "$tz_log"; then echo "::error::AppImage did not print zone=$SMOKE_ZONE with TZ=$SMOKE_ZONE"; exit 1; fi
+          plain_status=0
+          env -u TZ "$SMOKE_APPIMAGE" --appimage-extract-and-run > "$plain_log" 2>&1 || plain_status=$?
+          echo "--- AppImage with TZ unset (exit $plain_status)"
+          cat "$plain_log"
+          if [ "$plain_status" -ne 0 ]; then echo "::error::AppImage exited with $plain_status with TZ unset"; exit 1; fi
+      - name: Upload the AppImage (actions/upload-artifact v7.0.2)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nacar-platform-check-AppImage-aarch64
+          path: dist/*.AppImage
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload libnacar (actions/upload-artifact v7.0.2)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: libnacar-manylinux_2_28-aarch64
           path: build/release/src/capi/libnacar.so*
           if-no-files-found: error
           retention-days: 14

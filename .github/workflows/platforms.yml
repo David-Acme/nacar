@@ -29,7 +29,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-ndk-clang-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-ndk-clang-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
       - name: Install ccache and Conan 2.30.0 in a venv
         run: |
           sudo apt-get update
@@ -77,10 +77,21 @@ jobs:
           { grep '^test ' .github/expected-failures/android-x86_64-debug.txt || true; } | sort > "$RUNNER_TEMP/expected-test.txt"
           diff "$RUNNER_TEMP/expected-test.txt" "$RUNNER_TEMP/actual-test.txt"
 
-  mingw-wine:
-    name: mingw-x86_64-debug cross build and Wine tests
+  android-build:
+    name: ${{ matrix.preset }} build only (no emulator)
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 150
+    env:
+      PRESET: ${{ matrix.preset }}
+      CONAN_PROFILE: ${{ matrix.profile }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: android-arm64-release
+            profile: android-arm64
+          - preset: android-x86_64-release
+            profile: android-x86_64
     steps:
       - name: Check out the repository (actions/checkout v7.0.1)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -92,7 +103,62 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-mingw-clang-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-${{ matrix.profile }}-ndk-clang-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+      - name: Install ccache and Conan 2.30.0 in a venv
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ccache
+          python3 -m venv "$RUNNER_TEMP/conan-venv"
+          "$RUNNER_TEMP/conan-venv/bin/pip" install --disable-pip-version-check conan==2.30.0
+          echo "$RUNNER_TEMP/conan-venv/bin" >> "$GITHUB_PATH"
+      - name: Use the preinstalled NDK 30.0.16248370
+        run: |
+          ndk="$ANDROID_HOME/ndk/30.0.16248370"
+          test -d "$ndk"
+          echo "NACAR_ANDROID_NDK=$ndk" >> "$GITHUB_ENV"
+      - name: Conan install for ${{ matrix.preset }}
+        timeout-minutes: 60
+        run: |
+          conan profile detect --force
+          conan install . -pr:h="conan/profiles/$CONAN_PROFILE" -pr:b=default --output-folder="build/conan-$PRESET" --build=missing -s build_type=Release
+      - name: Configure ${{ matrix.preset }}
+        run: cmake --preset "$PRESET"
+      - name: Build ${{ matrix.preset }} (keep going) and compare the failed objects with the expected list
+        timeout-minutes: 90
+        run: |
+          cmake --build --preset "$PRESET" --parallel 4 -- -k 0 > "$RUNNER_TEMP/build.log" 2>&1 || true
+          cat "$RUNNER_TEMP/build.log"
+          { grep '^FAILED: ' "$RUNNER_TEMP/build.log" || true; } | sed -E 's/^FAILED: (\[code=[0-9]+\] )?//; s/ +$//; s/^/build /' | sort > "$RUNNER_TEMP/actual-build.txt"
+          { grep '^build ' ".github/expected-failures/$PRESET.txt" || true; } | sort > "$RUNNER_TEMP/expected-build.txt"
+          diff "$RUNNER_TEMP/expected-build.txt" "$RUNNER_TEMP/actual-build.txt"
+
+  mingw-wine:
+    name: ${{ matrix.preset }} cross build and Wine tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      PRESET: ${{ matrix.preset }}
+      BUILD_TYPE: ${{ matrix.build_type }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: mingw-x86_64-debug
+            build_type: Debug
+          - preset: mingw-x86_64-release
+            build_type: Release
+    steps:
+      - name: Check out the repository (actions/checkout v7.0.1)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Point Conan at the runner temp directory
+        run: echo "CONAN_HOME=$RUNNER_TEMP/conan-home" >> "$GITHUB_ENV"
+      - name: Restore Conan packages (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/conan-home/p
+          key: conan-${{ runner.os }}-${{ runner.arch }}-mingw-clang-${{ matrix.preset }}-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
       - name: Install ccache and Conan 2.30.0 in a venv
         run: |
           sudo apt-get update
@@ -125,56 +191,75 @@ jobs:
         timeout-minutes: 15
         run: |
           "$RUNNER_TEMP/wine/wine-11.23-amd64-wow64/bin/wine" wineboot --init
-      - name: Conan install for mingw-x86_64-debug
+      - name: Conan install for ${{ matrix.preset }}
         timeout-minutes: 60
         run: |
           conan profile detect --force
-          conan install . -pr:h=conan/profiles/mingw-x86_64 -pr:b=default --output-folder=build/conan-mingw-x86_64-debug --build=missing -s build_type=Debug
-      - name: Configure mingw-x86_64-debug
-        run: cmake --preset mingw-x86_64-debug
-      - name: Build mingw-x86_64-debug (keep going) and compare the failed objects with the expected list
+          conan install . -pr:h=conan/profiles/mingw-x86_64 -pr:b=default --output-folder="build/conan-$PRESET" --build=missing -s build_type="$BUILD_TYPE"
+      - name: Configure ${{ matrix.preset }}
+        run: cmake --preset "$PRESET"
+      - name: Build ${{ matrix.preset }} (keep going) and compare the failed objects with the expected list
         timeout-minutes: 90
         run: |
-          cmake --build --preset mingw-x86_64-debug --parallel 4 -- -k 0 > "$RUNNER_TEMP/build.log" 2>&1 || true
+          cmake --build --preset "$PRESET" --parallel 4 -- -k 0 > "$RUNNER_TEMP/build.log" 2>&1 || true
           cat "$RUNNER_TEMP/build.log"
           { grep '^FAILED: ' "$RUNNER_TEMP/build.log" || true; } | sed -E 's/^FAILED: (\[code=[0-9]+\] )?//; s/ +$//; s/^/build /' | sort > "$RUNNER_TEMP/actual-build.txt"
-          { grep '^build ' .github/expected-failures/mingw-x86_64-debug.txt || true; } | sort > "$RUNNER_TEMP/expected-build.txt"
+          { grep '^build ' ".github/expected-failures/$PRESET.txt" || true; } | sort > "$RUNNER_TEMP/expected-build.txt"
           diff "$RUNNER_TEMP/expected-build.txt" "$RUNNER_TEMP/actual-build.txt"
       - name: Run the tests under Wine
         timeout-minutes: 120
-        run: ctest --preset mingw-x86_64-debug -j 1 --timeout 300 || true
+        run: ctest --preset "$PRESET" -j 1 --timeout 300 || true
       - name: Compare the Wine test failures with the expected list
         run: |
-          failed=build/mingw-x86_64-debug/Testing/Temporary/LastTestsFailed.log
+          failed="build/$PRESET/Testing/Temporary/LastTestsFailed.log"
           { if test -f "$failed"; then sed -E 's/^[0-9]+://' "$failed"; fi; } | sort | sed 's/^/test /' > "$RUNNER_TEMP/actual-test.txt"
-          { grep '^test ' .github/expected-failures/mingw-x86_64-debug.txt || true; } | sort > "$RUNNER_TEMP/expected-test.txt"
+          { grep '^test ' ".github/expected-failures/$PRESET.txt" || true; } | sort > "$RUNNER_TEMP/expected-test.txt"
           diff "$RUNNER_TEMP/expected-test.txt" "$RUNNER_TEMP/actual-test.txt"
 
   windows:
-    name: ${{ matrix.preset }} on windows-2025
-    runs-on: windows-2025
+    name: ${{ matrix.preset }} on ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     env:
       PRESET: ${{ matrix.preset }}
       CONAN_PROFILE: ${{ matrix.profile }}
       BUILD_TYPE: ${{ matrix.build_type }}
       COMPILER: ${{ matrix.compiler }}
+      TARGET_ARCH: ${{ matrix.arch }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - preset: windows-msvc-debug
+            runner: windows-2025
+            arch: amd64
             profile: windows-msvc
             build_type: Debug
             compiler: msvc
           - preset: windows-msvc-release
+            runner: windows-2025
+            arch: amd64
             profile: windows-msvc
             build_type: Release
             compiler: msvc
           - preset: windows-clang-cl-debug
+            runner: windows-2025
+            arch: amd64
             profile: windows-clang-cl
             build_type: Debug
             compiler: clang-cl
+          - preset: windows-msvc-debug
+            runner: windows-11-arm
+            arch: arm64
+            profile: windows-msvc-arm64
+            build_type: Debug
+            compiler: msvc
+          - preset: windows-msvc-release
+            runner: windows-11-arm
+            arch: arm64
+            profile: windows-msvc-arm64
+            build_type: Release
+            compiler: msvc
     steps:
       - name: Check out the repository (actions/checkout v7.0.1)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -187,7 +272,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}\conan-home\p
-          key: conan-${{ runner.os }}-${{ matrix.compiler }}-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-${{ matrix.compiler }}-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
       - name: Install ccache (Chocolatey) and Conan 2.30.0 in a venv
         shell: pwsh
         run: |
@@ -198,11 +283,12 @@ jobs:
       - name: Enter the Visual Studio developer environment
         shell: pwsh
         run: |
-          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          if (-not $vs) { throw 'no Visual Studio with the C++ tools is installed' }
+          $component = if ($env:TARGET_ARCH -eq 'arm64') { 'Microsoft.VisualStudio.Component.VC.Tools.ARM64' } else { 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' }
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires $component -property installationPath
+          if (-not $vs) { throw "no Visual Studio with the C++ tools for $env:TARGET_ARCH is installed" }
           $before = @{}
           Get-ChildItem Env: | ForEach-Object { $before[$_.Name] = $_.Value }
-          & (Join-Path $vs 'Common7\Tools\Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
+          & (Join-Path $vs 'Common7\Tools\Launch-VsDevShell.ps1') -Arch $env:TARGET_ARCH -HostArch $env:TARGET_ARCH -SkipAutomaticLocation | Out-Null
           if ($env:COMPILER -eq 'clang-cl') { $env:PATH = (Join-Path $vs 'VC\Tools\Llvm\x64\bin') + ';' + $env:PATH }
           Get-ChildItem Env: | ForEach-Object {
             if ($before[$_.Name] -ne $_.Value) { Add-Content -LiteralPath $env:GITHUB_ENV -Value ("{0}={1}" -f $_.Name, $_.Value) }
@@ -241,19 +327,32 @@ jobs:
         run: ctest --preset $env:PRESET --parallel 4 --timeout 600
 
   macos:
-    name: ${{ matrix.preset }} on macos-15 (Xcode 26)
-    runs-on: macos-15
+    name: ${{ matrix.preset }} on ${{ matrix.runner }} (Xcode 26)
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     env:
       PRESET: ${{ matrix.preset }}
       BUILD_TYPE: ${{ matrix.build_type }}
+      CONAN_PROFILE: ${{ matrix.profile }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - preset: macos-debug
+            runner: macos-15
+            profile: macos
             build_type: Debug
           - preset: macos-release
+            runner: macos-15
+            profile: macos
+            build_type: Release
+          - preset: macos-debug
+            runner: macos-15-intel
+            profile: macos-x86_64
+            build_type: Debug
+          - preset: macos-release
+            runner: macos-15-intel
+            profile: macos-x86_64
             build_type: Release
     steps:
       - name: Check out the repository (actions/checkout v7.0.1)
@@ -266,7 +365,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-apple-clang-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-apple-clang-${{ matrix.profile }}-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
       - name: Select the newest Xcode 26
         run: |
           xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
@@ -284,7 +383,7 @@ jobs:
         timeout-minutes: 60
         run: |
           conan profile detect --force
-          conan install . -pr:h=conan/profiles/macos -pr:b=default --output-folder="build/conan-$PRESET" --build=missing -s build_type="$BUILD_TYPE"
+          conan install . -pr:h="conan/profiles/$CONAN_PROFILE" -pr:b=default --output-folder="build/conan-$PRESET" --build=missing -s build_type="$BUILD_TYPE"
       - name: Configure and build ${{ matrix.preset }}
         timeout-minutes: 90
         run: |
@@ -309,7 +408,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-apple-clang-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-apple-clang-ios-simulator-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
       - name: Select the newest Xcode 26
         run: |
           xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
@@ -359,7 +458,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-apple-clang-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-apple-clang-ios-device-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
       - name: Select the newest Xcode 26
         run: |
           xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
