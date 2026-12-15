@@ -93,10 +93,10 @@ static void checkNullArguments(int* failures)
 static void checkStructSize(int* failures)
 {
   struct nacar_app* app = 0;
-  const struct nacar_app_desc small =
+  const struct nacar_app_desc undersized =
       descriptor("dev.nacar.hello",
                  (uint32_t)sizeof(struct nacar_app_desc) - 1);
-  const struct nacar_result result = nacar_app_create(&small, &app);
+  const struct nacar_result result = nacar_app_create(&undersized, &app);
   expectTrue(result.ok == 0, "short struct_size fails", failures);
   expectTrue(sameText(result.error_code, "abi.struct-too-small"),
              "short struct_size code", failures);
