@@ -38,13 +38,13 @@ Every change ships with the tests that cover it. See the Tests section of [RULES
 `NACAR_TEST_TZ` sets the `TZ` variable of every registered test. Leave it empty to inherit the zone of the shell, give a zone name such as `Pacific/Kiritimati`, or give `random`. With `random`, configure picks one zone from the list in [cmake/nacar-test-tz.cmake](../cmake/nacar-test-tz.cmake) and prints it with its seed:
 
 ```
--- Test time zone: Pacific/Kiritimati (NACAR_TEST_TZ=random, NACAR_TEST_TZ_SEED=20261215101112)
+-- Test time zone: Pacific/Kiritimati (NACAR_TEST_TZ=random, NACAR_TEST_TZ_SEED=20261215100011)
 ```
 
 To replay a run, configure with the same seed and the same preset, then build and test:
 
 ```sh
-cmake --preset debug -DNACAR_TEST_TZ=random -DNACAR_TEST_TZ_SEED=20261215101112
+cmake --preset debug -DNACAR_TEST_TZ=random -DNACAR_TEST_TZ_SEED=20261215100011
 cmake --build --preset debug
 ctest --preset debug
 ```
