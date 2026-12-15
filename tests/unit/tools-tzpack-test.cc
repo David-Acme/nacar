@@ -205,6 +205,23 @@ TEST_CASE("an unreadable zone file is reported")
   CHECK(is(packed.error(), UNREADABLE_FILE));
 }
 
+TEST_CASE("a zone file the process cannot stat is reported as unreadable")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto locked = scratch.path() / "Locked";
+  writeFile(locked / "Zone", LONDON);
+  const auto restore = RestoredPermissions{locked};
+  std::filesystem::permissions(locked, std::filesystem::perms::owner_read);
+  auto error = std::error_code{};
+  static_cast<void>(std::filesystem::status(locked / "Zone", error));
+  if (!error) {
+    SKIP("the process can still search a directory without search permission");
+  }
+  const auto packed = packZoneTree(scratch.path(), VERSION);
+  REQUIRE_FALSE(packed.has_value());
+  CHECK(is(packed.error(), UNREADABLE_FILE));
+}
+
 TEST_CASE("an unreadable directory in the zone tree is reported")
 {
   const auto scratch = ScratchDirectory{};
