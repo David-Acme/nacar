@@ -20,6 +20,7 @@ using nacar::pack_errors::EMPTY_TREE;
 using nacar::pack_errors::INVALID_VERSION;
 using nacar::pack_errors::INVALID_ZONE_FILE;
 using nacar::pack_errors::INVALID_ZONE_NAME;
+using nacar::pack_errors::LINK_OUTSIDE_TREE;
 using nacar::pack_errors::TOO_LARGE;
 using nacar::pack_errors::UNREADABLE_FILE;
 using nacar::pack_errors::UNREADABLE_TREE;
@@ -237,4 +238,90 @@ TEST_CASE("an unreadable directory in the zone tree is reported")
   const auto packed = packZoneTree(scratch.path(), VERSION);
   REQUIRE_FALSE(packed.has_value());
   CHECK(is(packed.error(), UNREADABLE_TREE));
+}
+
+TEST_CASE("a zone link inside the tree packs under its own name too")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "Europe/London", LONDON);
+  std::filesystem::create_directories(scratch.path() / "US");
+  auto error = std::error_code{};
+  std::filesystem::create_symlink("../Europe/London",
+                                  scratch.path() / "US/Eastern", error);
+  if (error) {
+    SKIP("the process cannot create symbolic links");
+  }
+  const auto packed = packZoneTree(scratch.path(), VERSION);
+  REQUIRE(packed.has_value());
+  const auto tzdata = parsePackedTzdata(*packed);
+  REQUIRE(tzdata.has_value());
+  CHECK(tzdata->zones.size() == 2);
+  const auto eastern = findZone(*tzdata, "US/Eastern");
+  REQUIRE(eastern.has_value());
+  CHECK(bytesOf(*eastern) == toBytes(LONDON));
+  CHECK(packed->size() == HEADER_SIZE + 2 * INDEX_ENTRY_SIZE + LONDON.size());
+}
+
+TEST_CASE("a zone link that points outside the tree is rejected by name")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto outside = ScratchDirectory{};
+  writeFile(outside.path() / "London", LONDON);
+  writeFile(scratch.path() / "Europe/London", LONDON);
+  std::filesystem::create_directories(scratch.path() / "US");
+  auto error = std::error_code{};
+  std::filesystem::create_symlink(outside.path() / "London",
+                                  scratch.path() / "US/Eastern", error);
+  if (error) {
+    SKIP("the process cannot create symbolic links");
+  }
+  const auto packed = packZoneTree(scratch.path(), VERSION);
+  REQUIRE_FALSE(packed.has_value());
+  CHECK(is(packed.error(), LINK_OUTSIDE_TREE));
+  CHECK(packed.error().detail == "US/Eastern");
+}
+
+TEST_CASE("a dangling zone link is reported as unreadable by name")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "Europe/London", LONDON);
+  std::filesystem::create_directories(scratch.path() / "US");
+  auto error = std::error_code{};
+  std::filesystem::create_symlink("../nowhere", scratch.path() / "US/Dangling",
+                                  error);
+  if (error) {
+    SKIP("the process cannot create symbolic links");
+  }
+  const auto packed = packZoneTree(scratch.path(), VERSION);
+  REQUIRE_FALSE(packed.has_value());
+  CHECK(is(packed.error(), UNREADABLE_FILE));
+  CHECK(packed.error().detail == "US/Dangling");
+}
+
+TEST_CASE("a zone link to a directory is reported as unreadable by name")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "Europe/London", LONDON);
+  std::filesystem::create_directories(scratch.path() / "US");
+  auto error = std::error_code{};
+  std::filesystem::create_symlink("../Europe", scratch.path() / "US/Dir",
+                                  error);
+  if (error) {
+    SKIP("the process cannot create symbolic links");
+  }
+  const auto packed = packZoneTree(scratch.path(), VERSION);
+  REQUIRE_FALSE(packed.has_value());
+  CHECK(is(packed.error(), UNREADABLE_FILE));
+  CHECK(packed.error().detail == "US/Dir");
+}
+
+TEST_CASE("a zone tree given with a trailing separator packs the same bytes")
+{
+  const auto scratch = ScratchDirectory{};
+  writeZoneTree(scratch.path());
+  const auto plain = packZoneTree(scratch.path(), VERSION);
+  const auto withSeparator = packZoneTree(scratch.path() / "", VERSION);
+  REQUIRE(plain.has_value());
+  REQUIRE(withSeparator.has_value());
+  CHECK(*withSeparator == *plain);
 }
