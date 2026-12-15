@@ -272,8 +272,8 @@ TEST_CASE("a failed create reports the catalog code and message")
   CHECK(textOf(nullOutput.error_message) ==
         nacar::abi_errors::NULL_ARGUMENT.message);
 
-  const auto small = descriptor(VALID_ID, 1);
-  const auto tooSmall = nacar_app_create(&small, &app);
+  const auto undersized = descriptor(VALID_ID, 1);
+  const auto tooSmall = nacar_app_create(&undersized, &app);
   CHECK(tooSmall.ok == 0);
   CHECK(textOf(tooSmall.error_code) ==
         nacar::abi_errors::STRUCT_TOO_SMALL.code);
