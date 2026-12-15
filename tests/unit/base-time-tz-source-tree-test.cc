@@ -90,6 +90,15 @@ TEST_CASE("current zone follows the /etc/localtime link into zoneinfo")
   CHECK(*zone == "Europe/Madrid");
 }
 
+TEST_CASE("current zone takes the name after the last zoneinfo directory")
+{
+  const auto scratch = ScratchDirectory{};
+  linkLocaltime(scratch.path(), "/opt/zoneinfo/share/zoneinfo/Europe/Paris");
+  const auto zone = currentZoneNameIn({.root = scratch.path()});
+  REQUIRE(zone.has_value());
+  CHECK(*zone == "Europe/Paris");
+}
+
 TEST_CASE("current zone accepts a relative localtime link into a zoneinfo copy")
 {
   const auto scratch = ScratchDirectory{};

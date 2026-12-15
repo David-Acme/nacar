@@ -82,6 +82,7 @@ TEST_CASE("zone names accept IANA names and legacy names with digits")
   CHECK(isValidZoneName("America/Port-au-Prince"));
   CHECK(isValidZoneName("America/Argentina/ComodRivadavia"));
   CHECK(isValidZoneName("America/Fort_Wayne"));
+  CHECK(isValidZoneName("Europe/Zurich"));
   CHECK(isValidZoneName("a.b"));
   CHECK(isValidZoneName("posix/Asia/Tokyo"));
 }
