@@ -172,13 +172,4 @@ const GreenNode* GreenStore::node(NodeKind kind,
   return created;
 }
 
-std::size_t GreenStore::tokenCount() const
-{
-  return tokens_.size();
-}
-
-std::size_t GreenStore::nodeCount() const
-{
-  return nodes_.size();
-}
 }

@@ -2,7 +2,6 @@
 
 #include "compiler/syntax/token-kind.hxx"
 
-#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <string>
@@ -83,8 +82,6 @@ public:
 
   const GreenToken* token(TokenParams params);
   const GreenNode* node(NodeKind kind, std::vector<GreenElement> children);
-  std::size_t tokenCount() const;
-  std::size_t nodeCount() const;
 
 private:
   std::uint64_t nextId_ = 0;
