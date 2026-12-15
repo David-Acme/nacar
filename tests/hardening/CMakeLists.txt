@@ -1,4 +1,5 @@
 add_executable(nacar-hardening-bounds-probe bounds-probe.cc)
+nacar_apply_platform(nacar-hardening-bounds-probe)
 nacar_apply_warnings(nacar-hardening-bounds-probe)
 nacar_apply_sanitizers(nacar-hardening-bounds-probe)
 nacar_apply_hardening(nacar-hardening-bounds-probe)
