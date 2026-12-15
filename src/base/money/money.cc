@@ -52,7 +52,7 @@ Result<Money> roundHalfEven(const wide::Division& division,
                             Currency currency)
 {
   if (division.quotient.high != 0 || division.quotient.low > MAGNITUDE_OF_MIN) {
-    return fail(money_errors::OVERFLOW);
+    return fail(money_errors::ARITHMETIC_OVERFLOW);
   }
   const auto complement = divisor - division.remainder;
   const auto isTie = division.remainder == complement;
@@ -61,7 +61,7 @@ Result<Money> roundHalfEven(const wide::Division& division,
   const auto magnitude =
       division.quotient.low + (upward ? std::uint64_t{1} : std::uint64_t{0});
   if (magnitude > limitFor(negative)) {
-    return fail(money_errors::OVERFLOW);
+    return fail(money_errors::ARITHMETIC_OVERFLOW);
   }
   return Money{.minor = signedFrom(magnitude, negative), .currency = currency};
 }
@@ -91,7 +91,7 @@ Result<Money> add(Money left, Money right)
   }
   if ((right.minor > 0 && left.minor > MAX_INT64 - right.minor) ||
       (right.minor < 0 && left.minor < MIN_INT64 - right.minor)) {
-    return fail(money_errors::OVERFLOW);
+    return fail(money_errors::ARITHMETIC_OVERFLOW);
   }
   return Money{.minor = left.minor + right.minor, .currency = left.currency};
 }
@@ -103,7 +103,7 @@ Result<Money> subtract(Money left, Money right)
   }
   if ((right.minor < 0 && left.minor > MAX_INT64 + right.minor) ||
       (right.minor > 0 && left.minor < MIN_INT64 + right.minor)) {
-    return fail(money_errors::OVERFLOW);
+    return fail(money_errors::ARITHMETIC_OVERFLOW);
   }
   return Money{.minor = left.minor - right.minor, .currency = left.currency};
 }
@@ -111,7 +111,7 @@ Result<Money> subtract(Money left, Money right)
 Result<Money> negate(Money value)
 {
   if (value.minor == MIN_INT64) {
-    return fail(money_errors::OVERFLOW);
+    return fail(money_errors::ARITHMETIC_OVERFLOW);
   }
   return Money{.minor = -value.minor, .currency = value.currency};
 }
@@ -140,7 +140,7 @@ Result<std::vector<Money>> allocate(Money total,
   auto sum = std::int64_t{0};
   for (const auto weight : weights) {
     if (weight > MAX_INT64 - sum) {
-      return fail(money_errors::OVERFLOW);
+      return fail(money_errors::ARITHMETIC_OVERFLOW);
     }
     sum += weight;
   }
@@ -212,7 +212,7 @@ Result<Money> parseMoney(std::string_view text, Currency currency)
   auto magnitude = std::uint64_t{0};
   for (const auto digit : digits) {
     if (!appendDigit(magnitude, digit, negative)) {
-      return fail(money_errors::OVERFLOW);
+      return fail(money_errors::ARITHMETIC_OVERFLOW);
     }
   }
   return Money{.minor = signedFrom(magnitude, negative), .currency = currency};
