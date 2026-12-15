@@ -1,0 +1,30 @@
+
+[app]
+name = "argus-lite"
+id = "dev.argus.lite"
+version = "0.1.0"
+edition = "2027"
+theme = "src/shared/theme/ArgusTheme.nac"
+
+[rules]
+tokens = "strict"
+comments = "forbid"
+previews = "required"
+accessibility = "strict"
+
+[[rules.imports]]
+from = "src/feature/*"
+allow = ["src/shared/**", "nacar"]
+
+[plugins]
+sqlite = true
+http = { pin = "certs/argus-ca.pem" }
+icons = "phosphor"
+charts = true
+notifications = { usage = "Para avisarte de eventos en tu casa" }
+
+[platforms.android]
+min-sdk = 29
+
+[platforms.ios]
+min-version = "16.0"
