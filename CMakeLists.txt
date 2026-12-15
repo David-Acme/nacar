@@ -55,7 +55,7 @@ endif()
 
 add_subdirectory(src)
 add_subdirectory(tools)
-install(TARGETS nacar_runtime LIBRARY DESTINATION lib)
+install(TARGETS nacar_runtime LIBRARY DESTINATION lib RUNTIME DESTINATION bin ARCHIVE DESTINATION lib)
 
 enable_testing()
 if(NACAR_BUILD_TESTS)
