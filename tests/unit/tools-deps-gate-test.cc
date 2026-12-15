@@ -379,3 +379,120 @@ TEST_CASE("a file the scanner cannot read is reported")
   CHECK(violations.front().path == "src/base/json/parse.cc");
   CHECK(violations.front().message == "Unterminated block comment");
 }
+
+TEST_CASE("a generator expression nested in DEPENDS names a higher layer")
+{
+  auto files = layeredTree();
+  replaceFile(files, "src/base/text/CMakeLists.txt",
+              "nacar_module(NAME base-text SOURCES utf8.cc DEPENDS "
+              "nacar::base-error $<$<PLATFORM_ID:Linux>:"
+              "$<$<CONFIG:Debug>:nacar::layout>>)\n");
+
+  const auto violations = checkDependencies(files);
+
+  REQUIRE(violations.size() == 1);
+  CHECK(violations.front() ==
+        Violation{.path = "src/base/text/CMakeLists.txt",
+                  .line = 1,
+                  .message = "layer base must not depend on layer layout, "
+                             "which is above it"});
+}
+
+TEST_CASE("a TARGET_NAME generator expression in a link list names a higher "
+          "layer")
+{
+  const auto violations = checkDependencies(
+      {{.path = "src/scene/CMakeLists.txt",
+        .text = "nacar_module(NAME scene SOURCES scene.cc)\n"},
+       {.path = "src/base/text/CMakeLists.txt",
+        .text = "target_link_libraries(nacar_base_text PRIVATE "
+                "$<TARGET_NAME:nacar::scene>)\n"}});
+
+  REQUIRE(violations.size() == 1);
+  CHECK(violations.front() ==
+        Violation{.path = "src/base/text/CMakeLists.txt",
+                  .line = 1,
+                  .message = "layer base must not depend on layer scene, "
+                             "which is above it"});
+}
+
+TEST_CASE("the targets inside a generator expression are checked one by one")
+{
+  auto files = layeredTree();
+  replaceFile(files, "src/base/text/CMakeLists.txt",
+              "nacar_module(NAME base-text SOURCES utf8.cc DEPENDS "
+              "nacar::base-error \"$<$<BOOL:1>:nacar::base-error;"
+              "nacar::layout>\")\n"
+              "target_link_libraries(nacar_base_text PRIVATE "
+              "$<IF:$<BOOL:1>,nacar::base-error,nacar::layout>)\n");
+
+  const auto violations = checkDependencies(files);
+
+  REQUIRE(violations.size() == 2);
+  CHECK(violations[0] ==
+        Violation{.path = "src/base/text/CMakeLists.txt",
+                  .line = 1,
+                  .message = "layer base must not depend on layer layout, "
+                             "which is above it"});
+  CHECK(violations[1] ==
+        Violation{.path = "src/base/text/CMakeLists.txt",
+                  .line = 2,
+                  .message = "layer base must not depend on layer layout, "
+                             "which is above it"});
+}
+
+TEST_CASE("an unbalanced generator expression is reported at its line")
+{
+  auto files = layeredTree();
+  replaceFile(files, "src/base/text/CMakeLists.txt",
+              "nacar_module(NAME base-text SOURCES utf8.cc DEPENDS "
+              "nacar::base-error)\n"
+              "target_link_libraries(nacar_base_text PRIVATE "
+              "$<$<BOOL:1>:nacar::base-error)\n"
+              "target_link_libraries(nacar_base_text PRIVATE $<BOOL:1>>)\n");
+
+  const auto violations = checkDependencies(files);
+
+  REQUIRE(violations.size() == 2);
+  CHECK(violations[0] ==
+        Violation{.path = "src/base/text/CMakeLists.txt",
+                  .line = 2,
+                  .message = "cannot parse generator expression "
+                             "'$<$<BOOL:1>:nacar::base-error': '$<' and '>' do "
+                             "not pair up"});
+  CHECK(violations[1] ==
+        Violation{.path = "src/base/text/CMakeLists.txt",
+                  .line = 3,
+                  .message = "cannot parse generator expression "
+                             "'$<BOOL:1>>': '$<' and '>' do not pair up"});
+}
+
+TEST_CASE("a DEPENDS variable inside a generator expression is expanded")
+{
+  auto files = layeredTree();
+  replaceFile(files, "src/base/json/CMakeLists.txt",
+              "set(JSON_UPWARD nacar::layout)\n"
+              "nacar_module(NAME base-json SOURCES parse.cc DEPENDS "
+              "nacar::base-error nacar::base-text "
+              "$<$<BOOL:1>:${JSON_UPWARD}>)\n");
+
+  const auto violations = checkDependencies(files);
+
+  REQUIRE(violations.size() == 1);
+  CHECK(violations.front() ==
+        Violation{.path = "src/base/json/CMakeLists.txt",
+                  .line = 2,
+                  .message = "layer base must not depend on layer layout, "
+                             "which is above it"});
+}
+
+TEST_CASE("generator expressions that name lower layers are allowed")
+{
+  auto files = layeredTree();
+  replaceFile(files, "src/base/json/CMakeLists.txt",
+              "nacar_module(NAME base-json SOURCES parse.cc DEPENDS "
+              "$<$<PLATFORM_ID:Android>:$<TARGET_NAME:nacar::base-error>> "
+              "$<LINK_ONLY:nacar::base-text>)\n");
+
+  CHECK(checkDependencies(files).empty());
+}

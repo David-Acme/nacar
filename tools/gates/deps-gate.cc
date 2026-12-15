@@ -66,6 +66,8 @@ constexpr auto BLANKS = std::string_view{" \t\r"};
 constexpr auto VARIABLE_OPEN = std::string_view{"${"};
 constexpr auto ALIAS_KEYWORD = std::string_view{"ALIAS"};
 constexpr auto APPEND_KEYWORD = std::string_view{"APPEND"};
+constexpr auto GENEX_OPEN = std::string_view{"$<"};
+constexpr auto NAME_DELIMITERS = std::string_view{";,<>$:()\" \t\r\n"};
 
 struct Site
 {
@@ -221,10 +223,36 @@ std::string directionMessage(const LayerRow& from, const LayerRow& to)
          std::string{to.layer} + std::string{tail};
 }
 
-bool isVariableReference(std::string_view text)
+bool genexBalanced(std::string_view text)
 {
-  return text.size() > VARIABLE_OPEN.size() &&
-         text.starts_with(VARIABLE_OPEN) && text.back() == '}';
+  auto depth = std::size_t{0};
+  for (auto position = std::size_t{0}; position < text.size(); ++position) {
+    if (text.substr(position).starts_with(GENEX_OPEN)) {
+      ++depth;
+      ++position;
+    }
+    else if (text[position] == '>') {
+      if (depth == 0) {
+        return false;
+      }
+      --depth;
+    }
+  }
+  return depth == 0;
+}
+
+std::vector<std::string_view> targetsIn(std::string_view text)
+{
+  auto targets = std::vector<std::string_view>{};
+  auto start = text.find(NACAR_NAMESPACE);
+  while (start != std::string_view::npos) {
+    start += NACAR_NAMESPACE.size();
+    const auto end =
+        std::min(text.find_first_of(NAME_DELIMITERS, start), text.size());
+    targets.push_back(text.substr(start, end - start));
+    start = text.find(NACAR_NAMESPACE, end);
+  }
+  return targets;
 }
 
 bool isAliasDeclaration(const CmakeCall& call)
@@ -657,44 +685,62 @@ private:
 
   void addReferences(const std::vector<CmakeToken>& tokens)
   {
-    for (const auto& token : expandVariables(tokens)) {
-      if (!token.text.starts_with(NACAR_NAMESPACE)) {
-        continue;
-      }
-      const auto site = Site{.path = currentPath_, .line = token.line};
-      markFolder(currentFolder_, site);
-      cmakeReferences_.push_back(Reference{.from = currentFolder_,
-                                           .to = std::string{token.text.substr(
-                                               NACAR_NAMESPACE.size())},
-                                           .site = site});
-    }
-  }
-
-  std::vector<CmakeToken> expandVariables(const std::vector<CmakeToken>& tokens)
-  {
-    auto expanded = std::vector<CmakeToken>{};
-    for (const auto& token : tokens) {
-      if (!isVariableReference(token.text)) {
-        expanded.push_back(token);
-        continue;
-      }
-      const auto name = std::string{
-          token.text.substr(VARIABLE_OPEN.size(),
-                            token.text.size() - VARIABLE_OPEN.size() - 1)};
-      const auto found = variables_.find(name);
-      if (found == variables_.end()) {
+    for (const auto& raw : tokens) {
+      const auto token = CmakeToken{.text = expandText(raw), .line = raw.line};
+      if (token.text.find(GENEX_OPEN) != std::string::npos &&
+          !genexBalanced(token.text)) {
         violations_.push_back(
             Violation{.path = currentPath_,
                       .line = token.line,
-                      .message = "cannot resolve ${" + name +
-                                 "}: this CMake file does not set it"});
-        continue;
+                      .message = "cannot parse generator expression '" +
+                                 token.text +
+                                 "': '$<' and '>' do not pair up"});
       }
-      for (const auto& value : found->second) {
-        expanded.push_back(CmakeToken{.text = value.text, .line = token.line});
+      for (const auto target : targetsIn(token.text)) {
+        const auto site = Site{.path = currentPath_, .line = token.line};
+        markFolder(currentFolder_, site);
+        cmakeReferences_.push_back(Reference{.from = currentFolder_,
+                                             .to = std::string{target},
+                                             .site = site});
       }
     }
-    return expanded;
+  }
+
+  std::string expandText(const CmakeToken& token)
+  {
+    auto text = std::string{};
+    auto rest = std::string_view{token.text};
+    for (auto open = rest.find(VARIABLE_OPEN); open != std::string_view::npos;
+         open = rest.find(VARIABLE_OPEN)) {
+      const auto close = rest.find('}', open);
+      if (close == std::string_view::npos) {
+        break;
+      }
+      text += rest.substr(0, open);
+      text += valueOf(rest.substr(open + VARIABLE_OPEN.size(),
+                                  close - open - VARIABLE_OPEN.size()),
+                      token);
+      rest = rest.substr(close + 1);
+    }
+    return text + std::string{rest};
+  }
+
+  std::string valueOf(std::string_view name, const CmakeToken& token)
+  {
+    const auto found = variables_.find(std::string{name});
+    if (found == variables_.end()) {
+      violations_.push_back(
+          Violation{.path = currentPath_,
+                    .line = token.line,
+                    .message = "cannot resolve ${" + std::string{name} +
+                               "}: this CMake file does not set it"});
+      return {};
+    }
+    auto value = std::string{};
+    for (const auto& item : found->second) {
+      value += item.text + ";";
+    }
+    return value;
   }
 
   void markFolder(const std::string& folder, const Site& site)

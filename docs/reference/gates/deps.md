@@ -42,8 +42,13 @@ holds no scene nodes, so the scene layer is the one that uses the layout.
   folder of the file to the folder that declares `<name>`. The declared names
   are the `NAME` of each `nacar_module` and the alias of each
   `add_library(nacar::<name> ALIAS ...)`. Third-party targets are ignored.
-- A `${VAR}` item in a DEPENDS or link list is replaced by the values that the
-  same CMake file gives `VAR` with `set` or `list(APPEND ...)`.
+  A `nacar::<name>` inside a generator expression counts at any depth, whatever
+  its condition, as in `$<$<CONFIG:Debug>:nacar::x>` or
+  `$<TARGET_NAME:nacar::x>`. Each target separated by `;` or `,` in one item
+  counts too.
+- A `${VAR}` in a DEPENDS or link list, also inside a generator expression, is
+  replaced by the values that the same CMake file gives `VAR` with `set` or
+  `list(APPEND ...)`.
 - Every `#include <nacar/...>` in a file under `src/` or `include/nacar/`. A
   quoted include counts when its folder is in the table, as in
   `#include "base/time/civil-date.hxx"`. Other third-party includes are ignored.
@@ -64,6 +69,7 @@ A folder with several targets, such as `base/time` with `base-time` and
 | `layer table has no row for folder 'F'` | A folder with sources or a target is not in the table. |
 | `nacar::N is not declared under src/` | A DEPENDS names a target that no CMake file under `src/` declares. |
 | `cannot resolve ${V}: this CMake file does not set it` | A DEPENDS variable has no value in its file. |
+| `cannot parse generator expression 'X': '$<' and '>' do not pair up` | A `$<` has no closing `>`, or a `>` closes nothing. The item's `nacar::` names are still read. |
 
 The CMake reports point at the line of the `nacar::` item, and the include
 reports at the include line. A file the scanner cannot read is reported with
@@ -76,6 +82,9 @@ the scanner's message, as in the other gates.
   is not reported. `src/base/time/fixed-zone.cc`, `src/base/time/time-zone.cc`
   and `src/base/log/capture-sink.cc` include them today.
 - Root headers under `include/nacar/` belong to `capi`.
+- A generator expression is read statically: every branch counts, whatever
+  its condition. `$<$<PLATFORM_ID:Android>:nacar::x>` is an edge on every
+  platform.
 - The gate checks `src/` and public headers. It does not check `tests/`,
   `tools/` or `examples/`.
 
