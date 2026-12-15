@@ -59,6 +59,6 @@ systemZoneData(const ZoneEnvironment& environment, std::string_view ianaName)
       return readZoneFile(file);
     }
   }
-  return bundledZoneData(ianaName);
+  return zoneDataFromTzdata(bundledTzdata(), ianaName);
 }
 }

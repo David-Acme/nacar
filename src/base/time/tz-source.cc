@@ -1,6 +1,7 @@
 #include "base/time/tz-source.hxx"
 
 #include "base/time/environment.hxx"
+#include "base/time/packed-tzdata.hxx"
 #include "base/time/tzdata/windows-zones.hxx"
 #include "tzdata-config.hxx"
 
@@ -14,8 +15,10 @@
 #include <nacar/base/error/result.hxx>
 #include <nacar/base/time/time-errors.hxx>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <tl/expected.hpp>
 #include <vector>
 
 namespace nacar::tz_detail
@@ -112,9 +115,24 @@ Result<std::vector<std::uint8_t>> loadZoneData(std::string_view ianaName)
   if (!isValidZoneName(ianaName)) {
     return fail(time_errors::INVALID_TIME_ZONE_NAME, std::string{ianaName});
   }
-  if (TZDATA_BUNDLED) {
-    return bundledZoneData(ianaName);
+  if constexpr (TZDATA_BUNDLED) {
+    return zoneDataFromTzdata(bundledTzdata(), ianaName);
   }
   return systemZoneData(processEnvironment(), ianaName);
+}
+
+Result<std::vector<std::uint8_t>>
+zoneDataFromTzdata(std::span<const std::uint8_t> tzdata,
+                   std::string_view ianaName)
+{
+  const auto packed = parsePackedTzdata(tzdata);
+  if (!packed) {
+    return tl::unexpected{packed.error()};
+  }
+  const auto zone = findZone(*packed, ianaName);
+  if (!zone) {
+    return fail(time_errors::UNKNOWN_TIME_ZONE, std::string{ianaName});
+  }
+  return std::vector<std::uint8_t>(zone->begin(), zone->end());
 }
 }
