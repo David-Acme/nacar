@@ -175,7 +175,8 @@ TEST_CASE("exact zone file returns the path whose spelling matches the name")
   writeFile(scratch.path() / ZONEINFO / "Europe/London", LONDON_DATA);
   const auto file = exactZoneFile(scratch.path() / ZONEINFO, "Europe/London");
   REQUIRE(file.has_value());
-  CHECK(*file == scratch.path() / ZONEINFO / "Europe/London");
+  CHECK(file.value_or(std::filesystem::path{}) ==
+        scratch.path() / ZONEINFO / "Europe/London");
 }
 
 TEST_CASE("exact zone file rejects a name whose spelling differs from the file")
