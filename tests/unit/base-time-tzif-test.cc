@@ -296,13 +296,15 @@ TEST_CASE("parseTzif rejects designations without any NUL terminator")
   CHECK(rejects(spec));
 }
 
-TEST_CASE("parseTzif rejects leap second times that are not strictly ascending")
+TEST_CASE("parseTzif rejects leap second records, as the right/ zones have")
 {
   auto spec = TzifSpec{};
-  spec.leapTimes = {5, 5};
+  spec.leapTimes = {5};
   CHECK(rejects(spec));
   spec.leapTimes = {5, 6};
-  CHECK(parseTzif(encodeTzif(spec)).has_value());
+  CHECK(rejects(spec));
+  spec.leapTimes = {5, 5};
+  CHECK(rejects(spec));
 }
 
 TEST_CASE("parseTzif rejects a footer that is missing")

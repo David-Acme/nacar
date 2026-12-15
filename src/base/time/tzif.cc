@@ -73,10 +73,8 @@ struct Layout
   std::size_t indexes = 0;
   std::size_t types = 0;
   std::size_t designations = 0;
-  std::size_t leaps = 0;
   std::size_t footer = 0;
   std::size_t timeSize = 0;
-  std::size_t leapSize = 0;
 };
 
 bool hasMagic(Bytes bytes, std::size_t offset)
@@ -153,10 +151,8 @@ Layout layoutOf(Bytes bytes, const Block& block)
                 .indexes = indexes,
                 .types = types,
                 .designations = designations,
-                .leaps = leaps,
                 .footer = footer,
-                .timeSize = block.timeSize,
-                .leapSize = block.leapSize};
+                .timeSize = block.timeSize};
 }
 
 Result<std::vector<std::int64_t>> readTransitionTimes(const Layout& layout)
@@ -232,21 +228,6 @@ Result<std::vector<TzifType>> readTypes(const Layout& layout)
   return types;
 }
 
-Result<void> checkLeapRecords(const Layout& layout)
-{
-  for (auto index = std::size_t{0}; index < layout.counts.leap; ++index) {
-    const auto value =
-        readI64(layout.bytes, layout.leaps + index * layout.leapSize);
-    if (index > 0 &&
-        value <= readI64(layout.bytes,
-                         layout.leaps + (index - 1) * layout.leapSize)) {
-      return fail(time_errors::INVALID_TZIF,
-                  "leap second times are not strictly ascending");
-    }
-  }
-  return {};
-}
-
 Result<std::string> readFooter(const Layout& layout)
 {
   if (layout.footer >= layout.bytes.size() ||
@@ -283,6 +264,10 @@ Result<std::optional<PosixTzRule>> parseFooter(std::string_view text)
 
 Result<TzifData> parseBody(const Layout& layout)
 {
+  if (layout.counts.leap != 0) {
+    return fail(time_errors::INVALID_TZIF,
+                "leap second records are not supported (right/ zones)");
+  }
   auto times = readTransitionTimes(layout);
   if (!times) {
     return tl::unexpected<Error>{times.error()};
@@ -294,10 +279,6 @@ Result<TzifData> parseBody(const Layout& layout)
   auto types = readTypes(layout);
   if (!types) {
     return tl::unexpected<Error>{types.error()};
-  }
-  const auto leaps = checkLeapRecords(layout);
-  if (!leaps) {
-    return tl::unexpected<Error>{leaps.error()};
   }
   auto footer = readFooter(layout);
   if (!footer) {
