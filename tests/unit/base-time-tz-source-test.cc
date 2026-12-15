@@ -202,12 +202,48 @@ TEST_CASE("TZ accepts a leading colon and an empty value means UTC")
 
 TEST_CASE("TZ with an unsafe or unsupported value is an error")
 {
-  for (const auto& value : {std::string{"../etc/passwd"}, std::string{":"},
-                            std::string{"EST5EDT,M3.2.0,M11.1.0"},
-                            std::string{"/usr/share/zoneinfo/UTC"}}) {
+  for (const auto& value :
+       {std::string{"../etc/passwd"}, std::string{":"}, std::string{"::UTC"},
+        std::string{"a b"}, std::string{"a/"}, std::string{"UTC+ 3"},
+        std::string{"<+0330>"}, std::string{"Europe/London "}}) {
     const auto zone = currentZoneNameIn({.tz = value});
     REQUIRE_FALSE(zone.has_value());
     CHECK(is(zone.error(), INVALID_TIME_ZONE_NAME));
+  }
+}
+
+TEST_CASE("TZ names a POSIX rule string by its own text")
+{
+  for (const auto& rule : {std::string{"EST5EDT,M3.2.0,M11.1.0"},
+                           std::string{"UTC+3"}, std::string{"<+0330>-3:30"}}) {
+    const auto zone = currentZoneNameIn({.tz = rule});
+    REQUIRE(zone.has_value());
+    CHECK(*zone == rule);
+  }
+}
+
+TEST_CASE("TZ names a zone file path by the zone name after zoneinfo")
+{
+  const auto tokyo =
+      currentZoneNameIn({.tz = std::string{"/usr/share/zoneinfo/Asia/Tokyo"}});
+  REQUIRE(tokyo.has_value());
+  CHECK(*tokyo == "Asia/Tokyo");
+  const auto colon = currentZoneNameIn(
+      {.tz = std::string{":/usr/share/zoneinfo/posix/Asia/Tokyo"}});
+  REQUIRE(colon.has_value());
+  CHECK(*colon == "posix/Asia/Tokyo");
+}
+
+TEST_CASE("TZ keeps the whole path as the name when no zone name follows "
+          "zoneinfo")
+{
+  for (const auto& path :
+       {std::string{"/etc/localtime"}, std::string{"/usr/share/zoneinfo/"},
+        std::string{"/usr/share/zoneinfo/../passwd"},
+        std::string{"/opt/tz/custom"}}) {
+    const auto zone = currentZoneNameIn({.tz = path});
+    REQUIRE(zone.has_value());
+    CHECK(*zone == path);
   }
 }
 

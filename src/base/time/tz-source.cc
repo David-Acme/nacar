@@ -2,10 +2,12 @@
 
 #include "base/time/environment.hxx"
 #include "base/time/packed-tzdata.hxx"
+#include "base/time/posix-tz.hxx"
 #include "base/time/tzdata/windows-zones.hxx"
 #include "tzdata-config.hxx"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -30,7 +32,12 @@ namespace
 constexpr std::size_t MAX_ZONE_NAME_SIZE = 39;
 constexpr std::size_t MAX_COMPONENT_SIZE = 14;
 constexpr std::size_t MAX_LINK_HOPS = 8;
+constexpr std::uintmax_t MAX_TZIF_FILE_SIZE = 1024 * 1024;
 constexpr std::string_view UTC_ZONE_NAME = "UTC";
+constexpr std::string_view GMT_ZONE_NAME = "GMT";
+constexpr auto SKIPPED_SEARCH_NAMES =
+    std::array<std::string_view, 5>{"posix", "right", "localtime", "posixrules",
+                                    "Factory"};
 
 bool isAllowedCharacter(char value)
 {
@@ -46,6 +53,160 @@ bool isValidComponent(std::string_view component)
          std::ranges::all_of(component, isAllowedCharacter);
 }
 
+std::string pathZoneName(std::string_view path)
+{
+  const auto marker = path.rfind(ZONEINFO_MARKER);
+  if (marker != std::string_view::npos) {
+    const auto part = path.substr(marker + ZONEINFO_MARKER.size());
+    if (isValidZoneName(part)) {
+      return std::string{part};
+    }
+  }
+  return std::string{path};
+}
+
+Result<std::vector<std::uint8_t>>
+readTzifFile(const std::filesystem::path& file, std::string_view detail)
+{
+  auto error = std::error_code{};
+  if (!std::filesystem::is_regular_file(file, error)) {
+    return fail(time_errors::TZDATA_UNAVAILABLE, std::string{detail});
+  }
+  const auto size = std::filesystem::file_size(file, error);
+  if (error) {
+    return fail(time_errors::TZDATA_UNAVAILABLE, std::string{detail});
+  }
+  if (size > MAX_TZIF_FILE_SIZE) {
+    return fail(time_errors::INVALID_TZIF, std::string{detail});
+  }
+  return readZoneFile(file);
+}
+
+SystemZone namedZone(std::string name)
+{
+  return SystemZone{.form = SystemZoneForm::byName,
+                    .name = std::move(name),
+                    .tzif = {},
+                    .rule = {}};
+}
+
+SystemZone tzifZone(std::string name, std::vector<std::uint8_t> bytes)
+{
+  return SystemZone{.form = SystemZoneForm::tzif,
+                    .name = std::move(name),
+                    .tzif = std::move(bytes),
+                    .rule = {}};
+}
+
+SystemZone ruleZone(std::string_view tz)
+{
+  return SystemZone{.form = SystemZoneForm::rule,
+                    .name = std::string{tz},
+                    .tzif = {},
+                    .rule = std::string{tz}};
+}
+
+Result<SystemZone> tzifFileZone(const ZoneEnvironment& environment,
+                                std::string_view path)
+{
+  auto bytes =
+      readTzifFile(environment.root / std::filesystem::path{path.substr(1)},
+                   path);
+  if (!bytes) {
+    return tl::unexpected{bytes.error()};
+  }
+  return tzifZone(pathZoneName(path), std::move(*bytes));
+}
+
+Result<SystemZone> zoneFromTz(const ZoneEnvironment& environment,
+                              std::string_view tz)
+{
+  if (tz.empty()) {
+    return namedZone(std::string{UTC_ZONE_NAME});
+  }
+  if (tz.front() == ':') {
+    tz.remove_prefix(1);
+  }
+  if (tz.starts_with('/')) {
+    return tzifFileZone(environment, tz);
+  }
+  if (isValidZoneName(tz)) {
+    auto data = loadZoneData(environment, tz);
+    if (data) {
+      return namedZone(std::string{tz});
+    }
+    if (parsePosixTz(tz).has_value()) {
+      return ruleZone(tz);
+    }
+    return tl::unexpected{data.error()};
+  }
+  if (parsePosixTz(tz).has_value()) {
+    return ruleZone(tz);
+  }
+  return fail(time_errors::INVALID_TIME_ZONE_NAME, std::string{tz});
+}
+
+std::vector<std::filesystem::path>
+sortedEntries(const std::filesystem::path& directory)
+{
+  auto entries = std::vector<std::filesystem::path>{};
+  auto error = std::error_code{};
+  auto iterator = std::filesystem::directory_iterator{directory, error};
+  const auto end = std::filesystem::directory_iterator{};
+  while (!error && iterator != end) {
+    entries.push_back(iterator->path());
+    iterator.increment(error);
+  }
+  std::ranges::sort(entries);
+  return entries;
+}
+
+std::optional<std::string>
+searchZoneinfo(const std::filesystem::path& zoneinfo,
+               const std::filesystem::path& directory,
+               std::span<const std::uint8_t> bytes)
+{
+  auto error = std::error_code{};
+  for (const auto& entry : sortedEntries(directory)) {
+    const auto text = entry.filename().string();
+    if (std::ranges::find(SKIPPED_SEARCH_NAMES, text) !=
+        SKIPPED_SEARCH_NAMES.end()) {
+      continue;
+    }
+    if (std::filesystem::is_directory(
+            std::filesystem::symlink_status(entry, error))) {
+      if (auto name = searchZoneinfo(zoneinfo, entry, bytes)) {
+        return name;
+      }
+      continue;
+    }
+    if (!std::filesystem::is_regular_file(entry, error) ||
+        std::filesystem::file_size(entry, error) != bytes.size()) {
+      continue;
+    }
+    const auto contents = readZoneFile(entry);
+    if (!contents || !std::ranges::equal(*contents, bytes)) {
+      continue;
+    }
+    auto name = entry.lexically_relative(zoneinfo).generic_string();
+    if (isValidZoneName(name)) {
+      return name;
+    }
+  }
+  return std::nullopt;
+}
+
+Result<SystemZone> localtimeFileZone(const ZoneEnvironment& environment)
+{
+  auto bytes =
+      readTzifFile(environment.root / "etc/localtime", "/etc/localtime");
+  if (!bytes) {
+    return tl::unexpected{bytes.error()};
+  }
+  const auto zoneinfo = zoneinfoDirectory(environment);
+  auto name = searchZoneinfo(zoneinfo, zoneinfo, *bytes);
+  return tzifZone(name.value_or(std::string{GMT_ZONE_NAME}), std::move(*bytes));
+}
 }
 
 bool isValidZoneName(std::string_view name)
@@ -88,7 +249,13 @@ Result<std::string> zoneNameFromTz(std::string_view tz)
   if (tz.front() == ':') {
     tz.remove_prefix(1);
   }
-  return validatedZoneName(tz);
+  if (tz.starts_with('/')) {
+    return pathZoneName(tz);
+  }
+  if (isValidZoneName(tz) || parsePosixTz(tz).has_value()) {
+    return std::string{tz};
+  }
+  return fail(time_errors::INVALID_TIME_ZONE_NAME, std::string{tz});
 }
 
 Result<std::vector<std::uint8_t>>
@@ -194,6 +361,12 @@ std::optional<std::string_view> ianaZoneForWindowsKey(std::string_view key)
 
 Result<std::vector<std::uint8_t>> loadZoneData(std::string_view ianaName)
 {
+  return loadZoneData(processEnvironment(), ianaName);
+}
+
+Result<std::vector<std::uint8_t>>
+loadZoneData(const ZoneEnvironment& environment, std::string_view ianaName)
+{
   if (!isValidZoneName(ianaName)) {
     return fail(time_errors::INVALID_TIME_ZONE_NAME, std::string{ianaName});
   }
@@ -201,7 +374,7 @@ Result<std::vector<std::uint8_t>> loadZoneData(std::string_view ianaName)
     return zoneDataFromTzdata(bundledTzdata(), ianaName);
   }
   else {
-    return systemZoneData(processEnvironment(), ianaName);
+    return systemZoneData(environment, ianaName);
   }
 }
 
@@ -218,5 +391,28 @@ zoneDataFromTzdata(std::span<const std::uint8_t> tzdata,
     return fail(time_errors::UNKNOWN_TIME_ZONE, std::string{ianaName});
   }
   return std::vector<std::uint8_t>(zone->begin(), zone->end());
+}
+
+std::filesystem::path zoneinfoDirectory(const ZoneEnvironment& environment)
+{
+  if (environment.tzdir) {
+    return std::filesystem::path{*environment.tzdir};
+  }
+  return environment.root / "usr/share/zoneinfo";
+}
+
+Result<SystemZone> currentSystemZone(const ZoneEnvironment& environment)
+{
+  if (environment.tz) {
+    return zoneFromTz(environment, *environment.tz);
+  }
+  auto name = currentZoneNameIn(environment);
+  if (name) {
+    return namedZone(std::move(*name));
+  }
+  if (is(name.error(), LOCALTIME_IS_FILE)) {
+    return localtimeFileZone(environment);
+  }
+  return tl::unexpected{name.error()};
 }
 }

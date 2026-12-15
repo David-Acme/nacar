@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <optional>
 #include <span>
@@ -11,6 +12,11 @@
 
 namespace nacar::tz_detail
 {
+inline constexpr std::string_view ZONEINFO_MARKER = "zoneinfo/";
+inline constexpr ErrorDefinition LOCALTIME_IS_FILE{
+    .code = "time.localtime-is-file",
+    .message = "The current zone is the regular file /etc/localtime"};
+
 struct ZoneEnvironment
 {
   std::filesystem::path root = "/";
@@ -18,7 +24,24 @@ struct ZoneEnvironment
   std::optional<std::string> tzdir = std::nullopt;
 };
 
+enum class SystemZoneForm : std::uint8_t
+{
+  byName,
+  tzif,
+  rule
+};
+
+struct SystemZone
+{
+  SystemZoneForm form = SystemZoneForm::byName;
+  std::string name;
+  std::vector<std::uint8_t> tzif;
+  std::string rule;
+};
+
 Result<std::vector<std::uint8_t>> loadZoneData(std::string_view ianaName);
+Result<std::vector<std::uint8_t>>
+loadZoneData(const ZoneEnvironment& environment, std::string_view ianaName);
 Result<std::string> currentZoneName();
 bool isValidZoneName(std::string_view name);
 std::span<const std::uint8_t> bundledTzdata();
@@ -41,4 +64,6 @@ std::optional<std::string_view> ianaZoneForWindowsKey(std::string_view key);
 Result<std::string> currentZoneNameIn(const ZoneEnvironment& environment);
 Result<std::vector<std::uint8_t>>
 systemZoneData(const ZoneEnvironment& environment, std::string_view ianaName);
+Result<SystemZone> currentSystemZone(const ZoneEnvironment& environment);
+std::filesystem::path zoneinfoDirectory(const ZoneEnvironment& environment);
 }

@@ -11,22 +11,21 @@
 
 namespace nacar::tz_detail
 {
-namespace
-{
-constexpr std::string_view ZONEINFO_MARKER = "zoneinfo/";
-}
-
 Result<std::string> currentZoneNameIn(const ZoneEnvironment& environment)
 {
   if (environment.tz) {
     return zoneNameFromTz(*environment.tz);
   }
   auto error = std::error_code{};
-  const auto target =
-      std::filesystem::read_symlink(environment.root / "etc/localtime", error);
+  const auto link = environment.root / "etc/localtime";
+  const auto target = std::filesystem::read_symlink(link, error);
   if (error) {
+    if (std::filesystem::is_regular_file(link, error)) {
+      return fail(LOCALTIME_IS_FILE, "/etc/localtime is a regular file");
+    }
     return fail(time_errors::TZDATA_UNAVAILABLE,
-                "/etc/localtime is missing or is not a symbolic link");
+                "/etc/localtime is missing or is neither a symbolic link nor "
+                "a regular file");
   }
   const auto text = target.generic_string();
   const auto marker = text.rfind(ZONEINFO_MARKER);
@@ -47,9 +46,7 @@ Result<std::vector<std::uint8_t>>
 systemZoneData(const ZoneEnvironment& environment, std::string_view ianaName)
 {
   auto error = std::error_code{};
-  const auto zoneinfo = environment.tzdir
-                            ? std::filesystem::path{*environment.tzdir}
-                            : environment.root / "usr/share/zoneinfo";
+  const auto zoneinfo = zoneinfoDirectory(environment);
   if (!std::filesystem::is_directory(zoneinfo, error)) {
     return fail(time_errors::TZDATA_UNAVAILABLE, zoneinfo.string());
   }
