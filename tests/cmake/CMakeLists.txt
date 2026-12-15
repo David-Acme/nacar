@@ -50,7 +50,7 @@ nacar_apply_hardening(nacar-test-tzpack-read)
 nacar_apply_release(nacar-test-tzpack-read)
 nacar_apply_tail_calls(nacar-test-tzpack-read)
 
-foreach(TZPACK_CASE IN ITEMS usage missing-tree invalid-version packs)
+foreach(TZPACK_CASE IN ITEMS usage missing-tree invalid-version unwritable-output packs)
   add_test(NAME tools-tzpack-cli-${TZPACK_CASE} COMMAND ${CMAKE_COMMAND}
     -DTOOL=$<TARGET_FILE:nacar-tzpack>
     -DREADER=$<TARGET_FILE:nacar-test-tzpack-read>
