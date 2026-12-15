@@ -56,12 +56,13 @@ jobs:
         run: |
           cmake --preset debug
           cmake --build --preset debug --target nacar-gate --parallel 4
-      - name: Run the comments, banned, layout and log-content gates
+      - name: Run the comments, banned, layout, log-content and deps gates
         run: |
           build/debug/tools/gates/nacar-gate comments .
           build/debug/tools/gates/nacar-gate banned .
           build/debug/tools/gates/nacar-gate layout .
           build/debug/tools/gates/nacar-gate log-content .
+          build/debug/tools/gates/nacar-gate deps .
       - name: Check clang-format (repository checker)
         run: cmake -DCLANG_FORMAT="$(command -v clang-format)" -DROOT="$GITHUB_WORKSPACE" -P cmake/nacar-check-format.cmake
       - name: Configure the clang-debug preset and run the tidy target (run-clang-tidy)
@@ -146,7 +147,7 @@ jobs:
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
               conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
-              cmake --preset debug
+              cmake --preset debug -DNACAR_TEST_TZ=random
               cmake --build --preset debug --parallel 4
               ctest --preset debug --parallel 4 -E ^format$
             '
@@ -190,7 +191,7 @@ jobs:
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
               conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
-              cmake --preset "$PRESET"
+              cmake --preset "$PRESET" -DNACAR_TEST_TZ=random
               cmake --build --preset "$PRESET" --parallel 4
               ctest --preset "$PRESET" --parallel 4 -E ^format$
             '
