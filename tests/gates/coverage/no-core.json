@@ -1,0 +1,42 @@
+{
+  "data": [
+    {
+      "files": [
+        {
+          "filename": "/nacar-fixture/tests/unit/base-time-test.cc",
+          "summary": {
+            "branches": {"count": 60, "covered": 0, "notcovered": 60, "percent": 0.0},
+            "lines": {"count": 500, "covered": 0, "percent": 0.0}
+          }
+        },
+        {
+          "filename": "/nacar-fixture/tools/gates/nacar-gate.cc",
+          "summary": {
+            "branches": {"count": 20, "covered": 20, "notcovered": 0, "percent": 100.0},
+            "lines": {"count": 200, "covered": 200, "percent": 100.0}
+          }
+        },
+        {
+          "filename": "/nacar-fixture/srcs/legacy.cc",
+          "summary": {
+            "branches": {"count": 10, "covered": 10, "notcovered": 0, "percent": 100.0},
+            "lines": {"count": 100, "covered": 100, "percent": 100.0}
+          }
+        },
+        {
+          "filename": "/usr/include/c++/16/vector",
+          "summary": {
+            "branches": {"count": 40, "covered": 40, "notcovered": 0, "percent": 100.0},
+            "lines": {"count": 300, "covered": 300, "percent": 100.0}
+          }
+        }
+      ],
+      "totals": {
+        "branches": {"count": 130, "covered": 70, "notcovered": 60, "percent": 53.8},
+        "lines": {"count": 1100, "covered": 600, "percent": 54.5}
+      }
+    }
+  ],
+  "type": "llvm.coverage.json.export",
+  "version": "3.1.0"
+}
