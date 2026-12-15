@@ -1,5 +1,8 @@
 nacar_unit_test(NAME base-time SOURCES base-civil-date-test.cc base-civil-time-test.cc base-fixed-zone-test.cc base-instant-test.cc base-manual-clock-test.cc base-system-clock-test.cc base-time-zone-test.cc base-time-tz-source-test.cc base-time-posix-tz-test.cc DEPENDS nacar::base-time nacar::base-time-tzdata)
 nacar_unit_test(NAME base-error SOURCES base-error-test.cc DEPENDS nacar::base-error)
+nacar_unit_test(NAME base-locale SOURCES base-locale-plural-operands-test.cc base-locale-plural-test.cc base-locale-plural-table-test.cc DEPENDS nacar::base-locale)
+nacar_unit_test(NAME base-locale-samples SOURCES base-locale-plural-samples-test.cc DEPENDS nacar::base-locale)
+target_compile_definitions(nacar-test-base-locale-samples PRIVATE NACAR_CLDR_PLURALS_DIR="${NACAR_PLURALS_DIR}")
 nacar_unit_test(NAME base-validate SOURCES base-validate-rules-test.cc base-validate-validate-test.cc DEPENDS nacar::base-validate)
 nacar_unit_test(NAME base-money SOURCES base-money-currency-test.cc base-money-arithmetic-test.cc base-money-allocate-test.cc base-money-parse-test.cc base-money-wide-integer-test.cc DEPENDS nacar::base-money)
 nacar_unit_test(NAME base-text SOURCES base-text-utf8-test.cc base-text-normalize-test.cc base-text-ascii-test.cc base-text-number-test.cc DEPENDS nacar::base-text)

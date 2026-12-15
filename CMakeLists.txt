@@ -11,6 +11,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(cmake/nacar-platform.cmake)
 include(cmake/nacar-tzdata.cmake)
+include(cmake/nacar-plurals.cmake)
 if(WIN32)
   set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/bin)
 endif()
