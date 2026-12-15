@@ -44,7 +44,7 @@ Body that explains why the change is needed.
 
 - The types are `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`, `revert`, `style` and `merge`.
 - `merge` is for the maintainer's merge commits. Write them as `merge: <what>`.
-- The scope is optional and lower case, for example `fix(time): ...`.
+- The scope is optional and lower case, for example `fix(time): ...`; separate several scopes with commas, as in `test(id,log): ...`.
 - A `!` after the type or scope marks a breaking change.
 - The body explains why the change is needed.
 

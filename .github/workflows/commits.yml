@@ -28,7 +28,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          pattern='^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test|merge)(\([a-z0-9._/-]+\))?!?: [^ ].*'
+          pattern='^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test|merge)(\([a-z0-9._/,-]+\))?!?: [^ ].*'
           github_merge='^Merge (branch|pull request) '
           status=0
           check() {
