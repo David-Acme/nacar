@@ -21,8 +21,8 @@ maps each Appendix C number to the record that covers it.
 | [0009](0009-gpu-backend.md) | GPU backend: SDL_GPU for drawing, presentation decided separately | proposed, 2026-12-15 | spike S1 (`docs/spikes/s1-render.md`); proposal §11, §22 |
 | [0010](0010-paragraph-layout.md) | Paragraph layout: own pipeline on HarfBuzz and ICU, native fonts and IME | proposed, 2026-12-15 | spike S2 (`docs/spikes/s2-text.md`); proposal §14 |
 | [0011](0011-accessibility-semantic-tree.md) | Accessibility: one semantic tree, thin platform adapters, AT-SPI2 over D-Bus | Proposed, 2026-12-15 | spike S5 (`docs/spikes/s5-a11y.md`); proposal §15 |
-| 0012 | not in this folder: dev loop (spike S6) | in progress on branch `spike-s6-devloop`; no file committed there when checked | spike S6; proposal §26 |
-| 0013 | not in this folder: IME per platform | Proposed, on branch `spike-s4-ime` (commit 30616aa); not merged | spike S4; proposal §14.3, §28 item 4 |
+| [0012](0012-development-loop.md) | Development loop: relaunch for C++, live reload for .nac | Proposed, 2026-12-15 | spike S6 (`docs/spikes/s6-devloop.md`); proposal §20, §21, §22 |
+| [0013](0013-ime-per-platform.md) | IME per platform | Proposed, 2026-12-15 | spike S4 (`docs/spikes/s4-ime.md`); proposal §14.3, §28 item 4 |
 | [0014](0014-mit-licence.md) | MIT licence and the dependency licence allowlist | Proposed, 2026-12-15 | proposal §1, §23; Appendix C 0001 |
 | [0015](0015-cpp20-core-and-c-abi.md) | C++20 core, public C ABI and the header-only C++ wrapper | Proposed, 2026-12-15 | proposal §5, §6, §28 item 8; Appendix C 0002 |
 | [0016](0016-rulebook-flags-and-gates.md) | Rulebook, compiler flags and gates | Proposed, 2026-12-15 | proposal §3.3, §4, §19.3; Appendix C 0003 |
@@ -31,10 +31,15 @@ maps each Appendix C number to the record that covers it.
 | [0019](0019-base-standards.md) | nacar::base standards: one standard per problem | Proposed, 2026-12-15 | proposal §7, §7.11; Appendix C 0006 |
 | [0020](0020-flex-layout-yoga.md) | Flex layout with Yoga 3 | Proposed, 2026-12-15 | proposal §5.1, §10; Appendix C 0012 |
 | [0021](0021-test-pyramid-and-done.md) | Test pyramid and the definition of done | Proposed, 2026-12-15 | proposal §4.1 (T1 to T6), §19; Appendix C 0024 |
-
-Records 0012 and 0013 are not in `wave3`, and this folder does not contain them.
-The spike documents `docs/spikes/s4-*.md` and `docs/spikes/s6-*.md` are not in
-`wave3` either.
+| [0022](0022-nac-syntax-and-types.md) | `.nac` syntax and types | Proposed, 2026-12-15 | proposal §7.2, §7.4, §8, §21, §24.3; spike S3; Appendix C 0008 |
+| [0023](0023-state-contract-and-actions.md) | The `state` contract and actions as `Task<void>` | Proposed, 2026-12-15 | proposal §7.1, §7.7, §9.1, §24.2, §28; Appendix C 0009 |
+| [0024](0024-reactivity-and-memory.md) | Reactivity, models and memory layout | Proposed, 2026-12-15 | proposal §2.2, §9.3, §22; spike S3; Appendix C 0011 |
+| [0025](0025-render-primitives.md) | Instanced render primitives, per-instance clip and analytic antialiasing | Proposed, 2026-12-15 | proposal §2.1, §11.1, §11.2, §12, §17.4; spike S1; Appendix C 0014 |
+| [0026](0026-damage-and-partial-presentation.md) | Damage tracking and partial presentation | Proposed, 2026-12-15 | proposal §2.2, §11.3, §22, §28; spike S1; Appendix C 0015 |
+| [0027](0027-icons-svg-to-atlas.md) | Icons: SVG to paths at build time, rasterized into the glyph atlas at device pixels | Proposed, 2026-12-15 | proposal §9.3, §11.1, §12, §17.4, §19.1, §23, §28; Appendix C 0019 |
+| [0028](0028-components-behaviours-and-templates.md) | Components: framework behaviours and templates copied into the app | Proposed, 2026-12-15 | proposal §13, §19.1, §19.3, §21, §24.1, §24.2, §28 item 7; Appendix C 0020 |
+| [0029](0029-plugins-by-flag.md) | Plugins selected by flag, registration generated, manifests merged | Proposed, 2026-12-15 | proposal §2.1, §17, §22, §23, §24.1, §24.3, §27; Appendix C 0021 |
+| [0030](0030-sqlite-plugin.md) | The `sqlite` plugin: one writer, readers, and `watch` | Proposed, 2026-12-15 | proposal §7.1, §7.2, §7.5, §17.3 to §17.5, §19.1, §23, Appendix A; Appendix C 0022 |
 
 ## Appendix C of the proposal, mapped to the records
 
@@ -47,20 +52,20 @@ The spike documents `docs/spikes/s4-*.md` and `docs/spikes/s6-*.md` are not in
 | 0005 | Convención de nombres (UPPER_SNAKE y salvaguardas de Windows) | [0018](0018-naming-convention.md) | |
 | 0006 | `nacar::base`: tiempo, texto, dinero, IDs, formato, logs y validación | [0019](0019-base-standards.md) | Relates to 0005, 0006 and 0007. |
 | 0007 | Zonas horarias y locale detrás de puertos (resultado de S8) | [0005](0005-time-zones-per-platform.md) and [0007](0007-locale-ports-per-platform.md) | Time zones are decided in 0005; locale is proposed in 0007. |
-| 0008 | Sintaxis y tipos de `.nac` | not written yet | The repository's 0008 is the bytecode record, which Appendix C numbers 0010. |
-| 0009 | Contrato `state` y acciones como `Task<void>` | not written yet | |
+| 0008 | Sintaxis y tipos de `.nac` | [0022](0022-nac-syntax-and-types.md) | The repository's 0008 is the bytecode record, which Appendix C numbers 0010. |
+| 0009 | Contrato `state` y acciones como `Task<void>` | [0023](0023-state-contract-and-actions.md) | |
 | 0010 | Un solo camino de ejecución (bytecode en dev y en release) (resultado de S3) | [0008](0008-nac-bytecode-execution-path.md) | Numbering differs; 0008 asks for reconciliation before acceptance. |
-| 0011 | Reactividad y memoria | partly, in [0008](0008-nac-bytecode-execution-path.md) | 0008 covers dirty propagation and the §9.3 memory budget. The reactive model of §9 has no record of its own. |
+| 0011 | Reactividad y memoria | [0024](0024-reactivity-and-memory.md) | [0008](0008-nac-bytecode-execution-path.md) decides dirty propagation and the §9.3 memory budget; 0024 covers the rest. |
 | 0012 | Layout con Yoga 3 | [0020](0020-flex-layout-yoga.md) | The module is on branch `layout-yoga`, not in `wave3`. |
 | 0013 | Capa GPU propia o SDL_GPU (resultado de S1) | [0009](0009-gpu-backend.md) | Numbering differs. |
-| 0014 | Primitivas instanciadas, clip en instancia y AA analítico | not written yet | 0009 uses the S1 scene as evidence but does not decide the primitive set. |
-| 0015 | Damage tracking y presentación parcial | not written yet | 0009 defers partial presentation to a separate record. |
+| 0014 | Primitivas instanciadas, clip en instancia y AA analítico | [0025](0025-render-primitives.md) | |
+| 0015 | Damage tracking y presentación parcial | [0026](0026-damage-and-partial-presentation.md) | [0009](0009-gpu-backend.md) defers partial presentation to this record. |
 | 0016 | Pila de texto y layout de párrafo propio (resultado de S2) | [0010](0010-paragraph-layout.md) | Numbering differs. |
-| 0017 | IME por plataforma (resultado de S4) | 0013, on branch `spike-s4-ime` | Not in `wave3`, so no link here. |
+| 0017 | IME por plataforma (resultado de S4) | [0013](0013-ime-per-platform.md) | Numbering differs. |
 | 0018 | Árbol semántico y adaptadores de accesibilidad (resultado de S5) | [0011](0011-accessibility-semantic-tree.md) | Numbering differs. |
-| 0019 | Iconos: SVG → atlas a píxeles de dispositivo | not written yet | |
-| 0020 | Componentes: behaviours + plantillas copiadas | not written yet | §28 item 7 decides the approach; no record yet. |
-| 0021 | Plugins por flag, registro generado y manifiestos fusionados | not written yet | |
-| 0022 | Plugin `sqlite`: escritor + lectores + `watch` | not written yet | |
-| 0023 | Bucle de desarrollo y runtime dinámico (resultado de S6) | 0012, in progress on branch `spike-s6-devloop` | No file committed there when checked. |
+| 0019 | Iconos: SVG → atlas a píxeles de dispositivo | [0027](0027-icons-svg-to-atlas.md) | |
+| 0020 | Componentes: behaviours + plantillas copiadas | [0028](0028-components-behaviours-and-templates.md) | §28 item 7 decides the approach. |
+| 0021 | Plugins por flag, registro generado y manifiestos fusionados | [0029](0029-plugins-by-flag.md) | |
+| 0022 | Plugin `sqlite`: escritor + lectores + `watch` | [0030](0030-sqlite-plugin.md) | |
+| 0023 | Bucle de desarrollo y runtime dinámico (resultado de S6) | [0012](0012-development-loop.md) | Numbering differs. |
 | 0024 | Pirámide de pruebas y definición de "terminado" | [0021](0021-test-pyramid-and-done.md) | |
