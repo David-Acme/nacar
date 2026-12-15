@@ -78,7 +78,10 @@ constexpr auto PLATFORM_MACRO_NAMES =
 constexpr auto QUALIFIED_MACRO_NAMES =
     std::array<std::string_view, 2>{"min", "max"};
 constexpr auto TIME_ZONE_DATABASE_NAMES =
-    std::array<std::string_view, 3>{"get_tzdb", "current_zone", "locate_zone"};
+    std::array<std::string_view, 7>{"get_tzdb",     "get_tzdb_list",
+                                    "reload_tzdb",  "remote_version",
+                                    "current_zone", "locate_zone",
+                                    "zoned_time"};
 constexpr auto UTF16_IDENTIFIERS =
     std::array<std::string_view, 3>{"char16_t", "u16string", "u16string_view"};
 constexpr auto STD_BANNED_NAMES =
