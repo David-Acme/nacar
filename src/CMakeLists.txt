@@ -1,2 +1,5 @@
 add_subdirectory(base)
 add_subdirectory(capi)
+if(NACAR_PLATFORM MATCHES "^(linux|windows|macos)$")
+  add_subdirectory(platform)
+endif()
