@@ -1,7 +1,8 @@
+#include "gates/abi-gate.hxx"
+#include "gates/gate-errors.hxx"
+
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include <gates/abi-gate.hxx>
-#include <gates/gate-errors.hxx>
 #include <nacar/base/error/error-definition.hxx>
 #include <string>
 #include <string_view>

@@ -1,14 +1,14 @@
-#include "tree-gate.hxx"
+#include "gates/tree-gate.hxx"
 
-#include "abi-gate.hxx"
-#include "banned-gate.hxx"
-#include "comments-gate.hxx"
-#include "deps-gate.hxx"
-#include "file-tree.hxx"
-#include "gate-errors.hxx"
-#include "layout-gate.hxx"
-#include "log-content-gate.hxx"
-#include "violation.hxx"
+#include "gates/abi-gate.hxx"
+#include "gates/banned-gate.hxx"
+#include "gates/comments-gate.hxx"
+#include "gates/deps-gate.hxx"
+#include "gates/file-tree.hxx"
+#include "gates/gate-errors.hxx"
+#include "gates/layout-gate.hxx"
+#include "gates/log-content-gate.hxx"
+#include "gates/violation.hxx"
 
 #include <algorithm>
 #include <array>

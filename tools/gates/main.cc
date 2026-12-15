@@ -1,5 +1,5 @@
-#include "tree-gate.hxx"
-#include "violation.hxx"
+#include "gates/tree-gate.hxx"
+#include "gates/violation.hxx"
 
 #include <filesystem>
 #include <fmt/base.h>

@@ -1,4 +1,5 @@
 #include "base/time/tzif-time-zone.hxx"
+#include "tz-bytes.hxx"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -13,7 +14,6 @@
 #include <nacar/base/time/time-zone.hxx>
 #include <string>
 #include <string_view>
-#include <tz-bytes.hxx>
 #include <utility>
 #include <vector>
 
