@@ -17,9 +17,9 @@ nacar::wide::Unsigned128 wideOf(std::uint64_t high, std::uint64_t low)
 }
 
 nacar::wide::Unsigned128 plusSmall(nacar::wide::Unsigned128 value,
-                                   std::uint64_t small)
+                                   std::uint64_t addend)
 {
-  const auto low = value.low + small;
+  const auto low = value.low + addend;
   const auto carry = low < value.low ? std::uint64_t{1} : std::uint64_t{0};
   return wideOf(value.high + carry, low);
 }
