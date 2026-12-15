@@ -7,7 +7,7 @@
 
 namespace nacar::tz_detail
 {
-enum class DateForm
+enum class DateForm : std::uint8_t
 {
   julianNoLeap,
   julianZeroBased,

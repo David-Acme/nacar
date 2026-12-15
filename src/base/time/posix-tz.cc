@@ -261,12 +261,6 @@ std::optional<PosixTzRule> parseTzString(std::string_view text)
   return rule;
 }
 
-std::int64_t floorDiv(std::int64_t value, std::int64_t divisor)
-{
-  const auto quotient = value / divisor;
-  return value % divisor < 0 ? quotient - 1 : quotient;
-}
-
 std::int64_t wrapToCycle(std::int64_t utcSeconds)
 {
   const auto remainder = utcSeconds % SECONDS_PER_CYCLE;
@@ -285,8 +279,8 @@ std::int64_t epochDayOf(std::chrono::year_month_day date)
 
 std::int32_t yearOf(std::int64_t utcSeconds)
 {
-  const auto date = std::chrono::year_month_day{
-      sysDaysOf(floorDiv(utcSeconds, SECONDS_PER_DAY))};
+  const auto date =
+      std::chrono::year_month_day{sysDaysOf(utcSeconds / SECONDS_PER_DAY)};
   return static_cast<std::int32_t>(static_cast<int>(date.year()));
 }
 
@@ -337,29 +331,28 @@ std::int64_t instantOf(const Transition& transition, std::int32_t year,
 ZoneOffset stateAt(const PosixTzRule& rule, std::int64_t utcSeconds)
 {
   if (!rule.dst) {
-    return {rule.standardUtcOffsetSeconds, false};
+    return {.utcOffsetSeconds = rule.standardUtcOffsetSeconds, .isDst = false};
   }
   const auto& dst = *rule.dst;
   const auto year = yearOf(utcSeconds);
-  auto lastStart = std::optional<std::int64_t>{};
-  auto lastEnd = std::optional<std::int64_t>{};
+  auto lastStart = std::numeric_limits<std::int64_t>::min();
+  auto lastEnd = std::numeric_limits<std::int64_t>::min();
   for (auto candidate = year - WINDOW_YEARS_BEFORE;
        candidate <= year + WINDOW_YEARS_AFTER; ++candidate) {
     const auto start =
         instantOf(dst.start, candidate, rule.standardUtcOffsetSeconds);
     const auto end = instantOf(dst.end, candidate, dst.dstUtcOffsetSeconds);
-    if (start <= utcSeconds && (!lastStart || start > *lastStart)) {
+    if (start <= utcSeconds) {
       lastStart = start;
     }
-    if (end <= utcSeconds && (!lastEnd || end > *lastEnd)) {
+    if (end <= utcSeconds) {
       lastEnd = end;
     }
   }
-  const auto inDst = lastStart && (!lastEnd || *lastEnd <= *lastStart);
-  if (inDst) {
-    return {dst.dstUtcOffsetSeconds, true};
+  if (lastEnd <= lastStart) {
+    return {.utcOffsetSeconds = dst.dstUtcOffsetSeconds, .isDst = true};
   }
-  return {rule.standardUtcOffsetSeconds, false};
+  return {.utcOffsetSeconds = rule.standardUtcOffsetSeconds, .isDst = false};
 }
 }
 
@@ -389,7 +382,7 @@ std::optional<std::int64_t> nextTransition(const PosixTzRule& rule,
   const auto firstYear = yearOf(cycle) - 1;
   auto next = std::optional<std::int64_t>{};
   const auto consider = [&](std::int64_t instant) {
-    if (instant > cycle && (!next || instant < *next) &&
+    if (!next && instant > cycle &&
         stateAt(rule, instant).utcOffsetSeconds != current) {
       next = instant;
     }

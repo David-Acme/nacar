@@ -47,6 +47,14 @@ PosixTzRule ruleOf(std::string_view text)
   return *rule;
 }
 
+std::int32_t daylightOffsetOf(const PosixTzRule& rule)
+{
+  if (!rule.dst) {
+    return 0;
+  }
+  return rule.dst->dstUtcOffsetSeconds;
+}
+
 bool sameOffset(ZoneOffset left, ZoneOffset right)
 {
   return left.utcOffsetSeconds == right.utcOffsetSeconds &&
@@ -61,6 +69,7 @@ void checkChange(const PosixTzRule& rule, const ChangeCase& change)
   CHECK(offsetAt(rule, at).isDst == change.afterIsDst);
   CHECK(offsetAt(rule, at + 1).utcOffsetSeconds == change.after);
   CHECK(nextTransition(rule, at - 1) == at);
+  CHECK(nextTransition(rule, at) != at);
 }
 
 void checkChanges(std::string_view text,
@@ -104,14 +113,9 @@ TEST_CASE("parsePosixTz reads the POSIX sign convention and the defaults")
   CHECK(ruleOf("<+0330>-3:30").standardUtcOffsetSeconds == 12600);
   CHECK(!ruleOf("EST5").dst.has_value());
 
-  const auto defaults = ruleOf("EST5EDT");
-  REQUIRE(defaults.dst.has_value());
-  CHECK(defaults.dst->dstUtcOffsetSeconds == NEW_YORK_DAYLIGHT);
-
-  const auto explicitDst = ruleOf("EST5EDT4:30,M3.2.0,M11.1.0");
-  REQUIRE(explicitDst.dst.has_value());
-  CHECK(explicitDst.dst->dstUtcOffsetSeconds == -16200);
-  CHECK(ruleOf("AEST-10AEDT").dst->dstUtcOffsetSeconds == 39600);
+  CHECK(daylightOffsetOf(ruleOf("EST5EDT")) == NEW_YORK_DAYLIGHT);
+  CHECK(daylightOffsetOf(ruleOf("EST5EDT4:30,M3.2.0,M11.1.0")) == -16200);
+  CHECK(daylightOffsetOf(ruleOf("AEST-10AEDT")) == 39600);
 }
 
 TEST_CASE("parsePosixTz accepts the footers of common zones")
@@ -162,6 +166,10 @@ TEST_CASE("parsePosixTz rejects malformed rules with its error code")
                            "EST5EDT,M3.2.0,M11.1.0x",
                            "EST5EDT,M3.2.0 ,M11.1.0",
                            "EST5EDT4,M3.2.0,M11.1.0,X",
+                           "EST5EDT4X,M3.2.0,M11.1.0",
+                           "EST5EDT,M3x2.0,M11.1.0",
+                           "EST{5",
+                           "EST[5",
                            "EST5EDT,M13.1.0,M1.1.0",
                            "EST5EDT,M0.1.0,M1.1.0",
                            "EST5EDT,M3.0.0,M1.1.0",
@@ -185,8 +193,8 @@ TEST_CASE("parsePosixTz rejects malformed rules with its error code")
 
 TEST_CASE("parsePosixTz rejects a NUL byte anywhere in the rule")
 {
-  checkRejected(std::string{"EST5\0", 5});
-  checkRejected(std::string{"EST5EDT\0,M3.2.0,M11.1.0", 24});
+  checkRejected(std::string("EST5") + '\0');
+  checkRejected(std::string("EST5EDT") + '\0' + ",M3.2.0,M11.1.0");
 }
 
 TEST_CASE("parsePosixTz limits names to 255 characters and requires three")
@@ -203,54 +211,129 @@ TEST_CASE("parsePosixTz limits names to 255 characters and requires three")
 TEST_CASE("A DST name without a rule uses the second Sunday of March and the "
           "first Sunday of November")
 {
-  checkChanges("ABC5DEF", {{"2000-03-12T07:00:00Z", -18000, -14400, true},
-                           {"2000-11-05T06:00:00Z", -14400, -18000, false}});
+  checkChanges("ABC5DEF", {{.at = "2000-03-12T07:00:00Z",
+                            .before = -18000,
+                            .after = -14400,
+                            .afterIsDst = true},
+                           {.at = "2000-11-05T06:00:00Z",
+                            .before = -14400,
+                            .after = -18000,
+                            .afterIsDst = false}});
 }
 
 TEST_CASE("America/New_York changes at its transitions in 2010, 2024 and 2040")
 {
-  checkChanges("EST5EDT,M3.2.0,M11.1.0",
-               {{"2010-03-14T07:00:00Z", -18000, -14400, true},
-                {"2010-11-07T06:00:00Z", -14400, -18000, false},
-                {"2024-03-10T07:00:00Z", -18000, -14400, true},
-                {"2024-11-03T06:00:00Z", -14400, -18000, false},
-                {"2040-03-11T07:00:00Z", -18000, -14400, true},
-                {"2040-11-04T06:00:00Z", -14400, -18000, false}});
+  checkChanges("EST5EDT,M3.2.0,M11.1.0", {{.at = "2010-03-14T07:00:00Z",
+                                           .before = -18000,
+                                           .after = -14400,
+                                           .afterIsDst = true},
+                                          {.at = "2010-11-07T06:00:00Z",
+                                           .before = -14400,
+                                           .after = -18000,
+                                           .afterIsDst = false},
+                                          {.at = "2024-03-10T07:00:00Z",
+                                           .before = -18000,
+                                           .after = -14400,
+                                           .afterIsDst = true},
+                                          {.at = "2024-11-03T06:00:00Z",
+                                           .before = -14400,
+                                           .after = -18000,
+                                           .afterIsDst = false},
+                                          {.at = "2040-03-11T07:00:00Z",
+                                           .before = -18000,
+                                           .after = -14400,
+                                           .afterIsDst = true},
+                                          {.at = "2040-11-04T06:00:00Z",
+                                           .before = -14400,
+                                           .after = -18000,
+                                           .afterIsDst = false}});
 }
 
 TEST_CASE("Europe/London changes at its transitions in 2010, 2024 and 2040")
 {
-  checkChanges("GMT0BST,M3.5.0/1,M10.5.0",
-               {{"2010-03-28T01:00:00Z", 0, 3600, true},
-                {"2010-10-31T01:00:00Z", 3600, 0, false},
-                {"2024-03-31T01:00:00Z", 0, 3600, true},
-                {"2024-10-27T01:00:00Z", 3600, 0, false},
-                {"2040-03-25T01:00:00Z", 0, 3600, true},
-                {"2040-10-28T01:00:00Z", 3600, 0, false}});
+  checkChanges("GMT0BST,M3.5.0/1,M10.5.0", {{.at = "2010-03-28T01:00:00Z",
+                                             .before = 0,
+                                             .after = 3600,
+                                             .afterIsDst = true},
+                                            {.at = "2010-10-31T01:00:00Z",
+                                             .before = 3600,
+                                             .after = 0,
+                                             .afterIsDst = false},
+                                            {.at = "2024-03-31T01:00:00Z",
+                                             .before = 0,
+                                             .after = 3600,
+                                             .afterIsDst = true},
+                                            {.at = "2024-10-27T01:00:00Z",
+                                             .before = 3600,
+                                             .after = 0,
+                                             .afterIsDst = false},
+                                            {.at = "2040-03-25T01:00:00Z",
+                                             .before = 0,
+                                             .after = 3600,
+                                             .afterIsDst = true},
+                                            {.at = "2040-10-28T01:00:00Z",
+                                             .before = 3600,
+                                             .after = 0,
+                                             .afterIsDst = false}});
 }
 
 TEST_CASE(
     "Australia/Sydney changes with daylight saving that starts in October")
 {
-  checkChanges("AEST-10AEDT,M10.1.0,M4.1.0/3",
-               {{"2010-04-03T16:00:00Z", 39600, 36000, false},
-                {"2010-10-02T16:00:00Z", 36000, 39600, true},
-                {"2024-04-06T16:00:00Z", 39600, 36000, false},
-                {"2024-10-05T16:00:00Z", 36000, 39600, true},
-                {"2040-03-31T16:00:00Z", 39600, 36000, false},
-                {"2040-10-06T16:00:00Z", 36000, 39600, true}});
+  checkChanges("AEST-10AEDT,M10.1.0,M4.1.0/3", {{.at = "2010-04-03T16:00:00Z",
+                                                 .before = 39600,
+                                                 .after = 36000,
+                                                 .afterIsDst = false},
+                                                {.at = "2010-10-02T16:00:00Z",
+                                                 .before = 36000,
+                                                 .after = 39600,
+                                                 .afterIsDst = true},
+                                                {.at = "2024-04-06T16:00:00Z",
+                                                 .before = 39600,
+                                                 .after = 36000,
+                                                 .afterIsDst = false},
+                                                {.at = "2024-10-05T16:00:00Z",
+                                                 .before = 36000,
+                                                 .after = 39600,
+                                                 .afterIsDst = true},
+                                                {.at = "2040-03-31T16:00:00Z",
+                                                 .before = 39600,
+                                                 .after = 36000,
+                                                 .afterIsDst = false},
+                                                {.at = "2040-10-06T16:00:00Z",
+                                                 .before = 36000,
+                                                 .after = 39600,
+                                                 .afterIsDst = true}});
 }
 
 TEST_CASE("America/Santiago changes across the year end and keeps daylight "
           "time in January")
 {
   checkChanges("<-04>4<-03>,M9.1.6/24,M4.1.6/24",
-               {{"2010-04-04T03:00:00Z", -10800, -14400, false},
-                {"2010-09-05T04:00:00Z", -14400, -10800, true},
-                {"2024-04-07T03:00:00Z", -10800, -14400, false},
-                {"2024-09-08T04:00:00Z", -14400, -10800, true},
-                {"2040-04-08T03:00:00Z", -10800, -14400, false},
-                {"2040-09-02T04:00:00Z", -14400, -10800, true}});
+               {{.at = "2010-04-04T03:00:00Z",
+                 .before = -10800,
+                 .after = -14400,
+                 .afterIsDst = false},
+                {.at = "2010-09-05T04:00:00Z",
+                 .before = -14400,
+                 .after = -10800,
+                 .afterIsDst = true},
+                {.at = "2024-04-07T03:00:00Z",
+                 .before = -10800,
+                 .after = -14400,
+                 .afterIsDst = false},
+                {.at = "2024-09-08T04:00:00Z",
+                 .before = -14400,
+                 .after = -10800,
+                 .afterIsDst = true},
+                {.at = "2040-04-08T03:00:00Z",
+                 .before = -10800,
+                 .after = -14400,
+                 .afterIsDst = false},
+                {.at = "2040-09-02T04:00:00Z",
+                 .before = -14400,
+                 .after = -10800,
+                 .afterIsDst = true}});
   const auto santiago = ruleOf("<-04>4<-03>,M9.1.6/24,M4.1.6/24");
   CHECK(sameOffset(offsetAt(santiago, secondsOf("2024-01-15T12:00:00Z")),
                    ZoneOffset{-10800, true}));
@@ -261,12 +344,30 @@ TEST_CASE("America/Santiago changes across the year end and keeps daylight "
 TEST_CASE("Pacific/Chatham changes between 45-minute offsets")
 {
   checkChanges("<+1245>-12:45<+1345>,M9.5.0/2:45,M4.1.0/3:45",
-               {{"2010-04-03T14:00:00Z", 49500, 45900, false},
-                {"2010-09-25T14:00:00Z", 45900, 49500, true},
-                {"2024-04-06T14:00:00Z", 49500, 45900, false},
-                {"2024-09-28T14:00:00Z", 45900, 49500, true},
-                {"2040-03-31T14:00:00Z", 49500, 45900, false},
-                {"2040-09-29T14:00:00Z", 45900, 49500, true}});
+               {{.at = "2010-04-03T14:00:00Z",
+                 .before = 49500,
+                 .after = 45900,
+                 .afterIsDst = false},
+                {.at = "2010-09-25T14:00:00Z",
+                 .before = 45900,
+                 .after = 49500,
+                 .afterIsDst = true},
+                {.at = "2024-04-06T14:00:00Z",
+                 .before = 49500,
+                 .after = 45900,
+                 .afterIsDst = false},
+                {.at = "2024-09-28T14:00:00Z",
+                 .before = 45900,
+                 .after = 49500,
+                 .afterIsDst = true},
+                {.at = "2040-03-31T14:00:00Z",
+                 .before = 49500,
+                 .after = 45900,
+                 .afterIsDst = false},
+                {.at = "2040-09-29T14:00:00Z",
+                 .before = 45900,
+                 .after = 49500,
+                 .afterIsDst = true}});
 }
 
 TEST_CASE("permanent and all-year daylight saving never change offset")
@@ -292,32 +393,86 @@ TEST_CASE("daylight saving equal to standard time keeps the offset")
   CHECK(!nextTransition(rule, FIRST_SECOND_OF_1900).has_value());
 }
 
+TEST_CASE("parsePosixTz accepts lowercase letters in unquoted names")
+{
+  const auto rule = ruleOf("est5edt,M3.2.0,M11.1.0");
+  CHECK(sameOffset(offsetAt(rule, secondsOf("2024-01-15T12:00:00Z")),
+                   ZoneOffset{NEW_YORK_STANDARD, false}));
+  CHECK(sameOffset(offsetAt(rule, secondsOf("2024-07-15T12:00:00Z")),
+                   ZoneOffset{NEW_YORK_DAYLIGHT, true}));
+}
+
+TEST_CASE("nextTransition finds a change in the last ten days of a year")
+{
+  checkChanges("EST5EDT,M3.2.0,J360/2", {{.at = "2024-12-26T06:00:00Z",
+                                          .before = NEW_YORK_DAYLIGHT,
+                                          .after = NEW_YORK_STANDARD,
+                                          .afterIsDst = false}});
+}
+
 TEST_CASE("a day number counts February 29 only when it is zero based")
 {
-  checkChanges("EST5EDT,59/2,300/2",
-               {{"2024-02-29T07:00:00Z", -18000, -14400, true},
-                {"2024-10-27T06:00:00Z", -14400, -18000, false}});
-  checkChanges("EST5EDT,J60/2,J300/2",
-               {{"2024-03-01T07:00:00Z", -18000, -14400, true},
-                {"2024-10-27T06:00:00Z", -14400, -18000, false}});
+  checkChanges("EST5EDT,59/2,300/2", {{.at = "2024-02-29T07:00:00Z",
+                                       .before = -18000,
+                                       .after = -14400,
+                                       .afterIsDst = true},
+                                      {.at = "2024-10-27T06:00:00Z",
+                                       .before = -14400,
+                                       .after = -18000,
+                                       .afterIsDst = false}});
+  checkChanges("EST5EDT,J60/2,J300/2", {{.at = "2024-03-01T07:00:00Z",
+                                         .before = -18000,
+                                         .after = -14400,
+                                         .afterIsDst = true},
+                                        {.at = "2024-10-27T06:00:00Z",
+                                         .before = -14400,
+                                         .after = -18000,
+                                         .afterIsDst = false}});
+  checkChanges("EST5EDT,J59/2,J300/2", {{.at = "2024-02-28T07:00:00Z",
+                                         .before = -18000,
+                                         .after = -14400,
+                                         .afterIsDst = true},
+                                        {.at = "2024-10-27T06:00:00Z",
+                                         .before = -14400,
+                                         .after = -18000,
+                                         .afterIsDst = false}});
 }
 
 TEST_CASE("a transition time may be negative or reach 167 hours")
 {
   checkChanges("<-03>3<-02>,M3.5.0/-2,M10.5.0/-1",
-               {{"2024-03-31T01:00:00Z", -10800, -7200, true},
-                {"2024-10-27T01:00:00Z", -7200, -10800, false}});
-  checkChanges("EST5EDT,M3.2.0/167,M11.1.0",
-               {{"2024-03-17T04:00:00Z", -18000, -14400, true}});
+               {{.at = "2024-03-31T01:00:00Z",
+                 .before = -10800,
+                 .after = -7200,
+                 .afterIsDst = true},
+                {.at = "2024-10-27T01:00:00Z",
+                 .before = -7200,
+                 .after = -10800,
+                 .afterIsDst = false}});
+  checkChanges("EST5EDT,M3.2.0/167,M11.1.0", {{.at = "2024-03-17T04:00:00Z",
+                                               .before = -18000,
+                                               .after = -14400,
+                                               .afterIsDst = true}});
 }
 
 TEST_CASE("America/New_York changes in year 1 and in year 9999")
 {
-  checkChanges("EST5EDT,M3.2.0,M11.1.0",
-               {{"0001-03-11T07:00:00Z", -18000, -14400, true},
-                {"0001-11-04T06:00:00Z", -14400, -18000, false},
-                {"9999-03-14T07:00:00Z", -18000, -14400, true},
-                {"9999-11-07T06:00:00Z", -14400, -18000, false}});
+  checkChanges("EST5EDT,M3.2.0,M11.1.0", {{.at = "0001-03-11T07:00:00Z",
+                                           .before = -18000,
+                                           .after = -14400,
+                                           .afterIsDst = true},
+                                          {.at = "0001-11-04T06:00:00Z",
+                                           .before = -14400,
+                                           .after = -18000,
+                                           .afterIsDst = false},
+                                          {.at = "9999-03-14T07:00:00Z",
+                                           .before = -18000,
+                                           .after = -14400,
+                                           .afterIsDst = true},
+                                          {.at = "9999-11-07T06:00:00Z",
+                                           .before = -14400,
+                                           .after = -18000,
+                                           .afterIsDst = false}});
 }
 
 TEST_CASE("offsetAt repeats every 400 years of the Gregorian calendar")
@@ -350,8 +505,10 @@ TEST_CASE("offsetAt and nextTransition accept every 64-bit instant")
              .has_value());
   const auto afterLowest =
       nextTransition(rule, std::numeric_limits<std::int64_t>::min());
-  REQUIRE(afterLowest.has_value());
-  CHECK(*afterLowest > std::numeric_limits<std::int64_t>::min());
+  CHECK(afterLowest.has_value());
+  if (afterLowest) {
+    CHECK(*afterLowest > std::numeric_limits<std::int64_t>::min());
+  }
 }
 
 TEST_CASE("nextTransition walks every change from 1900 to 2100 in order")
