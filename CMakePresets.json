@@ -263,7 +263,7 @@
     {
       "name": "ios-simulator-debug",
       "inherits": "common",
-      "displayName": "iOS simulator Debug (iOS 16, simulator)",
+      "displayName": "iOS simulator Debug (iOS 16.3, simulator)",
       "condition": {
         "type": "equals",
         "lhs": "${hostSystemName}",
@@ -279,7 +279,7 @@
     {
       "name": "ios-arm64-release",
       "inherits": "common",
-      "displayName": "iOS arm64 Release (iOS 16, device build only)",
+      "displayName": "iOS arm64 Release (iOS 16.3, device build only)",
       "condition": {
         "type": "equals",
         "lhs": "${hostSystemName}",
