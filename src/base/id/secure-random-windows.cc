@@ -1,5 +1,6 @@
 #include "base/id/secure-random.hxx"
-#include "ntdef.h"
+
+#include <windows.h>
 
 #include <algorithm>
 #include <bcrypt.h>
@@ -21,7 +22,7 @@ RandomRead readSystemRandom(std::span<std::uint8_t> bytes)
   const auto status =
       BCryptGenRandom(nullptr, bytes.data(), static_cast<unsigned long>(chunk),
                       BCRYPT_USE_SYSTEM_PREFERRED_RNG);
-  if (NT_SUCCESS(status)) {
+  if (BCRYPT_SUCCESS(status)) {
     return RandomRead{.count = static_cast<std::ptrdiff_t>(chunk), .error = 0};
   }
   return RandomRead{.count = -1, .error = static_cast<int>(status)};
