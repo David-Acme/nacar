@@ -33,4 +33,12 @@ inline constexpr ErrorDefinition
 inline constexpr ErrorDefinition
     UNKNOWN_TIME_ZONE{.code = "time.unknown-time-zone",
                       .message = "Unknown IANA time zone name"};
+
+inline constexpr ErrorDefinition
+    INVALID_TZIF{.code = "time.invalid-tzif",
+                 .message = "Invalid TZif time zone data"};
+
+inline constexpr ErrorDefinition
+    INVALID_PACKED_TZDATA{.code = "time.invalid-packed-tzdata",
+                          .message = "Invalid packed time zone database"};
 }
