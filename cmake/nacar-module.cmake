@@ -79,6 +79,12 @@ function(nacar_fuzz_target)
     COMMAND ${TARGET_NAME} -max_total_time=30 ${CORPUS_DIR} ${PROJECT_SOURCE_DIR}/tests/fuzz/corpus/${ARG_NAME})
 endfunction()
 
+function(nacar_link_crt_reports target)
+  if(TARGET nacar-probe-crt-reports)
+    target_link_libraries(${target} PRIVATE nacar-probe-crt-reports)
+  endif()
+endfunction()
+
 function(nacar_probe_test)
   cmake_parse_arguments(ARG "" "NAME;EXPECT" "SOURCES;DEPENDS;SCENARIOS" ${ARGN})
   if(NOT ARG_NAME)
@@ -100,6 +106,7 @@ function(nacar_probe_test)
   nacar_apply_hardening(${TARGET_NAME})
   nacar_apply_release(${TARGET_NAME})
   nacar_apply_tail_calls(${TARGET_NAME})
+  nacar_link_crt_reports(${TARGET_NAME})
   foreach(SCENARIO IN LISTS ARG_SCENARIOS)
     add_test(NAME probe-${ARG_NAME}-${SCENARIO}
       COMMAND ${CMAKE_COMMAND}

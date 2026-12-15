@@ -183,7 +183,7 @@ jobs:
           python -m venv "$env:RUNNER_TEMP\conan-venv"
           & "$env:RUNNER_TEMP\conan-venv\Scripts\python.exe" -m pip install --disable-pip-version-check conan==2.30.0
           Add-Content -LiteralPath $env:GITHUB_PATH -Value "$env:RUNNER_TEMP\conan-venv\Scripts"
-      - name: Enter the Visual Studio 2022 developer environment
+      - name: Enter the Visual Studio developer environment
         shell: pwsh
         run: |
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
@@ -191,6 +191,7 @@ jobs:
           $before = @{}
           Get-ChildItem Env: | ForEach-Object { $before[$_.Name] = $_.Value }
           & (Join-Path $vs 'Common7\Tools\Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
+          if ('${{ matrix.compiler }}' -eq 'clang-cl') { $env:PATH = (Join-Path $vs 'VC\Tools\Llvm\x64\bin') + ';' + $env:PATH }
           Get-ChildItem Env: | ForEach-Object {
             if ($before[$_.Name] -ne $_.Value) { Add-Content -LiteralPath $env:GITHUB_ENV -Value ("{0}={1}" -f $_.Name, $_.Value) }
           }
@@ -199,7 +200,11 @@ jobs:
         run: |
           if ([version]$env:VCToolsVersion -lt [version]'14.44') { throw "MSVC toolset $env:VCToolsVersion is older than 17.14" }
           cl 2>&1 | Select-Object -First 1
-          if ('${{ matrix.compiler }}' -eq 'clang-cl') { clang-cl --version | Select-Object -First 1 }
+          if ('${{ matrix.compiler }}' -eq 'clang-cl') {
+            $clang = (Get-Command clang-cl).Source
+            if (-not $clang.StartsWith($env:VCINSTALLDIR)) { throw "clang-cl resolves to $clang, not the one Visual Studio ships" }
+            clang-cl --version | Select-Object -First 1
+          }
       - name: Stop Windows Error Reporting from showing dialogs
         shell: pwsh
         run: |

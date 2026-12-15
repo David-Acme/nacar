@@ -1,9 +1,16 @@
+if(MSVC AND CMAKE_BUILD_TYPE STREQUAL "Debug")
+  add_library(nacar-probe-crt-reports OBJECT crt-reports-windows.cc)
+  nacar_apply_platform(nacar-probe-crt-reports)
+  nacar_apply_warnings(nacar-probe-crt-reports)
+endif()
+
 add_executable(nacar-probe-fixture probe-fixture.cc)
 nacar_apply_platform(nacar-probe-fixture)
 nacar_apply_warnings(nacar-probe-fixture)
 nacar_apply_sanitizers(nacar-probe-fixture)
 nacar_apply_hardening(nacar-probe-fixture)
 nacar_apply_release(nacar-probe-fixture)
+nacar_link_crt_reports(nacar-probe-fixture)
 
 nacar_probe_test(NAME base-async SOURCES base-async-probe.cc DEPENDS nacar::base-async EXPECT abort SCENARIOS escape-void escape-value destroy-active-scope control)
 nacar_probe_test(NAME base-id SOURCES base-id-probe.cc DEPENDS nacar::base-id nacar::base-time EXPECT abort SCENARIOS read-fails read-makes-no-progress read-overcounts read-overcounts-later counter-overflows control)

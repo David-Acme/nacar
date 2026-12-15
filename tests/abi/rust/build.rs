@@ -26,5 +26,7 @@ fn main() {
 
     println!("cargo:rustc-link-search=native={}", library_dir.display());
     println!("cargo:rustc-link-lib=dylib=nacar");
-    println!("cargo:rustc-link-arg=-Wl,-rpath,{}", library_dir.display());
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        println!("cargo:rustc-link-arg=-Wl,-rpath,{}", library_dir.display());
+    }
 }

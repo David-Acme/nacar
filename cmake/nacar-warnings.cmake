@@ -1,5 +1,10 @@
 function(nacar_apply_warnings target)
-  if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  if(MSVC)
+    target_compile_options(${target} PRIVATE /permissive- /W4 /utf-8 /Zc:__cplusplus)
+    if(NACAR_WERROR)
+      target_compile_options(${target} PRIVATE /WX)
+    endif()
+  elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(${target} PRIVATE
       $<$<COMPILE_LANGUAGE:CXX>:-pedantic-errors>
       $<$<COMPILE_LANGUAGE:CXX>:-Wall>
@@ -19,11 +24,6 @@ function(nacar_apply_warnings target)
       $<$<COMPILE_LANGUAGE:CXX>:-Wmissing-field-initializers>)
     if(NACAR_WERROR)
       target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Werror>)
-    endif()
-  elseif(MSVC)
-    target_compile_options(${target} PRIVATE /permissive- /W4 /utf-8 /Zc:__cplusplus)
-    if(NACAR_WERROR)
-      target_compile_options(${target} PRIVATE /WX)
     endif()
   endif()
 endfunction()

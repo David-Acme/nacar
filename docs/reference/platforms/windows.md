@@ -6,7 +6,14 @@ Targets: `mingw-x86_64-debug` and `mingw-x86_64-release` (cross-compiled from Li
 
 - `mingw-x86_64-debug` configures and builds every target except those that need `src/base/time`: llvm-mingw's libc++ has no `std::chrono::time_zone`, so the time module waits for the time zone engine that replaces the chrono backend (ADR 0005). Under Wine, 601 of the 615 registered tests pass; the 14 others are the time, id, log and platform-check tests and probes that link the time module. Their names are listed in `.github/expected-failures/mingw-x86_64-debug.txt`, together with the two objects that fail to compile (`src/base/time/chrono-time-zone.cc` and `time-zone.cc`). The CI job fails if the failures differ from that list, in either direction, so P12 empties the list in the same commit that makes the time module build.
 - libc++ in fast hardening mode traps without a message. Under Wine the bounds probe exits with 29, the low byte of `0xC000001D`; natively it is `0xC000001D`, or `0xC0000409` when the MSVC STL fails fast.
-- The MSVC and clang-cl presets and profiles have not been run: there is no Windows host here.
+- The MSVC and clang-cl presets run in the `windows` job of `.github/workflows/platforms.yml` on GitHub's `windows-2025` runner (Visual Studio 18, MSVC 14.52). clang-cl must be the one Visual Studio ships: the MSVC 14.52 STL rejects clang older than 22 (error STL1000), and the runner's own LLVM in `C:\Program Files\LLVM` is older, so the job puts `VC\Tools\Llvm\x64\bin` first on `PATH` and stops if `clang-cl` resolves anywhere else.
+
+## MSVC notes
+
+- The MSVC STL counts `std::chrono::minutes`, `hours` and `days` in `int`; libstdc++ and libc++ use 64-bit counts. The supported range ends at 9999-12-31, about 4.2 billion minutes after the epoch, which does not fit in `int`. Code that adds hours or minutes to a date converts the date to `Instant` (milliseconds in `std::int64_t`) first.
+- CMake's `execute_process` reports a Windows exception code as text: `Illegal instruction` for `0xC000001D` and `Exit code 0xc0000409` for a fast fail. A plain `abort()` without a fast fail exits with the number 3. The probe and hardening check scripts compare against those forms.
+- In a Debug build the CRT opens a dialog for `abort()` and for STL assertions, and the dialog blocks a test until its timeout. Probe executables built with MSVC in Debug link `tests/probes/crt-reports-windows.cc`, which sends CRT reports to stderr instead.
+- clang-cl reads `-Wall` as `/Wall`, which means `-Weverything`, so `nacar_apply_warnings` uses the MSVC flags for every compiler with the MSVC front end.
 
 ## Toolchain
 

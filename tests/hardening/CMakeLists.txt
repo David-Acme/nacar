@@ -4,6 +4,7 @@ nacar_apply_warnings(nacar-hardening-bounds-probe)
 nacar_apply_sanitizers(nacar-hardening-bounds-probe)
 nacar_apply_hardening(nacar-hardening-bounds-probe)
 nacar_apply_release(nacar-hardening-bounds-probe)
+nacar_link_crt_reports(nacar-hardening-bounds-probe)
 add_test(NAME hardening-bounds
   COMMAND ${CMAKE_COMMAND} -DPROBE=$<TARGET_FILE:nacar-hardening-bounds-probe>
   -DTARGET_SYSTEM=${CMAKE_SYSTEM_NAME}

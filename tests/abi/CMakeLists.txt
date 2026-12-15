@@ -44,7 +44,7 @@ if(NACAR_CARGO AND NOT CMAKE_CROSSCOMPILING)
   add_test(NAME abi-rust-build COMMAND ${CMAKE_COMMAND} -E env
     CARGO_TARGET_DIR=${NACAR_RUST_TARGET_DIR}
     NACAR_INCLUDE_DIR=${PROJECT_SOURCE_DIR}/include
-    NACAR_LIBRARY_DIR=$<TARGET_FILE_DIR:nacar_runtime>
+    NACAR_LIBRARY_DIR=$<TARGET_LINKER_FILE_DIR:nacar_runtime>
     ${NACAR_CARGO} build -j 2 --release --locked
     --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml)
   set_tests_properties(abi-rust-build PROPERTIES FIXTURES_SETUP abi-rust)
@@ -65,4 +65,8 @@ if(NACAR_CARGO AND NOT CMAKE_CROSSCOMPILING)
   add_test(NAME abi-rust COMMAND ${CMAKE_COMMAND} -E env ${NACAR_RUST_RUN_ENVIRONMENT}
     ${NACAR_RUST_TARGET_DIR}/release/nacar-abi-check)
   set_tests_properties(abi-rust PROPERTIES FIXTURES_REQUIRED abi-rust)
+  if(WIN32)
+    set_tests_properties(abi-rust PROPERTIES
+      ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:nacar_runtime>")
+  endif()
 endif()
