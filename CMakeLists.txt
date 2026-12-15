@@ -54,6 +54,7 @@ find_package(tl-expected REQUIRED)
 find_package(fmt REQUIRED)
 find_package(utf8proc REQUIRED)
 find_package(FastFloat REQUIRED)
+find_package(yyjson REQUIRED)
 find_package(Threads REQUIRED)
 
 if(NACAR_BUILD_TESTS)
