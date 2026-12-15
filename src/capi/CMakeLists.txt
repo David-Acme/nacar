@@ -23,6 +23,7 @@ endif()
 target_link_options(nacar_runtime PRIVATE -Wl,--version-script=${PROJECT_SOURCE_DIR}/abi/nacar-linux.map)
 set_target_properties(nacar_runtime PROPERTIES LINK_DEPENDS ${PROJECT_SOURCE_DIR}/abi/nacar-linux.map)
 target_link_libraries(nacar_runtime PUBLIC nacar::base-error)
+nacar_apply_platform(nacar_runtime)
 target_compile_options(nacar_runtime PRIVATE -fno-exceptions -fno-rtti)
 
 nacar_apply_warnings(nacar_runtime)
