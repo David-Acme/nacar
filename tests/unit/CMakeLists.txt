@@ -27,8 +27,16 @@ endif()
 nacar_unit_test(NAME base-time-tzif-zone SOURCES base-time-tzif-zone-test.cc ../support/tz-bytes.cc DEPENDS nacar::base-time)
 target_include_directories(nacar-test-base-time-tzif-zone PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 include(CheckCXXSymbolExists)
+include(CheckCXXSourceCompiles)
 check_cxx_symbol_exists(__GLIBCXX__ version NACAR_LIBSTDCXX)
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NACAR_LIBSTDCXX)
+check_cxx_source_compiles("
+#include <version>
+#if !defined(__GLIBCXX__) || !defined(_GLIBCXX_RELEASE) || _GLIBCXX_RELEASE < 16
+#error the TZif oracle needs libstdc++ 16 or newer (libstdc++ bug 116110)
+#endif
+int main() { return 0; }
+" NACAR_LIBSTDCXX16)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NACAR_LIBSTDCXX AND NACAR_LIBSTDCXX16)
   nacar_unit_test(NAME base-time-tzif-oracle SOURCES base-time-tzif-oracle-test.cc ../support/chrono-time-zone.cc DEPENDS nacar::base-time)
   target_include_directories(nacar-test-base-time-tzif-oracle PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 endif()
