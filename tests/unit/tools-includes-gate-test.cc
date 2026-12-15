@@ -55,17 +55,20 @@ TEST_CASE("the generated log configuration header is a known public header")
                   .text = "#include <nacar/base/log/log-config.hxx>\n"}}) == 0);
 }
 
-TEST_CASE("the generated quoted headers are allowed from src")
+TEST_CASE(
+    "the generated quoted headers are allowed where the tree generates them")
 {
-  CHECK(countOf({{.path = "src/base/time/tz-source.cc",
+  CHECK(countOf({{.path = "cmake/nacar-tzdata.cmake",
+                  .text = "file(CONFIGURE OUTPUT ${OUT}/tzdata-config.hxx "
+                          "CONTENT \"x\")\n"},
+                 {.path = "src/base/time/tz-source.cc",
                   .text = "#include \"tzdata-config.hxx\"\n"}}) == 0);
-  CHECK(countOf({{.path = "tests/unit/base-json-suite-test.cc",
+  CHECK(countOf({{.path = "tests/unit/CMakeLists.txt",
+                  .text = "nacar_embed_files(TARGET t NAME jsonTestSuiteFiles "
+                          "FILES a.json)\n"},
+                 {.path = "tests/unit/base-json-suite-test.cc",
                   .text = "#include \"embedded-file.hxx\"\n"
                           "#include \"jsonTestSuiteFiles.hxx\"\n"}}) == 0);
-  CHECK(countOf({{.path = "tests/unit/base-locale-plural-samples-test.cc",
-                  .text = "#include \"cldrPluralSampleFiles.hxx\"\n"}}) == 0);
-  CHECK(countOf({{.path = "tests/unit/tools-plurals-test.cc",
-                  .text = "#include \"cldrPluralToolFiles.hxx\"\n"}}) == 0);
 }
 
 TEST_CASE("a quoted include that is not a known generated header is reported")
@@ -276,4 +279,82 @@ TEST_CASE("a scan error in a C++ file is reported")
 {
   CHECK(messageOf({{.path = "src/a.cc", .text = "int x;\n/* open\n"}}) ==
         "Unterminated block comment");
+}
+
+TEST_CASE("a quoted include of a NAME in a nacar_embed_files call is allowed")
+{
+  CHECK(
+      countOf(
+          {{.path = "tests/unit/CMakeLists.txt",
+            .text = "nacar_embed_files(TARGET t NAME fooFiles FILES a.xml)\n"},
+           {.path = "tests/unit/foo-test.cc",
+            .text = "#include \"fooFiles.hxx\"\n"}}) == 0);
+}
+
+TEST_CASE("the same quoted include without the embed call is reported")
+{
+  CHECK(messageOf({{.path = "tests/unit/foo-test.cc",
+                    .text = "#include \"fooFiles.hxx\"\n"}}) ==
+        "quoted include \"fooFiles.hxx\" does not resolve from the allowed "
+        "roots");
+}
+
+TEST_CASE(
+    "a nacar_embed_files name in a CMake comment or string does not count")
+{
+  CHECK(countOf(
+            {{.path = "CMakeLists.txt",
+              .text = "# nacar_embed_files(TARGET t NAME fooFiles FILES a)\n"
+                      "#[[ nacar_embed_files(TARGET t NAME fooFiles) ]]\n"
+                      "message(\"nacar_embed_files(TARGET t NAME fooFiles)\")\n"
+                      "set(X [[nacar_embed_files(TARGET t NAME fooFiles)]])\n"},
+             {.path = "src/a.cc", .text = "#include \"fooFiles.hxx\"\n"}}) ==
+        1);
+}
+
+TEST_CASE(
+    "the embed command name is case-insensitive and NAME takes an identifier")
+{
+  CHECK(
+      countOf({{.path = "CMakeLists.txt",
+                .text = "NACAR_EMBED_FILES(TARGET t NAME fooFiles FILES a)\n"},
+               {.path = "src/a.cc", .text = "#include \"fooFiles.hxx\"\n"}}) ==
+      0);
+  CHECK(
+      countOf(
+          {{.path = "CMakeLists.txt",
+            .text = "nacar_embed_files(TARGET t NAME ${NAME_VALUE} FILES a)\n"},
+           {.path = "src/a.cc", .text = "#include \"fooFiles.hxx\"\n"}}) == 1);
+}
+
+TEST_CASE("the function definition of nacar_embed_files names no header")
+{
+  CHECK(countOf({{.path = "cmake/nacar-embed.cmake",
+                  .text = "function(nacar_embed_files)\n"
+                          "  cmake_parse_arguments(ARG \"\" \"TARGET;NAME\" "
+                          "\"FILES\" ${ARGN})\n"
+                          "endfunction()\n"},
+                 {.path = "src/a.cc",
+                  .text = "#include \"fooFiles.hxx\"\n"}}) == 1);
+}
+
+TEST_CASE("a header written by file(CONFIGURE OUTPUT) is generated, "
+          "file(WRITE) is not")
+{
+  CHECK(countOf({{.path = "cmake/nacar-tzdata.cmake",
+                  .text = "file(CONFIGURE OUTPUT ${OUT}/tzdata-config.hxx "
+                          "CONTENT \"x\")\n"},
+                 {.path = "src/base/time/tz-source.cc",
+                  .text = "#include \"tzdata-config.hxx\"\n"}}) == 0);
+  CHECK(countOf({{.path = "cmake/write.cmake",
+                  .text = "file(WRITE ${OUT}/other.hxx \"x\")\n"},
+                 {.path = "src/a.cc", .text = "#include \"other.hxx\"\n"}}) ==
+        1);
+}
+
+TEST_CASE(
+    "embedded-file.hxx is the runtime header and is allowed without a call")
+{
+  CHECK(countOf({{.path = "src/base/a.cc",
+                  .text = "#include \"embedded-file.hxx\"\n"}}) == 0);
 }

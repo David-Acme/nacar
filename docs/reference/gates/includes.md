@@ -14,11 +14,11 @@ its unit tests are in `tests/unit/tools-includes-gate-test.cc`.
 
 | Rule | Check |
 |---|---|
-| a | `#include <nacar/...>` must name a file under `include/nacar/`, or a generated header in the allowlist below. |
+| a | `#include <nacar/...>` must name a file under `include/nacar/`, or a generated header from the table in Generated headers. |
 | b | A file under `include/` must not use a quoted include, and must not use an angle include that resolves into a private root. |
 | c | A quoted include in `src/`, `tools/` or `tests/` must resolve from a root listed below. A quoted `"nacar/..."` fails: public headers use angle brackets. |
 | d | An angle include must not name a private path, as in `<base/time/tz-source.hxx>`. |
-| e | A generated header is accepted only when it is in the allowlist. |
+| e | A generated header is accepted only when a CMake file of the tree writes it (see Generated headers). |
 | f | `#include_next`, an include named by a macro (`#include HEADER`), a missing or malformed header name, and a `..` segment all fail. |
 
 Only directives are read, so an include in a comment or a string literal is
@@ -48,22 +48,31 @@ is a system or third-party header and is not checked.
 
 ## Generated headers
 
-The build writes these headers into the build tree, so the gate cannot find
-them. They are listed in `GENERATED_HEADERS` in `tools/gates/includes-gate.cc`,
-which is the one place to add a name:
+Some headers are written into the build tree, so the gate cannot find them on
+disk. It takes their names from the CMake files of the tree: every
+`CMakeLists.txt` and `*.cmake` file outside `build/` and `tests/gates/`.
 
-| Header | Include form | Written by |
+| Header | Include form | Derived from |
 |---|---|---|
-| `nacar/base/log/log-config.hxx` | `<nacar/...>`, a public header | `src/base/log/CMakeLists.txt` |
-| `tzdata-config.hxx` | `"..."` | `cmake/nacar-tzdata.cmake` |
-| `embedded-file.hxx` | `"..."` | `cmake/nacar-embed.cmake` |
-| `jsonTestSuiteFiles.hxx` | `"..."`, one per `nacar_embed_files` NAME | `cmake/nacar-embed.cmake` |
-| `embedFixtureFiles.hxx` | `"..."`, one per `nacar_embed_files` NAME | `cmake/nacar-embed.cmake` |
-| `cldrPluralSampleFiles.hxx` | `"..."`, one per `nacar_embed_files` NAME | `cmake/nacar-embed.cmake` |
-| `cldrPluralToolFiles.hxx` | `"..."`, one per `nacar_embed_files` NAME | `cmake/nacar-embed.cmake` |
+| `<NAME>.hxx` for each `nacar_embed_files(... NAME <NAME> ...)` call | `"..."` | the `NAME` value of the call |
+| the basename of each `file(CONFIGURE OUTPUT <dir>/<basename> ...)` call | `"..."` | the output file, for example `tzdata-config.hxx` |
+| `embedded-file.hxx` | `"..."` | the runtime header that `nacar_embed_files` writes; always allowed |
+| `nacar/base/log/log-config.hxx` | `<nacar/...>` | the only explicit entry, in `tools/gates/includes-gate.cc` |
 
-A new `nacar_embed_files(NAME x)` needs `x.hxx` added to the list, or its
-test fails rule c.
+A new `nacar_embed_files` NAME needs no gate change: its header is allowed as
+soon as the call exists in a CMake file of the tree. A quoted include that no
+call names is reported under rule c.
+
+How the names are read:
+
+- Comments are ignored: `#` to the end of the line, and bracket comments
+  `#[[ ... ]]`.
+- Quoted and bracket arguments are ignored, so a name that only appears in a
+  string or a bracket argument does not count.
+- The command names are case-insensitive, as in CMake. `NAME` must be followed
+  by a C++ identifier, so `NAME ${X}` names nothing.
+- A `function(nacar_embed_files)` definition has no call and names nothing.
+- Only `file(CONFIGURE OUTPUT ...)` counts. `file(WRITE ...)` names nothing.
 
 ## What it reports
 
@@ -90,6 +99,6 @@ gates.
 Change the include to the form the rule asks for. A quoted include of a public
 header becomes an angle include, and a private header in angle brackets becomes
 a quoted include from its root. If a sibling header is included by its bare
-name, name it from the root instead, as in `"gates/violation.hxx"`. A generated
-header that is not in the allowlist needs its name added there, with the file
-that writes it.
+name, name it from the root instead, as in `"gates/violation.hxx"`. A quoted include
+of a generated header that no CMake file writes is a real problem: add the
+`nacar_embed_files` call or the `file(CONFIGURE OUTPUT)` call that writes it.
