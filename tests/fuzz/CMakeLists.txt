@@ -1,3 +1,4 @@
+add_custom_target(nacar-fuzz)
 nacar_fuzz_target(NAME base-text-utf8 SOURCES base-text-utf8-fuzz.cc DEPENDS nacar::base-text)
 nacar_fuzz_target(NAME base-json SOURCES base-json-parse-fuzz.cc DEPENDS nacar::base-json)
 nacar_fuzz_target(NAME base-time-tzif SOURCES base-time-tzif-fuzz.cc DEPENDS nacar::base-time)

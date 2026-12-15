@@ -21,6 +21,7 @@ option(NACAR_WERROR "Treat compiler warnings as errors" ON)
 set(NACAR_SANITIZE "" CACHE STRING "Sanitizer: empty, address or thread")
 option(NACAR_COVERAGE "Build with clang source-based coverage" OFF)
 option(NACAR_FUZZ "Build libFuzzer targets" OFF)
+set(NACAR_FUZZ_SECONDS 60 CACHE STRING "Seconds that each libFuzzer target runs under ctest -L fuzz")
 
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
   set(NACAR_LOG_MIN_LEVEL_DEFAULT debug)
@@ -41,6 +42,10 @@ endif()
 
 if(NOT "${NACAR_LOG_MIN_LEVEL}" MATCHES "^(trace|debug|info|warn|error)$")
   message(FATAL_ERROR "NACAR_LOG_MIN_LEVEL must be trace, debug, info, warn or error")
+endif()
+
+if(NOT "${NACAR_FUZZ_SECONDS}" MATCHES "^[1-9][0-9]*$")
+  message(FATAL_ERROR "NACAR_FUZZ_SECONDS must be a positive integer")
 endif()
 
 include(cmake/nacar-warnings.cmake)
