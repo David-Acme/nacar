@@ -529,3 +529,33 @@ TEST_CASE("nextTransition walks every change from 1900 to 2100 in order")
   }
   CHECK(count == 400);
 }
+
+TEST_CASE(
+    "a start on January 1 local time takes effect before the UTC new year")
+{
+  const auto rule = ruleOf("<+14>-14<+15>,0/0,J180");
+
+  const auto before = offsetAt(rule, secondsOf("2025-12-31T09:59:59Z"));
+  const auto after = offsetAt(rule, secondsOf("2025-12-31T10:00:00Z"));
+
+  CHECK(before.utcOffsetSeconds == 14 * 3600);
+  CHECK_FALSE(before.isDst);
+  CHECK(after.utcOffsetSeconds == 15 * 3600);
+  CHECK(after.isDst);
+  CHECK(nextTransition(rule, secondsOf("2025-12-31T09:00:00Z")) ==
+        secondsOf("2025-12-31T10:00:00Z"));
+}
+
+TEST_CASE("an end on December 31 local time after the UTC new year keeps "
+          "daylight time until it")
+{
+  const auto rule = ruleOf("<-11>11<-10>,J60,364/23");
+
+  const auto lastDaylight = offsetAt(rule, secondsOf("2027-01-01T08:59:59Z"));
+  const auto firstStandard = offsetAt(rule, secondsOf("2027-01-01T09:00:00Z"));
+
+  CHECK(lastDaylight.utcOffsetSeconds == -10 * 3600);
+  CHECK(lastDaylight.isDst);
+  CHECK(firstStandard.utcOffsetSeconds == -11 * 3600);
+  CHECK_FALSE(firstStandard.isDst);
+}
