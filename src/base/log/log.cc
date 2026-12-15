@@ -29,9 +29,9 @@ struct State
   std::atomic<Level> level;
 };
 
-StderrSink& defaultSink()
+PlatformSink& defaultSink()
 {
-  static StderrSink sink;
+  static PlatformSink sink;
   return sink;
 }
 
@@ -84,6 +84,15 @@ void StderrSink::write(const Record& record)
   const auto line = formatRecord(record);
   const std::scoped_lock lock{mutex_};
   static_cast<void>(std::fwrite(line.data(), 1, line.size(), stderr));
+}
+
+PlatformSink::PlatformSink(Emit emit) : emit_{emit} {}
+
+void PlatformSink::write(const Record& record)
+{
+  const auto text = formatRecord(record);
+  const std::scoped_lock lock{mutex_};
+  emit_(record.level, text);
 }
 
 void configure(const LogConfig& config)

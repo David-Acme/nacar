@@ -22,7 +22,7 @@ bounded, mechanical change.
 | Linux | glibc 2.28 for portable binaries | x86_64, aarch64 | GCC or Clang with libstdc++ (floor measured by the distribution matrix) |
 | Android | API 29 | arm64-v8a, x86_64 | NDK r30 or later (libc++ 21) |
 | macOS | 13.3 | arm64, x86_64 | Xcode 26 or later |
-| iOS | 16 | arm64 device, arm64 and x86_64 simulator | Xcode 26 or later |
+| iOS | 16.3 | arm64 device, arm64 and x86_64 simulator | Xcode 26 or later |
 | Windows | 10 version 1903 | x64, arm64 | MSVC 2022 17.14 or later, or clang-cl; llvm-mingw for cross builds and tests from Linux |
 
 - The macOS and iOS floors come from the proposal (§28): floating-point

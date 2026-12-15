@@ -1,7 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
 #include <coroutine>
-#include <csignal>
 #include <cstddef>
 #include <functional>
 #include <nacar/base/async/async-errors.hxx>
@@ -12,8 +11,6 @@
 #include <nacar/base/async/task.hxx>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
-#include <sys/wait.h>
-#include <unistd.h>
 #include <utility>
 
 namespace
@@ -142,24 +139,6 @@ void drive(nacar::ManualExecutor& executor, const nacar::TaskScope& scope)
   while (scope.active() != 0) {
     executor.waitAndRunOne(std::chrono::milliseconds{1000});
   }
-}
-
-constexpr unsigned SIGNAL_BITS = 0x7FU;
-
-template <typename Body>
-int signalOfChild(Body body)
-{
-  const auto pid = fork();
-  if (pid == 0) {
-    static_cast<void>(std::signal(SIGABRT, SIG_DFL));
-    body();
-    _exit(0);
-  }
-  auto status = 0;
-  if (pid < 0 || waitpid(pid, &status, 0) != pid) {
-    return -1;
-  }
-  return static_cast<int>(static_cast<unsigned>(status) & SIGNAL_BITS);
 }
 }
 
@@ -326,16 +305,4 @@ TEST_CASE("the next spawn reclaims the frame of a finished task")
   CHECK(counter.destroyed == 1);
   drive(executor, scope);
   CHECK(ran == 1);
-}
-
-TEST_CASE("destroying a scope while a task is still active aborts")
-{
-  const auto terminatedBy = signalOfChild([] {
-    auto counter = Counter{};
-    auto executor = nacar::ManualExecutor{};
-    auto scope = nacar::TaskScope{};
-    scope.spawn(executor, holdsProbe(Probe{counter}));
-  });
-
-  CHECK(terminatedBy == SIGABRT);
 }

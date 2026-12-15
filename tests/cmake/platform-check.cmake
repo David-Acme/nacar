@@ -1,0 +1,33 @@
+if(NOT DEFINED SYSTEM OR NOT DEFINED STEM OR NOT DEFINED WORK)
+  message(FATAL_ERROR "SYSTEM, STEM and WORK must be set")
+endif()
+file(REMOVE_RECURSE "${WORK}")
+file(MAKE_DIRECTORY "${WORK}")
+foreach(CASE_FILE IN LISTS FILES)
+  file(WRITE "${WORK}/${CASE_FILE}" "")
+endforeach()
+execute_process(
+  COMMAND "${CMAKE_COMMAND}" -DSYSTEM=${SYSTEM} -DSTEM=${STEM} -DSOURCE_DIR=${WORK}
+    -P "${CMAKE_CURRENT_LIST_DIR}/platform-probe.cmake"
+  RESULT_VARIABLE PROBE_RESULT
+  OUTPUT_VARIABLE PROBE_OUTPUT
+  ERROR_VARIABLE PROBE_ERROR)
+if("${EXPECT}" STREQUAL "")
+  if(PROBE_RESULT EQUAL 0)
+    message(FATAL_ERROR "${SYSTEM} configured, expected the error '${ERROR}'")
+  endif()
+  string(FIND "${PROBE_ERROR}" "${ERROR}" ERROR_POSITION)
+  if(ERROR_POSITION EQUAL -1)
+    message(FATAL_ERROR "error lacks '${ERROR}':\n${PROBE_ERROR}")
+  endif()
+else()
+  if(NOT PROBE_RESULT EQUAL 0)
+    message(FATAL_ERROR "${SYSTEM} probe failed:\n${PROBE_ERROR}")
+  endif()
+  foreach(CHECK_LINE IN ITEMS "NACAR_PLATFORM=${PLATFORM}" "NACAR_OBJECT_FORMAT=${FORMAT}" "NACAR_SELECTED=${EXPECT}")
+    string(FIND "${PROBE_OUTPUT}" "${CHECK_LINE}" CHECK_POSITION)
+    if(CHECK_POSITION EQUAL -1)
+      message(FATAL_ERROR "${SYSTEM} output lacks '${CHECK_LINE}':\n${PROBE_OUTPUT}")
+    endif()
+  endforeach()
+endif()
