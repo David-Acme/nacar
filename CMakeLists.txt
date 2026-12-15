@@ -8,6 +8,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+include(cmake/nacar-platform.cmake)
+
 option(NACAR_BUILD_TESTS "Build the unit tests" ON)
 option(NACAR_WERROR "Treat compiler warnings as errors" ON)
 set(NACAR_SANITIZE "" CACHE STRING "Sanitizer: empty, address or thread")
@@ -41,6 +43,7 @@ include(cmake/nacar-module.cmake)
 find_package(tl-expected REQUIRED)
 find_package(fmt REQUIRED)
 find_package(utf8proc REQUIRED)
+find_package(FastFloat REQUIRED)
 find_package(Threads REQUIRED)
 
 if(NACAR_BUILD_TESTS)

@@ -1,6 +1,8 @@
 add_subdirectory(fuzz)
 add_subdirectory(unit)
+add_subdirectory(probes)
 add_subdirectory(hardening)
 add_subdirectory(compile)
 add_subdirectory(abi)
 add_subdirectory(gates)
+add_subdirectory(cmake)

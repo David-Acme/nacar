@@ -521,7 +521,7 @@ TEST_CASE("dateOf is not a valid date when the local date leaves 0000 to 9999")
   const auto& utc = zoneNamed("Etc/UTC");
   const auto& newYork = zoneNamed("America/New_York");
   const auto& kiritimati = zoneNamed("Pacific/Kiritimati");
-  const auto far = nacar::instantFromEpochMs(
+  const auto distant = nacar::instantFromEpochMs(
       nacar::epochMs(instantOf("2026-06-15T00:00:00Z")) +
       164LL * 146097 * 86400000LL);
 
@@ -529,7 +529,7 @@ TEST_CASE("dateOf is not a valid date when the local date leaves 0000 to 9999")
   CHECK(utc.dateOf(instantOf("9999-12-31T12:00:00Z")) == 9999y / 12 / 31);
   CHECK_FALSE(newYork.dateOf(instantOf("0000-01-01T00:30:00Z")).ok());
   CHECK_FALSE(kiritimati.dateOf(instantOf("9999-12-31T11:00:00Z")).ok());
-  CHECK_FALSE(utc.dateOf(far).ok());
+  CHECK_FALSE(utc.dateOf(distant).ok());
   CHECK_FALSE(utc.dateOf(nacar::instantFromEpochMs(
                              std::numeric_limits<std::int64_t>::max()))
                   .ok());
