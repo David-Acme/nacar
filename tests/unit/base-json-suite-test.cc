@@ -1,17 +1,19 @@
+#include "embedded-file.hxx"
 #include "jsonTestSuiteFiles.hxx"
 
 #include <algorithm>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <nacar/base/json/json.hxx>
+#include <string>
 #include <string_view>
 #include <vector>
 
 namespace
 {
-std::string_view textOf(const nacar::test::EmbeddedFile& file)
+std::string textOf(const nacar::test::EmbeddedFile& file)
 {
-  return {reinterpret_cast<const char*>(file.bytes.data()), file.bytes.size()};
+  return std::string{file.bytes.begin(), file.bytes.end()};
 }
 }
 
