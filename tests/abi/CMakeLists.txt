@@ -4,7 +4,11 @@ target_compile_definitions(nacar-abi-c-test PRIVATE
   NACAR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
   NACAR_VERSION_MINOR=${PROJECT_VERSION_MINOR}
   NACAR_VERSION_PATCH=${PROJECT_VERSION_PATCH})
-target_compile_options(nacar-abi-c-test PRIVATE -Wall -Wextra -Werror -pedantic)
+if(MSVC)
+  target_compile_options(nacar-abi-c-test PRIVATE /W4 /WX)
+else()
+  target_compile_options(nacar-abi-c-test PRIVATE -Wall -Wextra -Werror -pedantic)
+endif()
 set_target_properties(nacar-abi-c-test PROPERTIES
   C_STANDARD 11
   C_STANDARD_REQUIRED ON

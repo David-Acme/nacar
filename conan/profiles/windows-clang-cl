@@ -1,1 +1,4 @@
 include(windows-msvc)
+
+[conf]
+tools.build:compiler_executables={"c": "clang-cl", "cpp": "clang-cl"}

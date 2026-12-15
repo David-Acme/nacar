@@ -27,7 +27,7 @@ Wine reports the low 8 bits of the Windows exit code: 256 becomes 1, and a missi
 
 The MinGW test executables import `libc++.dll` and `libunwind.dll` from llvm-mingw. Those DLLs are not on the Wine search path. Putting their directory on `WINEPATH` did not fix it, so the MinGW presets link with `-static` (`CMAKE_EXE_LINKER_FLAGS` and `CMAKE_SHARED_LINKER_FLAGS`). A static test program imports only UCRT and kernel DLLs and runs under Wine. This is a test-run decision. Release packaging of `libnacar.dll` is a separate question and is not decided here.
 
-The capi tests also need `libnacar.dll` from `build/<preset>/src/capi`. The `mingw-*` test presets set `NACAR_WINE_LIBRARY_DIRS` to that directory, and the runner adds it to `WINEPATH`.
+On Windows every executable and DLL is written to `build/<preset>/bin`, so tests find `libnacar.dll` next to them. The `mingw-*` test presets also put that directory on `WINEPATH` through `NACAR_WINE_LIBRARY_DIRS`.
 
 ## Catch2 discovery under Wine
 

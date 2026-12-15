@@ -289,7 +289,8 @@
       "toolchainFile": "${sourceDir}/build/conan-ios-arm64-release/conan_toolchain.cmake",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_MACOSX_BUNDLE": "OFF"
+        "CMAKE_MACOSX_BUNDLE": "OFF",
+        "CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST"
       }
     }
   ],
@@ -509,7 +510,7 @@
         "outputOnFailure": true
       },
       "environment": {
-        "NACAR_WINE_LIBRARY_DIRS": "${sourceDir}/build/mingw-x86_64-debug/src/capi"
+        "NACAR_WINE_LIBRARY_DIRS": "${sourceDir}/build/mingw-x86_64-debug/bin"
       }
     },
     {
@@ -524,7 +525,7 @@
         "outputOnFailure": true
       },
       "environment": {
-        "NACAR_WINE_LIBRARY_DIRS": "${sourceDir}/build/mingw-x86_64-release/src/capi"
+        "NACAR_WINE_LIBRARY_DIRS": "${sourceDir}/build/mingw-x86_64-release/bin"
       }
     },
     {
