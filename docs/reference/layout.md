@@ -35,6 +35,12 @@ Every operation returns `nacar::Result<T>` and never throws. Errors are listed b
   automatic, so nacar rejects zero instead.
 - `border` is in points only.
 
+## Margin
+
+`margin` is supported per edge, with points, percent or `automatic` values. It is part of this module on purpose.
+Section 10 (Layout) of the v2 proposal keeps the v1 vocabulary and says "sin `margin`". This module keeps margin,
+so it differs from that section. The difference is open for review.
+
 ## Supported subset
 
 - Display: `flex`, `none`.
