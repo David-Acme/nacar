@@ -75,7 +75,7 @@ endif()
 find_program(NACAR_RUN_CLANG_TIDY NAMES run-clang-tidy run-clang-tidy-23)
 if(NACAR_RUN_CLANG_TIDY)
   add_custom_target(tidy
-    COMMAND ${NACAR_RUN_CLANG_TIDY} -p ${CMAKE_BINARY_DIR} -quiet "/(src|tools|tests)/.*"
+    COMMAND ${NACAR_RUN_CLANG_TIDY} -p ${CMAKE_BINARY_DIR} -j 4 -quiet "/(src|tools|tests)/.*"
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
     VERBATIM)
 endif()
