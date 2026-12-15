@@ -727,3 +727,22 @@ TEST_CASE("a nodiscard name without the double bracket is not an attribute")
   CHECK(countOf("src/a.cc", "int nodiscard = 1;\nint y = nodiscard;\n") == 0);
   CHECK(countOf("src/a.cc", "auto c = [nodiscard](int) { return 1; };\n") == 0);
 }
+
+TEST_CASE("a header named new in an include directive is not a new-expression")
+{
+  CHECK(countOf("src/base/a.cc", "#include <new>\n") == 0);
+  CHECK(countOf("src/base/a.cc", "#include <new>\nint x;\n") == 0);
+}
+
+TEST_CASE("a new-expression is still reported after an include directive")
+{
+  CHECK(countOf("src/base/a.cc", "#include <new>\nauto* p = new int{1};\n") ==
+        1);
+  CHECK(countOf("src/base/a.cc", "auto* p = new int{1};\n") == 1);
+}
+
+TEST_CASE("an operator new declaration is still allowed")
+{
+  CHECK(countOf("src/base/a.cc", "void* operator new(std::size_t size);\n") ==
+        0);
+}

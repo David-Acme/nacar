@@ -143,6 +143,10 @@ public:
     for (auto index = std::size_t{0}; index < tokens_.size(); ++index) {
       if (startsDirective(index)) {
         checkDirective(index);
+        if (isIncludeDirective(index)) {
+          index = lineEnd(index);
+          continue;
+        }
       }
       checkToken(index);
     }
@@ -182,6 +186,20 @@ private:
       return false;
     }
     return index == 0 || tokens_[index - 1].kind == TokenKind::endOfLine;
+  }
+
+  bool isIncludeDirective(std::size_t index) const
+  {
+    return isIdentifier(index + 1, "include");
+  }
+
+  std::size_t lineEnd(std::size_t index) const
+  {
+    auto end = index;
+    while (end < tokens_.size() && tokens_[end].kind != TokenKind::endOfLine) {
+      ++end;
+    }
+    return end;
   }
 
   std::size_t lineAt(std::size_t index) const { return tokens_[index].line; }
@@ -421,10 +439,7 @@ private:
 
   void checkDirective(std::size_t index)
   {
-    auto end = index + 1;
-    while (end < tokens_.size() && tokens_[end].kind != TokenKind::endOfLine) {
-      ++end;
-    }
+    const auto end = lineEnd(index);
     if (index + 1 >= end) {
       return;
     }
