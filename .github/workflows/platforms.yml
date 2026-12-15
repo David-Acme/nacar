@@ -1,0 +1,364 @@
+name: platforms
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-emulator:
+    name: android-x86_64-debug tests on an API 35 emulator
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - name: Check out the repository (actions/checkout v7.0.1)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Point Conan at the runner temp directory
+        run: echo "CONAN_HOME=$RUNNER_TEMP/conan-home" >> "$GITHUB_ENV"
+      - name: Restore Conan packages (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/conan-home/p
+          key: conan-${{ runner.os }}-ndk-clang-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+      - name: Install ccache and Conan 2.30.0 in a venv
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ccache
+          python3 -m venv "$RUNNER_TEMP/conan-venv"
+          "$RUNNER_TEMP/conan-venv/bin/pip" install --disable-pip-version-check conan==2.30.0
+          echo "$RUNNER_TEMP/conan-venv/bin" >> "$GITHUB_PATH"
+      - name: Use the preinstalled NDK 30.0.16248370
+        run: |
+          ndk="$ANDROID_HOME/ndk/30.0.16248370"
+          test -d "$ndk"
+          echo "NACAR_ANDROID_NDK=$ndk" >> "$GITHUB_ENV"
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Conan install for android-x86_64-debug
+        timeout-minutes: 60
+        run: |
+          conan profile detect --force
+          conan install . -pr:h=conan/profiles/android-x86_64 -pr:b=default --output-folder=build/conan-android-x86_64-debug --build=missing -s build_type=Debug
+      - name: Configure android-x86_64-debug
+        run: cmake --preset android-x86_64-debug
+      - name: Build android-x86_64-debug (keep going) and compare the failed objects with the expected list
+        timeout-minutes: 90
+        run: |
+          cmake --build --preset android-x86_64-debug --parallel 4 -- -k 0 > "$RUNNER_TEMP/build.log" 2>&1 || true
+          cat "$RUNNER_TEMP/build.log"
+          { grep '^FAILED: ' "$RUNNER_TEMP/build.log" || true; } | sed -E 's/^FAILED: (\[code=[0-9]+\] )?//; s/ +$//; s/^/build /' | sort > "$RUNNER_TEMP/actual-build.txt"
+          { grep '^build ' .github/expected-failures/android-x86_64-debug.txt || true; } | sort > "$RUNNER_TEMP/expected-build.txt"
+          diff "$RUNNER_TEMP/expected-build.txt" "$RUNNER_TEMP/actual-build.txt"
+      - name: Run the tests on the emulator (reactivecircus/android-emulator-runner v2.38.0)
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        timeout-minutes: 90
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          script: |
+            export PATH="$ANDROID_HOME/platform-tools:$PATH"
+            export NACAR_ANDROID_RUN_ID=ci
+            export NACAR_ANDROID_SERIAL="$(adb devices | awk '$2 == "device" && $1 ~ /^emulator-/ { print $1; exit }')"
+            test -n "$NACAR_ANDROID_SERIAL"
+            ctest --preset android-x86_64-debug -j 1 --timeout 300 || true
+      - name: Compare the Android test failures with the expected list
+        run: |
+          failed=build/android-x86_64-debug/Testing/Temporary/LastTestsFailed.log
+          { if test -f "$failed"; then sed -E 's/^[0-9]+://' "$failed"; fi; } | sort | sed 's/^/test /' > "$RUNNER_TEMP/actual-test.txt"
+          { grep '^test ' .github/expected-failures/android-x86_64-debug.txt || true; } | sort > "$RUNNER_TEMP/expected-test.txt"
+          diff "$RUNNER_TEMP/expected-test.txt" "$RUNNER_TEMP/actual-test.txt"
+
+  mingw-wine:
+    name: mingw-x86_64-debug cross build and Wine tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Check out the repository (actions/checkout v7.0.1)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Point Conan at the runner temp directory
+        run: echo "CONAN_HOME=$RUNNER_TEMP/conan-home" >> "$GITHUB_ENV"
+      - name: Restore Conan packages (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/conan-home/p
+          key: conan-${{ runner.os }}-mingw-clang-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+      - name: Install ccache and Conan 2.30.0 in a venv
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ccache
+          python3 -m venv "$RUNNER_TEMP/conan-venv"
+          "$RUNNER_TEMP/conan-venv/bin/pip" install --disable-pip-version-check conan==2.30.0
+          echo "$RUNNER_TEMP/conan-venv/bin" >> "$GITHUB_PATH"
+      - name: Install llvm-mingw 20261202 (sha256 checked)
+        run: |
+          dir="$RUNNER_TEMP/llvm-mingw"
+          mkdir -p "$dir"
+          curl --fail --location --silent --show-error --output "$dir/llvm-mingw.tar.xz" https://github.com/mstorsjo/llvm-mingw/releases/download/20261202/llvm-mingw-20261202-ucrt-ubuntu-22.04-x86_64.tar.xz
+          echo "a6e2251b0e80035795726afe6b8f5be7c095826ff28434188ce18c4b82f0802b  $dir/llvm-mingw.tar.xz" | sha256sum --check
+          tar -xJf "$dir/llvm-mingw.tar.xz" -C "$dir"
+          echo "NACAR_LLVM_MINGW=$dir/llvm-mingw-20261202-ucrt-ubuntu-22.04-x86_64" >> "$GITHUB_ENV"
+      - name: Install Wine 11.23 wow64 (sha256 checked)
+        run: |
+          dir="$RUNNER_TEMP/wine-download"
+          mkdir -p "$dir"
+          curl --fail --location --silent --show-error --output "$dir/wine.tar.xz" https://github.com/Kron4ek/Wine-Builds/releases/download/11.23/wine-11.23-amd64-wow64.tar.xz
+          echo "9f5cda8a0f5f8ca0e08337fd133952ae49f0eddf9f63a6879ccec47cdfcc294d  $dir/wine.tar.xz" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/wine"
+          tar -xJf "$dir/wine.tar.xz" -C "$RUNNER_TEMP/wine"
+          {
+            echo "NACAR_WINE=$RUNNER_TEMP/wine/wine-11.23-amd64-wow64/bin/wine"
+            echo "WINEPREFIX=$RUNNER_TEMP/wineprefix"
+            echo "WINEDEBUG=-all"
+          } >> "$GITHUB_ENV"
+      - name: Create the Wine prefix
+        timeout-minutes: 15
+        run: |
+          "$RUNNER_TEMP/wine/wine-11.23-amd64-wow64/bin/wine" wineboot --init
+      - name: Conan install for mingw-x86_64-debug
+        timeout-minutes: 60
+        run: |
+          conan profile detect --force
+          conan install . -pr:h=conan/profiles/mingw-x86_64 -pr:b=default --output-folder=build/conan-mingw-x86_64-debug --build=missing -s build_type=Debug
+      - name: Configure mingw-x86_64-debug
+        run: cmake --preset mingw-x86_64-debug
+      - name: Build mingw-x86_64-debug (keep going) and compare the failed objects with the expected list
+        timeout-minutes: 90
+        run: |
+          cmake --build --preset mingw-x86_64-debug --parallel 4 -- -k 0 > "$RUNNER_TEMP/build.log" 2>&1 || true
+          cat "$RUNNER_TEMP/build.log"
+          { grep '^FAILED: ' "$RUNNER_TEMP/build.log" || true; } | sed -E 's/^FAILED: (\[code=[0-9]+\] )?//; s/ +$//; s/^/build /' | sort > "$RUNNER_TEMP/actual-build.txt"
+          { grep '^build ' .github/expected-failures/mingw-x86_64-debug.txt || true; } | sort > "$RUNNER_TEMP/expected-build.txt"
+          diff "$RUNNER_TEMP/expected-build.txt" "$RUNNER_TEMP/actual-build.txt"
+      - name: Run the tests under Wine
+        timeout-minutes: 120
+        run: ctest --preset mingw-x86_64-debug -j 1 --timeout 300 || true
+      - name: Compare the Wine test failures with the expected list
+        run: |
+          failed=build/mingw-x86_64-debug/Testing/Temporary/LastTestsFailed.log
+          { if test -f "$failed"; then sed -E 's/^[0-9]+://' "$failed"; fi; } | sort | sed 's/^/test /' > "$RUNNER_TEMP/actual-test.txt"
+          { grep '^test ' .github/expected-failures/mingw-x86_64-debug.txt || true; } | sort > "$RUNNER_TEMP/expected-test.txt"
+          diff "$RUNNER_TEMP/expected-test.txt" "$RUNNER_TEMP/actual-test.txt"
+
+  windows:
+    name: ${{ matrix.preset }} on windows-2025
+    runs-on: windows-2025
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: windows-msvc-debug
+            profile: windows-msvc
+            build_type: Debug
+            compiler: msvc
+          - preset: windows-msvc-release
+            profile: windows-msvc
+            build_type: Release
+            compiler: msvc
+          - preset: windows-clang-cl-debug
+            profile: windows-clang-cl
+            build_type: Debug
+            compiler: clang-cl
+    steps:
+      - name: Check out the repository (actions/checkout v7.0.1)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Point Conan at the runner temp directory
+        shell: pwsh
+        run: Add-Content -LiteralPath $env:GITHUB_ENV -Value "CONAN_HOME=$env:RUNNER_TEMP\conan-home"
+      - name: Restore Conan packages (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}\conan-home\p
+          key: conan-${{ runner.os }}-${{ matrix.compiler }}-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+      - name: Install ccache (Chocolatey) and Conan 2.30.0 in a venv
+        shell: pwsh
+        run: |
+          choco install ccache --no-progress -y
+          python -m venv "$env:RUNNER_TEMP\conan-venv"
+          & "$env:RUNNER_TEMP\conan-venv\Scripts\python.exe" -m pip install --disable-pip-version-check conan==2.30.0
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value "$env:RUNNER_TEMP\conan-venv\Scripts"
+      - name: Enter the Visual Studio 2022 developer environment
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'no Visual Studio with the C++ tools is installed' }
+          $before = @{}
+          Get-ChildItem Env: | ForEach-Object { $before[$_.Name] = $_.Value }
+          & (Join-Path $vs 'Common7\Tools\Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
+          Get-ChildItem Env: | ForEach-Object {
+            if ($before[$_.Name] -ne $_.Value) { Add-Content -LiteralPath $env:GITHUB_ENV -Value ("{0}={1}" -f $_.Name, $_.Value) }
+          }
+      - name: Check the MSVC toolset is 17.14 or later
+        shell: pwsh
+        run: |
+          if ([version]$env:VCToolsVersion -lt [version]'14.44') { throw "MSVC toolset $env:VCToolsVersion is older than 17.14" }
+          cl 2>&1 | Select-Object -First 1
+          if ('${{ matrix.compiler }}' -eq 'clang-cl') { clang-cl --version | Select-Object -First 1 }
+      - name: Stop Windows Error Reporting from showing dialogs
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\Software\Microsoft\Windows\Windows Error Reporting'
+          New-Item -Path $key -Force | Out-Null
+          Set-ItemProperty -Path $key -Name DontShowUI -Value 1 -Type DWord
+      - name: Conan install for ${{ matrix.preset }}
+        timeout-minutes: 60
+        shell: pwsh
+        run: |
+          conan profile detect --force
+          conan install . -pr:h=conan/profiles/${{ matrix.profile }} -pr:b=default --output-folder=build/conan-${{ matrix.preset }} --build=missing -s build_type=${{ matrix.build_type }}
+      - name: Configure and build ${{ matrix.preset }}
+        timeout-minutes: 90
+        shell: pwsh
+        run: |
+          cmake --preset ${{ matrix.preset }}
+          cmake --build --preset ${{ matrix.preset }} --parallel 4
+      - name: Run the tests (a test that shows a CRT dialog is killed after 600 seconds)
+        timeout-minutes: 60
+        shell: pwsh
+        run: ctest --preset ${{ matrix.preset }} --parallel 4 --timeout 600
+
+  macos:
+    name: ${{ matrix.preset }} on macos-15 (Xcode 26)
+    runs-on: macos-15
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: macos-debug
+            build_type: Debug
+          - preset: macos-release
+            build_type: Release
+    steps:
+      - name: Check out the repository (actions/checkout v7.0.1)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Point Conan at the runner temp directory
+        run: echo "CONAN_HOME=$RUNNER_TEMP/conan-home" >> "$GITHUB_ENV"
+      - name: Restore Conan packages (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/conan-home/p
+          key: conan-${{ runner.os }}-apple-clang-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+      - name: Select the newest Xcode 26
+        run: |
+          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          version=$(xcodebuild -version)
+          printf '%s\n' "$version"
+          case "$version" in "Xcode 26."*) ;; *) exit 1 ;; esac
+      - name: Install ccache and Conan 2.30.0 in a venv
+        run: |
+          brew install ccache
+          python3 -m venv "$RUNNER_TEMP/conan-venv"
+          "$RUNNER_TEMP/conan-venv/bin/pip" install --disable-pip-version-check conan==2.30.0
+          echo "$RUNNER_TEMP/conan-venv/bin" >> "$GITHUB_PATH"
+      - name: Conan install for ${{ matrix.preset }}
+        timeout-minutes: 60
+        run: |
+          conan profile detect --force
+          conan install . -pr:h=conan/profiles/macos -pr:b=default --output-folder=build/conan-${{ matrix.preset }} --build=missing -s build_type=${{ matrix.build_type }}
+      - name: Configure and build ${{ matrix.preset }}
+        timeout-minutes: 90
+        run: |
+          cmake --preset ${{ matrix.preset }}
+          cmake --build --preset ${{ matrix.preset }} --parallel 4
+      - name: Run the tests
+        timeout-minutes: 60
+        run: ctest --preset ${{ matrix.preset }} --parallel 4 --timeout 600
+
+  ios-simulator:
+    name: ios-simulator-debug tests on an iOS 26 simulator
+    runs-on: macos-15
+    timeout-minutes: 150
+    steps:
+      - name: Check out the repository (actions/checkout v7.0.1)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Point Conan at the runner temp directory
+        run: echo "CONAN_HOME=$RUNNER_TEMP/conan-home" >> "$GITHUB_ENV"
+      - name: Restore Conan packages (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/conan-home/p
+          key: conan-${{ runner.os }}-apple-clang-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+      - name: Select the newest Xcode 26
+        run: |
+          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          version=$(xcodebuild -version)
+          printf '%s\n' "$version"
+          case "$version" in "Xcode 26."*) ;; *) exit 1 ;; esac
+      - name: Install ccache and Conan 2.30.0 in a venv
+        run: |
+          brew install ccache jq
+          python3 -m venv "$RUNNER_TEMP/conan-venv"
+          "$RUNNER_TEMP/conan-venv/bin/pip" install --disable-pip-version-check conan==2.30.0
+          echo "$RUNNER_TEMP/conan-venv/bin" >> "$GITHUB_PATH"
+      - name: Conan install for ios-simulator-debug
+        timeout-minutes: 60
+        run: |
+          conan profile detect --force
+          conan install . -pr:h=conan/profiles/ios-simulator -pr:b=default --output-folder=build/conan-ios-simulator-debug --build=missing -s build_type=Debug
+      - name: Configure and build ios-simulator-debug
+        timeout-minutes: 90
+        run: |
+          cmake --preset ios-simulator-debug
+          cmake --build --preset ios-simulator-debug --parallel 4
+      - name: Boot an iPhone 16 simulator on the newest iOS runtime
+        run: |
+          runtime=$(xcrun simctl list -j runtimes | jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable == true)] | last | .identifier')
+          device=$(xcrun simctl list -j devicetypes | jq -r '[.devicetypes[] | select(.name == "iPhone 16")] | last | .identifier')
+          udid=$(xcrun simctl create nacar-ci "$device" "$runtime")
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+      - name: Run the tests in the simulator
+        timeout-minutes: 60
+        run: ctest --preset ios-simulator-debug --parallel 4 --timeout 600
+
+  ios-device:
+    name: ios-arm64-release device build
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - name: Check out the repository (actions/checkout v7.0.1)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Point Conan at the runner temp directory
+        run: echo "CONAN_HOME=$RUNNER_TEMP/conan-home" >> "$GITHUB_ENV"
+      - name: Restore Conan packages (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/conan-home/p
+          key: conan-${{ runner.os }}-apple-clang-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+      - name: Select the newest Xcode 26
+        run: |
+          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          version=$(xcodebuild -version)
+          printf '%s\n' "$version"
+          case "$version" in "Xcode 26."*) ;; *) exit 1 ;; esac
+      - name: Install ccache and Conan 2.30.0 in a venv
+        run: |
+          brew install ccache
+          python3 -m venv "$RUNNER_TEMP/conan-venv"
+          "$RUNNER_TEMP/conan-venv/bin/pip" install --disable-pip-version-check conan==2.30.0
+          echo "$RUNNER_TEMP/conan-venv/bin" >> "$GITHUB_PATH"
+      - name: Conan install for ios-arm64-release
+        timeout-minutes: 60
+        run: |
+          conan profile detect --force
+          conan install . -pr:h=conan/profiles/ios-arm64 -pr:b=default --output-folder=build/conan-ios-arm64-release --build=missing -s build_type=Release
+      - name: Configure and build ios-arm64-release
+        timeout-minutes: 90
+        run: |
+          cmake --preset ios-arm64-release
+          cmake --build --preset ios-arm64-release --parallel 4
