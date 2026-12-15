@@ -21,7 +21,7 @@ prints the help to stderr. A command with extra arguments is a usage error.
 |---|---|---|
 | 0 | Success, or the manifest is valid. A valid `check` prints nothing. | stdout (for `--version` and `--help`) |
 | 1 | The manifest is invalid. Every problem is printed. | stdout |
-| 2 | Usage error: unknown command, bad arguments, missing or unreadable file. | stderr |
+| 2 | Usage error: unknown command, bad arguments, missing or unreadable file, a path that is not a regular file, or a manifest larger than `MAX_MANIFEST_BYTES`. | stderr |
 
 The codes match `tools/gates`.
 
@@ -55,6 +55,13 @@ document cannot be read past it.
 
 The whole file is parsed before any value is accepted. Unknown keys and
 tables are errors, so a typo cannot pass silently.
+
+The manifest must be a regular file of at most `MAX_MANIFEST_BYTES`, which is
+1 MiB (1 048 576 bytes). Both checks run before parsing, and a failure exits 2.
+A larger file is `cli.manifest-too-large`. A path that is not a regular file,
+such as a FIFO, a device or a directory named `nacar.toml`, is
+`cli.not-regular-file`. The size is checked before the read and again while
+reading, so a file that grows during the check is also rejected.
 
 | Key | Type | Required | Default | Rule (error code) |
 |---|---|---|---|---|
@@ -102,6 +109,8 @@ Codes from the CLI catalog `nacar::cli_errors`:
 | `cli.unknown-command` | Unknown command |
 | `cli.missing-file` | Manifest file does not exist |
 | `cli.unreadable-file` | Manifest file cannot be read |
+| `cli.not-regular-file` | Manifest path is not a regular file |
+| `cli.manifest-too-large` | Manifest file is larger than 1 MiB |
 | `cli.toml-syntax` | Manifest is not valid TOML |
 | `cli.missing-key` | Required key is missing |
 | `cli.unknown-key` | Key is not part of the manifest format |

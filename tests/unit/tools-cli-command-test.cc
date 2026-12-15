@@ -1,3 +1,4 @@
+#include "cli/check-command.hxx"
 #include "cli/cli.hxx"
 #include "cli/console.hxx"
 #include "scratch-directory.hxx"
@@ -12,10 +13,14 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#if !defined(_WIN32)
+#include <sys/stat.h>
+#endif
 
 namespace
 {
 using nacar::cli::Console;
+using nacar::cli::MAX_MANIFEST_BYTES;
 using nacar::cli::run;
 using nacar::cli::versionText;
 using nacar::test_support::RestoredPermissions;
@@ -219,4 +224,52 @@ TEST_CASE("check on a file the process cannot read exits 2")
   const auto result = invoke({"check", file.string()});
   CHECK(result.code == 2);
   CHECK(result.err.find("cli.unreadable-file") != std::string::npos);
+}
+
+TEST_CASE("check on a nacar.toml that is a directory exits 2 with "
+          "cli.not-regular-file")
+{
+  const auto scratch = ScratchDirectory{};
+  std::filesystem::create_directories(scratch.path() / "nacar.toml");
+  const auto result = invoke({"check", scratch.path().string()});
+  CHECK(result.code == 2);
+  CHECK(result.err.find("cli.not-regular-file") != std::string::npos);
+}
+
+TEST_CASE("check on a FIFO exits 2 with cli.not-regular-file")
+{
+#if defined(_WIN32)
+  SKIP("mkfifo is POSIX only");
+#else
+  const auto scratch = ScratchDirectory{};
+  const auto fifo = scratch.path() / "nacar.toml";
+  REQUIRE(mkfifo(fifo.c_str(), S_IRUSR | S_IWUSR) == 0);
+  const auto result = invoke({"check", fifo.string()});
+  CHECK(result.code == 2);
+  CHECK(result.err.find("cli.not-regular-file") != std::string::npos);
+#endif
+}
+
+TEST_CASE("a manifest of exactly the size limit is accepted")
+{
+  const auto scratch = ScratchDirectory{};
+  auto text = std::string{VALID};
+  text.resize(static_cast<std::size_t>(MAX_MANIFEST_BYTES), ' ');
+  writeFile(scratch.path() / "nacar.toml", text);
+  const auto result = invoke({"check", manifestPath(scratch)});
+  CHECK(result.code == 0);
+  CHECK(result.err.empty());
+}
+
+TEST_CASE("a manifest one byte over the size limit exits 2 with "
+          "cli.manifest-too-large")
+{
+  const auto scratch = ScratchDirectory{};
+  auto text = std::string{VALID};
+  text.resize(static_cast<std::size_t>(MAX_MANIFEST_BYTES) + 1, ' ');
+  writeFile(scratch.path() / "nacar.toml", text);
+  const auto result = invoke({"check", manifestPath(scratch)});
+  CHECK(result.code == 2);
+  CHECK(result.out.empty());
+  CHECK(result.err.find("cli.manifest-too-large") != std::string::npos);
 }

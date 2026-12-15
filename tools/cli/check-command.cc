@@ -4,12 +4,12 @@
 #include "console.hxx"
 #include "manifest.hxx"
 
+#include <array>
 #include <cstddef>
 #include <filesystem>
 #include <fmt/base.h>
 #include <fstream>
 #include <ios>
-#include <iterator>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <span>
@@ -28,6 +28,7 @@ constexpr int EXIT_USAGE = 2;
 constexpr std::string_view MANIFEST_NAME = "nacar.toml";
 constexpr std::string_view CURRENT_DIRECTORY = ".";
 constexpr std::size_t MAX_ARGUMENTS = 2;
+constexpr std::size_t CHUNK_BYTES = 4096;
 
 Result<std::filesystem::path> resolveManifest(std::string_view argument)
 {
@@ -36,20 +37,43 @@ Result<std::filesystem::path> resolveManifest(std::string_view argument)
   if (std::filesystem::is_directory(path, error)) {
     path /= MANIFEST_NAME;
   }
+  error.clear();
   if (!std::filesystem::exists(path, error) || error) {
     return fail(cli_errors::MISSING_FILE, path.string());
+  }
+  error.clear();
+  if (!std::filesystem::is_regular_file(path, error) || error) {
+    return fail(cli_errors::NOT_REGULAR_FILE, path.string());
   }
   return path;
 }
 
 Result<std::string> readManifest(const std::filesystem::path& path)
 {
+  auto error = std::error_code{};
+  const auto size = std::filesystem::file_size(path, error);
+  if (error) {
+    return fail(cli_errors::UNREADABLE_FILE, path.string());
+  }
+  if (size > MAX_MANIFEST_BYTES) {
+    return fail(cli_errors::MANIFEST_TOO_LARGE, path.string());
+  }
   auto file = std::ifstream{path, std::ios::binary};
   if (!file) {
     return fail(cli_errors::UNREADABLE_FILE, path.string());
   }
-  auto text = std::string{std::istreambuf_iterator<char>{file},
-                          std::istreambuf_iterator<char>{}};
+  auto text = std::string{};
+  auto chunk = std::array<char, CHUNK_BYTES>{};
+  while (true) {
+    file.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+    text.append(chunk.data(), static_cast<std::size_t>(file.gcount()));
+    if (text.size() > MAX_MANIFEST_BYTES) {
+      return fail(cli_errors::MANIFEST_TOO_LARGE, path.string());
+    }
+    if (!file) {
+      break;
+    }
+  }
   if (file.bad()) {
     return fail(cli_errors::UNREADABLE_FILE, path.string());
   }

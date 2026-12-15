@@ -19,6 +19,14 @@ inline constexpr ErrorDefinition
     UNREADABLE_FILE{.code = "cli.unreadable-file",
                     .message = "Manifest file cannot be read"};
 
+inline constexpr ErrorDefinition
+    NOT_REGULAR_FILE{.code = "cli.not-regular-file",
+                     .message = "Manifest path is not a regular file"};
+
+inline constexpr ErrorDefinition
+    MANIFEST_TOO_LARGE{.code = "cli.manifest-too-large",
+                       .message = "Manifest file is larger than 1 MiB"};
+
 inline constexpr ErrorDefinition TOML_SYNTAX{.code = "cli.toml-syntax",
                                              .message =
                                                  "Manifest is not valid TOML"};
