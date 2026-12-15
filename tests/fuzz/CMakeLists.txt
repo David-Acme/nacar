@@ -5,3 +5,4 @@ nacar_fuzz_target(NAME base-time-posix-tz SOURCES base-time-posix-tz-fuzz.cc DEP
 nacar_fuzz_target(NAME base-time-zone-name SOURCES base-time-zone-name-fuzz.cc DEPENDS nacar::base-time)
 nacar_fuzz_target(NAME base-time-zone-environment SOURCES base-time-zone-environment-fuzz.cc DEPENDS nacar::base-time)
 nacar_fuzz_target(NAME base-time-tzdata-lookup SOURCES base-time-tzdata-lookup-fuzz.cc DEPENDS nacar::base-time)
+nacar_fuzz_target(NAME base-text-grapheme SOURCES base-text-grapheme-fuzz.cc DEPENDS nacar::base-text)
