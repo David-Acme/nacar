@@ -1,6 +1,5 @@
 #include "base/time/tz-source.hxx"
 
-#include "base/time/environment.hxx"
 #include "base/time/packed-tzdata.hxx"
 #include "base/time/posix-tz.hxx"
 #include "base/time/tzdata/windows-zones.hxx"
@@ -35,7 +34,7 @@ constexpr std::size_t MAX_COMPONENT_SIZE = 14;
 constexpr std::size_t MAX_LINK_HOPS = 8;
 constexpr std::uintmax_t MAX_TZIF_FILE_SIZE = std::uintmax_t{1024} * 1024;
 constexpr std::string_view UTC_ZONE_NAME = "UTC";
-constexpr std::string_view GMT_ZONE_NAME = "GMT";
+constexpr std::string_view LOCALTIME_ZONE_NAME = "/etc/localtime";
 constexpr auto SKIPPED_SEARCH_NAMES =
     std::array<std::string_view, 5>{"posix", "right", "localtime", "posixrules",
                                     "Factory"};
@@ -147,6 +146,37 @@ Result<SystemZone> zoneFromTz(const ZoneEnvironment& environment,
   return fail(time_errors::INVALID_TIME_ZONE_NAME, std::string{tz});
 }
 
+std::optional<std::string> linkTarget(const std::filesystem::path& zoneinfo,
+                                      std::string_view alias)
+{
+  auto stream = std::ifstream{zoneinfo / "tzdata.zi"};
+  for (auto line = std::string{}; std::getline(stream, line);) {
+    const auto text = std::string_view{line};
+    if (!text.starts_with("L ")) {
+      continue;
+    }
+    const auto pair = text.substr(2);
+    const auto space = pair.find(' ');
+    if (space != std::string_view::npos && pair.substr(space + 1) == alias) {
+      return std::string{pair.substr(0, space)};
+    }
+  }
+  return std::nullopt;
+}
+
+std::string canonicalZoneName(const std::filesystem::path& zoneinfo,
+                              std::string name)
+{
+  for (std::size_t hops = 0; hops < MAX_LINK_HOPS; ++hops) {
+    auto target = linkTarget(zoneinfo, name);
+    if (!target || !isValidZoneName(*target)) {
+      break;
+    }
+    name = std::move(*target);
+  }
+  return name;
+}
+
 std::vector<std::filesystem::path>
 sortedEntries(const std::filesystem::path& directory)
 {
@@ -210,7 +240,10 @@ Result<SystemZone> etcLocalFileZone(const ZoneEnvironment& environment)
   }
   const auto zoneinfo = zoneinfoDirectory(environment);
   const auto name = searchZoneinfo(zoneinfo, zoneinfo, *bytes);
-  return tzifZone(name.value_or(std::string{GMT_ZONE_NAME}), std::move(*bytes));
+  if (!name) {
+    return tzifZone(std::string{LOCALTIME_ZONE_NAME}, std::move(*bytes));
+  }
+  return tzifZone(canonicalZoneName(zoneinfo, *name), std::move(*bytes));
 }
 }
 
@@ -232,10 +265,14 @@ bool isValidZoneName(std::string_view name)
   }
 }
 
-ZoneEnvironment processEnvironment()
+Result<ZoneEnvironment> processEnvironment(EnvironmentReader read)
 {
-  return ZoneEnvironment{.tz = environmentValue("TZ"),
-                         .tzdir = environmentValue("TZDIR")};
+  auto tz = read("TZ");
+  if (!tz) {
+    return tl::unexpected{tz.error()};
+  }
+  return ZoneEnvironment{.tz = std::move(*tz),
+                         .tzdir = read("TZDIR").value_or(std::nullopt)};
 }
 
 Result<std::string> validatedZoneName(std::string_view name)
@@ -290,24 +327,6 @@ bool hasEntryNamed(const std::filesystem::path& directory,
     entries.increment(error);
   }
   return false;
-}
-
-std::optional<std::string> linkTarget(const std::filesystem::path& zoneinfo,
-                                      std::string_view alias)
-{
-  auto stream = std::ifstream{zoneinfo / "tzdata.zi"};
-  for (auto line = std::string{}; std::getline(stream, line);) {
-    const auto text = std::string_view{line};
-    if (!text.starts_with("L ")) {
-      continue;
-    }
-    const auto pair = text.substr(2);
-    const auto space = pair.find(' ');
-    if (space != std::string_view::npos && pair.substr(space + 1) == alias) {
-      return std::string{pair.substr(0, space)};
-    }
-  }
-  return std::nullopt;
 }
 }
 
@@ -366,7 +385,11 @@ std::optional<std::string_view> ianaZoneForWindowsKey(std::string_view key)
 
 Result<std::vector<std::uint8_t>> loadZoneData(std::string_view ianaName)
 {
-  return loadZoneData(processEnvironment(), ianaName);
+  auto environment = processEnvironment();
+  if (!environment) {
+    return tl::unexpected{environment.error()};
+  }
+  return loadZoneData(*environment, ianaName);
 }
 
 Result<std::vector<std::uint8_t>>

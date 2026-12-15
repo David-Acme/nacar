@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <tl/expected.hpp>
 #include <vector>
 
 namespace nacar::tz_detail
@@ -44,7 +45,11 @@ Result<std::string> currentZoneNameIn(const ZoneEnvironment& environment)
 
 Result<std::string> currentZoneName()
 {
-  return currentZoneNameIn(processEnvironment());
+  auto environment = processEnvironment();
+  if (!environment) {
+    return tl::unexpected{environment.error()};
+  }
+  return currentZoneNameIn(*environment);
 }
 
 Result<std::vector<std::uint8_t>>

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "base/time/environment.hxx"
+
 #include <cstdint>
 #include <filesystem>
 #include <nacar/base/error/error-definition.hxx>
@@ -46,7 +48,9 @@ Result<std::string> currentZoneName();
 bool isValidZoneName(std::string_view name);
 std::span<const std::uint8_t> bundledTzdata();
 
-ZoneEnvironment processEnvironment();
+using EnvironmentReader = Result<std::optional<std::string>> (*)(const char*);
+Result<ZoneEnvironment>
+processEnvironment(EnvironmentReader read = environmentText);
 Result<std::string> validatedZoneName(std::string_view name);
 Result<std::string> zoneNameFromTz(std::string_view tz);
 Result<std::vector<std::uint8_t>>

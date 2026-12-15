@@ -80,7 +80,11 @@ Result<const TimeZone*> findSystemTimeZone()
   if (cache.systemZone != nullptr) {
     return cache.systemZone;
   }
-  auto current = tz_detail::currentSystemZone(tz_detail::processEnvironment());
+  auto environment = tz_detail::processEnvironment();
+  if (!environment) {
+    return tl::unexpected<Error>{environment.error()};
+  }
+  auto current = tz_detail::currentSystemZone(*environment);
   if (!current) {
     return tl::unexpected<Error>{current.error()};
   }

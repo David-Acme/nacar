@@ -27,11 +27,12 @@ using nacar::time_errors::UNKNOWN_TIME_ZONE;
 using nacar::tz_detail::bundledTzdata;
 using nacar::tz_detail::currentZoneName;
 using nacar::tz_detail::currentZoneNameIn;
-using nacar::tz_detail::environmentValue;
+using nacar::tz_detail::environmentText;
 using nacar::tz_detail::ianaZoneForWindowsKey;
 using nacar::tz_detail::isValidZoneName;
 using nacar::tz_detail::loadZoneData;
 using nacar::tz_detail::parseTzif;
+using nacar::tz_detail::processEnvironment;
 using nacar::tz_detail::zoneDataFromTzdata;
 using nacar::tz_detail::ZoneEnvironment;
 
@@ -303,5 +304,77 @@ TEST_CASE("loadZoneData returns TZif data or a known error for a valid name")
 
 TEST_CASE("an unset environment variable reads as no value")
 {
-  CHECK_FALSE(environmentValue("NACAR_P10_SURELY_UNSET").has_value());
+  const auto unset = environmentText("NACAR_P10_SURELY_UNSET");
+  REQUIRE(unset.has_value());
+  CHECK_FALSE(unset->has_value());
+}
+
+namespace
+{
+Result<std::optional<std::string>> unreadableTzReader(const char* name)
+{
+  if (std::string_view{name} == "TZ") {
+    return nacar::fail(INVALID_TIME_ZONE_NAME, "TZ is not valid UTF-16");
+  }
+  return std::nullopt;
+}
+
+Result<std::optional<std::string>> utcTzReader(const char* name)
+{
+  if (std::string_view{name} == "TZ") {
+    return std::optional<std::string>{"UTC"};
+  }
+  return std::nullopt;
+}
+
+Result<std::optional<std::string>> unreadableTzdirReader(const char* name)
+{
+  if (std::string_view{name} == "TZDIR") {
+    return nacar::fail(INVALID_TIME_ZONE_NAME, "TZDIR is not valid UTF-16");
+  }
+  return std::nullopt;
+}
+
+Result<std::optional<std::string>>
+utcWithUnreadableTzdirReader(const char* name)
+{
+  if (std::string_view{name} == "TZ") {
+    return std::optional<std::string>{"UTC"};
+  }
+  return unreadableTzdirReader(name);
+}
+}
+
+TEST_CASE(
+    "processEnvironment fails when TZ cannot be read instead of ignoring it")
+{
+  const auto environment = processEnvironment(unreadableTzReader);
+  REQUIRE_FALSE(environment.has_value());
+  CHECK(is(environment.error(), INVALID_TIME_ZONE_NAME));
+}
+
+TEST_CASE("processEnvironment ignores an unreadable TZDIR when TZ is valid")
+{
+  const auto environment = processEnvironment(utcWithUnreadableTzdirReader);
+  REQUIRE(environment.has_value());
+  REQUIRE(environment->tz.has_value());
+  CHECK(environment->tz.value_or("") == "UTC");
+  CHECK_FALSE(environment->tzdir.has_value());
+}
+
+TEST_CASE("processEnvironment ignores an unreadable TZDIR when TZ is unset")
+{
+  const auto environment = processEnvironment(unreadableTzdirReader);
+  REQUIRE(environment.has_value());
+  CHECK_FALSE(environment->tz.has_value());
+  CHECK_FALSE(environment->tzdir.has_value());
+}
+
+TEST_CASE("processEnvironment passes the TZ value it reads")
+{
+  const auto environment = processEnvironment(utcTzReader);
+  REQUIRE(environment.has_value());
+  REQUIRE(environment->tz.has_value());
+  CHECK(environment->tz.value_or("") == "UTC");
+  CHECK_FALSE(environment->tzdir.has_value());
 }

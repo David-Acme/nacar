@@ -474,19 +474,20 @@ TEST_CASE("localtime link to a regular file outside zoneinfo reads that file")
   const auto zone = currentSystemZone({.root = scratch.path()});
   REQUIRE(zone.has_value());
   CHECK(zone->form == SystemZoneForm::tzif);
-  CHECK(zone->name == "GMT");
+  CHECK(zone->name == "/etc/localtime");
   CHECK(zone->tzif == toBytes(TOKYO_DATA));
 }
 
-TEST_CASE("localtime regular file gives its own bytes and the name GMT when no "
-          "zone file matches")
+TEST_CASE(
+    "localtime regular file gives its own bytes and the name /etc/localtime "
+    "when no zone file matches")
 {
   const auto scratch = ScratchDirectory{};
   writeFile(scratch.path() / "etc/localtime", TOKYO_DATA);
   const auto zone = currentSystemZone({.root = scratch.path()});
   REQUIRE(zone.has_value());
   CHECK(zone->form == SystemZoneForm::tzif);
-  CHECK(zone->name == "GMT");
+  CHECK(zone->name == "/etc/localtime");
   CHECK(zone->tzif == toBytes(TOKYO_DATA));
 }
 
@@ -513,7 +514,7 @@ TEST_CASE("localtime regular file skips identical copies under posix, right, "
   writeFile(scratch.path() / "etc/localtime", TOKYO_DATA);
   const auto zone = currentSystemZone({.root = scratch.path()});
   REQUIRE(zone.has_value());
-  CHECK(zone->name == "GMT");
+  CHECK(zone->name == "/etc/localtime");
 }
 
 TEST_CASE("localtime regular file takes the first identical zone in name order")
@@ -525,6 +526,30 @@ TEST_CASE("localtime regular file takes the first identical zone in name order")
   const auto zone = currentSystemZone({.root = scratch.path()});
   REQUIRE(zone.has_value());
   CHECK(zone->name == "Zone/A");
+}
+
+TEST_CASE("localtime regular file names a link alias by its canonical target")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / ZONEINFO / "Asia/Calcutta", TOKYO_DATA);
+  writeFile(scratch.path() / ZONEINFO / "Asia/Kolkata", TOKYO_DATA);
+  writeFile(scratch.path() / ZONEINFO / "tzdata.zi",
+            "L Asia/Kolkata Asia/Calcutta\n");
+  writeFile(scratch.path() / "etc/localtime", TOKYO_DATA);
+  const auto zone = currentSystemZone({.root = scratch.path()});
+  REQUIRE(zone.has_value());
+  CHECK(zone->name == "Asia/Kolkata");
+}
+
+TEST_CASE("localtime regular file keeps the matched alias without tzdata.zi")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / ZONEINFO / "Asia/Calcutta", TOKYO_DATA);
+  writeFile(scratch.path() / ZONEINFO / "Asia/Kolkata", TOKYO_DATA);
+  writeFile(scratch.path() / "etc/localtime", TOKYO_DATA);
+  const auto zone = currentSystemZone({.root = scratch.path()});
+  REQUIRE(zone.has_value());
+  CHECK(zone->name == "Asia/Calcutta");
 }
 
 TEST_CASE("localtime regular file skips an identical file whose name is not a "

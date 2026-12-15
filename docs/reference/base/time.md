@@ -63,8 +63,9 @@ An empty `TZ` means UTC. A `TZ` of `:` fails, where glibc uses UTC.
 
 Without `TZ`, each platform reports its own setting. On Linux a `/etc/localtime` symbolic link names
 its zone from its target. A regular-file `/etc/localtime` gives its own bytes, and its name is the
-first zone file in the zoneinfo directory with identical bytes, found the way OpenJDK finds it. When
-no zone file matches, the name is `GMT`. ADR 0005 has the details.
+first zone file in the zoneinfo directory with identical bytes, found the way OpenJDK finds it, and
+mapped to its canonical name through `tzdata.zi` when that file lists it. When no zone file matches,
+the name is `/etc/localtime`. ADR 0005 has the details.
 
 Once a zone is found, it is kept for the whole process.
 

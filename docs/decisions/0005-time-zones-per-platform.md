@@ -70,7 +70,8 @@ open.
   fails on every such value instead of falling back to UTC.
 - A regular-file `/etc/localtime` (Linux) gives its own bytes, at most 1 MiB,
   which must parse as TZif. Its name is the first zone file under the zoneinfo
-  directory (`TZDIR`, else `/usr/share/zoneinfo`) whose bytes are identical,
+  directory (`TZDIR` when it is set and readable, else `/usr/share/zoneinfo`)
+  whose bytes are identical,
   found depth first in name order and skipping `posix`, `right`, `localtime`,
   `posixrules` and `Factory` at any depth. OpenJDK's `findZoneinfoFile` takes
   the first match in `readdir` order, which differs between file systems; nacar
@@ -80,8 +81,15 @@ open.
   here is the one the owner set. A symbolic link names its zone from its target
   as before; a link whose target has no `zoneinfo/` part, and whose target is a
   regular file, is read as a regular file, as glibc and OpenJDK read it. When no
-  zone file matches, the name is `GMT`: OpenJDK's `TimeZone.setDefaultZone` falls
-  back to `GMT_ID` when the lookup finds nothing.
+  zone file matches, the name is `/etc/localtime`, the same convention as a TZ
+  path outside zoneinfo: the bytes carry no zone name, and `GMT` would make
+  `findTimeZone` return the rules of the real GMT zone instead of these bytes.
+  OpenJDK falls back to `GMT` for both the name and the rules; nacar keeps the
+  rules of the file's bytes. A match is mapped through the `tzdata.zi` link
+  lines (`L <target> <alias>`) to its canonical target, so the hard links that
+  backward names often are (`Asia/Calcutta` and `Asia/Kolkata`, `Etc/UCT` and
+  `Etc/UTC`) give the canonical name, up to eight hops. Without `tzdata.zi` the
+  matched name is kept.
 - On a system zoneinfo directory (Linux, and Apple before the bundled copy), a
   name with no file is looked up in that directory's `tzdata.zi` link lines
   (`L <target> <name>`), and the target's file is loaded under the requested
