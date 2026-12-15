@@ -1,0 +1,5 @@
+set(NACAR_CLDR_PLURALS_VERSION 49)
+set(NACAR_CLDR_PLURALS_URL https://raw.githubusercontent.com/unicode-org/cldr/release-49/common/supplemental/plurals.xml)
+set(NACAR_CLDR_PLURALS_SHA256 69a30c57a621de9c52ec6ca95fe7bf9f06df6f8c13ca71a72e447b532c92cff7)
+set(NACAR_CLDR_ORDINALS_URL https://raw.githubusercontent.com/unicode-org/cldr/release-49/common/supplemental/ordinals.xml)
+set(NACAR_CLDR_ORDINALS_SHA256 6c62fa2250f4f0150a3c7e24fc93c20ae6722f65bd26b49aaad799b40f8014b3)
