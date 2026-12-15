@@ -33,4 +33,8 @@ inline constexpr ErrorDefinition
 inline constexpr ErrorDefinition
     UNKNOWN_TIME_ZONE{.code = "time.unknown-time-zone",
                       .message = "Unknown IANA time zone name"};
+
+inline constexpr ErrorDefinition
+    INVALID_TZ_RULE{.code = "time.invalid-tz-rule",
+                    .message = "Invalid POSIX TZ rule in a TZif footer"};
 }
