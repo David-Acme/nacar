@@ -5,6 +5,7 @@
 #include "file-tree.hxx"
 #include "gate-errors.hxx"
 #include "layout-gate.hxx"
+#include "licenses-gate.hxx"
 #include "log-content-gate.hxx"
 #include "violation.hxx"
 
@@ -22,8 +23,9 @@ namespace nacar::gates
 {
 namespace
 {
-constexpr auto GATES = std::array<std::string_view, 4>{"comments", "banned",
-                                                       "layout", "log-content"};
+constexpr auto GATES =
+    std::array<std::string_view, 5>{"comments", "banned", "layout",
+                                    "log-content", "licenses"};
 
 std::vector<Violation> checkWith(std::string_view gate, std::string_view path,
                                  std::string_view text)
@@ -51,6 +53,9 @@ Result<std::vector<Violation>> checkTree(std::string_view gate,
 {
   if (!isKnownGate(gate)) {
     return fail(gate_errors::UNKNOWN_GATE, std::string{gate});
+  }
+  if (gate == "licenses") {
+    return checkLicenses(root);
   }
   const auto files = listFiles(root);
   if (!files) {

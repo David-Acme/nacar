@@ -23,7 +23,8 @@ inline constexpr ErrorDefinition UNREADABLE_FILE{.code = "gate.unreadable-file",
 inline constexpr ErrorDefinition UNKNOWN_GATE{
     .code = "gate.unknown-gate",
     .message =
-        "Unknown gate, expected comments, banned, layout or log-content"};
+        "Unknown gate, expected comments, banned, layout, log-content or "
+        "licenses"};
 
 inline constexpr ErrorDefinition
     UNREADABLE_DIRECTORY{.code = "gate.unreadable-directory",

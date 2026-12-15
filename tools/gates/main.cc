@@ -28,7 +28,8 @@ int runGate(int argc, char* const* argv)
   if (argc != 3) {
     fmt::print(
         stderr,
-        "usage: nacar-gate <comments|banned|layout|log-content> <root>\n");
+        "usage: nacar-gate <comments|banned|layout|log-content|licenses> "
+        "<root>\n");
     return EXIT_USAGE;
   }
   const auto result = checkTree(argv[1], std::filesystem::path{argv[2]});

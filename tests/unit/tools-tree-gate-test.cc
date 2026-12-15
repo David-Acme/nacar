@@ -52,6 +52,7 @@ TEST_CASE("only the four known gate names are accepted")
   CHECK(nacar::gates::isKnownGate("banned"));
   CHECK(nacar::gates::isKnownGate("layout"));
   CHECK(nacar::gates::isKnownGate("log-content"));
+  CHECK(nacar::gates::isKnownGate("licenses"));
   CHECK(!nacar::gates::isKnownGate("Banned"));
   CHECK(!nacar::gates::isKnownGate("log_content"));
   CHECK(!nacar::gates::isKnownGate(""));
@@ -62,7 +63,8 @@ TEST_CASE("the unknown gate message names every gate the tree accepts")
   const auto message =
       std::string_view{nacar::gate_errors::UNKNOWN_GATE.message};
 
-  for (const auto gate : {"comments", "banned", "layout", "log-content"}) {
+  for (const auto gate :
+       {"comments", "banned", "layout", "log-content", "licenses"}) {
     CAPTURE(gate);
     CHECK(nacar::gates::isKnownGate(gate));
     CHECK(message.find(gate) != std::string_view::npos);
