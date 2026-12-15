@@ -67,3 +67,35 @@ function(nacar_fuzz_target)
   add_test(NAME fuzz-${ARG_NAME}
     COMMAND ${TARGET_NAME} -max_total_time=30 ${CORPUS_DIR} ${PROJECT_SOURCE_DIR}/tests/fuzz/corpus/${ARG_NAME})
 endfunction()
+
+function(nacar_probe_test)
+  cmake_parse_arguments(ARG "" "NAME;EXPECT" "SOURCES;DEPENDS;SCENARIOS" ${ARGN})
+  if(NOT ARG_NAME)
+    message(FATAL_ERROR "nacar_probe_test requires NAME")
+  endif()
+  if(NOT ARG_EXPECT MATCHES "^(abort|stderr-matches-stdout)$")
+    message(FATAL_ERROR "nacar_probe_test EXPECT must be abort or stderr-matches-stdout")
+  endif()
+  if(NOT ARG_SCENARIOS)
+    message(FATAL_ERROR "nacar_probe_test requires SCENARIOS")
+  endif()
+  set(TARGET_NAME nacar-probe-${ARG_NAME})
+  add_executable(${TARGET_NAME} ${ARG_SOURCES})
+  target_include_directories(${TARGET_NAME} PRIVATE ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(${TARGET_NAME} PRIVATE ${ARG_DEPENDS})
+  nacar_apply_warnings(${TARGET_NAME})
+  nacar_apply_sanitizers(${TARGET_NAME})
+  nacar_apply_hardening(${TARGET_NAME})
+  nacar_apply_release(${TARGET_NAME})
+  nacar_apply_tail_calls(${TARGET_NAME})
+  foreach(SCENARIO IN LISTS ARG_SCENARIOS)
+    add_test(NAME probe-${ARG_NAME}-${SCENARIO}
+      COMMAND ${CMAKE_COMMAND}
+      -DPROBE=$<TARGET_FILE:${TARGET_NAME}>
+      -DSCENARIO=${SCENARIO}
+      -DEXPECT=${ARG_EXPECT}
+      -DTARGET_SYSTEM=${CMAKE_SYSTEM_NAME}
+      -DEMULATOR=$<TARGET_PROPERTY:${TARGET_NAME},CROSSCOMPILING_EMULATOR>
+      -P ${PROJECT_SOURCE_DIR}/cmake/nacar-check-probe.cmake)
+  endforeach()
+endfunction()
