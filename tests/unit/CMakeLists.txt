@@ -5,7 +5,113 @@ nacar_unit_test(NAME base-money SOURCES base-money-currency-test.cc base-money-a
 nacar_unit_test(NAME base-text SOURCES base-text-utf8-test.cc base-text-normalize-test.cc base-text-ascii-test.cc base-text-number-test.cc DEPENDS nacar::base-text)
 nacar_unit_test(NAME base-id SOURCES base-id-uuid7-test.cc base-id-secure-random-test.cc DEPENDS nacar::base-id nacar::base-time)
 nacar_unit_test(NAME base-json SOURCES base-json-parse-test.cc base-json-value-test.cc base-json-writer-test.cc base-json-convert-test.cc base-json-suite-test.cc DEPENDS nacar::base-json nacar::base-id nacar::base-money nacar::base-time)
-target_compile_definitions(nacar-test-base-json PRIVATE NACAR_JSON_SUITE_DIR="${PROJECT_SOURCE_DIR}/tests/data/json-test-suite")
+set(NACAR_JSON_SUITE_DIR ${PROJECT_SOURCE_DIR}/tests/data/json-test-suite)
+set(NACAR_JSON_SUITE_FILES
+  i_number_huge_exp.json
+  i_number_real_underflow.json
+  i_number_too_big_neg_int.json
+  i_number_too_big_pos_int.json
+  i_number_very_big_negative_int.json
+  i_string_invalid_utf-8.json
+  i_string_UTF-16LE_with_BOM.json
+  i_structure_500_nested_arrays.json
+  n_array_1_true_without_comma.json
+  n_array_a_invalid_utf8.json
+  n_array_colon_instead_of_comma.json
+  n_array_extra_comma.json
+  n_array_incomplete.json
+  n_array_just_comma.json
+  n_array_spaces_vertical_tab_formfeed.json
+  n_array_unclosed.json
+  n_incomplete_false.json
+  n_incomplete_null.json
+  n_multidigit_number_then_00.json
+  n_number_-01.json
+  n_number_0.3e.json
+  n_number_1.0e+.json
+  n_number_+1.json
+  n_number_hex_1_digit.json
+  n_number_Inf.json
+  n_number_++.json
+  n_number_-NaN.json
+  n_number_NaN.json
+  n_number_real_without_fractional_part.json
+  n_number_with_leading_zero.json
+  n_object_bad_value.json
+  n_object_comma_instead_of_colon.json
+  n_object_missing_key.json
+  n_object_single_quote.json
+  n_object_trailing_comma.json
+  n_object_unquoted_key.json
+  n_string_1_surrogate_then_escape.json
+  n_string_1_surrogate_then_escape_u1x.json
+  n_string_escape_x.json
+  n_string_incomplete_surrogate_escape_invalid.json
+  n_string_invalid_unicode_escape.json
+  n_string_invalid-utf-8-in-escape.json
+  n_string_unescaped_ctrl_char.json
+  n_string_unescaped_newline.json
+  n_structure_capitalized_True.json
+  n_structure_lone-invalid-utf-8.json
+  n_structure_null-byte-outside-string.json
+  n_structure_object_with_comment.json
+  n_structure_open_array_object.json
+  n_structure_unclosed_array.json
+  n_structure_UTF8_BOM_no_data.json
+  n_structure_whitespace_formfeed.json
+  y_array_arraysWithSpaces.json
+  y_array_empty.json
+  y_array_empty-string.json
+  y_array_with_1_and_newline.json
+  y_array_with_several_null.json
+  y_array_with_trailing_space.json
+  y_number_0e+1.json
+  y_number_0e1.json
+  y_number_double_close_to_zero.json
+  y_number_int_with_exp.json
+  y_number.json
+  y_number_minus_zero.json
+  y_number_negative_zero.json
+  y_number_real_capital_e.json
+  y_number_real_exponent.json
+  y_number_real_fraction_exponent.json
+  y_number_real_neg_exp.json
+  y_number_real_pos_exponent.json
+  y_number_simple_int.json
+  y_object_duplicated_key.json
+  y_object_empty.json
+  y_object_escaped_null_in_key.json
+  y_object_extreme_numbers.json
+  y_object.json
+  y_object_simple.json
+  y_object_string_unicode.json
+  y_string_allowed_escapes.json
+  y_string_backslash_and_u_escaped_zero.json
+  y_string_escaped_control_character.json
+  y_string_nonCharacterInUTF-8_U+10FFFF.json
+  y_string_space.json
+  y_string_surrogates_U+1D11E_MUSICAL_SYMBOL_G_CLEF.json
+  y_string_unicode.json
+  y_string_unicode_U+10FFFE_nonchar.json
+  y_string_utf8.json
+  y_structure_lonely_negative_real.json
+  y_structure_string_empty.json
+  y_structure_whitespace_array.json
+)
+file(GLOB NACAR_JSON_SUITE_ON_DISK RELATIVE ${NACAR_JSON_SUITE_DIR} CONFIGURE_DEPENDS ${NACAR_JSON_SUITE_DIR}/*.json)
+set(NACAR_JSON_SUITE_LISTED ${NACAR_JSON_SUITE_FILES})
+list(SORT NACAR_JSON_SUITE_LISTED)
+list(SORT NACAR_JSON_SUITE_ON_DISK)
+if(NOT NACAR_JSON_SUITE_LISTED STREQUAL NACAR_JSON_SUITE_ON_DISK)
+  message(FATAL_ERROR "tests/data/json-test-suite does not match NACAR_JSON_SUITE_FILES in tests/unit/CMakeLists.txt")
+endif()
+list(LENGTH NACAR_JSON_SUITE_FILES NACAR_JSON_SUITE_COUNT)
+set(NACAR_JSON_SUITE_PATHS "")
+foreach(NACAR_JSON_SUITE_FILE IN LISTS NACAR_JSON_SUITE_FILES)
+  list(APPEND NACAR_JSON_SUITE_PATHS ${NACAR_JSON_SUITE_DIR}/${NACAR_JSON_SUITE_FILE})
+endforeach()
+nacar_embed_files(TARGET nacar-test-base-json NAME jsonTestSuiteFiles FILES ${NACAR_JSON_SUITE_PATHS})
+target_compile_definitions(nacar-test-base-json PRIVATE NACAR_JSON_SUITE_COUNT=${NACAR_JSON_SUITE_COUNT})
 nacar_unit_test(NAME base-log SOURCES base-log-test.cc DEPENDS nacar::base-log)
 nacar_unit_test(NAME base-log-platform-sink SOURCES base-log-platform-sink-test.cc DEPENDS nacar::base-log)
 nacar_unit_test(NAME capi SOURCES capi-app-test.cc DEPENDS nacar::runtime)
