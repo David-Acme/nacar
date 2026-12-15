@@ -118,6 +118,15 @@ TEST_CASE("findTimeZone rejects an overlong name without reading past it")
   CHECK(nacar::is(zone.error(), nacar::time_errors::UNKNOWN_TIME_ZONE));
 }
 
+TEST_CASE("findTimeZone keeps the rejected name as the detail of the error")
+{
+  const auto zone = nacar::findTimeZone("America/New_York ");
+
+  REQUIRE_FALSE(zone.has_value());
+  CHECK(nacar::is(zone.error(), nacar::time_errors::UNKNOWN_TIME_ZONE));
+  CHECK(zone.error().detail == "America/New_York ");
+}
+
 TEST_CASE("findTimeZone returns the same zone object for the same name")
 {
   const auto first = nacar::findTimeZone("America/New_York");
@@ -156,6 +165,24 @@ TEST_CASE("systemTimeZone names a zone and always returns the same object")
 
   CHECK_FALSE(first.name().empty());
   CHECK(&first == &second);
+}
+
+TEST_CASE("findSystemTimeZone and systemTimeZone agree on the zone")
+{
+  const auto found = nacar::findSystemTimeZone();
+
+  if (found.has_value()) {
+    CHECK(*found == &nacar::systemTimeZone());
+    CHECK(*nacar::findTimeZone((*found)->name()) == *found);
+  }
+  else {
+    CHECK(
+        (nacar::is(found.error(), nacar::time_errors::TZDATA_UNAVAILABLE) ||
+         nacar::is(found.error(), nacar::time_errors::INVALID_TIME_ZONE_NAME) ||
+         nacar::is(found.error(), nacar::time_errors::UNKNOWN_TIME_ZONE) ||
+         nacar::is(found.error(), nacar::time_errors::INVALID_TZIF)));
+    CHECK(nacar::systemTimeZone().name() == "UTC");
+  }
 }
 
 TEST_CASE("toInstant converts a unique local time with the offset in effect")

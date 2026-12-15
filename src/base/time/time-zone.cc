@@ -1,31 +1,31 @@
-#include "base/time/chrono-time-zone.hxx"
+#include "base/time/tz-source.hxx"
+#include "base/time/tzif-time-zone.hxx"
 
-#include <algorithm>
 #include <chrono>
-#include <cstddef>
 #include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <nacar/base/time/time-errors.hxx>
 #include <nacar/base/time/time-zone.hxx>
+#include <nacar/test/fixed-zone.hxx>
 #include <string>
 #include <string_view>
-#include <vector>
+#include <tl/expected.hpp>
+#include <utility>
 
 namespace nacar
 {
 namespace
 {
-constexpr std::size_t MAX_LINK_HOPS = 8;
-
 struct ZoneCache
 {
   std::mutex mutex;
-  std::map<std::string, std::unique_ptr<ChronoTimeZone>, std::less<>>
+  std::map<std::string, std::unique_ptr<tz_detail::TzifTimeZone>, std::less<>>
       namedZones;
-  std::unique_ptr<ChronoTimeZone> systemZone;
+  const TimeZone* systemZone = nullptr;
 };
 
 ZoneCache& zoneCache()
@@ -34,64 +34,67 @@ ZoneCache& zoneCache()
   return cache;
 }
 
-template <typename Entry>
-const Entry* findEntry(const std::vector<Entry>& entries, std::string_view name)
+const TimeZone& utcZone()
 {
-  const auto position =
-      std::ranges::lower_bound(entries, name, {}, &Entry::name);
-  if (position == entries.end() || position->name() != name) {
-    return nullptr;
-  }
-  return &*position;
+  static const test::FixedZone zone{std::chrono::minutes{0}};
+  return zone;
 }
 
-const std::chrono::time_zone* resolveZone(std::string_view name)
+Result<const TimeZone*> loadZone(ZoneCache& cache, std::string_view name)
 {
-  const auto& database = std::chrono::get_tzdb();
-  auto current = name;
-  for (auto hop = std::size_t{0}; hop < MAX_LINK_HOPS; ++hop) {
-    if (const auto* zone = findEntry(database.zones, current)) {
-      return zone;
-    }
-    const auto* link = findEntry(database.links, current);
-    if (link == nullptr) {
-      return nullptr;
-    }
-    current = link->target();
+  if (const auto cached = cache.namedZones.find(name);
+      cached != cache.namedZones.end()) {
+    return cached->second.get();
   }
-  return nullptr;
+  auto bytes = tz_detail::loadZoneData(name);
+  if (!bytes) {
+    if (is(bytes.error(), time_errors::INVALID_TIME_ZONE_NAME)) {
+      return fail(time_errors::UNKNOWN_TIME_ZONE, std::string{name});
+    }
+    return tl::unexpected<Error>{bytes.error()};
+  }
+  auto zone = tz_detail::TzifTimeZone::create(std::string{name}, *bytes);
+  if (!zone) {
+    return tl::unexpected<Error>{zone.error()};
+  }
+  const auto inserted =
+      cache.namedZones.emplace(std::string{name}, std::move(*zone));
+  return inserted.first->second.get();
 }
 }
 
 const TimeZone& systemTimeZone()
 {
+  const auto zone = findSystemTimeZone();
+  if (zone) {
+    return **zone;
+  }
+  return utcZone();
+}
+
+Result<const TimeZone*> findSystemTimeZone()
+{
   auto& cache = zoneCache();
   const auto lock = std::scoped_lock{cache.mutex};
-  if (cache.systemZone == nullptr) {
-    const auto& zone = *std::chrono::current_zone();
-    cache.systemZone =
-        std::make_unique<ChronoTimeZone>(std::string{zone.name()}, zone);
+  if (cache.systemZone != nullptr) {
+    return cache.systemZone;
   }
-  return *cache.systemZone;
+  auto name = tz_detail::currentZoneName();
+  if (!name) {
+    return tl::unexpected<Error>{name.error()};
+  }
+  auto zone = loadZone(cache, *name);
+  if (!zone) {
+    return tl::unexpected<Error>{zone.error()};
+  }
+  cache.systemZone = *zone;
+  return *zone;
 }
 
 Result<const TimeZone*> findTimeZone(std::string_view ianaName)
 {
   auto& cache = zoneCache();
   const auto lock = std::scoped_lock{cache.mutex};
-  if (const auto cached = cache.namedZones.find(ianaName);
-      cached != cache.namedZones.end()) {
-    return cached->second.get();
-  }
-  const auto* zone = resolveZone(ianaName);
-  if (zone == nullptr) {
-    return fail(time_errors::UNKNOWN_TIME_ZONE);
-  }
-  const auto inserted =
-      cache.namedZones
-          .emplace(std::string{ianaName},
-                   std::make_unique<ChronoTimeZone>(std::string{ianaName},
-                                                    *zone));
-  return inserted.first->second.get();
+  return loadZone(cache, ianaName);
 }
 }
