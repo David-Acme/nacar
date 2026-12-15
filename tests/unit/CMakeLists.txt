@@ -71,3 +71,6 @@ nacar_embed_files(TARGET nacar-test-embed-files NAME embedFixtureFiles FILES ${P
 nacar_unit_test(NAME compiler-syntax SOURCES compiler-syntax-lexer-test.cc compiler-syntax-line-index-test.cc compiler-syntax-tree-test.cc compiler-syntax-property-test.cc compiler-syntax-switch-test.cc ../support/property.cc DEPENDS nacar::compiler-syntax)
 target_include_directories(nacar-test-compiler-syntax PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_embed_files(TARGET nacar-test-compiler-syntax NAME compilerSyntaxSwitchFiles FILES ${PROJECT_SOURCE_DIR}/tests/data/nac/switch.nac)
+nacar_unit_test(NAME text SOURCES text-font-face-test.cc text-shape-run-test.cc text-shape-golden-test.cc text-rasterize-glyph-test.cc DEPENDS nacar::text nacar::base-text Freetype::Freetype)
+target_include_directories(nacar-test-text PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+nacar_embed_files(TARGET nacar-test-text NAME textTestFonts FILES ${PROJECT_SOURCE_DIR}/tests/data/fonts/nacar-test-sans.ttf)
