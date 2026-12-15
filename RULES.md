@@ -101,8 +101,15 @@ Checked by review and by clang-tidy where a check exists.
   Catch2 macros in `tests/`. `#pragma once` and
   `#include` are always allowed.
 - Platform-specific code lives in separate files, not in `#ifdef` blocks:
-  `*-linux.cc`, `*-windows.cc`, `*-apple.cc`. CMake selects the file for the
-  target platform. A platform with no file is a CMake `FATAL_ERROR`.
+  `<stem>-<suffix>.cc`, with suffix `linux`, `android`, `posix`, `apple`,
+  `macos`, `ios` or `windows`. `nacar_platform_source` in
+  `cmake/nacar-platform.cmake` takes the first suffix found in the platform's
+  search order (`docs/decisions/0004-platform-support.md`). A platform with no
+  file is a CMake `FATAL_ERROR`.
+- In `*-windows.cc` files `<windows.h>` is the first system include, in its own
+  block (`.clang-format` keeps it there), because the Windows SDK headers need
+  the architecture macros it defines. The API headers that declare what the file
+  uses follow it; `misc-include-cleaner` ignores `windows.h`.
 - `new` and `delete`, and raw owning pointers. Use `std::unique_ptr`, arenas or
   handles.
 - Global mutable state and singletons. The only root object is the `App` that
@@ -115,6 +122,10 @@ Checked by review and by clang-tidy where a check exists.
   never exposed as mutable globals.
 - `char8_t` and `u8` literals in the API. Strings are UTF-8 in `std::string` and
   `std::string_view`. UTF-16 appears only inside Windows `.cc` files.
+- Identifiers that a supported platform defines as macros, such as `OVERFLOW`,
+  `ERROR`, `far` and `near`. The list is `PLATFORM_MACRO_NAMES` in
+  `tools/gates/banned-gate.cc`. `min` and `max` are allowed only with a scope
+  qualifier, as in `std::max` or `std::numeric_limits<T>::max()`.
 
 ## Time
 
@@ -181,26 +192,35 @@ Time uses `nacar::base` (`include/nacar/base/time/`):
   the network and do not depend on the time zone.
 - Unit test executables are named `nacar-test-<module>` and built by
   `nacar_unit_test`. Catch2 test names are plain English sentences.
+- Unit tests contain no POSIX or Win32 calls (`fork`, `pipe`, `dup2`, `getpid`,
+  `geteuid`, `<unistd.h>`, `<sys/wait.h>`, `<windows.h>`). A behaviour that ends
+  the process or writes to a standard stream is a probe: `nacar_probe_test`
+  builds `nacar-probe-<name>`, and `cmake/nacar-check-probe.cmake` runs one
+  scenario and accepts only the expected outcome (an abort, or identical stdout
+  and stderr). A probe that cannot start, exits 0 or exits 1 fails.
 
 ## Hardening
 
 Every library and test target gets these flags from `nacar_module` and
-`nacar_unit_test`. Non-MSVC only.
+`nacar_unit_test`. The table is the ELF set (Linux and Android) plus the flags
+every non-MSVC compiler gets. The Mach-O, MinGW and MSVC/clang-cl rows are in
+`docs/decisions/0004-platform-support.md`.
 
 | Flag or definition | Configs | Purpose |
 |---|---|---|
 | `-D_GLIBCXX_ASSERTIONS` | all | `operator[]` and other bounds checks in libstdc++ |
 | `_LIBCPP_HARDENING_MODE_FAST` | all, when libc++ is detected | the libc++ equivalent |
-| `-fstack-protector-strong`, `-fstack-clash-protection` | all | stack canaries and stack-clash probes |
-| `-fcf-protection=full` (x86_64) | all | control-flow (CET) branch protection |
-| `-mbranch-protection=standard` (aarch64) | all | pointer authentication and BTI |
-| `-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3` | Release, RelWithDebInfo, MinSizeRel, no sanitizer | checked libc calls |
-| `-Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack` | all, on linked targets | read-only relocations and non-executable stack |
+| `-fstack-protector-strong` | all non-MSVC | stack canaries |
+| `-fstack-clash-protection` | ELF | stack-clash probes |
+| `-fcf-protection=full` (x86_64) | ELF | control-flow (CET) branch protection |
+| `-mbranch-protection=standard` (aarch64) | ELF | pointer authentication and BTI |
+| `-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3` | ELF, Release, RelWithDebInfo, MinSizeRel, no sanitizer | checked libc calls |
+| `-Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack` | ELF, on linked targets | read-only relocations and non-executable stack |
 
 Release targets also get `-O2` (not CMake's `-O3`), ThinLTO or `-flto=auto`
 through `CheckIPOSupported`, `-ffunction-sections -fdata-sections` and
-`-Wl,--gc-sections`. Release targets on GCC and Clang use the LTO-aware archive
-tools (`gcc-ar`, `llvm-ar`).
+`-Wl,--gc-sections` (`-Wl,-dead_strip` on Mach-O). Release targets on GCC and
+Clang use the LTO-aware archive tools (`gcc-ar`, `llvm-ar`).
 
 `hardening-bounds` (in `tests/hardening/`) runs a probe that indexes a vector
 out of range and checks that it aborts with the libstdc++ assertion, so the

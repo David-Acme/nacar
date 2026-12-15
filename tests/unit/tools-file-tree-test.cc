@@ -6,8 +6,9 @@
 #include <ios>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
+#include <random>
 #include <string>
-#include <unistd.h>
+#include <system_error>
 #include <vector>
 
 namespace
@@ -16,11 +17,22 @@ namespace fs = std::filesystem;
 
 fs::path scratchRoot(const std::string& name)
 {
-  auto root = fs::temp_directory_path() /
-              ("nacar-gates-" + name + "-" + std::to_string(::getpid()));
+  auto root =
+      fs::temp_directory_path() /
+      ("nacar-gates-" + name + "-" + std::to_string(std::random_device{}()));
   fs::remove_all(root);
   fs::create_directories(root);
   return root;
+}
+
+bool readable(const fs::path& path)
+{
+  if (fs::is_directory(path)) {
+    auto error = std::error_code{};
+    static_cast<void>(fs::directory_iterator{path, error});
+    return !error;
+  }
+  return std::ifstream{path}.is_open();
 }
 
 void writeFile(const fs::path& file, const std::string& content)
@@ -122,16 +134,18 @@ TEST_CASE("a root given with a trailing slash lists the same relative paths")
 
 TEST_CASE("a subdirectory without read permission fails the listing")
 {
-  if (::geteuid() == 0) {
-    SKIP("root reads every directory");
-  }
   const auto root = scratchRoot("tree-locked");
   writeFile(root / "locked" / "a.cc", "int a;\n");
   fs::permissions(root / "locked", fs::perms::none);
+  const auto enforced = !readable(root / "locked");
 
   const auto result = nacar::gates::listFiles(root);
   fs::permissions(root / "locked", fs::perms::owner_all);
 
+  if (!enforced) {
+    fs::remove_all(root);
+    SKIP("this user reads a directory without read permission");
+  }
   REQUIRE(!result.has_value());
   CHECK(nacar::is(result.error(), nacar::gate_errors::UNREADABLE_DIRECTORY));
   fs::remove_all(root);

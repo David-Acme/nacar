@@ -19,6 +19,7 @@ static_assert(Parsable<double>);
 static_assert(!Parsable<bool>);
 static_assert(!Parsable<std::string>);
 static_assert(!Parsable<const char*>);
+static_assert(!Parsable<long double>);
 }
 
 TEST_CASE("toNumber parses a signed integer")
@@ -206,4 +207,29 @@ TEST_CASE("toNumber rejects hexadecimal and malformed exponent text")
                              std::string_view{"1,5"}, std::string_view{"1.5x"});
 
   CHECK_FALSE(nacar::toNumber<double>(text).has_value());
+}
+
+TEST_CASE("toNumber accepts 1e308 and rejects 1e309")
+{
+  CHECK(nacar::toNumber<double>("1e308") == 1e308);
+  CHECK_FALSE(nacar::toNumber<double>("1e309").has_value());
+}
+
+TEST_CASE("toNumber parses subnormal floats and doubles")
+{
+  CHECK(nacar::toNumber<double>("4.9406564584124654e-324") ==
+        std::numeric_limits<double>::denorm_min());
+  CHECK(nacar::toNumber<double>("1e-323") ==
+        2.0 * std::numeric_limits<double>::denorm_min());
+  CHECK(nacar::toNumber<float>("1.4e-45") ==
+        std::numeric_limits<float>::denorm_min());
+}
+
+TEST_CASE("toNumber rounds an 800-digit mantissa from all of its digits")
+{
+  CHECK(nacar::toNumber<double>("9007199254740993" + std::string(784, '0') +
+                                "e-784") == 9007199254740992.0);
+  CHECK(nacar::toNumber<double>("9007199254740993" + std::string(783, '0') +
+                                "1e-784") == 9007199254740994.0);
+  CHECK(nacar::toNumber<double>("1" + std::string(799, '0') + "e-799") == 1.0);
 }

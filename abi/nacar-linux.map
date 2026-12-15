@@ -1,6 +1,0 @@
-{
-  global:
-    nacar_*;
-  local:
-    *;
-};

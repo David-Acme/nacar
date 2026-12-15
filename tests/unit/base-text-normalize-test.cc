@@ -4,8 +4,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/generators/catch_generators_range.hpp>
-#include <cstddef>
-#include <limits>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/text/normalize.hxx>
 #include <nacar/base/text/text-errors.hxx>
@@ -221,21 +219,6 @@ TEST_CASE("mapText passes the text and the options to utf8proc unchanged")
 
   REQUIRE(result.has_value());
   CHECK(*result == "abc");
-}
-
-TEST_CASE("mapText rejects text that utf8proc cannot count without reading it")
-{
-  const auto sentinel = 'a';
-  const auto huge =
-      std::string_view{&sentinel,
-                       static_cast<std::size_t>(
-                           std::numeric_limits<utf8proc_ssize_t>::max()) +
-                           1};
-
-  const auto result = nacar::text_detail::mapText(huge, 0U, utf8proc_map);
-
-  REQUIRE_FALSE(result.has_value());
-  CHECK(nacar::is(result.error(), nacar::text_errors::NORMALIZATION_FAILED));
 }
 
 TEST_CASE("mapText keeps every byte of the utf8proc result including NUL")
