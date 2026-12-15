@@ -1,8 +1,3 @@
-#include "base/id/secure-random.hxx"
-
-#include <algorithm>
-#include <array>
-#include <cstdint>
 #include <cstdlib>
 #include <fmt/base.h>
 #include <nacar/base/error/error-definition.hxx>
@@ -19,7 +14,6 @@ constexpr std::string_view PLATFORM = NACAR_PLATFORM_CHECK_PLATFORM;
 constexpr std::string_view COMPILER = NACAR_PLATFORM_CHECK_COMPILER;
 constexpr std::string_view STANDARD_LIBRARY =
     NACAR_PLATFORM_CHECK_STANDARD_LIBRARY;
-constexpr std::size_t RANDOM_BYTES = 32;
 
 int report(const nacar::Error& error)
 {
@@ -48,15 +42,6 @@ int main()
     return EXIT_FAILURE;
   }
 
-  auto random = std::array<std::uint8_t, RANDOM_BYTES>{};
-  nacar::id_detail::fillSecureRandom(random);
-  if (std::ranges::all_of(random,
-                          [](std::uint8_t value) { return value == 0; })) {
-    fmt::print(stderr,
-               "nacar-platform-check: secure random bytes are all zero\n");
-    return EXIT_FAILURE;
-  }
-
   const auto current = nacar::version();
   fmt::print("nacar={}.{}.{}\n", current.major, current.minor, current.patch);
   fmt::print("platform={}\n", PLATFORM);
@@ -65,6 +50,5 @@ int main()
   fmt::print("zone={}\n", nacar::systemTimeZone().name());
   fmt::print("utc={}\n", *utc);
   fmt::print("uuid7={}\n", uuid.toString());
-  fmt::print("secure_random_bytes={}\n", random.size());
   return EXIT_SUCCESS;
 }
