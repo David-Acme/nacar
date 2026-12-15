@@ -56,7 +56,7 @@ jobs:
         run: |
           cmake --preset debug
           cmake --build --preset debug --target nacar-gate --parallel 4
-      - name: Run the comments, banned and layout gates
+      - name: Run the comments, banned, layout and log-content gates
         run: |
           build/debug/tools/gates/nacar-gate comments .
           build/debug/tools/gates/nacar-gate banned .
