@@ -1,7 +1,7 @@
 # nacar::layout
 
 Module `layout`: `include/nacar/layout/{layout-errors,layout-tree,measure,style}.hxx` and `src/layout/`.
-Its public headers do not include Yoga. The engine is Yoga 3.2.0 from Conan Center (`yoga/3.2.0` in `conanfile.txt`,
+Its public headers do not include Yoga. The engine is Yoga 3.2.0 from Conan Center (`yoga/3.2.0` in `conanfile.py`,
 MIT), linked privately by `src/layout/`.
 
 ## LayoutTree

@@ -12,6 +12,8 @@ conan install . --output-folder=build/conan-debug --build=missing -s build_type=
 conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20
 ```
 
+The dependencies are declared in `conanfile.py`.
+
 Configure, build and test with a preset:
 
 ```sh
