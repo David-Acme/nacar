@@ -30,6 +30,11 @@ Result<std::string> currentZoneNameIn(const ZoneEnvironment& environment)
   const auto text = target.generic_string();
   const auto marker = text.rfind(ZONEINFO_MARKER);
   if (marker == std::string::npos) {
+    if (std::filesystem::is_regular_file(link, error)) {
+      return fail(
+          LOCALTIME_IS_FILE,
+          "/etc/localtime links to a file outside a zoneinfo directory");
+    }
     return fail(time_errors::TZDATA_UNAVAILABLE,
                 "/etc/localtime does not point into a zoneinfo directory");
   }

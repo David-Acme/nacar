@@ -78,8 +78,10 @@ open.
   source checked for this record skips hidden names, `ROC`, `posixrules` and
   `localtime`, and does not skip `posix`, `right` or `Factory`; the skip list
   here is the one the owner set. A symbolic link names its zone from its target
-  as before. When no zone file matches, the name is `GMT`: OpenJDK's
-  `TimeZone.setDefaultZone` falls back to `GMT_ID` when the lookup finds nothing.
+  as before; a link whose target has no `zoneinfo/` part, and whose target is a
+  regular file, is read as a regular file, as glibc and OpenJDK read it. When no
+  zone file matches, the name is `GMT`: OpenJDK's `TimeZone.setDefaultZone` falls
+  back to `GMT_ID` when the lookup finds nothing.
 - On a system zoneinfo directory (Linux, and Apple before the bundled copy), a
   name with no file is looked up in that directory's `tzdata.zi` link lines
   (`L <target> <name>`), and the target's file is loaded under the requested

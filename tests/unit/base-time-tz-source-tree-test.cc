@@ -462,6 +462,21 @@ TEST_CASE("localtime symbolic link names its zone and is read by name")
   CHECK(zone->name == "Europe/Madrid");
 }
 
+TEST_CASE("localtime link to a regular file outside zoneinfo reads that file")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "opt/tz/custom", TOKYO_DATA);
+  linkLocaltime(scratch.path(), "../opt/tz/custom");
+  const auto name = currentZoneNameIn({.root = scratch.path()});
+  REQUIRE_FALSE(name.has_value());
+  CHECK(is(name.error(), LOCALTIME_IS_FILE));
+  const auto zone = currentSystemZone({.root = scratch.path()});
+  REQUIRE(zone.has_value());
+  CHECK(zone->form == SystemZoneForm::tzif);
+  CHECK(zone->name == "GMT");
+  CHECK(zone->tzif == toBytes(TOKYO_DATA));
+}
+
 TEST_CASE("localtime regular file gives its own bytes and the name GMT when no "
           "zone file matches")
 {
