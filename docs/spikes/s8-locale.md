@@ -142,7 +142,8 @@ Babel 2.19.0 (CLDR 49), via `tools/babel-oracle.py` in the venv, then:
 python3 spikes/s8-locale/tools/compare-oracle.py build/scratch-s8-locale/cases-icu.tsv build/scratch-s8-locale/babel.tsv
 ```
 
-Raw output (`build/scratch-s8-locale/oracle-linux-icu78.txt`):
+Summary line, then the mismatch and not-comparable lines regrouped, from
+`build/scratch-s8-locale/oracle-linux-icu78.txt` (the file lists every key in order):
 
 ```
 keys=97 exact=65 equal-after-digit-and-separator-mapping=12 not-comparable=13 mismatch=7
@@ -284,8 +285,8 @@ Conclusion: the stub claim does **not** hold for Wine 11.23 on the functions
 tested. Wine's `icu.dll` is a working ICU 72.1 with old tzdata (2022g). The
 tzdata lag claim in ADR 0005 is confirmed (2022g against 2026a on Linux ICU 78.3).
 **The "Wine only stubs it" sentence in ADR 0005 is contradicted by these
-measurements.** ADR 0005 is accepted, so changing it is the owner's decision. It was
-not edited here.
+measurements.** The auditor corrected ADR 0005 on 2026-12-15 after
+reproducing the probe; the decision there stands, because the data still lags.
 
 Limits: only Wine 11.23 on Linux was tested. Real Windows `icu.dll` was not
 tested. The 1059 exports were not each called.

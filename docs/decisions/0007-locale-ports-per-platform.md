@@ -28,10 +28,9 @@ The owner accepts or changes it. Time zones are decided in 0005.
   under ICU 78.3 and `25 %` under ICU 72.1 (Wine). Exact strings differ between
   ICU versions.
 - Wine 11.23's `icu.dll` (ICU 72.1, tzdata 2022g) answers the `udat`, `unum` and
-  `ucal` calls that the spike and the MSVC STL make. Wine bug 53354 says these are
-  stubs; that does not hold for Wine 11.23. ADR 0005 repeats the stub claim.
-  **These measurements contradict that sentence in 0005. The owner decides whether
-  to amend it. This ADR does not change 0005.**
+  `ucal` calls that the spike makes, including the four MSVC STL `ucal` functions
+  it probed. Wine bug 53354 reports that Wine 10.20 shipped crashing stubs; that
+  no longer holds for Wine 11.23, and ADR 0005 was corrected on 2026-12-15.
 - The Babel oracle (CLDR 49) and ICU 78.3 (CLDR 48.2) match exactly on 65 of 97
   cases, match after digit and separator mapping on 12 more, are not comparable on
   13, and differ on 7 (6 currency spacing, 1 Hindi list). Babel is a useful check,
@@ -112,8 +111,6 @@ Before acceptance, CI must prove:
 
 Decisions for the owner (not made in this draft):
 
-- Amend ADR 0005's sentence that Wine only stubs `icu.dll`. These measurements
-  contradict it for Wine 11.23.
 - Apple exact decimals: `NSDecimalNumber` (Objective-C++) or a restricted
   `DecimalValue` range.
 - Whether the invariant fallback is acceptable to ship, or whether a missing ICU
