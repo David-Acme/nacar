@@ -504,3 +504,48 @@ TEST_CASE("system_clock with colons at the end of input is not a clock read")
   CHECK(countOf("src/a.cc", "system_clock::") == 0);
   CHECK(countOf("src/a.cc", "system_clock:") == 0);
 }
+
+TEST_CASE("a platform macro name used as an identifier is reported")
+{
+  const auto violations = check("src/a.cc", "const int OVERFLOW = 1;\n");
+
+  REQUIRE(violations.size() == 1);
+  CHECK(violations.front().line == 1);
+  CHECK(violations.front().message ==
+        "OVERFLOW is a macro on a supported platform");
+}
+
+TEST_CASE("every platform macro name is reported as an identifier")
+{
+  CHECK(countOf("src/a.cc", "int far = 1;\n") == 1);
+  CHECK(countOf("src/a.cc", "int IN = 1;\n") == 1);
+  CHECK(countOf("src/a.cc", "int small = 1;\n") == 1);
+  CHECK(countOf("src/a.cc", "int cdecl = 1;\n") == 1);
+}
+
+TEST_CASE("a platform macro name inside a longer identifier is not reported")
+{
+  CHECK(countOf("src/a.cc", "int OVERFLOWS = 1;\n") == 0);
+  CHECK(countOf("src/a.cc", "int far_end = 1;\n") == 0);
+  CHECK(countOf("src/a.cc", "int ARITHMETIC_OVERFLOW = 1;\n") == 0);
+}
+
+TEST_CASE("a platform macro name inside a string or a comment is not reported")
+{
+  CHECK(countOf("src/a.cc", "auto s = \"OVERFLOW far\";\n") == 0);
+  CHECK(countOf("src/a.cc", "// OVERFLOW\n/* far */\n") == 0);
+}
+
+TEST_CASE("min and max with a scope qualifier are not reported")
+{
+  CHECK(countOf("src/a.cc", "auto a = std::max(1, 2);\n") == 0);
+  CHECK(countOf("src/a.cc", "auto b = (std::min)(1, 2);\n") == 0);
+  CHECK(countOf("src/a.cc", "auto c = std::numeric_limits<int>::max();\n") ==
+        0);
+}
+
+TEST_CASE("min and max without a scope qualifier are reported")
+{
+  CHECK(countOf("src/a.cc", "auto a = max(1, 2);\n") == 1);
+  CHECK(countOf("src/a.cc", "auto b = flag ? 1 : max;\n") == 1);
+}
