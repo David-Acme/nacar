@@ -148,7 +148,7 @@ jobs:
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
               conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
-              cmake --preset debug
+              cmake --preset debug -DNACAR_TEST_TZ=random
               cmake --build --preset debug --parallel 4
               ctest --preset debug --parallel 4 -E ^format$
             '
@@ -192,10 +192,77 @@ jobs:
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
               conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
-              cmake --preset "$PRESET"
+              cmake --preset "$PRESET" -DNACAR_TEST_TZ=random
               cmake --build --preset "$PRESET" --parallel 4
               ctest --preset "$PRESET" --parallel 4 -E ^format$
             '
+
+  coverage:
+    name: coverage gate on the clang coverage preset (LLVM 23.1.5)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out the repository (actions/checkout v7.0.1)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Point Conan at the runner temp directory
+        run: echo "CONAN_HOME=$RUNNER_TEMP/conan-home" >> "$GITHUB_ENV"
+      - name: Restore Conan packages (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/conan-home/p
+          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+      - name: Install ccache and Conan 2.30.0 in a venv
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ccache
+          python3 -m venv "$RUNNER_TEMP/conan-venv"
+          "$RUNNER_TEMP/conan-venv/bin/pip" install --disable-pip-version-check conan==2.30.0
+          echo "$RUNNER_TEMP/conan-venv/bin" >> "$GITHUB_PATH"
+      - name: Install LLVM 23.1.5 (sha256 checked)
+        run: |
+          mkdir -p "$RUNNER_TEMP/llvm-download"
+          curl --fail --location --silent --show-error --output "$RUNNER_TEMP/llvm-download/LLVM.tar.xz" https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.5/LLVM-23.1.5-Linux-X64.tar.xz
+          echo "f72edb0b36580ece7f52e23858f00c18fad4e87395ea7ad05d7e55c39f8fc78a  $RUNNER_TEMP/llvm-download/LLVM.tar.xz" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/llvm"
+          tar -xJf "$RUNNER_TEMP/llvm-download/LLVM.tar.xz" -C "$RUNNER_TEMP/llvm" --strip-components=1
+          echo "$RUNNER_TEMP/llvm/bin" >> "$GITHUB_PATH"
+      - name: Conan install for the coverage preset
+        run: |
+          conan profile detect --force
+          conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
+      - name: Build the coverage preset
+        run: |
+          cmake --preset coverage
+          cmake --build --preset coverage --parallel 4
+      - name: Run the suite and write one profile per process
+        env:
+          LLVM_PROFILE_FILE: ${{ github.workspace }}/build/coverage/profiles/%p-%m.profraw
+        run: |
+          mkdir -p build/coverage/profiles
+          ctest --preset coverage --parallel 4
+      - name: Merge the profiles and export the summary
+        run: |
+          set -euo pipefail
+          llvm-profdata merge -sparse build/coverage/profiles/*.profraw -o build/coverage/coverage.profdata
+          cmake -DBUILD_DIR=build/coverage -DOUTPUT=build/coverage/objects.txt -P cmake/nacar-coverage-objects.cmake
+          args=()
+          while IFS= read -r object; do args+=(-object "$object"); done < build/coverage/objects.txt
+          llvm-cov export -summary-only -instr-profile=build/coverage/coverage.profdata "${args[@]}" > build/coverage/summary.json
+      - name: Run the coverage gate and append the module table to the job summary
+        run: |
+          set -o pipefail
+          status=0
+          cmake -DJSON=build/coverage/summary.json -DSOURCE_ROOT="$GITHUB_WORKSPACE" -P cmake/nacar-check-coverage.cmake 2>&1 | tee "$RUNNER_TEMP/coverage-table.txt" || status=$?
+          {
+            echo '### Coverage of the core (src/)'
+            echo '```text'
+            cat "$RUNNER_TEMP/coverage-table.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
 
   fuzz:
     name: ${{ github.event_name == 'schedule' && 'fuzz nightly (1 h per target)' || 'fuzz smoke (60 s per target)' }}

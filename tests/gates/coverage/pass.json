@@ -1,0 +1,49 @@
+{
+  "data": [
+    {
+      "files": [
+        {
+          "filename": "/nacar-fixture/src/base/time/instant.cc",
+          "summary": {
+            "branches": {"count": 10, "covered": 10, "notcovered": 0, "percent": 100.0},
+            "lines": {"count": 10, "covered": 10, "percent": 100.0}
+          }
+        },
+        {
+          "filename": "/nacar-fixture/src/base/time/civil.cc",
+          "summary": {
+            "branches": {"count": 20, "covered": 16, "notcovered": 4, "percent": 80.0},
+            "lines": {"count": 200, "covered": 180, "percent": 90.0}
+          }
+        },
+        {
+          "filename": "/nacar-fixture/src/base/text/utf8.cc",
+          "summary": {
+            "branches": {"count": 10, "covered": 9, "notcovered": 1, "percent": 90.0},
+            "lines": {"count": 100, "covered": 95, "percent": 95.0}
+          }
+        },
+        {
+          "filename": "/nacar-fixture/tests/unit/base-time-test.cc",
+          "summary": {
+            "branches": {"count": 60, "covered": 0, "notcovered": 60, "percent": 0.0},
+            "lines": {"count": 500, "covered": 0, "percent": 0.0}
+          }
+        },
+        {
+          "filename": "/usr/include/c++/16/vector",
+          "summary": {
+            "branches": {"count": 40, "covered": 0, "notcovered": 40, "percent": 0.0},
+            "lines": {"count": 300, "covered": 0, "percent": 0.0}
+          }
+        }
+      ],
+      "totals": {
+        "branches": {"count": 140, "covered": 35, "notcovered": 105, "percent": 25.0},
+        "lines": {"count": 1110, "covered": 285, "percent": 25.7}
+      }
+    }
+  ],
+  "type": "llvm.coverage.json.export",
+  "version": "3.1.0"
+}

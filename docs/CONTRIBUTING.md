@@ -27,6 +27,7 @@ A change must pass the gates and the lint checks that CI runs (see `.github/work
 - `nacar-gate comments`, `nacar-gate banned`, `nacar-gate layout`, `nacar-gate log-content`, `nacar-gate deps` and `nacar-gate includes` on the repository. The log content gate is described in [the log content gate reference](reference/gates/log-content.md), the dependency gate in [the deps gate reference](reference/gates/deps.md), and the includes gate in [the includes gate reference](reference/gates/includes.md).
 - The clang-format check: `cmake -DCLANG_FORMAT="$(command -v clang-format)" -DROOT="$PWD" -P cmake/nacar-check-format.cmake`.
 - clang-tidy: `cmake --preset clang-debug && cmake --build --preset clang-debug --target tidy`.
+- The coverage gate, which checks the line and branch thresholds of the core: see [the coverage gate reference](reference/gates/coverage.md).
 - The fuzz targets, when a change touches a parser: `cmake --preset fuzz && cmake --build --preset fuzz --target nacar-fuzz && ctest --preset fuzz -L fuzz`. CI runs them for 60 seconds each on every pull request and for an hour each every night; see [fuzzing.md](reference/fuzzing.md).
 
 ## Tests
@@ -59,6 +60,24 @@ To add a property:
 2. Write a check that returns `std::nullopt` when the property holds and a message with the input when it does not. When arithmetic can overflow, compare against an oracle built on `nacar::wide` (the repo's 128-bit helper). Do not use `__int128`, which MSVC lacks.
 3. Add a `TEST_CASE` that calls `checkProperty(PropertySpec{.name, .seed, .generate, .check})`. Give it a seed no other test in the binary uses.
 4. Add the source list to `tests/unit/CMakeLists.txt` with `../support/property.cc` and the include directory `tests/support`, as the existing property targets do.
+
+### Time zone of a test run
+
+`NACAR_TEST_TZ` sets the `TZ` variable of every registered test. Leave it empty to inherit the zone of the shell, give a zone name such as `Pacific/Kiritimati`, or give `random`. With `random`, configure picks one zone from the list in [cmake/nacar-test-tz.cmake](../cmake/nacar-test-tz.cmake) and prints it with its seed:
+
+```
+-- Test time zone: Pacific/Kiritimati (NACAR_TEST_TZ=random, NACAR_TEST_TZ_SEED=20261215100011)
+```
+
+To replay a run, configure with the same seed and the same preset, then build and test:
+
+```sh
+cmake --preset debug -DNACAR_TEST_TZ=random -DNACAR_TEST_TZ_SEED=20261215100011
+cmake --build --preset debug
+ctest --preset debug
+```
+
+The seed is kept in the build directory, so a later configure keeps the zone. To pick a new zone, clear the seed with `-DNACAR_TEST_TZ_SEED=`. Build again after a configure that changes the zone: Catch2 writes the unit tests' properties when each test executable is linked. A test that sets `TZ` itself, such as the probes in [tests/probes/CMakeLists.txt](../tests/probes/CMakeLists.txt), keeps its own value.
 
 ## Commits and pull requests
 
