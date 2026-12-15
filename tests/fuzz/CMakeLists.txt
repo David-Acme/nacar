@@ -8,3 +8,8 @@ nacar_fuzz_target(NAME base-time-zone-name SOURCES base-time-zone-name-fuzz.cc D
 nacar_fuzz_target(NAME base-time-zone-environment SOURCES base-time-zone-environment-fuzz.cc DEPENDS nacar::base-time)
 nacar_fuzz_target(NAME base-time-tzdata-lookup SOURCES base-time-tzdata-lookup-fuzz.cc DEPENDS nacar::base-time)
 nacar_fuzz_target(NAME base-text-grapheme SOURCES base-text-grapheme-fuzz.cc DEPENDS nacar::base-text)
+nacar_fuzz_target(NAME base-time-instant SOURCES base-time-instant-fuzz.cc DEPENDS nacar::base-time)
+nacar_fuzz_target(NAME base-time-civil-date SOURCES base-time-civil-date-fuzz.cc DEPENDS nacar::base-time)
+nacar_fuzz_target(NAME base-time-civil-time SOURCES base-time-civil-time-fuzz.cc DEPENDS nacar::base-time)
+nacar_fuzz_target(NAME base-money-parse SOURCES base-money-parse-fuzz.cc DEPENDS nacar::base-money)
+nacar_fuzz_target(NAME base-time-to-instant SOURCES base-time-to-instant-fuzz.cc DEPENDS nacar::base-time nacar::base-time-tzdata)
