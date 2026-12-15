@@ -51,17 +51,12 @@ normal user to exercise them.
 
 These are not caused by the Linux distributions themselves.
 
-- Time zones: `tests/unit/base-time-zone-test.cc` lines 380-381 (the Apia skipped
-  day, `startOfDay`), 515-516 (`timeOf` at the smallest and largest instants)
-  and 556 (a sub-minute local mean time offset). They fail on libstdc++ 13 and 14
-  and, for the Apia case only, on libstdc++ 15. The probable cause is GCC PR
-  116110: libstdc++ reads UNTIL times written in standard time as UTC. A patch
-  series for it is in
-  [gcc-patches, March 2026](https://gcc.gnu.org/pipermail/gcc-patches/2026-March/710962.html).
-  This is not confirmed as the root cause. The same tests pass on libstdc++ 16.
-  P12 will replace the std::chrono time-zone backend with nacar's own TZif
-  engine. That is expected to remove these failures on older libstdc++; it is
-  not measured here.
+- Time zones (fixed by P12, to be confirmed by CI): the Apia skipped day, `timeOf` at the
+  smallest and largest instants and the sub-minute local mean time offset in
+  `tests/unit/base-time-zone-test.cc` failed on libstdc++ 13 and 14, and the Apia case on 15.
+  P12 reads zones with nacar's own TZif engine instead of `std::chrono`, so those tests no longer
+  depend on libstdc++'s time zone code. The distribution matrix in CI checks them on Ubuntu 24.04,
+  Debian 13 and Fedora 43; that check is not run here.
 - `format` (`tests/gates/CMakeLists.txt`) runs whichever `clang-format` is on the
   path. clang-format 18 reports three differences the repository's formatter
   (clang-format 23) does not: `include/nacar/base/validate/validate.hxx:45`,
