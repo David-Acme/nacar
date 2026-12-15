@@ -253,6 +253,21 @@ TEST_CASE("writer reject records a caller supplied error")
   CHECK(result.error().detail == "from the caller");
 }
 
+TEST_CASE("writer reject keeps the first of two caller supplied errors")
+{
+  auto writer = nacar::json::Writer{};
+  writer.reject(nacar::Error{.definition = &errors::WRONG_KIND,
+                             .detail = "first",
+                             .fields = {}});
+  writer.reject(nacar::Error{.definition = &errors::MISSING_FIELD,
+                             .detail = "second",
+                             .fields = {}});
+  const auto result = writer.finish();
+  REQUIRE(!(result.has_value()));
+  CHECK(nacar::is(result.error(), errors::WRONG_KIND));
+  CHECK(result.error().detail == "first");
+}
+
 TEST_CASE("writer copies a parsed value byte for byte in canonical form")
 {
   const auto text = std::string{

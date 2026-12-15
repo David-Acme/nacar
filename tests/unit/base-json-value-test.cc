@@ -104,6 +104,16 @@ TEST_CASE("integer rejects fractions and exponents as a wrong kind")
   CHECK(failsWith(documentOf("1e2").root().integer(), errors::WRONG_KIND));
 }
 
+TEST_CASE("value reports a capital E exponent as a number, not an integer")
+{
+  CHECK(documentOf("1E2").root().kind() == Kind::number);
+  CHECK(documentOf("-2E-3").root().kind() == Kind::number);
+  CHECK(failsWith(documentOf("1E2").root().integer(), errors::WRONG_KIND));
+  const auto value = documentOf("1E2").root().number();
+  REQUIRE(value.has_value());
+  CHECK(*value == 100.0);
+}
+
 TEST_CASE("number reads integer and fraction literals as doubles")
 {
   const auto whole = documentOf("10").root().number();
