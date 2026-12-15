@@ -32,7 +32,7 @@ jobs:
           github_merge='^Merge (branch|pull request) '
           status=0
           check() {
-            if printf '%s\n' "$1" | grep -Eq -e "$pattern" -e "$github_merge"; then
+            if grep -Eq -e "$pattern" -e "$github_merge" <<< "$1"; then
               return 0
             fi
             printf 'not Conventional Commits: %s\n' "$1"
