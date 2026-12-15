@@ -123,6 +123,21 @@ TEST_CASE("parseTzif skips the contents of the version 1 block")
   CHECK(parseTzif(bytes).has_value());
 }
 
+TEST_CASE("parseTzif skips the indicators of the version 1 block")
+{
+  auto bytes = validFile();
+  bytes.insert(bytes.begin() + static_cast<std::ptrdiff_t>(V2), 2,
+               std::uint8_t{0});
+  nacar::tz_fixture::patch(bytes, Patch{.offset = 20,
+                                        .integer = nacar::tz_fixture::u32(1)});
+  nacar::tz_fixture::patch(bytes, Patch{.offset = 24,
+                                        .integer = nacar::tz_fixture::u32(1)});
+  const auto zone = parseTzif(bytes);
+
+  REQUIRE(zone.has_value());
+  CHECK(zone->transitionTimes == std::vector<std::int64_t>{-1000, 1000});
+}
+
 TEST_CASE("parseTzif rejects a version 1 file that has no 64-bit data")
 {
   auto bytes = validFile();
@@ -194,6 +209,10 @@ TEST_CASE("parseTzif rejects a zero type count or a zero designation count")
   CHECK(rejects(
       withPatch(validFile(),
                 Patch{.offset = 36, .integer = nacar::tz_fixture::u32(0)})));
+  auto noTypes = TzifSpec{};
+  noTypes.types = {};
+  noTypes.footer = "UTC0";
+  CHECK(rejects(noTypes));
 }
 
 TEST_CASE(
@@ -341,6 +360,10 @@ TEST_CASE("parseTzif reports a footer that is not a POSIX TZ rule")
 
   REQUIRE_FALSE(zone.has_value());
   CHECK(nacar::is(zone.error(), nacar::time_errors::INVALID_TZ_RULE));
+  spec.footer = "A";
+  const auto single = parseTzif(encodeTzif(spec));
+  REQUIRE_FALSE(single.has_value());
+  CHECK(nacar::is(single.error(), nacar::time_errors::INVALID_TZ_RULE));
 }
 
 TEST_CASE(

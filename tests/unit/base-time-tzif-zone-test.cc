@@ -278,6 +278,21 @@ TEST_CASE("TzifTimeZone keeps the offset of the last supported instant beyond "
   CHECK_FALSE(zone->dateOf(beyond).ok());
 }
 
+TEST_CASE("TzifTimeZone uses the offsets at the range ends outside the range")
+{
+  auto late = newYorkLike();
+  late.footer = "EST5EDT,M3.2.0,M11.1.0";
+  CHECK(zoneOf(late)->offsetAt(nacar::instantFromEpochMs(
+            253'419'278'400'000)) == std::chrono::minutes{-300});
+
+  auto early = TzifSpec{};
+  early.transitionTimes = {-62'482'838'400};
+  early.transitionTypes = {1};
+  early.types = {typeOf(0, false, 0), typeOf(3600, false, 0)};
+  CHECK(zoneOf(early)->offsetAt(nacar::instantFromEpochMs(
+            -63'729'504'000'000)) == std::chrono::minutes{60});
+}
+
 TEST_CASE("TzifTimeZone truncates a sub-minute offset toward zero in offsetAt")
 {
   auto spec = TzifSpec{};

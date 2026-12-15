@@ -214,6 +214,13 @@ TEST_CASE("parsePackedTzdata rejects offsets out of order or past the file")
   CHECK(rejects(withPatch(bytes, wordAt(INDEX_OFFSET_FIELD, size))));
   CHECK(rejects(withPatch(bytes, wordAt(DATA_OFFSET_FIELD, size + 1))));
   CHECK(rejects(withPatch(bytes, wordAt(DATA_OFFSET_FIELD, 0xFFFFFFFF))));
+  CHECK(rejects(withPatch(withPatch(bytes, wordAt(INDEX_OFFSET_FIELD, 40)),
+                          wordAt(DATA_OFFSET_FIELD, 24))));
+  const auto empty = encodePacked(PackedSpec{});
+  CHECK(rejects(withPatch(withPatch(empty, wordAt(INDEX_OFFSET_FIELD, 25)),
+                          wordAt(DATA_OFFSET_FIELD, 25))));
+  CHECK(rejects(withPatch(withPatch(empty, wordAt(INDEX_OFFSET_FIELD, 23)),
+                          wordAt(DATA_OFFSET_FIELD, 23))));
 }
 
 TEST_CASE("parsePackedTzdata rejects an index whose size is not a whole number "
