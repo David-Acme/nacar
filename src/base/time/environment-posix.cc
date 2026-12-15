@@ -1,6 +1,8 @@
 #include "base/time/environment.hxx"
 
 #include <cstdlib>
+#include <optional>
+#include <string>
 
 namespace nacar::tz_detail
 {
