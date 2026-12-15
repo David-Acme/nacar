@@ -76,6 +76,12 @@ returns -296 minutes for instants in that period.
 
 `timeOf(instant)` returns the local time of day at minute precision, dropping the seconds.
 
+## TZif data
+
+`parseTzif` rejects a TZif file that has leap-second records (`leapcnt` above zero, as the `right/`
+zones have) with `time.invalid-tzif`. Such a file counts leap seconds in its transition times, but
+`Instant` counts POSIX seconds, so every result would be up to 27 seconds off without any error.
+
 ## Errors
 
 | Code | When |

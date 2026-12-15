@@ -1,1 +1,1 @@
-nacar_module(NAME base-time SOURCES chrono-time-zone.cc civil-date.cc civil-time.cc fixed-zone.cc instant.cc posix-tz.cc system-clock.cc time-zone.cc zone-fields.cc DEPENDS nacar::base-error fmt::fmt)
+nacar_module(NAME base-time SOURCES chrono-time-zone.cc civil-date.cc civil-time.cc fixed-zone.cc instant.cc packed-tzdata.cc posix-tz.cc system-clock.cc time-zone.cc tzif-time-zone.cc tzif.cc zone-fields.cc DEPENDS nacar::base-error fmt::fmt)
