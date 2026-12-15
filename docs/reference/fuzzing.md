@@ -1,6 +1,6 @@
 # Fuzzing
 
-Spec section 19.1 asks for one libFuzzer target per parser. `parseInstant`, `parseCivilDate`, `parseCivilTime`, `parseMoney` and `TimeZone::toInstant` have none yet. The same section sets the budget: 60 seconds per target on each pull request, and 1 hour per target each night. The targets are built only by the `fuzz` preset (clang, Debug, `NACAR_FUZZ=ON`, AddressSanitizer and UBSan). Each target calls `LLVMFuzzerTestOneInput`, the entry point that [ADR 0003](../decisions/0003-libfuzzer-entry-point.md) keeps.
+Spec section 19.1 asks for one libFuzzer target per parser. Each parser has one: `base-text-utf8` (UTF-8 text), `base-json` (JSON text), `base-time-tzif` (TZif data), `base-time-packed-tzdata` (packed tzdata), `base-time-posix-tz` (POSIX TZ rules), `base-time-zone-name` (zone names), `base-time-zone-environment` (`TZ` and `TZDIR`), `base-time-tzdata-lookup` (zone lookup in packed tzdata), `base-time-instant` (`parseInstant`), `base-time-civil-date` (`parseCivilDate`), `base-time-civil-time` (`parseCivilTime`), `base-time-to-instant` (`TimeZone::toInstant`) and `base-money-parse` (`parseMoney`). The same section sets the budget: 60 seconds per target on each pull request, and 1 hour per target each night. The targets are built only by the `fuzz` preset (clang, Debug, `NACAR_FUZZ=ON`, AddressSanitizer and UBSan). Each target calls `LLVMFuzzerTestOneInput`, the entry point that [ADR 0003](../decisions/0003-libfuzzer-entry-point.md) keeps.
 
 ## What runs when
 
