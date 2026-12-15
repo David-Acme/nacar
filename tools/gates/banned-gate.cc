@@ -17,7 +17,7 @@ namespace nacar::gates
 namespace
 {
 constexpr auto BANNED_IDENTIFIERS =
-    std::array<std::string_view, 40>{"throw",
+    std::array<std::string_view, 46>{"throw",
                                      "try",
                                      "catch",
                                      "dynamic_cast",
@@ -56,7 +56,13 @@ constexpr auto BANNED_IDENTIFIERS =
                                      "_wputenv",
                                      "_wputenv_s",
                                      "SetEnvironmentVariableA",
-                                     "SetEnvironmentVariableW"};
+                                     "SetEnvironmentVariableW",
+                                     "SetEnvironmentVariable",
+                                     "SetEnvironmentStrings",
+                                     "SetEnvironmentStringsA",
+                                     "SetEnvironmentStringsW",
+                                     "_tputenv",
+                                     "_tputenv_s"};
 constexpr auto PLATFORM_MACRO_NAMES =
     std::array<std::string_view, 31>{"OVERFLOW", "UNDERFLOW", "DOMAIN",
                                      "SING",     "TLOSS",     "PLOSS",

@@ -121,6 +121,12 @@ TEST_CASE("environment writers are banned and reads are not")
   CHECK(countOf("src/a.cc", "_wputenv_s(\"TZ\", \"UTC\");\n") == 1);
   CHECK(countOf("src/a.cc", "SetEnvironmentVariableA(\"TZ\", v);\n") == 1);
   CHECK(countOf("src/a.cc", "SetEnvironmentVariableW(L\"TZ\", v);\n") == 1);
+  CHECK(countOf("src/a.cc", "SetEnvironmentVariable(L\"TZ\", v);\n") == 1);
+  CHECK(countOf("src/a.cc", "SetEnvironmentStrings(e);\n") == 1);
+  CHECK(countOf("src/a.cc", "SetEnvironmentStringsA(e);\n") == 1);
+  CHECK(countOf("src/a.cc", "SetEnvironmentStringsW(e);\n") == 1);
+  CHECK(countOf("src/a.cc", "_tputenv(s);\n") == 1);
+  CHECK(countOf("src/a.cc", "_tputenv_s(\"TZ\", \"UTC\");\n") == 1);
   CHECK(countOf("src/a.cc", "auto v = std::getenv(\"TZ\");\n") == 0);
   CHECK(countOf("src/a.cc", "auto v = GetEnvironmentVariableW(n, b, 1);\n") ==
         0);

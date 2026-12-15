@@ -44,8 +44,13 @@ nacar removes by never writing the environment.
   portable or Windows code.
 - nacar never writes the environment. The banned gate
   (`tools/gates/banned-gate.cc`) rejects `setenv`, `unsetenv`, `putenv`,
-  `clearenv`, `_putenv`, `_putenv_s`, `_wputenv`, `_wputenv_s`,
-  `SetEnvironmentVariableA` and `SetEnvironmentVariableW`.
+  `clearenv`, `_putenv`, `_putenv_s`, `_wputenv`, `_wputenv_s`, `_tputenv`,
+  `_tputenv_s`, `SetEnvironmentVariable` (the macro that `UNICODE` selects),
+  `SetEnvironmentVariableA`, `SetEnvironmentVariableW`, `SetEnvironmentStrings`,
+  `SetEnvironmentStringsA` and `SetEnvironmentStringsW`. The unsuffixed Win32
+  names are listed because `nacar_apply_platform` defines `UNICODE` on Windows,
+  so code that calls `SetEnvironmentVariable` reaches the W function without
+  any `W` in its source.
 - `TZ` and `TZDIR` are read when a zone is first resolved. A host that modifies
   the environment concurrently with nacar is outside the contract.
 
