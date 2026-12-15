@@ -11,3 +11,4 @@ nacar_fuzz_target(NAME base-time-instant SOURCES base-time-instant-fuzz.cc DEPEN
 nacar_fuzz_target(NAME base-time-civil-date SOURCES base-time-civil-date-fuzz.cc DEPENDS nacar::base-time)
 nacar_fuzz_target(NAME base-time-civil-time SOURCES base-time-civil-time-fuzz.cc DEPENDS nacar::base-time)
 nacar_fuzz_target(NAME base-money-parse SOURCES base-money-parse-fuzz.cc DEPENDS nacar::base-money)
+nacar_fuzz_target(NAME base-time-to-instant SOURCES base-time-to-instant-fuzz.cc DEPENDS nacar::base-time nacar::base-time-tzdata)
