@@ -293,7 +293,7 @@ TEST_CASE("FixedZone dateOf is not a valid date when the local date leaves "
   const auto utc = nacar::test::FixedZone{std::chrono::minutes{0}};
   const auto ahead = nacar::test::FixedZone{std::chrono::minutes{120}};
   const auto behind = nacar::test::FixedZone{std::chrono::minutes{-60}};
-  const auto far = nacar::instantFromEpochMs(
+  const auto distant = nacar::instantFromEpochMs(
       nacar::epochMs(instantOf("2026-06-15T00:00:00Z")) +
       164LL * 146097 * 86400000LL);
 
@@ -301,7 +301,7 @@ TEST_CASE("FixedZone dateOf is not a valid date when the local date leaves "
   CHECK(utc.dateOf(instantOf("9999-12-31T12:00:00Z")) == 9999y / 12 / 31);
   CHECK_FALSE(behind.dateOf(instantOf("0000-01-01T00:30:00Z")).ok());
   CHECK_FALSE(ahead.dateOf(instantOf("9999-12-31T23:00:00Z")).ok());
-  CHECK_FALSE(utc.dateOf(far).ok());
+  CHECK_FALSE(utc.dateOf(distant).ok());
 }
 
 TEST_CASE("FixedZone dateOf keeps February in the same calendar year")
