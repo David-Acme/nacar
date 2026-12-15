@@ -1,0 +1,11 @@
+[settings]
+os=Windows
+arch=x86_64
+compiler=clang
+compiler.version=22
+compiler.libcxx=libc++
+compiler.runtime=dynamic
+compiler.cppstd=20
+
+[conf]
+tools.cmake.cmaketoolchain:user_presets=
