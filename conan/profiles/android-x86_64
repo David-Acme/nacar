@@ -1,0 +1,13 @@
+{% set ndk = os.getenv("NACAR_ANDROID_NDK") or os.path.expanduser("~/Android/Sdk/ndk/30.0.16248370") %}
+[settings]
+os=Android
+os.api_level=29
+arch=x86_64
+compiler=clang
+compiler.version=21
+compiler.libcxx=c++_static
+compiler.cppstd=20
+
+[conf]
+tools.android:ndk_path={{ ndk }}
+tools.cmake.cmaketoolchain:user_presets=
