@@ -75,7 +75,8 @@ TEST_CASE("an offset inside a multi-byte sequence counts the whole sequence")
 
 TEST_CASE("an invalid UTF-8 byte counts as one column")
 {
-  const auto index = LineIndex{"\xFF" "a"};
+  const auto index = LineIndex{"\xFF"
+                               "a"};
   CHECK(at(index, 1) == LineColumn{.line = 1, .column = 2});
   CHECK(at(index, 2) == LineColumn{.line = 1, .column = 3});
 }
