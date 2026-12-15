@@ -62,8 +62,10 @@ These are not caused by the Linux distributions themselves.
   P12 will replace the std::chrono time-zone backend with nacar's own TZif
   engine. That is expected to remove these failures on older libstdc++; it is
   not measured here.
-- `format` (`tests/gates/CMakeLists.txt`) runs whichever `clang-format` is on the
-  path. clang-format 18 reports three differences the repository's formatter
+- `format` (`tests/gates/CMakeLists.txt`) is registered only when the
+  `clang-format` on the path reports version 23; otherwise configure logs
+  "format test not registered". The gates job runs the same checker with LLVM
+  23.1.5. clang-format 18 reports three differences the repository's formatter
   (clang-format 23) does not: `include/nacar/base/validate/validate.hxx:45`,
   `:64` and `tests/unit/base-validate-validate-test.cc:65`.
 - Rust ABI test (`tests/abi/CMakeLists.txt`): `find_program(NACAR_CARGO cargo
