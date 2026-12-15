@@ -1,14 +1,12 @@
 #include "base/time/packed-tzdata.hxx"
 
 #include <cstdint>
-#include <cstdio>
 #include <filesystem>
 #include <fmt/base.h>
 #include <fstream>
 #include <ios>
 #include <iterator>
 #include <nacar/base/error/error-definition.hxx>
-#include <nacar/base/error/result.hxx>
 #include <string>
 #include <vector>
 

@@ -258,7 +258,8 @@ TEST_CASE("a zone link inside the tree packs under its own name too")
   CHECK(tzdata->zones.size() == 2);
   const auto eastern = findZone(*tzdata, "US/Eastern");
   REQUIRE(eastern.has_value());
-  CHECK(bytesOf(*eastern) == toBytes(LONDON));
+  CHECK(bytesOf(eastern.value_or(std::span<const std::uint8_t>{})) ==
+        toBytes(LONDON));
   CHECK(packed->size() == HEADER_SIZE + 2 * INDEX_ENTRY_SIZE + LONDON.size());
 }
 
