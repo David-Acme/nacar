@@ -1,13 +1,12 @@
 #include "base/locale/plural-table.hxx"
+#include "cldrPluralToolFiles.hxx"
+#include "embedded-file.hxx"
 #include "plurals/plural-pack-errors.hxx"
 #include "plurals/plurals.hxx"
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
-#include <ios>
-#include <iterator>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <nacar/base/locale/plural.hxx>
@@ -66,13 +65,24 @@ PluralCategory selectCardinal(const std::vector<std::uint8_t>& table,
   return *category;
 }
 
-std::string readFile(const std::filesystem::path& path)
+std::string embeddedFile(std::string_view name)
 {
-  auto input = std::ifstream{path, std::ios::binary};
-  REQUIRE(input.good());
-  return std::string{std::istreambuf_iterator<char>{input},
-                     std::istreambuf_iterator<char>{}};
+  const auto files = nacar::test::cldrPluralToolFiles();
+  const auto found =
+      std::ranges::find(files, name, &nacar::test::EmbeddedFile::name);
+  REQUIRE(found != files.end());
+  return std::string{found->bytes.begin(), found->bytes.end()};
 }
+}
+
+TEST_CASE("the embedded CLDR table holds exactly the two pinned plural files")
+{
+  const auto files = nacar::test::cldrPluralToolFiles();
+  CHECK(files.size() == 2);
+  CHECK(std::ranges::find(files, std::string_view{"plurals.xml"},
+                          &nacar::test::EmbeddedFile::name) != files.end());
+  CHECK(std::ranges::find(files, std::string_view{"ordinals.xml"},
+                          &nacar::test::EmbeddedFile::name) != files.end());
 }
 
 TEST_CASE("a packed table answers the rules of its XML")
@@ -207,9 +217,8 @@ TEST_CASE("packing rejects XML with no plurals element of the requested type")
 
 TEST_CASE("the committed table is the packed pinned CLDR XML")
 {
-  const auto directory = std::filesystem::path{NACAR_CLDR_PLURALS_DIR};
-  const auto packed = packPlurals(readFile(directory / "plurals.xml"),
-                                  readFile(directory / "ordinals.xml"));
+  const auto packed =
+      packPlurals(embeddedFile("plurals.xml"), embeddedFile("ordinals.xml"));
   REQUIRE(packed.has_value());
   const auto bundled = nacar::locale_detail::bundledPlurals();
   CHECK(std::vector<std::uint8_t>(bundled.begin(), bundled.end()) == *packed);

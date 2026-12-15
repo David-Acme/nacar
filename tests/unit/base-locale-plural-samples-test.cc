@@ -1,12 +1,11 @@
+#include "cldrPluralSampleFiles.hxx"
+#include "embedded-file.hxx"
+
 #include <algorithm>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
-#include <ios>
-#include <iterator>
 #include <nacar/base/locale/plural.hxx>
 #include <string>
 #include <string_view>
@@ -37,12 +36,13 @@ struct RuleSet
   std::vector<Rule> rules;
 };
 
-std::string readFile(const std::filesystem::path& path)
+std::string embeddedFile(std::string_view name)
 {
-  auto input = std::ifstream{path, std::ios::binary};
-  REQUIRE(input.good());
-  return std::string{std::istreambuf_iterator<char>{input},
-                     std::istreambuf_iterator<char>{}};
+  const auto files = nacar::test::cldrPluralSampleFiles();
+  const auto found =
+      std::ranges::find(files, name, &nacar::test::EmbeddedFile::name);
+  REQUIRE(found != files.end());
+  return std::string{found->bytes.begin(), found->bytes.end()};
 }
 
 std::string withoutComments(std::string text)
@@ -268,17 +268,21 @@ std::size_t checkSets(const std::vector<RuleSet>& sets, bool ordinal)
   }
   return checked;
 }
-
-std::filesystem::path pluralsDirectory()
-{
-  return std::filesystem::path{NACAR_CLDR_PLURALS_DIR};
 }
+
+TEST_CASE("the embedded CLDR table holds exactly the two pinned plural files")
+{
+  const auto files = nacar::test::cldrPluralSampleFiles();
+  CHECK(files.size() == 2);
+  CHECK(std::ranges::find(files, std::string_view{"plurals.xml"},
+                          &nacar::test::EmbeddedFile::name) != files.end());
+  CHECK(std::ranges::find(files, std::string_view{"ordinals.xml"},
+                          &nacar::test::EmbeddedFile::name) != files.end());
 }
 
 TEST_CASE("every CLDR cardinal sample maps to the category of its rule")
 {
-  const auto xml =
-      withoutComments(readFile(pluralsDirectory() / "plurals.xml"));
+  const auto xml = withoutComments(embeddedFile("plurals.xml"));
   const auto sets = parseSets(xml, "cardinal");
   REQUIRE(sets.size() > 30);
   CHECK(checkSets(sets, false) > 1000);
@@ -286,8 +290,7 @@ TEST_CASE("every CLDR cardinal sample maps to the category of its rule")
 
 TEST_CASE("every CLDR ordinal sample maps to the category of its rule")
 {
-  const auto xml =
-      withoutComments(readFile(pluralsDirectory() / "ordinals.xml"));
+  const auto xml = withoutComments(embeddedFile("ordinals.xml"));
   const auto sets = parseSets(xml, "ordinal");
   REQUIRE(sets.size() > 20);
   CHECK(checkSets(sets, true) > 300);
