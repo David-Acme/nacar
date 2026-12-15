@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Check out the repository (actions/checkout v7.0.1)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - name: Point Conan at the runner temp directory
         run: echo "CONAN_HOME=$RUNNER_TEMP/conan-home" >> "$GITHUB_ENV"
       - name: Restore Conan packages (actions/cache v6.1.0)
@@ -88,6 +90,8 @@ jobs:
     steps:
       - name: Check out the repository (actions/checkout v7.0.1)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - name: Point Conan at the runner temp directory
         run: echo "CONAN_HOME=$RUNNER_TEMP/conan-home" >> "$GITHUB_ENV"
       - name: Restore Conan packages (actions/cache v6.1.0)
@@ -126,6 +130,8 @@ jobs:
     steps:
       - name: Check out the repository (actions/checkout v7.0.1)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - name: Point Conan at the runner temp directory
         run: echo "CONAN_HOME=$RUNNER_TEMP/conan-home" >> "$GITHUB_ENV"
       - name: Restore Conan packages (actions/cache v6.1.0)
@@ -160,6 +166,8 @@ jobs:
     steps:
       - name: Check out the repository (actions/checkout v7.0.1)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - name: Point Conan at the runner temp directory
         run: echo "CONAN_HOME=$RUNNER_TEMP/conan-home" >> "$GITHUB_ENV"
       - name: Restore Conan packages (actions/cache v6.1.0)
