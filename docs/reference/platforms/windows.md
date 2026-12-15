@@ -4,7 +4,7 @@ Targets: `mingw-x86_64-debug` and `mingw-x86_64-release` (cross-compiled from Li
 
 ## Status
 
-- `mingw-x86_64-debug` configures and builds every target except those that need `src/base/time`: llvm-mingw's libc++ has no `std::chrono::time_zone`, so the time module waits for the time zone engine that replaces the chrono backend (ADR 0005). Under Wine, 601 of the 612 registered tests pass; the 11 others are the time, id and log tests and probes that link the time module.
+- `mingw-x86_64-debug` configures and builds every target except those that need `src/base/time`: llvm-mingw's libc++ has no `std::chrono::time_zone`, so the time module waits for the time zone engine that replaces the chrono backend (ADR 0005). Under Wine, 601 of the 615 registered tests pass; the 14 others are the time, id, log and platform-check tests and probes that link the time module. Their names are listed in `.github/expected-failures/mingw-x86_64-debug.txt`, together with the two objects that fail to compile (`src/base/time/chrono-time-zone.cc` and `time-zone.cc`). The CI job fails if the failures differ from that list, in either direction, so P12 empties the list in the same commit that makes the time module build.
 - libc++ in fast hardening mode traps without a message. Under Wine the bounds probe exits with 29, the low byte of `0xC000001D`; natively it is `0xC000001D`, or `0xC0000409` when the MSVC STL fails fast.
 - The MSVC and clang-cl presets and profiles have not been run: there is no Windows host here.
 
