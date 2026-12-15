@@ -17,6 +17,8 @@ nacar_unit_test(NAME base-time-tzif SOURCES base-time-tzif-test.cc ../support/tz
 target_include_directories(nacar-test-base-time-tzif PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_unit_test(NAME base-time-packed-tzdata SOURCES base-time-packed-tzdata-test.cc ../support/tz-bytes.cc DEPENDS nacar::base-time)
 target_include_directories(nacar-test-base-time-packed-tzdata PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+nacar_unit_test(NAME tools-tzpack SOURCES tools-tzpack-test.cc ../support/scratch-directory.cc DEPENDS nacar::tools-tzpack nacar::base-time)
+target_include_directories(nacar-test-tools-tzpack PRIVATE ${PROJECT_SOURCE_DIR}/tools ${PROJECT_SOURCE_DIR}/tests/support)
 if(NACAR_PLATFORM STREQUAL "linux")
   nacar_unit_test(NAME base-time-tz-tree SOURCES base-time-tz-source-tree-test.cc ../support/scratch-directory.cc DEPENDS nacar::base-time)
   target_include_directories(nacar-test-base-time-tz-tree PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)

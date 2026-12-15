@@ -1,0 +1,148 @@
+#include "base/time/packed-tzdata.hxx"
+#include "scratch-directory.hxx"
+#include "tzpack/pack-errors.hxx"
+#include "tzpack/tzpack.hxx"
+
+#include <catch2/catch_test_macros.hpp>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <nacar/base/error/result.hxx>
+#include <string_view>
+#include <vector>
+
+namespace
+{
+using nacar::is;
+using nacar::pack_errors::EMPTY_TREE;
+using nacar::pack_errors::INVALID_VERSION;
+using nacar::pack_errors::INVALID_ZONE_FILE;
+using nacar::pack_errors::INVALID_ZONE_NAME;
+using nacar::pack_errors::UNREADABLE_TREE;
+using nacar::test_support::ScratchDirectory;
+using nacar::test_support::toBytes;
+using nacar::test_support::writeFile;
+using nacar::tz_detail::findZone;
+using nacar::tz_detail::parsePackedTzdata;
+using nacar::tzpack::packZoneTree;
+
+constexpr std::string_view VERSION = "2026f";
+constexpr std::string_view LONDON = "TZif2 London rules";
+constexpr std::string_view NEW_YORK = "TZif2 New York rules";
+constexpr std::size_t HEADER_SIZE = 24;
+constexpr std::size_t INDEX_ENTRY_SIZE = 52;
+constexpr std::size_t VERSION_FIELD_SIZE = 12;
+constexpr std::size_t BYTE_BITS = 8;
+
+std::uint32_t bigEndianAt(const std::vector<std::uint8_t>& bytes,
+                          std::size_t offset)
+{
+  auto value = std::uint32_t{0};
+  for (auto index = std::size_t{0}; index < 4; ++index) {
+    value = (value << BYTE_BITS) | std::uint32_t{bytes[offset + index]};
+  }
+  return value;
+}
+
+void writeZoneTree(const std::filesystem::path& root)
+{
+  writeFile(root / "Europe/London", LONDON);
+  writeFile(root / "America/New_York", NEW_YORK);
+  writeFile(root / "US/Eastern", NEW_YORK);
+}
+}
+
+TEST_CASE("packed tzdata round trips every zone through the packed reader")
+{
+  const auto scratch = ScratchDirectory{};
+  writeZoneTree(scratch.path());
+  const auto packed = packZoneTree(scratch.path(), VERSION);
+  REQUIRE(packed.has_value());
+  const auto tzdata = parsePackedTzdata(*packed);
+  REQUIRE(tzdata.has_value());
+  CHECK(tzdata->zones.size() == 3);
+  const auto london = findZone(*tzdata, "Europe/London");
+  REQUIRE(london.has_value());
+  CHECK(std::vector<std::uint8_t>(london->begin(), london->end()) ==
+        toBytes(LONDON));
+  const auto eastern = findZone(*tzdata, "US/Eastern");
+  REQUIRE(eastern.has_value());
+  CHECK(std::vector<std::uint8_t>(eastern->begin(), eastern->end()) ==
+        toBytes(NEW_YORK));
+  CHECK_FALSE(findZone(*tzdata, "Europe/Paris").has_value());
+}
+
+TEST_CASE("packed tzdata header records the version and the offsets")
+{
+  const auto scratch = ScratchDirectory{};
+  writeZoneTree(scratch.path());
+  const auto packed = packZoneTree(scratch.path(), VERSION);
+  REQUIRE(packed.has_value());
+  const auto& bytes = *packed;
+  auto version = toBytes("tzdata2026f");
+  version.resize(VERSION_FIELD_SIZE, 0);
+  CHECK(std::vector<std::uint8_t>(bytes.begin(),
+                                  bytes.begin() + VERSION_FIELD_SIZE) ==
+        version);
+  CHECK(bigEndianAt(bytes, 12) == HEADER_SIZE);
+  CHECK(bigEndianAt(bytes, 16) == HEADER_SIZE + 3 * INDEX_ENTRY_SIZE);
+  CHECK(bigEndianAt(bytes, 20) == bytes.size());
+}
+
+TEST_CASE("packed tzdata stores identical zone contents once")
+{
+  const auto scratch = ScratchDirectory{};
+  writeZoneTree(scratch.path());
+  const auto packed = packZoneTree(scratch.path(), VERSION);
+  REQUIRE(packed.has_value());
+  CHECK(packed->size() ==
+        HEADER_SIZE + 3 * INDEX_ENTRY_SIZE + LONDON.size() + NEW_YORK.size());
+}
+
+TEST_CASE("an empty zone tree is rejected")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto packed = packZoneTree(scratch.path(), VERSION);
+  REQUIRE_FALSE(packed.has_value());
+  CHECK(is(packed.error(), EMPTY_TREE));
+}
+
+TEST_CASE("a file without the TZif magic is rejected")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "Europe/London", "NOPE rules");
+  const auto packed = packZoneTree(scratch.path(), VERSION);
+  REQUIRE_FALSE(packed.has_value());
+  CHECK(is(packed.error(), INVALID_ZONE_FILE));
+}
+
+TEST_CASE("a file whose path is not a valid zone name is rejected")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "Europe/Bad Name", LONDON);
+  const auto packed = packZoneTree(scratch.path(), VERSION);
+  REQUIRE_FALSE(packed.has_value());
+  CHECK(is(packed.error(), INVALID_ZONE_NAME));
+}
+
+TEST_CASE("a version that does not fit the header field is rejected")
+{
+  const auto scratch = ScratchDirectory{};
+  writeZoneTree(scratch.path());
+  for (const auto version :
+       {std::string_view{""}, std::string_view{"2026F"},
+        std::string_view{"123456"}, std::string_view{"20 26"},
+        std::string_view{"2026-f"}}) {
+    const auto packed = packZoneTree(scratch.path(), version);
+    REQUIRE_FALSE(packed.has_value());
+    CHECK(is(packed.error(), INVALID_VERSION));
+  }
+}
+
+TEST_CASE("a zone tree that does not exist is reported")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto packed = packZoneTree(scratch.path() / "missing", VERSION);
+  REQUIRE_FALSE(packed.has_value());
+  CHECK(is(packed.error(), UNREADABLE_TREE));
+}
