@@ -35,7 +35,7 @@ if(NOT "${NACAR_EXPECTED}" STREQUAL "${NACAR_EXPORTED}")
   message(FATAL_ERROR "exported symbols of ${LIBRARY} differ from ${SYMBOLS}\n"
     "expected: ${NACAR_EXPECTED}\nexported: ${NACAR_EXPORTED}")
 endif()
-file(GLOB NACAR_DECLARATION_FILES
+file(GLOB_RECURSE NACAR_DECLARATION_FILES
   "${SOURCE_ROOT}/include/nacar/*.h"
   "${SOURCE_ROOT}/include/nacar/*.hxx"
   "${SOURCE_ROOT}/src/capi/*.cc")

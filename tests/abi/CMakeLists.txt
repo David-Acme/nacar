@@ -16,10 +16,10 @@ nacar_apply_release(nacar-abi-c-test)
 
 add_test(NAME abi-c COMMAND nacar-abi-c-test)
 
-include(${PROJECT_SOURCE_DIR}/cmake/nacar-export-list.cmake)
-nacar_export_format(NACAR_EXPORT_FORMAT)
-if(NACAR_EXPORT_FORMAT STREQUAL "pe")
+if(NACAR_OBJECT_FORMAT STREQUAL "pe")
   find_program(NACAR_EXPORT_TOOL NAMES llvm-readobj REQUIRED)
+elseif(CMAKE_NM)
+  set(NACAR_EXPORT_TOOL ${CMAKE_NM})
 else()
   find_program(NACAR_EXPORT_TOOL NAMES nm llvm-nm REQUIRED)
 endif()
@@ -27,7 +27,7 @@ add_test(NAME abi-symbols
   COMMAND ${CMAKE_COMMAND}
   -DLIBRARY=$<TARGET_FILE:nacar_runtime>
   -DSYMBOLS=${PROJECT_SOURCE_DIR}/abi/nacar.symbols
-  -DFORMAT=${NACAR_EXPORT_FORMAT}
+  -DFORMAT=${NACAR_OBJECT_FORMAT}
   -DTOOL=${NACAR_EXPORT_TOOL}
   -DSOURCE_ROOT=${PROJECT_SOURCE_DIR}
   -P ${PROJECT_SOURCE_DIR}/cmake/nacar-check-abi.cmake)
