@@ -1,8 +1,11 @@
 #include "base/time/tz-source.hxx"
 
+#include <chrono>
 #include <cstdio>
 #include <nacar/base/error/error-definition.hxx>
+#include <nacar/base/time/instant.hxx>
 #include <nacar/base/time/time-errors.hxx>
+#include <nacar/base/time/time-zone.hxx>
 #include <string>
 #include <string_view>
 
@@ -10,11 +13,28 @@ namespace
 {
 constexpr std::string_view EXPECTED_ZONE = "Asia/Tokyo";
 constexpr std::string_view EMPTY_TZ_ZONE = "UTC";
+constexpr std::string_view TOKYO_INSTANT = "2026-06-15T00:00:00Z";
+constexpr std::string_view UTC_FALLBACK = "UTC fallback\n";
 
 void report(const std::string& line)
 {
   static_cast<void>(std::fwrite(line.data(), 1, line.size(), stdout));
   static_cast<void>(std::fwrite(line.data(), 1, line.size(), stderr));
+}
+
+bool isUtcEverywhere(const nacar::TimeZone& zone)
+{
+  if (zone.name() != "UTC") {
+    return false;
+  }
+  for (const auto* text : {"1883-11-18T12:00:00Z", "2026-06-15T00:00:00Z",
+                           "9999-12-31T23:59:59Z"}) {
+    const auto instant = nacar::parseInstant(text);
+    if (!instant || zone.offsetAt(*instant) != std::chrono::minutes{0}) {
+      return false;
+    }
+  }
+  return true;
 }
 }
 
@@ -50,6 +70,43 @@ int main(int argc, char* const* argv)
       return 1;
     }
     report(*zone + "\n");
+    return 0;
+  }
+  if (scenario == "system-zone-set") {
+    const auto zone = nacar::findSystemTimeZone();
+    const auto instant = nacar::parseInstant(TOKYO_INSTANT);
+    if (!zone || !instant || (*zone)->name() != EXPECTED_ZONE ||
+        &nacar::systemTimeZone() != *zone ||
+        (*zone)->offsetAt(*instant) != std::chrono::minutes{540}) {
+      return 1;
+    }
+    report(std::string{EXPECTED_ZONE} + " +09:00\n");
+    return 0;
+  }
+  if (scenario == "system-zone-unset") {
+    const auto zone = nacar::findSystemTimeZone();
+    const auto& system = nacar::systemTimeZone();
+    if (zone) {
+      if (&system != *zone) {
+        return 1;
+      }
+      report(std::string{system.name()} + "\n");
+      return 0;
+    }
+    if (!isUtcEverywhere(system)) {
+      return 1;
+    }
+    report(std::string{UTC_FALLBACK});
+    return 0;
+  }
+  if (scenario == "system-zone-invalid") {
+    const auto zone = nacar::findSystemTimeZone();
+    if (zone ||
+        !nacar::is(zone.error(), nacar::time_errors::UNKNOWN_TIME_ZONE) ||
+        !isUtcEverywhere(nacar::systemTimeZone())) {
+      return 1;
+    }
+    report(std::string{UTC_FALLBACK});
     return 0;
   }
   return 2;
