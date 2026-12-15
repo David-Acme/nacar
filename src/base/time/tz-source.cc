@@ -18,6 +18,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <tl/expected.hpp>
 #include <vector>
 
@@ -98,6 +99,48 @@ readZoneFile(const std::filesystem::path& file)
   const auto contents = std::string{std::istreambuf_iterator<char>{stream},
                                     std::istreambuf_iterator<char>{}};
   return std::vector<std::uint8_t>(contents.begin(), contents.end());
+}
+
+namespace
+{
+bool hasEntryNamed(const std::filesystem::path& directory,
+                   std::string_view name)
+{
+  auto error = std::error_code{};
+  auto entries = std::filesystem::directory_iterator{directory, error};
+  const auto end = std::filesystem::directory_iterator{};
+  while (!error && entries != end) {
+    if (entries->path().filename().string() == name) {
+      return true;
+    }
+    entries.increment(error);
+  }
+  return false;
+}
+}
+
+std::optional<std::filesystem::path>
+exactZoneFile(const std::filesystem::path& zoneinfo, std::string_view ianaName)
+{
+  auto directory = zoneinfo;
+  auto remaining = ianaName;
+  while (true) {
+    const auto slash = remaining.find('/');
+    const auto component = remaining.substr(0, slash);
+    if (!hasEntryNamed(directory, component)) {
+      return std::nullopt;
+    }
+    directory /= component;
+    if (slash == std::string_view::npos) {
+      break;
+    }
+    remaining.remove_prefix(slash + 1);
+  }
+  auto error = std::error_code{};
+  if (!std::filesystem::is_regular_file(directory, error)) {
+    return std::nullopt;
+  }
+  return directory;
 }
 
 std::optional<std::string_view> ianaZoneForWindowsKey(std::string_view key)

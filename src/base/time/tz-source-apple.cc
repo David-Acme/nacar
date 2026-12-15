@@ -8,7 +8,6 @@
 #include <nacar/base/time/time-errors.hxx>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <vector>
 
 namespace nacar::tz_detail
@@ -51,12 +50,10 @@ Result<std::string> currentZoneName()
 Result<std::vector<std::uint8_t>>
 systemZoneData(const ZoneEnvironment& environment, std::string_view ianaName)
 {
-  auto error = std::error_code{};
   for (const auto directory : SYSTEM_ZONEINFO) {
-    const auto file =
-        environment.root / directory / std::filesystem::path{ianaName};
-    if (std::filesystem::is_regular_file(file, error)) {
-      return readZoneFile(file);
+    if (const auto file =
+            exactZoneFile(environment.root / directory, ianaName)) {
+      return readZoneFile(*file);
     }
   }
   return zoneDataFromTzdata(bundledTzdata(), ianaName);

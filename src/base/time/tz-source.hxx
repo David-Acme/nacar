@@ -28,6 +28,8 @@ Result<std::string> validatedZoneName(std::string_view name);
 Result<std::string> zoneNameFromTz(std::string_view tz);
 Result<std::vector<std::uint8_t>>
 readZoneFile(const std::filesystem::path& file);
+std::optional<std::filesystem::path>
+exactZoneFile(const std::filesystem::path& zoneinfo, std::string_view ianaName);
 Result<std::vector<std::uint8_t>>
 zoneDataFromTzdata(std::span<const std::uint8_t> tzdata,
                    std::string_view ianaName);

@@ -20,6 +20,7 @@ using nacar::test_support::writeFile;
 using nacar::time_errors::TZDATA_UNAVAILABLE;
 using nacar::time_errors::UNKNOWN_TIME_ZONE;
 using nacar::tz_detail::currentZoneNameIn;
+using nacar::tz_detail::exactZoneFile;
 using nacar::tz_detail::systemZoneData;
 using nacar::tz_detail::ZoneEnvironment;
 
@@ -166,4 +167,42 @@ TEST_CASE("system zone data reports an unreadable zone file")
   const auto data = systemZoneData({.root = scratch.path()}, "Europe/London");
   REQUIRE_FALSE(data.has_value());
   CHECK(is(data.error(), TZDATA_UNAVAILABLE));
+}
+
+TEST_CASE("exact zone file returns the path whose spelling matches the name")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / ZONEINFO / "Europe/London", LONDON_DATA);
+  const auto file = exactZoneFile(scratch.path() / ZONEINFO, "Europe/London");
+  REQUIRE(file.has_value());
+  CHECK(*file == scratch.path() / ZONEINFO / "Europe/London");
+}
+
+TEST_CASE("exact zone file rejects a name whose spelling differs from the file")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / ZONEINFO / "Europe/London", LONDON_DATA);
+  for (const auto name :
+       {std::string_view{"europe/london"}, std::string_view{"Europe/london"},
+        std::string_view{"EUROPE/LONDON"}, std::string_view{"Europe/LONDON"}}) {
+    CHECK_FALSE(exactZoneFile(scratch.path() / ZONEINFO, name).has_value());
+  }
+}
+
+TEST_CASE("exact zone file follows a link and rejects directories and misses")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto zoneinfo = scratch.path() / ZONEINFO;
+  writeFile(zoneinfo / "America/New_York", LONDON_DATA);
+  auto error = std::error_code{};
+  std::filesystem::create_directories(zoneinfo / "US", error);
+  std::filesystem::create_symlink("../America/New_York",
+                                  zoneinfo / "US/Eastern", error);
+  CHECK(exactZoneFile(zoneinfo, "US/Eastern").has_value());
+  CHECK_FALSE(exactZoneFile(zoneinfo, "America").has_value());
+  CHECK_FALSE(exactZoneFile(zoneinfo, "America/Chicago").has_value());
+  CHECK_FALSE(exactZoneFile(zoneinfo, "America/New_York/x").has_value());
+  CHECK_FALSE(exactZoneFile(zoneinfo, "America/").has_value());
+  CHECK_FALSE(
+      exactZoneFile(scratch.path() / "absent", "America/New_York").has_value());
 }
