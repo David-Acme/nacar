@@ -28,8 +28,7 @@ Result<LineColumn> LineIndex::lineColumnOf(std::uint32_t offset) const
     return fail(syntax_errors::OFFSET_OUT_OF_RANGE,
                 "offset " + std::to_string(offset) + " is past the end");
   }
-  const auto next =
-      std::upper_bound(lineStarts_.begin(), lineStarts_.end(), offset);
+  const auto next = std::ranges::upper_bound(lineStarts_, offset);
   const auto lineIndex =
       static_cast<std::uint32_t>(next - lineStarts_.begin()) - 1;
   auto position = static_cast<std::size_t>(lineStarts_[lineIndex]);

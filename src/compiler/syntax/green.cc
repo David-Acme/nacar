@@ -76,7 +76,7 @@ std::uint32_t lengthOf(const GreenElement& element)
 GreenToken::GreenToken(std::uint64_t id, TokenParams params)
     : id_{id}, kind_{params.kind}, text_{std::move(params.text)},
       leadingTrivia_{std::move(params.leadingTrivia)},
-      unitLength_{params.unitLength}, triviaLength_{0}
+      unitLength_{params.unitLength}
 {
   for (const auto& trivia : leadingTrivia_) {
     triviaLength_ += static_cast<std::uint32_t>(trivia.text.size());
@@ -120,7 +120,7 @@ std::uint32_t GreenToken::fullLength() const
 
 GreenNode::GreenNode(std::uint64_t id, NodeKind kind,
                      std::vector<GreenElement> children)
-    : id_{id}, kind_{kind}, textLength_{0}, children_{std::move(children)}
+    : id_{id}, kind_{kind}, children_{std::move(children)}
 {
   for (const auto& child : children_) {
     textLength_ += lengthOf(child);

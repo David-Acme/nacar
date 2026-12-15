@@ -1,8 +1,8 @@
 #include "compiler/syntax/lexer.hxx"
 
 #include "compiler/syntax/syntax-errors.hxx"
+#include "compiler/syntax/token-kind.hxx"
 
-#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>

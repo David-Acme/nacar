@@ -35,19 +35,23 @@ std::uint32_t lengthOf(const GreenElement& element)
   return std::get<const GreenToken*>(element)->fullLength();
 }
 
-void appendFullText(const GreenElement& element, std::string& out)
+void appendFullText(const GreenElement& root, std::string& out)
 {
-  if (const auto* node = std::get_if<const GreenNode*>(&element)) {
-    for (const auto& child : (*node)->children()) {
-      appendFullText(child, out);
+  auto pending = std::vector<GreenElement>{root};
+  while (!pending.empty()) {
+    const auto element = pending.back();
+    pending.pop_back();
+    if (const auto* node = std::get_if<const GreenNode*>(&element)) {
+      const auto& children = (*node)->children();
+      pending.insert(pending.end(), children.rbegin(), children.rend());
+      continue;
     }
-    return;
+    const auto* token = std::get<const GreenToken*>(element);
+    for (const auto& trivia : token->leadingTrivia()) {
+      out.append(trivia.text);
+    }
+    out.append(token->text());
   }
-  const auto* token = std::get<const GreenToken*>(element);
-  for (const auto& trivia : token->leadingTrivia()) {
-    out.append(trivia.text);
-  }
-  out.append(token->text());
 }
 }
 

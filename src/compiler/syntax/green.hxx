@@ -49,7 +49,7 @@ private:
   std::string text_;
   std::vector<GreenTrivia> leadingTrivia_;
   std::uint32_t unitLength_;
-  std::uint32_t triviaLength_;
+  std::uint32_t triviaLength_ = 0;
 };
 
 class GreenNode
@@ -66,7 +66,7 @@ public:
 private:
   std::uint64_t id_;
   NodeKind kind_;
-  std::uint32_t textLength_;
+  std::uint32_t textLength_ = 0;
   std::vector<GreenElement> children_;
 };
 
