@@ -160,7 +160,7 @@ TEST_CASE("Money allocate reports a weight sum above int64 as overflow")
   const auto parts = split(100, std::array<std::int64_t, 2>{MAX_INT64, 1});
 
   REQUIRE(!parts.has_value());
-  CHECK(nacar::is(parts.error(), nacar::money_errors::OVERFLOW));
+  CHECK(nacar::is(parts.error(), nacar::money_errors::ARITHMETIC_OVERFLOW));
 }
 
 TEST_CASE(
@@ -176,7 +176,7 @@ TEST_CASE("Money allocate reports two maximum weights as overflow")
       split(100, std::array<std::int64_t, 2>{MAX_INT64, MAX_INT64});
 
   REQUIRE(!parts.has_value());
-  CHECK(nacar::is(parts.error(), nacar::money_errors::OVERFLOW));
+  CHECK(nacar::is(parts.error(), nacar::money_errors::ARITHMETIC_OVERFLOW));
 }
 
 TEST_CASE("Money allocate reports a negative weight before a sum overflow")

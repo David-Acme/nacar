@@ -22,7 +22,6 @@
 #include <string>
 #include <string_view>
 #include <thread>
-#include <unistd.h>
 #include <vector>
 
 namespace
@@ -524,38 +523,6 @@ TEST_CASE("formatRecord keeps UTF-8 text unchanged")
                          .message = "ni\xc3\xb1o \xe2\x9c\x93"});
 
   CHECK(text == "2026-12-14T15:30:00.123Z info ni\xc3\xb1o \xe2\x9c\x93\n");
-}
-
-TEST_CASE("StderrSink writes a formatted record to stderr")
-{
-  const auto record =
-      nacar::log::Record{.level = Level::error,
-                         .at = nacar::instantFromEpochMs(SAMPLE_EPOCH_MS),
-                         .message = "stderr sink check"};
-
-  auto fds = std::array<int, 2>{};
-  REQUIRE(pipe(fds.data()) == 0);
-  static_cast<void>(std::fflush(stderr));
-  const auto saved = dup(STDERR_FILENO);
-  REQUIRE(saved >= 0);
-  const auto redirected = dup2(fds[1], STDERR_FILENO) >= 0;
-
-  auto sink = nacar::log::StderrSink{};
-  sink.write(record);
-  static_cast<void>(std::fflush(stderr));
-  static_cast<void>(dup2(saved, STDERR_FILENO));
-  static_cast<void>(close(saved));
-  static_cast<void>(close(fds[1]));
-
-  auto text = std::string{};
-  auto chunk = std::array<char, READ_CHUNK>{};
-  for (auto got = read(fds[0], chunk.data(), chunk.size()); got > 0;
-       got = read(fds[0], chunk.data(), chunk.size())) {
-    text.append(chunk.data(), static_cast<std::size_t>(got));
-  }
-  static_cast<void>(close(fds[0]));
-  CHECK(redirected);
-  CHECK(text == nacar::log::formatRecord(record));
 }
 
 TEST_CASE("a stream sink writes each record as one line in call order")

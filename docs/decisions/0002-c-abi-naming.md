@@ -77,16 +77,24 @@ which symbols leave the shared library.
 
 - The library is built with `-fvisibility=hidden` and
   `-fvisibility-inlines-hidden`. `NACAR_API` marks the four exported functions.
-- `abi/nacar-linux.map` is a linker version script that exports only `nacar_*`.
-  It is needed because libstdc++ puts `namespace std` under default visibility
+- `abi/nacar.symbols` is the sorted list of exports, and the only one.
+  `cmake/nacar-export-list.cmake` generates the linker input from it per
+  object format (amended by ADR 0004): an exact version script on ELF
+  (`global:` the listed names, `local: *`), an `-exported_symbols_list` on
+  Mach-O, and nothing on PE, where `__declspec(dllexport)` on `NACAR_API`
+  selects the exports. The version script is needed because libstdc++ puts
+  `namespace std` under default visibility
   (see https://www.mail-archive.com/gcc-bugs@gcc.gnu.org/msg842137.html), so
   out-of-line `std::__sv_check` and `std::min<unsigned long>` appeared as weak
   default-visibility symbols in the clang debug build, but not in the GCC build.
   An exported `std::` symbol could interpose the host application's own copy.
-- The map is Linux-only. On another platform CMake stops with `FATAL_ERROR`,
-  as it does for missing platform files.
-- `abi/nacar.symbols` is the sorted list of exports. The `abi-symbols` ctest
-  compares it with `nm -D --defined-only` of the built library.
+- The `abi-symbols` ctest reads the built library (`nm -D --defined-only` on
+  ELF, `nm -gU` on Mach-O, `llvm-readobj --coff-exports` on PE) and compares
+  the exports with the list; on Mach-O it compares only the `nacar_` names,
+  because the linker tools available outside macOS do not hide unlisted
+  symbols. It also compares the list with every `NACAR_API` declaration under
+  `include/nacar` and `src/capi`, since an exact export list hides a declared
+  function that is missing from it.
 
 ### Naming tuned in clang-tidy
 
