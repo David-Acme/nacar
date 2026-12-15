@@ -217,7 +217,7 @@ jobs:
         shell: pwsh
         run: |
           cmake --preset ${{ matrix.preset }}
-          cmake --build --preset ${{ matrix.preset }} --parallel 4
+          cmake --build --preset ${{ matrix.preset }} --parallel 4 -- -k 0
       - name: Run the tests (a test that shows a CRT dialog is killed after 600 seconds)
         timeout-minutes: 60
         shell: pwsh
@@ -267,7 +267,7 @@ jobs:
         timeout-minutes: 90
         run: |
           cmake --preset ${{ matrix.preset }}
-          cmake --build --preset ${{ matrix.preset }} --parallel 4
+          cmake --build --preset ${{ matrix.preset }} --parallel 4 -- -k 0
       - name: Run the tests
         timeout-minutes: 60
         run: ctest --preset ${{ matrix.preset }} --parallel 4 --timeout 600
@@ -308,7 +308,7 @@ jobs:
         timeout-minutes: 90
         run: |
           cmake --preset ios-simulator-debug
-          cmake --build --preset ios-simulator-debug --parallel 4
+          cmake --build --preset ios-simulator-debug --parallel 4 -- -k 0
       - name: Boot an iPhone 16 simulator on the newest iOS runtime
         run: |
           runtime=$(xcrun simctl list -j runtimes | jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable == true)] | last | .identifier')
@@ -356,4 +356,4 @@ jobs:
         timeout-minutes: 90
         run: |
           cmake --preset ios-arm64-release
-          cmake --build --preset ios-arm64-release --parallel 4
+          cmake --build --preset ios-arm64-release --parallel 4 -- -k 0

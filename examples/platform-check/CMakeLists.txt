@@ -13,11 +13,7 @@ target_compile_definitions(nacar-platform-check PRIVATE
   NACAR_PLATFORM_CHECK_STANDARD_LIBRARY="${NACAR_PLATFORM_CHECK_STANDARD_LIBRARY}")
 target_link_libraries(nacar-platform-check PRIVATE
   nacar::runtime nacar::base-id nacar::base-time fmt::fmt)
-if(MSVC)
-  target_compile_options(nacar-platform-check PRIVATE /EHs-c- /GR-)
-else()
-  target_compile_options(nacar-platform-check PRIVATE -fno-exceptions -fno-rtti)
-endif()
+nacar_apply_no_exceptions(nacar-platform-check)
 set_target_properties(nacar-platform-check PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
 nacar_apply_platform(nacar-platform-check)
 nacar_apply_warnings(nacar-platform-check)
