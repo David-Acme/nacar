@@ -23,10 +23,10 @@ The runner accepts only a marker that carries this run's nonce at the end of the
 
 - Directory arguments are not pushed. The tree gates and the format check in `tests/gates` read the source tree, so they register only for native builds; the host build runs them.
 - A helper script (`cmake -P`) that runs a target binary must run it through the target's `CROSSCOMPILING_EMULATOR`, as `nacar-check-probe.cmake` and `nacar-hardening-check.cmake` do. libc++ in fast hardening mode traps without a message, so the bounds probe reports 132 (SIGILL) on x86_64 and 133 (SIGTRAP) on arm64 through this runner.
-- `std::chrono::time_zone` does not exist in the NDK's libc++, so `src/base/time` does not build for Android until the time zone engine replaces the chrono backend (ADR 0005).
+- `std::chrono::time_zone` does not exist in the NDK's libc++. `TimeZone` does not need it: it reads zones with nacar's TZif engine from the packed tzdata file (ADR 0005).
 - Only the x86_64 emulator has been run. The arm64 preset is build-only here.
 
 ## CI coverage
 
 - `android-x86_64-debug` builds, and its tests run on an API 35 emulator (`android-emulator` job of `.github/workflows/platforms.yml`).
-- `android-arm64-release` and `android-x86_64-release` are built in the `android-build` job, with no emulator and no tests. Their failing objects are compared with `.github/expected-failures/<preset>.txt`. Both lists name the two `src/base/time` objects that fail for the reason above, so the targets that depend on `nacar_base_time` are not linked. Every other object compiles without warnings. Both release builds were run locally with that result. The build shows that the code compiles for arm64; it does not run anything on arm64, so no arm64 test runs in CI.
+- `android-arm64-release` and `android-x86_64-release` are built in the `android-build` job, with no emulator and no tests. Their failing objects are compared with `.github/expected-failures/<preset>.txt`; both lists are empty, so every object must compile and every target must link. The build shows that the code compiles and links for arm64; it does not run anything on arm64, so no arm64 test runs in CI.
