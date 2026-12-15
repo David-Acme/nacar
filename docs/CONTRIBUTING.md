@@ -27,6 +27,7 @@ A change must pass the gates and the lint checks that CI runs (see `.github/work
 - `nacar-gate comments`, `nacar-gate banned`, `nacar-gate layout` and `nacar-gate log-content` on the repository. The log content gate is described in [the log content gate reference](reference/gates/log-content.md).
 - The clang-format check: `cmake -DCLANG_FORMAT="$(command -v clang-format)" -DROOT="$PWD" -P cmake/nacar-check-format.cmake`.
 - clang-tidy: `cmake --preset clang-debug && cmake --build --preset clang-debug --target tidy`.
+- The coverage gate, which checks the line and branch thresholds of the core: see [the coverage gate reference](reference/gates/coverage.md).
 - The fuzz targets, when a change touches a parser: `cmake --preset fuzz && cmake --build --preset fuzz --target nacar-fuzz && ctest --preset fuzz -L fuzz`. CI runs them for 60 seconds each on every pull request and for an hour each every night; see [fuzzing.md](reference/fuzzing.md).
 
 ## Tests
