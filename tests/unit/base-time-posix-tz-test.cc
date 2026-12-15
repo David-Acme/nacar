@@ -559,3 +559,71 @@ TEST_CASE("an end on December 31 local time after the UTC new year keeps "
   CHECK(firstStandard.utcOffsetSeconds == -11 * 3600);
   CHECK_FALSE(firstStandard.isDst);
 }
+
+TEST_CASE("transition dates in January and December are accepted")
+{
+  checkChanges("EST5EDT,M1.1.0,M11.1.0", {{.at = "2024-01-07T07:00:00Z",
+                                           .before = NEW_YORK_STANDARD,
+                                           .after = NEW_YORK_DAYLIGHT,
+                                           .afterIsDst = true}});
+  checkChanges("EST5EDT,M3.2.0,M12.1.0", {{.at = "2024-12-01T06:00:00Z",
+                                           .before = NEW_YORK_DAYLIGHT,
+                                           .after = NEW_YORK_STANDARD,
+                                           .afterIsDst = false}});
+}
+
+TEST_CASE("Julian day 1 is the first day of the year in a transition")
+{
+  checkChanges("EST5EDT,J1/2,J300/2", {{.at = "2024-01-01T07:00:00Z",
+                                        .before = NEW_YORK_STANDARD,
+                                        .after = NEW_YORK_DAYLIGHT,
+                                        .afterIsDst = true}});
+}
+
+TEST_CASE("offsets with zero minutes or zero seconds are accepted")
+{
+  CHECK(ruleOf("EST5:00").standardUtcOffsetSeconds == NEW_YORK_STANDARD);
+  CHECK(ruleOf("EST5:30:00").standardUtcOffsetSeconds == -19800);
+}
+
+TEST_CASE("unquoted names accept lowercase a and z and reject a backtick or "
+          "an at sign")
+{
+  CHECK(ruleOf("abc5").standardUtcOffsetSeconds == NEW_YORK_STANDARD);
+  CHECK(ruleOf("zaz5").standardUtcOffsetSeconds == NEW_YORK_STANDARD);
+  checkRejected("ABC`5");
+  checkRejected("ABC@5");
+}
+
+TEST_CASE("parsePosixTz requires a daylight name and a comma before the rule")
+{
+  checkRejected("EST5,M3.2.0,M11.1.0");
+  checkRejected("EST5EDT4M3.2.0,M11.1.0");
+}
+
+TEST_CASE("nextTransition finds a change that falls in early January from the "
+          "last days of the year before")
+{
+  checkChanges("EST5EDT,J365/23,M3.2.0", {{.at = "2025-01-01T04:00:00Z",
+                                           .before = NEW_YORK_STANDARD,
+                                           .after = NEW_YORK_DAYLIGHT,
+                                           .afterIsDst = true}});
+}
+
+TEST_CASE("nextTransition returns a change at the largest 64-bit instant")
+{
+  const auto rule = ruleOf("EST5EDT,338/10:30:07,M11.1.0");
+  const auto largest = std::numeric_limits<std::int64_t>::max();
+  CHECK(sameOffset(offsetAt(rule, largest - 3600),
+                   ZoneOffset{NEW_YORK_STANDARD, false}));
+  CHECK(
+      sameOffset(offsetAt(rule, largest), ZoneOffset{NEW_YORK_DAYLIGHT, true}));
+  CHECK(nextTransition(rule, largest - 3600) == largest);
+}
+
+TEST_CASE("a quoted name must be closed and hold only the allowed characters")
+{
+  CHECK(ruleOf("<+5-6>5").standardUtcOffsetSeconds == NEW_YORK_STANDARD);
+  checkRejected("<5");
+  checkRejected("<5<EST>5");
+}
