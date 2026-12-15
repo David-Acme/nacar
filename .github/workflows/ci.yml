@@ -146,7 +146,7 @@ jobs:
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
               conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
-              cmake --preset debug
+              cmake --preset debug -DNACAR_TEST_TZ=random
               cmake --build --preset debug --parallel 4
               ctest --preset debug --parallel 4 -E ^format$
             '
@@ -190,7 +190,7 @@ jobs:
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
               conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
-              cmake --preset "$PRESET"
+              cmake --preset "$PRESET" -DNACAR_TEST_TZ=random
               cmake --build --preset "$PRESET" --parallel 4
               ctest --preset "$PRESET" --parallel 4 -E ^format$
             '
