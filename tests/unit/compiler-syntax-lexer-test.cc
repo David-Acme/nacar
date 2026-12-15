@@ -2,12 +2,12 @@
 #include "compiler/syntax/syntax-errors.hxx"
 #include "compiler/syntax/token-kind.hxx"
 
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
 #include <nacar/base/error/error-definition.hxx>
-#include <nacar/base/error/result.hxx>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -16,8 +16,6 @@
 namespace
 {
 using nacar::ErrorDefinition;
-using nacar::syntax::Diagnostic;
-using nacar::syntax::Lexeme;
 using nacar::syntax::LexOutput;
 using nacar::syntax::TokenKind;
 
@@ -82,9 +80,12 @@ void requireDiagnostics(const LexOutput& output,
 void requireSingleToken(std::string_view source, TokenKind kind)
 {
   const auto output = lexed(source);
-  requireLexemes(output, {{kind, 0, static_cast<std::uint32_t>(source.size())},
-                          {TokenKind::eof,
-                           static_cast<std::uint32_t>(source.size()), 0}});
+  requireLexemes(output, {{.kind = kind,
+                           .begin = 0,
+                           .length = static_cast<std::uint32_t>(source.size())},
+                          {.kind = TokenKind::eof,
+                           .begin = static_cast<std::uint32_t>(source.size()),
+                           .length = 0}});
   CHECK(output.diagnostics.empty());
 }
 }
@@ -92,7 +93,7 @@ void requireSingleToken(std::string_view source, TokenKind kind)
 TEST_CASE("an empty source lexes to one end of file token")
 {
   const auto output = lexed("");
-  requireLexemes(output, {{TokenKind::eof, 0, 0}});
+  requireLexemes(output, {{.kind = TokenKind::eof, .begin = 0, .length = 0}});
   CHECK(output.diagnostics.empty());
 }
 
@@ -153,11 +154,14 @@ TEST_CASE(
 {
   const auto source = std::string{"caf\xC3\xA9"};
   const auto output = lexed(source);
-  requireLexemes(output, {{TokenKind::identifier, 0, 3},
-                          {TokenKind::error, 3, 2},
-                          {TokenKind::eof, 5, 0}});
+  requireLexemes(output,
+                 {{.kind = TokenKind::identifier, .begin = 0, .length = 3},
+                  {.kind = TokenKind::error, .begin = 3, .length = 2},
+                  {.kind = TokenKind::eof, .begin = 5, .length = 0}});
   requireDiagnostics(output,
-                     {{&nacar::syntax_errors::UNEXPECTED_CHARACTER, 3, 2}});
+                     {{.code = &nacar::syntax_errors::UNEXPECTED_CHARACTER,
+                       .begin = 3,
+                       .length = 2}});
 }
 
 TEST_CASE("integers and decimals are separate token kinds")
@@ -170,12 +174,14 @@ TEST_CASE("integers and decimals are separate token kinds")
 
 TEST_CASE("a decimal point without digits after it is a dot")
 {
-  requireLexemes(lexed("1."), {{TokenKind::integer, 0, 1},
-                               {TokenKind::dot, 1, 1},
-                               {TokenKind::eof, 2, 0}});
-  requireLexemes(lexed(".5"), {{TokenKind::dot, 0, 1},
-                               {TokenKind::integer, 1, 1},
-                               {TokenKind::eof, 2, 0}});
+  requireLexemes(lexed("1."),
+                 {{.kind = TokenKind::integer, .begin = 0, .length = 1},
+                  {.kind = TokenKind::dot, .begin = 1, .length = 1},
+                  {.kind = TokenKind::eof, .begin = 2, .length = 0}});
+  requireLexemes(lexed(".5"),
+                 {{.kind = TokenKind::dot, .begin = 0, .length = 1},
+                  {.kind = TokenKind::integer, .begin = 1, .length = 1},
+                  {.kind = TokenKind::eof, .begin = 2, .length = 0}});
 }
 
 TEST_CASE("a number glued to letters is one number with unit token")
@@ -212,16 +218,17 @@ TEST_CASE("a unit may start with an underscore and contain digits")
 
 TEST_CASE("a number followed by a dot and a name is not a unit")
 {
-  requireLexemes(lexed("12.px"), {{TokenKind::integer, 0, 2},
-                                  {TokenKind::dot, 2, 1},
-                                  {TokenKind::identifier, 3, 2},
-                                  {TokenKind::eof, 5, 0}});
+  requireLexemes(lexed("12.px"),
+                 {{.kind = TokenKind::integer, .begin = 0, .length = 2},
+                  {.kind = TokenKind::dot, .begin = 2, .length = 1},
+                  {.kind = TokenKind::identifier, .begin = 3, .length = 2},
+                  {.kind = TokenKind::eof, .begin = 5, .length = 0}});
 }
 
 TEST_CASE("a string with escaped quotes and backslashes is one string token")
 {
-  requireSingleToken("\"a\\\"b\\\\c\"", TokenKind::string);
-  requireSingleToken("\"\"", TokenKind::string);
+  requireSingleToken(R"("a\"b\\c")", TokenKind::string);
+  requireSingleToken(R"("")", TokenKind::string);
 }
 
 TEST_CASE("a string may hold any valid UTF-8 text")
@@ -232,54 +239,71 @@ TEST_CASE("a string may hold any valid UTF-8 text")
 TEST_CASE(
     "an unknown escape is an error token with a diagnostic at the backslash")
 {
-  const auto output = lexed("\"a\\nb\"");
-  requireLexemes(output, {{TokenKind::error, 0, 6}, {TokenKind::eof, 6, 0}});
-  requireDiagnostics(output, {{&nacar::syntax_errors::INVALID_ESCAPE, 2, 1}});
+  const auto output = lexed(R"("a\nb")");
+  requireLexemes(output, {{.kind = TokenKind::error, .begin = 0, .length = 6},
+                          {.kind = TokenKind::eof, .begin = 6, .length = 0}});
+  requireDiagnostics(output, {{.code = &nacar::syntax_errors::INVALID_ESCAPE,
+                               .begin = 2,
+                               .length = 1}});
 }
 
 TEST_CASE("a string reports an unknown escape only once")
 {
-  const auto output = lexed("\"\\a\\b\\c\"");
-  requireLexemes(output, {{TokenKind::error, 0, 8}, {TokenKind::eof, 8, 0}});
-  requireDiagnostics(output, {{&nacar::syntax_errors::INVALID_ESCAPE, 1, 1}});
+  const auto output = lexed(R"("\a\b\c")");
+  requireLexemes(output, {{.kind = TokenKind::error, .begin = 0, .length = 8},
+                          {.kind = TokenKind::eof, .begin = 8, .length = 0}});
+  requireDiagnostics(output, {{.code = &nacar::syntax_errors::INVALID_ESCAPE,
+                               .begin = 1,
+                               .length = 1}});
 }
 
 TEST_CASE("a string that ends at a line break is an error token ending before "
           "the break")
 {
   const auto output = lexed("\"abc\nx");
-  requireLexemes(output, {{TokenKind::error, 0, 4},
-                          {TokenKind::newline, 4, 1},
-                          {TokenKind::identifier, 5, 1},
-                          {TokenKind::eof, 6, 0}});
+  requireLexemes(output,
+                 {{.kind = TokenKind::error, .begin = 0, .length = 4},
+                  {.kind = TokenKind::newline, .begin = 4, .length = 1},
+                  {.kind = TokenKind::identifier, .begin = 5, .length = 1},
+                  {.kind = TokenKind::eof, .begin = 6, .length = 0}});
   requireDiagnostics(output,
-                     {{&nacar::syntax_errors::UNTERMINATED_STRING, 0, 4}});
+                     {{.code = &nacar::syntax_errors::UNTERMINATED_STRING,
+                       .begin = 0,
+                       .length = 4}});
 }
 
 TEST_CASE("a string that ends at a CRLF line break is unterminated")
 {
   const auto output = lexed("\"abc\r\n");
-  requireLexemes(output, {{TokenKind::error, 0, 4},
-                          {TokenKind::newline, 4, 2},
-                          {TokenKind::eof, 6, 0}});
+  requireLexemes(output, {{.kind = TokenKind::error, .begin = 0, .length = 4},
+                          {.kind = TokenKind::newline, .begin = 4, .length = 2},
+                          {.kind = TokenKind::eof, .begin = 6, .length = 0}});
   requireDiagnostics(output,
-                     {{&nacar::syntax_errors::UNTERMINATED_STRING, 0, 4}});
+                     {{.code = &nacar::syntax_errors::UNTERMINATED_STRING,
+                       .begin = 0,
+                       .length = 4}});
 }
 
 TEST_CASE("a string that reaches the end of the source is unterminated")
 {
   const auto output = lexed("\"abc");
-  requireLexemes(output, {{TokenKind::error, 0, 4}, {TokenKind::eof, 4, 0}});
+  requireLexemes(output, {{.kind = TokenKind::error, .begin = 0, .length = 4},
+                          {.kind = TokenKind::eof, .begin = 4, .length = 0}});
   requireDiagnostics(output,
-                     {{&nacar::syntax_errors::UNTERMINATED_STRING, 0, 4}});
+                     {{.code = &nacar::syntax_errors::UNTERMINATED_STRING,
+                       .begin = 0,
+                       .length = 4}});
 }
 
 TEST_CASE("a string with an invalid UTF-8 byte is an error token")
 {
   const auto source = bytes({'"', 0xFF, '"'});
   const auto output = lexed(source);
-  requireLexemes(output, {{TokenKind::error, 0, 3}, {TokenKind::eof, 3, 0}});
-  requireDiagnostics(output, {{&nacar::syntax_errors::INVALID_UTF8, 1, 1}});
+  requireLexemes(output, {{.kind = TokenKind::error, .begin = 0, .length = 3},
+                          {.kind = TokenKind::eof, .begin = 3, .length = 0}});
+  requireDiagnostics(output, {{.code = &nacar::syntax_errors::INVALID_UTF8,
+                               .begin = 1,
+                               .length = 1}});
 }
 
 TEST_CASE("each operator and punctuation mark lexes to its own kind")
@@ -318,28 +342,39 @@ TEST_CASE("each operator and punctuation mark lexes to its own kind")
 
 TEST_CASE("the longest operator wins when operators share a prefix")
 {
-  requireLexemes(lexed("<=>="), {{TokenKind::lessEqualGreater, 0, 3},
-                                 {TokenKind::equal, 3, 1},
-                                 {TokenKind::eof, 4, 0}});
-  requireLexemes(lexed("<=="), {{TokenKind::lessEqual, 0, 2},
-                                {TokenKind::equal, 2, 1},
-                                {TokenKind::eof, 3, 0}});
-  requireLexemes(lexed("==="), {{TokenKind::equalEqual, 0, 2},
-                                {TokenKind::equal, 2, 1},
-                                {TokenKind::eof, 3, 0}});
-  requireLexemes(lexed("<<"), {{TokenKind::less, 0, 1},
-                               {TokenKind::less, 1, 1},
-                               {TokenKind::eof, 2, 0}});
+  requireLexemes(lexed("<=>="),
+                 {{.kind = TokenKind::lessEqualGreater,
+                   .begin = 0,
+                   .length = 3},
+                  {.kind = TokenKind::equal, .begin = 3, .length = 1},
+                  {.kind = TokenKind::eof, .begin = 4, .length = 0}});
+  requireLexemes(lexed("<=="),
+                 {{.kind = TokenKind::lessEqual, .begin = 0, .length = 2},
+                  {.kind = TokenKind::equal, .begin = 2, .length = 1},
+                  {.kind = TokenKind::eof, .begin = 3, .length = 0}});
+  requireLexemes(lexed("==="),
+                 {{.kind = TokenKind::equalEqual, .begin = 0, .length = 2},
+                  {.kind = TokenKind::equal, .begin = 2, .length = 1},
+                  {.kind = TokenKind::eof, .begin = 3, .length = 0}});
+  requireLexemes(lexed("<<"),
+                 {{.kind = TokenKind::less, .begin = 0, .length = 1},
+                  {.kind = TokenKind::less, .begin = 1, .length = 1},
+                  {.kind = TokenKind::eof, .begin = 2, .length = 0}});
 }
 
 TEST_CASE("a lone ampersand or pipe is an unexpected character")
 {
   requireLexemes(lexed("&"),
-                 {{TokenKind::error, 0, 1}, {TokenKind::eof, 1, 0}});
+                 {{.kind = TokenKind::error, .begin = 0, .length = 1},
+                  {.kind = TokenKind::eof, .begin = 1, .length = 0}});
   requireDiagnostics(lexed("&"),
-                     {{&nacar::syntax_errors::UNEXPECTED_CHARACTER, 0, 1}});
+                     {{.code = &nacar::syntax_errors::UNEXPECTED_CHARACTER,
+                       .begin = 0,
+                       .length = 1}});
   requireDiagnostics(lexed("|"),
-                     {{&nacar::syntax_errors::UNEXPECTED_CHARACTER, 0, 1}});
+                     {{.code = &nacar::syntax_errors::UNEXPECTED_CHARACTER,
+                       .begin = 0,
+                       .length = 1}});
 }
 
 TEST_CASE("characters outside the grammar are unexpected characters")
@@ -348,62 +383,78 @@ TEST_CASE("characters outside the grammar are unexpected characters")
        {"#", "[", "]", ";", "@", "$", "%", "^", "~", "`", "\\"}) {
     INFO(std::string{text});
     requireDiagnostics(lexed(text),
-                       {{&nacar::syntax_errors::UNEXPECTED_CHARACTER, 0, 1}});
+                       {{.code = &nacar::syntax_errors::UNEXPECTED_CHARACTER,
+                         .begin = 0,
+                         .length = 1}});
   }
   const auto nul = bytes({'a', 0x00, 'b'});
   requireDiagnostics(lexed(nul),
-                     {{&nacar::syntax_errors::UNEXPECTED_CHARACTER, 1, 1}});
+                     {{.code = &nacar::syntax_errors::UNEXPECTED_CHARACTER,
+                       .begin = 1,
+                       .length = 1}});
 }
 
 TEST_CASE("a lone carriage return is an unexpected character")
 {
   const auto output = lexed("a\rb");
-  requireLexemes(output, {{TokenKind::identifier, 0, 1},
-                          {TokenKind::error, 1, 1},
-                          {TokenKind::identifier, 2, 1},
-                          {TokenKind::eof, 3, 0}});
+  requireLexemes(output,
+                 {{.kind = TokenKind::identifier, .begin = 0, .length = 1},
+                  {.kind = TokenKind::error, .begin = 1, .length = 1},
+                  {.kind = TokenKind::identifier, .begin = 2, .length = 1},
+                  {.kind = TokenKind::eof, .begin = 3, .length = 0}});
   requireDiagnostics(output,
-                     {{&nacar::syntax_errors::UNEXPECTED_CHARACTER, 1, 1}});
+                     {{.code = &nacar::syntax_errors::UNEXPECTED_CHARACTER,
+                       .begin = 1,
+                       .length = 1}});
 }
 
 TEST_CASE("a valid multi-byte character outside a string is one error token")
 {
   requireLexemes(lexed("\xE2\x82\xAC"),
-                 {{TokenKind::error, 0, 3}, {TokenKind::eof, 3, 0}});
+                 {{.kind = TokenKind::error, .begin = 0, .length = 3},
+                  {.kind = TokenKind::eof, .begin = 3, .length = 0}});
   requireDiagnostics(lexed("\xE2\x82\xAC"),
-                     {{&nacar::syntax_errors::UNEXPECTED_CHARACTER, 0, 3}});
+                     {{.code = &nacar::syntax_errors::UNEXPECTED_CHARACTER,
+                       .begin = 0,
+                       .length = 3}});
 }
 
 TEST_CASE("an invalid UTF-8 byte outside a string is a one byte error token")
 {
   const auto source = bytes({0x80, 'a'});
   const auto output = lexed(source);
-  requireLexemes(output, {{TokenKind::error, 0, 1},
-                          {TokenKind::identifier, 1, 1},
-                          {TokenKind::eof, 2, 0}});
-  requireDiagnostics(output, {{&nacar::syntax_errors::INVALID_UTF8, 0, 1}});
+  requireLexemes(output,
+                 {{.kind = TokenKind::error, .begin = 0, .length = 1},
+                  {.kind = TokenKind::identifier, .begin = 1, .length = 1},
+                  {.kind = TokenKind::eof, .begin = 2, .length = 0}});
+  requireDiagnostics(output, {{.code = &nacar::syntax_errors::INVALID_UTF8,
+                               .begin = 0,
+                               .length = 1}});
 }
 
 TEST_CASE("spaces and tabs form one whitespace trivia token")
 {
-  requireLexemes(lexed(" \t a"), {{TokenKind::whitespace, 0, 3},
-                                  {TokenKind::identifier, 3, 1},
-                                  {TokenKind::eof, 4, 0}});
+  requireLexemes(lexed(" \t a"),
+                 {{.kind = TokenKind::whitespace, .begin = 0, .length = 3},
+                  {.kind = TokenKind::identifier, .begin = 3, .length = 1},
+                  {.kind = TokenKind::eof, .begin = 4, .length = 0}});
 }
 
 TEST_CASE("LF and CRLF are each one newline trivia token")
 {
-  requireLexemes(lexed("\n\r\n"), {{TokenKind::newline, 0, 1},
-                                   {TokenKind::newline, 1, 2},
-                                   {TokenKind::eof, 3, 0}});
+  requireLexemes(lexed("\n\r\n"),
+                 {{.kind = TokenKind::newline, .begin = 0, .length = 1},
+                  {.kind = TokenKind::newline, .begin = 1, .length = 2},
+                  {.kind = TokenKind::eof, .begin = 3, .length = 0}});
 }
 
 TEST_CASE("a line comment ends before its line break")
 {
-  requireLexemes(lexed("// hi\r\nx"), {{TokenKind::lineComment, 0, 5},
-                                       {TokenKind::newline, 5, 2},
-                                       {TokenKind::identifier, 7, 1},
-                                       {TokenKind::eof, 8, 0}});
+  requireLexemes(lexed("// hi\r\nx"),
+                 {{.kind = TokenKind::lineComment, .begin = 0, .length = 5},
+                  {.kind = TokenKind::newline, .begin = 5, .length = 2},
+                  {.kind = TokenKind::identifier, .begin = 7, .length = 1},
+                  {.kind = TokenKind::eof, .begin = 8, .length = 0}});
 }
 
 TEST_CASE("a line comment at the end of the source needs no line break")
@@ -413,13 +464,14 @@ TEST_CASE("a line comment at the end of the source needs no line break")
 
 TEST_CASE("a block comment ends at the first star slash and does not nest")
 {
-  requireLexemes(lexed("/* a /* b */ x */"), {{TokenKind::blockComment, 0, 12},
-                                              {TokenKind::whitespace, 12, 1},
-                                              {TokenKind::identifier, 13, 1},
-                                              {TokenKind::whitespace, 14, 1},
-                                              {TokenKind::star, 15, 1},
-                                              {TokenKind::slash, 16, 1},
-                                              {TokenKind::eof, 17, 0}});
+  requireLexemes(lexed("/* a /* b */ x */"),
+                 {{.kind = TokenKind::blockComment, .begin = 0, .length = 12},
+                  {.kind = TokenKind::whitespace, .begin = 12, .length = 1},
+                  {.kind = TokenKind::identifier, .begin = 13, .length = 1},
+                  {.kind = TokenKind::whitespace, .begin = 14, .length = 1},
+                  {.kind = TokenKind::star, .begin = 15, .length = 1},
+                  {.kind = TokenKind::slash, .begin = 16, .length = 1},
+                  {.kind = TokenKind::eof, .begin = 17, .length = 0}});
 }
 
 TEST_CASE("an empty block comment is valid")
@@ -431,9 +483,12 @@ TEST_CASE("a slash star slash does not close its own opener")
 {
   const auto output = lexed("/*/");
   requireLexemes(output,
-                 {{TokenKind::blockComment, 0, 3}, {TokenKind::eof, 3, 0}});
+                 {{.kind = TokenKind::blockComment, .begin = 0, .length = 3},
+                  {.kind = TokenKind::eof, .begin = 3, .length = 0}});
   requireDiagnostics(output,
-                     {{&nacar::syntax_errors::UNTERMINATED_COMMENT, 0, 3}});
+                     {{.code = &nacar::syntax_errors::UNTERMINATED_COMMENT,
+                       .begin = 0,
+                       .length = 3}});
 }
 
 TEST_CASE("an unterminated block comment runs to the end of the source with a "
@@ -441,9 +496,12 @@ TEST_CASE("an unterminated block comment runs to the end of the source with a "
 {
   const auto output = lexed("/* abc\nx");
   requireLexemes(output,
-                 {{TokenKind::blockComment, 0, 8}, {TokenKind::eof, 8, 0}});
+                 {{.kind = TokenKind::blockComment, .begin = 0, .length = 8},
+                  {.kind = TokenKind::eof, .begin = 8, .length = 0}});
   requireDiagnostics(output,
-                     {{&nacar::syntax_errors::UNTERMINATED_COMMENT, 0, 8}});
+                     {{.code = &nacar::syntax_errors::UNTERMINATED_COMMENT,
+                       .begin = 0,
+                       .length = 8}});
 }
 
 TEST_CASE("a block comment with invalid UTF-8 keeps its kind and reports once")
@@ -451,8 +509,11 @@ TEST_CASE("a block comment with invalid UTF-8 keeps its kind and reports once")
   const auto source = bytes({'/', '*', 0xFF, 0xFE, '*', '/'});
   const auto output = lexed(source);
   requireLexemes(output,
-                 {{TokenKind::blockComment, 0, 6}, {TokenKind::eof, 6, 0}});
-  requireDiagnostics(output, {{&nacar::syntax_errors::INVALID_UTF8, 2, 1}});
+                 {{.kind = TokenKind::blockComment, .begin = 0, .length = 6},
+                  {.kind = TokenKind::eof, .begin = 6, .length = 0}});
+  requireDiagnostics(output, {{.code = &nacar::syntax_errors::INVALID_UTF8,
+                               .begin = 2,
+                               .length = 1}});
 }
 
 TEST_CASE("a line comment with invalid UTF-8 keeps its kind and reports once")
@@ -460,25 +521,32 @@ TEST_CASE("a line comment with invalid UTF-8 keeps its kind and reports once")
   const auto source = bytes({'/', '/', 0xFF, 0xFE});
   const auto output = lexed(source);
   requireLexemes(output,
-                 {{TokenKind::lineComment, 0, 4}, {TokenKind::eof, 4, 0}});
-  requireDiagnostics(output, {{&nacar::syntax_errors::INVALID_UTF8, 2, 1}});
+                 {{.kind = TokenKind::lineComment, .begin = 0, .length = 4},
+                  {.kind = TokenKind::eof, .begin = 4, .length = 0}});
+  requireDiagnostics(output, {{.code = &nacar::syntax_errors::INVALID_UTF8,
+                               .begin = 2,
+                               .length = 1}});
 }
 
 TEST_CASE("trailing trivia belongs to the end of file token")
 {
-  requireLexemes(lexed("x // c"), {{TokenKind::identifier, 0, 1},
-                                   {TokenKind::whitespace, 1, 1},
-                                   {TokenKind::lineComment, 2, 4},
-                                   {TokenKind::eof, 6, 0}});
+  requireLexemes(lexed("x // c"),
+                 {{.kind = TokenKind::identifier, .begin = 0, .length = 1},
+                  {.kind = TokenKind::whitespace, .begin = 1, .length = 1},
+                  {.kind = TokenKind::lineComment, .begin = 2, .length = 4},
+                  {.kind = TokenKind::eof, .begin = 6, .length = 0}});
 }
 
 TEST_CASE("a token of exactly the maximum token length is accepted")
 {
   const auto source = std::string(nacar::syntax::MAX_TOKEN_BYTES, 'a');
   const auto output = lexed(source);
-  requireLexemes(output,
-                 {{TokenKind::identifier, 0, nacar::syntax::MAX_TOKEN_BYTES},
-                  {TokenKind::eof, nacar::syntax::MAX_TOKEN_BYTES, 0}});
+  requireLexemes(output, {{.kind = TokenKind::identifier,
+                           .begin = 0,
+                           .length = nacar::syntax::MAX_TOKEN_BYTES},
+                          {.kind = TokenKind::eof,
+                           .begin = nacar::syntax::MAX_TOKEN_BYTES,
+                           .length = 0}});
   CHECK(output.diagnostics.empty());
 }
 
@@ -489,9 +557,11 @@ TEST_CASE("a token longer than the maximum token length is an error token with "
   const auto source = std::string(length, 'a');
   const auto output = lexed(source);
   requireLexemes(output,
-                 {{TokenKind::error, 0, length}, {TokenKind::eof, length, 0}});
-  requireDiagnostics(output,
-                     {{&nacar::syntax_errors::TOKEN_TOO_LONG, 0, length}});
+                 {{.kind = TokenKind::error, .begin = 0, .length = length},
+                  {.kind = TokenKind::eof, .begin = length, .length = 0}});
+  requireDiagnostics(output, {{.code = &nacar::syntax_errors::TOKEN_TOO_LONG,
+                               .begin = 0,
+                               .length = length}});
 }
 
 TEST_CASE("a trivia run longer than the maximum token length keeps its kind "
@@ -500,10 +570,12 @@ TEST_CASE("a trivia run longer than the maximum token length keeps its kind "
   const auto length = nacar::syntax::MAX_TOKEN_BYTES + 1;
   const auto source = std::string(length, ' ');
   const auto output = lexed(source);
-  requireLexemes(output, {{TokenKind::whitespace, 0, length},
-                          {TokenKind::eof, length, 0}});
-  requireDiagnostics(output,
-                     {{&nacar::syntax_errors::TOKEN_TOO_LONG, 0, length}});
+  requireLexemes(output,
+                 {{.kind = TokenKind::whitespace, .begin = 0, .length = length},
+                  {.kind = TokenKind::eof, .begin = length, .length = 0}});
+  requireDiagnostics(output, {{.code = &nacar::syntax_errors::TOKEN_TOO_LONG,
+                               .begin = 0,
+                               .length = length}});
 }
 
 TEST_CASE("a source larger than the maximum source size is refused")

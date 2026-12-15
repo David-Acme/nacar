@@ -12,7 +12,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 namespace
@@ -52,10 +51,10 @@ std::vector<std::string> piecePool()
       ".5",
       "1.x",
       "\"s\"",
-      "\"a\\\\b\"",
-      "\"a\\nb\"",
+      R"("a\\b")",
+      R"("a\nb")",
       "\"abc",
-      "\"\\\"\"",
+      R"("\"")",
       "<=>",
       "<=",
       "<",

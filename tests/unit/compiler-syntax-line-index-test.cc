@@ -3,8 +3,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
-#include <nacar/base/error/result.hxx>
-#include <string>
+#include <nacar/base/error/error-definition.hxx>
 #include <string_view>
 
 namespace

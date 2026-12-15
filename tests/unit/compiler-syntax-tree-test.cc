@@ -6,11 +6,11 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
-#include <cstdint>
-#include <nacar/base/error/result.hxx>
+#include <nacar/base/error/error-definition.hxx>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -129,9 +129,11 @@ TEST_CASE("a red node knows its parent and a root has no parent")
   CHECK_FALSE(tree.root().parent().has_value());
   const auto x = tokenAt(tree.root(), 0);
   const auto parent = x.parent();
-  REQUIRE(parent.has_value());
-  CHECK(parent->kind() == NodeKind::tokenList);
-  CHECK(parent->offset() == 0);
+  CHECK(parent.has_value());
+  if (parent) {
+    CHECK(parent->kind() == NodeKind::tokenList);
+    CHECK(parent->offset() == 0);
+  }
 }
 
 TEST_CASE("a child node reports its absolute offset from its parent's position")
@@ -150,8 +152,10 @@ TEST_CASE("a child node reports its absolute offset from its parent's position")
   CHECK(inner.length() == 1);
   CHECK(inner.text() == "b");
   const auto back = inner.parent();
-  REQUIRE(back.has_value());
-  CHECK(back->green() == tree->root().green());
+  CHECK(back.has_value());
+  if (back) {
+    CHECK(back->green() == tree->root().green());
+  }
 }
 
 TEST_CASE("identical tokens are interned to one green token")
