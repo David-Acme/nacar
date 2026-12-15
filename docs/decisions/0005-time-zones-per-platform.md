@@ -15,7 +15,9 @@ open.
   to the IANA Time Zone Database"` elsewhere), so llvm-mingw has none. Apple
   enables it from macOS 15.4 and iOS 18.4 as experimental, above our floors.
 - The MSVC STL reads the database from the system `icu.dll` (Windows 10 1903+),
-  whose data can lag years behind IANA and which Wine only stubs.
+  whose data can lag years behind IANA. Wine 10.20 added `icu.dll` with stubs
+  that crash (bug 53354); Wine 11.23 ships a working ICU 72.1 whose tzdata is
+  2022g (spike S8, `docs/spikes/s8-locale.md`).
 - `current_zone()` and `get_tzdb()` throw when data is missing; with
   `-fno-exceptions` that is `std::terminate`, and `systemTimeZone()` had no
   error path.
@@ -84,7 +86,7 @@ open.
 - libc++ `tzdb.cpp` (release/23.x): https://github.com/llvm/llvm-project/blob/release/23.x/libcxx/src/experimental/tzdb.cpp
 - libc++ tzdb on Apple: https://github.com/llvm/llvm-project/pull/122010
 - MSVC STL and ICU: https://github.com/microsoft/STL/issues/4331
-- Wine ICU stubs: https://bugs.winehq.org/show_bug.cgi?id=53354
+- Wine `icu.dll` (bug 53354): https://bugs.winehq.org/show_bug.cgi?id=53354
 - bionic time zone loading: https://android.googlesource.com/platform/bionic/+/master/libc/tzcode/bionic.cpp
 - Android time zone APEX: https://source.android.com/docs/core/ota/modular-system/timezone
 - `GetDynamicTimeZoneInformation`: https://learn.microsoft.com/en-us/windows/win32/api/timezoneapi/nf-timezoneapi-getdynamictimezoneinformation

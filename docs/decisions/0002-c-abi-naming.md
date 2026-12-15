@@ -167,3 +167,6 @@ which symbols leave the shared library.
   documented default. Descriptors have no such field yet.
 - A new error code goes into `abi-errors.hxx`, into the wrapper mapping
   `detail::abiDefinition`, and into the tests in the same change.
+- A new or changed declaration in `include/nacar/nacar.h` needs its line in
+  `abi/nacar.abi`. The `abi-signatures` ctest fails until it is there. See
+  `docs/reference/gates/abi.md`.

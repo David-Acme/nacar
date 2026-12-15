@@ -127,6 +127,14 @@ TEST_CASE("toNumber rejects trailing text")
   CHECK_FALSE(nacar::toNumber<int>(text).has_value());
 }
 
+TEST_CASE("toNumber rejects trailing text after a float")
+{
+  const auto text = GENERATE(std::string_view{"1.5x"}, std::string_view{"2.5f"},
+                             std::string_view{"1e3 "});
+
+  CHECK_FALSE(nacar::toNumber<float>(text).has_value());
+}
+
 TEST_CASE("toNumber rejects digits that are not ASCII")
 {
   CHECK_FALSE(nacar::toNumber<int>("\xD9\xA1").has_value());

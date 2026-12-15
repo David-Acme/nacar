@@ -1,6 +1,7 @@
 add_subdirectory(async)
 add_subdirectory(error)
 add_subdirectory(id)
+add_subdirectory(json)
 add_subdirectory(locale)
 add_subdirectory(log)
 add_subdirectory(money)

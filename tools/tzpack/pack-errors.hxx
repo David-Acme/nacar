@@ -27,6 +27,10 @@ inline constexpr ErrorDefinition
                           "Zone file name is not a valid IANA zone name"};
 
 inline constexpr ErrorDefinition
+    LINK_OUTSIDE_TREE{.code = "pack.link-outside-tree",
+                      .message = "Zone link points outside the zone tree"};
+
+inline constexpr ErrorDefinition
     INVALID_ZONE_FILE{.code = "pack.invalid-zone-file",
                       .message =
                           "Zone file does not start with the TZif magic"};
