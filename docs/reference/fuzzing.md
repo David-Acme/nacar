@@ -1,6 +1,6 @@
 # Fuzzing
 
-Spec section 19.1 asks for one libFuzzer target per parser. Each parser has one: `base-text-utf8` (UTF-8 text), `base-text-grapheme` (grapheme cluster boundaries), `base-json` (JSON text), `base-time-tzif` (TZif data), `base-time-packed-tzdata` (packed tzdata), `base-time-posix-tz` (POSIX TZ rules), `base-time-zone-name` (zone names), `base-time-zone-environment` (`TZ` and `TZDIR`), `base-time-tzdata-lookup` (zone lookup in packed tzdata), `base-time-instant` (`parseInstant`), `base-time-civil-date` (`parseCivilDate`), `base-time-civil-time` (`parseCivilTime`), `base-time-to-instant` (`TimeZone::toInstant`) and `base-money-parse` (`parseMoney`) and `compiler-syntax-lex` (the `.nac` lexer, which builds the lossless tree and checks the round trip). The same section sets the budget: 60 seconds per target on each pull request, and 1 hour per target each night. The targets are built only by the `fuzz` preset (clang, Debug, `NACAR_FUZZ=ON`, AddressSanitizer and UBSan). Each target calls `LLVMFuzzerTestOneInput`, the entry point that [ADR 0003](../decisions/0003-libfuzzer-entry-point.md) keeps.
+Spec section 19.1 asks for one libFuzzer target per parser. Each parser has one: `base-text-utf8` (UTF-8 text), `base-text-grapheme` (grapheme cluster boundaries), `base-json` (JSON text), `base-time-tzif` (TZif data), `base-time-packed-tzdata` (packed tzdata), `base-time-posix-tz` (POSIX TZ rules), `base-time-zone-name` (zone names), `base-time-zone-environment` (`TZ` and `TZDIR`), `base-time-tzdata-lookup` (zone lookup in packed tzdata), `base-time-instant` (`parseInstant`), `base-time-civil-date` (`parseCivilDate`), `base-time-civil-time` (`parseCivilTime`), `base-time-to-instant` (`TimeZone::toInstant`) and `base-money-parse` (`parseMoney`), `compiler-syntax-lex` (the `.nac` lexer, which builds the lossless tree and checks the round trip) and `compiler-syntax-parse` (the `.nac` parser, see below). The same section sets the budget: 60 seconds per target on each pull request, and 1 hour per target each night. The targets are built only by the `fuzz` preset (clang, Debug, `NACAR_FUZZ=ON`, AddressSanitizer and UBSan). Each target calls `LLVMFuzzerTestOneInput`, the entry point that [ADR 0003](../decisions/0003-libfuzzer-entry-point.md) keeps.
 
 ## What runs when
 
@@ -20,6 +20,24 @@ ctest --preset fuzz -L fuzz --parallel 4
 ```
 
 Each target is a ctest test named `fuzz-<target>` with the label `fuzz`. The normal presets do not register or build these tests.
+
+## compiler-syntax-parse
+
+`compiler-syntax-parse` calls `nacar::syntax::parse` on each input and checks that:
+
+- `parse` succeeds exactly when the input is at most `MAX_SOURCE_BYTES`;
+- the root's text equals the input, so every byte is kept;
+- there are at most `MAX_PARSE_DIAGNOSTICS` diagnostics, and each has a code from `nacar::syntax_errors`.
+
+Its seeds are in `tests/fuzz/corpus/compiler-syntax-parse/`: the section 8 Switch example, a missing closing brace, a stray token, an open expression, nested parentheses, and a byte-order mark at the start and one inside the file.
+
+It is built with the rest of `nacar-fuzz`, and ASan and UBSan are on, as for every target. To run it alone for 300 seconds:
+
+```sh
+cmake --preset fuzz -DNACAR_FUZZ_SECONDS=300
+cmake --build --preset fuzz --target nacar-fuzz --parallel 2
+ctest --preset fuzz -R '^fuzz-compiler-syntax-parse$' --output-on-failure
+```
 
 ## What a failure means
 
