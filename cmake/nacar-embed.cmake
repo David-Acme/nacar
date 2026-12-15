@@ -9,23 +9,19 @@ function(nacar_embed_files)
   if(NOT ARG_NAME MATCHES "^[A-Za-z_][A-Za-z0-9_]*$")
     message(FATAL_ERROR "nacar_embed_files NAME must be a C++ identifier")
   endif()
-  set(ARRAYS "")
-  set(ENTRIES "")
-  set(INDEX 0)
-  foreach(FILE IN LISTS ARG_FILES)
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${FILE})
-    get_filename_component(FILE_NAME ${FILE} NAME)
-    file(READ ${FILE} HEX_BYTES HEX)
-    string(LENGTH "${HEX_BYTES}" HEX_LENGTH)
-    math(EXPR SIZE "${HEX_LENGTH} / 2")
-    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," BYTES "${HEX_BYTES}")
-    string(APPEND ARRAYS "constexpr std::array<std::uint8_t, ${SIZE}> BYTES_${INDEX}{{${BYTES}}};\n")
-    string(APPEND ENTRIES "{\"${FILE_NAME}\", BYTES_${INDEX}},\n")
-    math(EXPR INDEX "${INDEX} + 1")
-  endforeach()
-  list(LENGTH ARG_FILES COUNT)
-  file(CONFIGURE OUTPUT ${NACAR_EMBED_DIR}/${ARG_NAME}.hxx CONTENT "#pragma once\n\n#include \"embedded-file.hxx\"\n\nnamespace nacar::test\n{\nstd::span<const EmbeddedFile> ${ARG_NAME}();\n}\n")
-  file(CONFIGURE OUTPUT ${NACAR_EMBED_DIR}/${ARG_NAME}.cc CONTENT "#include \"${ARG_NAME}.hxx\"\n\n#include <array>\n#include <cstdint>\n#include <span>\n\nnamespace nacar::test\n{\nnamespace\n{\n${ARRAYS}constexpr std::array<EmbeddedFile, ${COUNT}> ENTRIES{{${ENTRIES}}};\n}\n\nstd::span<const EmbeddedFile> ${ARG_NAME}()\n{\n  return ENTRIES;\n}\n}\n")
-  target_sources(${ARG_TARGET} PRIVATE ${NACAR_EMBED_DIR}/${ARG_NAME}.cc)
+  set(OUTPUTS ${NACAR_EMBED_DIR}/${ARG_NAME}.cc ${NACAR_EMBED_DIR}/${ARG_NAME}.hxx)
+  set(LIST_FILE ${NACAR_EMBED_DIR}/${ARG_NAME}.files)
+  file(CONFIGURE OUTPUT ${LIST_FILE} CONTENT "${ARG_FILES}" @ONLY)
+  add_custom_command(
+    OUTPUT ${OUTPUTS}
+    COMMAND ${CMAKE_COMMAND}
+      "-DNACAR_EMBED_NAME=${ARG_NAME}"
+      "-DNACAR_EMBED_DIR=${NACAR_EMBED_DIR}"
+      "-DNACAR_EMBED_LIST=${LIST_FILE}"
+      -P ${PROJECT_SOURCE_DIR}/cmake/nacar-embed-generate.cmake
+    DEPENDS ${ARG_FILES} ${LIST_FILE} ${PROJECT_SOURCE_DIR}/cmake/nacar-embed-generate.cmake
+    VERBATIM)
+  set_source_files_properties(${OUTPUTS} PROPERTIES GENERATED TRUE)
+  target_sources(${ARG_TARGET} PRIVATE ${OUTPUTS})
   target_include_directories(${ARG_TARGET} PRIVATE ${NACAR_EMBED_DIR})
 endfunction()
