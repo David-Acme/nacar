@@ -109,6 +109,23 @@ TEST_CASE("the printf and scanf families are banned")
   CHECK(countOf("src/a.cc", "vsscanf(s, f, a);\n") == 1);
 }
 
+TEST_CASE("environment writers are banned and reads are not")
+{
+  CHECK(countOf("src/a.cc", "int x = setenv(\"TZ\", \"UTC\", 1);\n") == 1);
+  CHECK(countOf("src/a.cc", "unsetenv(\"TZ\");\n") == 1);
+  CHECK(countOf("src/a.cc", "putenv(s);\n") == 1);
+  CHECK(countOf("src/a.cc", "clearenv();\n") == 1);
+  CHECK(countOf("src/a.cc", "_putenv(s);\n") == 1);
+  CHECK(countOf("src/a.cc", "_putenv_s(\"TZ\", \"UTC\");\n") == 1);
+  CHECK(countOf("src/a.cc", "_wputenv(s);\n") == 1);
+  CHECK(countOf("src/a.cc", "_wputenv_s(\"TZ\", \"UTC\");\n") == 1);
+  CHECK(countOf("src/a.cc", "SetEnvironmentVariableA(\"TZ\", v);\n") == 1);
+  CHECK(countOf("src/a.cc", "SetEnvironmentVariableW(L\"TZ\", v);\n") == 1);
+  CHECK(countOf("src/a.cc", "auto v = std::getenv(\"TZ\");\n") == 0);
+  CHECK(countOf("src/a.cc", "auto v = GetEnvironmentVariableW(n, b, 1);\n") ==
+        0);
+}
+
 TEST_CASE("localtime and gmtime families are banned by prefix")
 {
   CHECK(countOf("src/a.cc", "auto t = localtime(&x);\n") == 1);
