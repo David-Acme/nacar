@@ -1,0 +1,9 @@
+struct nacar_app;
+struct nacar_app_desc { uint32_t struct_size; struct nacar_str id; }
+struct nacar_result nacar_app_create(const struct nacar_app_desc* desc, struct nacar_app** out_app)
+struct nacar_result { int32_t ok; struct nacar_str error_code; struct nacar_str error_message; }
+struct nacar_str nacar_app_id(const struct nacar_app* app)
+struct nacar_str { const char* data; size_t size; }
+struct nacar_version nacar_version_get(void)
+struct nacar_version { uint32_t major; uint32_t minor; uint32_t patch; }
+void nacar_app_destroy(struct nacar_app* app)

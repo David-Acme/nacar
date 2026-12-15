@@ -1,4 +1,4 @@
-nacar_module(NAME tools-gates SOURCES source-scanner.cc source-files.cc comments-gate.cc banned-gate.cc layout-gate.cc log-content-gate.cc file-tree.cc tree-gate.cc DEPENDS nacar::base-error fmt::fmt)
+nacar_module(NAME tools-gates SOURCES source-scanner.cc source-files.cc comments-gate.cc banned-gate.cc layout-gate.cc log-content-gate.cc abi-gate.cc file-tree.cc tree-gate.cc DEPENDS nacar::base-error fmt::fmt)
 
 add_executable(nacar-gate main.cc)
 target_link_libraries(nacar-gate PRIVATE nacar::tools-gates)
