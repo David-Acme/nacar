@@ -2,6 +2,7 @@
 #include "scratch-directory.hxx"
 
 #include <catch2/catch_test_macros.hpp>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <nacar/base/error/error-definition.hxx>
@@ -31,7 +32,7 @@ using nacar::tz_detail::ZoneEnvironment;
 constexpr std::string_view LONDON_DATA = "TZif2 London";
 constexpr std::string_view TOKYO_DATA = "TZif2 Tokyo";
 constexpr std::string_view ZONEINFO = "usr/share/zoneinfo";
-constexpr std::size_t MAX_TZIF_FILE_SIZE = 1024 * 1024;
+constexpr std::size_t MAX_TZIF_FILE_SIZE = std::size_t{1024} * 1024;
 
 void linkLocaltime(const std::filesystem::path& root,
                    const std::filesystem::path& target)

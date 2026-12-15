@@ -14,6 +14,7 @@
 #include <fstream>
 #include <ios>
 #include <iterator>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <nacar/base/time/time-errors.hxx>
 #include <optional>
@@ -32,7 +33,7 @@ namespace
 constexpr std::size_t MAX_ZONE_NAME_SIZE = 39;
 constexpr std::size_t MAX_COMPONENT_SIZE = 14;
 constexpr std::size_t MAX_LINK_HOPS = 8;
-constexpr std::uintmax_t MAX_TZIF_FILE_SIZE = 1024 * 1024;
+constexpr std::uintmax_t MAX_TZIF_FILE_SIZE = std::uintmax_t{1024} * 1024;
 constexpr std::string_view UTC_ZONE_NAME = "UTC";
 constexpr std::string_view GMT_ZONE_NAME = "GMT";
 constexpr auto SKIPPED_SEARCH_NAMES =
@@ -167,7 +168,11 @@ searchZoneinfo(const std::filesystem::path& zoneinfo,
                std::span<const std::uint8_t> bytes)
 {
   auto error = std::error_code{};
-  for (const auto& entry : sortedEntries(directory)) {
+  auto pending = sortedEntries(directory);
+  std::ranges::reverse(pending);
+  while (!pending.empty()) {
+    const auto entry = pending.back();
+    pending.pop_back();
     const auto text = entry.filename().string();
     if (std::ranges::find(SKIPPED_SEARCH_NAMES, text) !=
         SKIPPED_SEARCH_NAMES.end()) {
@@ -175,9 +180,9 @@ searchZoneinfo(const std::filesystem::path& zoneinfo,
     }
     if (std::filesystem::is_directory(
             std::filesystem::symlink_status(entry, error))) {
-      if (auto name = searchZoneinfo(zoneinfo, entry, bytes)) {
-        return name;
-      }
+      auto children = sortedEntries(entry);
+      std::ranges::reverse(children);
+      pending.insert(pending.end(), children.begin(), children.end());
       continue;
     }
     if (!std::filesystem::is_regular_file(entry, error) ||
@@ -204,7 +209,7 @@ Result<SystemZone> etcLocalFileZone(const ZoneEnvironment& environment)
     return tl::unexpected{bytes.error()};
   }
   const auto zoneinfo = zoneinfoDirectory(environment);
-  auto name = searchZoneinfo(zoneinfo, zoneinfo, *bytes);
+  const auto name = searchZoneinfo(zoneinfo, zoneinfo, *bytes);
   return tzifZone(name.value_or(std::string{GMT_ZONE_NAME}), std::move(*bytes));
 }
 }
