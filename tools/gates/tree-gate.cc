@@ -6,6 +6,7 @@
 #include "gates/deps-gate.hxx"
 #include "gates/file-tree.hxx"
 #include "gates/gate-errors.hxx"
+#include "gates/includes-gate.hxx"
 #include "gates/layout-gate.hxx"
 #include "gates/log-content-gate.hxx"
 #include "gates/violation.hxx"
@@ -25,8 +26,9 @@ namespace nacar::gates
 namespace
 {
 constexpr auto GATES =
-    std::array<std::string_view, 6>{"comments",    "banned", "layout",
-                                    "log-content", "abi",    "deps"};
+    std::array<std::string_view, 7>{"comments",    "banned", "layout",
+                                    "log-content", "abi",    "deps",
+                                    "includes"};
 
 std::vector<Violation> checkWith(std::string_view gate, std::string_view path,
                                  std::string_view text)
@@ -60,6 +62,9 @@ Result<std::vector<Violation>> checkTree(std::string_view gate,
   }
   if (gate == "deps") {
     return checkDeps(root);
+  }
+  if (gate == "includes") {
+    return checkIncludesTree(root);
   }
   const auto files = listFiles(root);
   if (!files) {
