@@ -1,3 +1,4 @@
+#include "base/time/environment.hxx"
 #include "base/time/tz-source.hxx"
 #include "base/time/tzdata/windows-zones.hxx"
 #include "base/time/tzif.hxx"
@@ -26,6 +27,7 @@ using nacar::tz_detail::bundledTzdata;
 using nacar::tz_detail::bundledZoneData;
 using nacar::tz_detail::currentZoneName;
 using nacar::tz_detail::currentZoneNameIn;
+using nacar::tz_detail::environmentValue;
 using nacar::tz_detail::ianaZoneForWindowsKey;
 using nacar::tz_detail::isValidZoneName;
 using nacar::tz_detail::loadZoneData;
@@ -255,4 +257,9 @@ TEST_CASE("loadZoneData returns TZif data or a known error for a valid name")
     CHECK((is(loaded.error(), TZDATA_UNAVAILABLE) ||
            is(loaded.error(), UNKNOWN_TIME_ZONE)));
   }
+}
+
+TEST_CASE("an unset environment variable reads as no value")
+{
+  CHECK_FALSE(environmentValue("NACAR_P10_SURELY_UNSET").has_value());
 }

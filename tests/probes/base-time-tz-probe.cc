@@ -9,6 +9,7 @@
 namespace
 {
 constexpr std::string_view EXPECTED_ZONE = "Asia/Tokyo";
+constexpr std::string_view EMPTY_TZ_ZONE = "UTC";
 
 void report(const std::string& line)
 {
@@ -41,6 +42,14 @@ int main(int argc, char* const* argv)
       return 1;
     }
     report("invalid\n");
+    return 0;
+  }
+  if (scenario == "tz-empty") {
+    const auto zone = nacar::tz_detail::currentZoneName();
+    if (!zone || *zone != EMPTY_TZ_ZONE) {
+      return 1;
+    }
+    report(*zone + "\n");
     return 0;
   }
   return 2;

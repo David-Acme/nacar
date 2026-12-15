@@ -1,12 +1,12 @@
 #include "base/time/tz-source.hxx"
 
+#include "base/time/environment.hxx"
 #include "base/time/tzdata/windows-zones.hxx"
 #include "tzdata-config.hxx"
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <ios>
@@ -40,14 +40,6 @@ bool isValidComponent(std::string_view component)
          std::ranges::all_of(component, isAllowedCharacter);
 }
 
-std::optional<std::string> environmentValue(const char* name)
-{
-  const auto* value = std::getenv(name);
-  if (value == nullptr) {
-    return std::nullopt;
-  }
-  return std::string{value};
-}
 }
 
 bool isValidZoneName(std::string_view name)

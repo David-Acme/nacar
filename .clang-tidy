@@ -25,6 +25,7 @@ Checks: >
 WarningsAsErrors: '*'
 CheckOptions:
   misc-include-cleaner.IgnoreHeaders: 'windows\.h'
+  concurrency-mt-unsafe.FunctionSet: glibc
   readability-identifier-naming.ClassCase: CamelCase
   readability-identifier-naming.StructCase: CamelCase
   readability-identifier-naming.EnumCase: CamelCase
