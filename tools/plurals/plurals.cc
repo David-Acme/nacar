@@ -1,9 +1,9 @@
-#include "plurals.hxx"
+#include "plurals/plurals.hxx"
 
 #include "base/locale/locale-tag.hxx"
 #include "base/locale/plural-format.hxx"
-#include "plural-pack-errors.hxx"
-#include "plural-rules.hxx"
+#include "plurals/plural-pack-errors.hxx"
+#include "plurals/plural-rules.hxx"
 
 #include <algorithm>
 #include <array>
