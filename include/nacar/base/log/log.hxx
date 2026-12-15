@@ -35,6 +35,24 @@ private:
   std::mutex mutex_;
 };
 
+namespace detail
+{
+void platformEmit(Level level, std::string_view text);
+}
+
+class PlatformSink final : public Sink
+{
+public:
+  using Emit = void (*)(Level level, std::string_view text);
+
+  explicit PlatformSink(Emit emit = detail::platformEmit);
+  void write(const Record& record) override;
+
+private:
+  Emit emit_;
+  std::mutex mutex_;
+};
+
 struct LogConfig
 {
   Sink& sink;

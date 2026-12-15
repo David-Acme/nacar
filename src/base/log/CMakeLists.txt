@@ -1,3 +1,7 @@
 configure_file(log-config.hxx.in ${CMAKE_CURRENT_BINARY_DIR}/generated/nacar/base/log/log-config.hxx @ONLY)
-nacar_module(NAME base-log SOURCES log.cc capture-sink.cc DEPENDS nacar::base-time fmt::fmt)
+nacar_platform_source(NACAR_PLATFORM_SINK_SOURCE platform-sink)
+nacar_module(NAME base-log SOURCES log.cc capture-sink.cc ${NACAR_PLATFORM_SINK_SOURCE} DEPENDS nacar::base-time fmt::fmt)
 target_include_directories(nacar_base_log PUBLIC ${CMAKE_CURRENT_BINARY_DIR}/generated)
+if(NACAR_PLATFORM STREQUAL "android")
+  target_link_libraries(nacar_base_log PUBLIC log)
+endif()
