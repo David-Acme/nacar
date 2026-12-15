@@ -196,7 +196,7 @@ searchZoneinfo(const std::filesystem::path& zoneinfo,
   return std::nullopt;
 }
 
-Result<SystemZone> localtimeFileZone(const ZoneEnvironment& environment)
+Result<SystemZone> etcLocalFileZone(const ZoneEnvironment& environment)
 {
   auto bytes =
       readTzifFile(environment.root / "etc/localtime", "/etc/localtime");
@@ -411,7 +411,7 @@ Result<SystemZone> currentSystemZone(const ZoneEnvironment& environment)
     return namedZone(std::move(*name));
   }
   if (is(name.error(), LOCALTIME_IS_FILE)) {
-    return localtimeFileZone(environment);
+    return etcLocalFileZone(environment);
   }
   return tl::unexpected{name.error()};
 }
