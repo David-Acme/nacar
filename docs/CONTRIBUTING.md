@@ -1,7 +1,7 @@
 # Contributing to nacar
 
 This file says how to build nacar, what a change needs and how to send it.
-The rules for the code are in [RULES.md](RULES.md). Read them before you write code.
+The rules for the code are in [RULES.md](../RULES.md). Read them before you write code.
 
 ## Build
 
@@ -18,7 +18,7 @@ Configure, build and test with a preset:
 cmake --preset debug && cmake --build --preset debug && ctest --preset debug
 ```
 
-The Linux presets are `debug`, `clang-debug`, `asan`, `tsan`, `coverage`, `fuzz`, `release` and `clang-release`. Build and test the presets that your change can affect. The other platforms have their own presets in [CMakePresets.json](CMakePresets.json).
+The Linux presets are `debug`, `clang-debug`, `asan`, `tsan`, `coverage`, `fuzz`, `release` and `clang-release`. Build and test the presets that your change can affect. The other platforms have their own presets in [CMakePresets.json](../CMakePresets.json).
 
 ## Gates and clang-tidy
 
@@ -30,7 +30,7 @@ A change must pass the gates and the lint checks that CI runs (see `.github/work
 
 ## Tests
 
-Every change ships with the tests that cover it. See the Tests section of [RULES.md](RULES.md).
+Every change ships with the tests that cover it. See the Tests section of [RULES.md](../RULES.md).
 
 ## Commits and pull requests
 
