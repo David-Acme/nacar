@@ -24,7 +24,7 @@ The Linux presets are `debug`, `clang-debug`, `asan`, `tsan`, `coverage`, `fuzz`
 
 A change must pass the gates and the lint checks that CI runs (see `.github/workflows/ci.yml`):
 
-- `nacar-gate comments`, `nacar-gate banned`, `nacar-gate layout` and `nacar-gate log-content` on the repository. The log content gate is described in [the log content gate reference](reference/gates/log-content.md).
+- `nacar-gate comments`, `nacar-gate banned`, `nacar-gate layout`, `nacar-gate log-content` and `nacar-gate licenses` on the repository. The log content gate is described in [the log content gate reference](reference/gates/log-content.md), and the licenses gate in [the licenses gate reference](reference/gates/licenses.md). A new dependency needs its record in `licenses/third-party.txt` before it merges.
 - The clang-format check: `cmake -DCLANG_FORMAT="$(command -v clang-format)" -DROOT="$PWD" -P cmake/nacar-check-format.cmake`.
 - clang-tidy: `cmake --preset clang-debug && cmake --build --preset clang-debug --target tidy`.
 - The fuzz targets, when a change touches a parser: `cmake --preset fuzz && cmake --build --preset fuzz --target nacar-fuzz && ctest --preset fuzz -L fuzz`. CI runs them for 60 seconds each on every pull request and for an hour each every night; see [fuzzing.md](reference/fuzzing.md).
