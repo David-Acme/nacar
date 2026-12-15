@@ -1,3 +1,4 @@
+#include "base/time/posix-tz.hxx"
 #include "base/time/tzif.hxx"
 
 #include <catch2/catch_message.hpp>
@@ -85,9 +86,10 @@ TEST_CASE("parseTzif reads the transitions, types and footer of a file")
   CHECK(zone->types[1].utcOffsetSeconds == -14400);
   CHECK(zone->types[1].isDst);
   REQUIRE(zone->footer.has_value());
-  CHECK(zone->footer->standardUtcOffsetSeconds == -18000);
-  REQUIRE(zone->footer->dst.has_value());
-  CHECK(zone->footer->dst->dstUtcOffsetSeconds == -14400);
+  const auto footer = zone->footer.value_or(nacar::tz_detail::PosixTzRule{});
+  CHECK(footer.standardUtcOffsetSeconds == -18000);
+  CHECK(footer.dst.value_or(nacar::tz_detail::DstRules{}).dstUtcOffsetSeconds ==
+        -14400);
 }
 
 TEST_CASE(

@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <ios>
 #include <iterator>
 #include <nacar/base/time/civil-date.hxx>
 #include <nacar/base/time/civil-time.hxx>
@@ -205,7 +206,8 @@ void compareFooterTransitions(Comparison& comparison,
 
 TEST_CASE("TzifTimeZone matches ChronoTimeZone on every zone of tzdata.zi")
 {
-  auto random = std::mt19937_64{SEED};
+  auto seeds = std::seed_seq{SEED};
+  auto random = std::mt19937_64{seeds};
   auto instantSeconds =
       std::uniform_int_distribution<std::int64_t>{FIRST_SECOND, LAST_SECOND};
   auto localSeconds =

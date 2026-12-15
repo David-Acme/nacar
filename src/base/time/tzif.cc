@@ -278,7 +278,7 @@ Result<std::optional<PosixTzRule>> parseFooter(std::string_view text)
   if (!rule) {
     return tl::unexpected<Error>{rule.error()};
   }
-  return std::optional<PosixTzRule>{std::move(*rule)};
+  return std::optional<PosixTzRule>{*rule};
 }
 
 Result<TzifData> parseBody(const Layout& layout)
@@ -310,7 +310,7 @@ Result<TzifData> parseBody(const Layout& layout)
   return TzifData{.transitionTimes = std::move(*times),
                   .transitionTypes = std::move(*indexes),
                   .types = std::move(*types),
-                  .footer = std::move(*rule)};
+                  .footer = *rule};
 }
 }
 
