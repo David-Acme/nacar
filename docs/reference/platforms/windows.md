@@ -17,6 +17,13 @@ Targets: `mingw-x86_64-debug` and `mingw-x86_64-release` (cross-compiled from Li
 - In a Debug build the CRT opens a dialog for `abort()` and for STL assertions, and the dialog blocks a test until its timeout. Probe executables built with MSVC in Debug link `tests/probes/crt-reports-windows.cc`, which sends CRT reports to stderr instead.
 - clang-cl reads `-Wall` as `/Wall`, which means `-Weverything`, so `nacar_apply_warnings` uses the MSVC flags for every compiler with the MSVC front end.
 
+## Time zone errors
+
+- With `TZ` unset, the zone name comes from `GetDynamicTimeZoneInformation`. An empty `TimeZoneKeyName` fails with `TZDATA_UNAVAILABLE` and the detail `GetDynamicTimeZoneInformation returned an empty time zone key`. It used to fail with `UNKNOWN_TIME_ZONE` and an empty detail.
+- A `TZ` value that is not valid UTF-16 fails with `INVALID_TIME_ZONE_NAME` and the detail `TZ is not valid UTF-16`. It used to be read as unset, so the system zone was used instead.
+- The name a Windows zone reports is the IANA name that CLDR `windowsZones.xml` maps the key to (ADR 0005).
+- Tests: `nacar-test-base-time-tz-windows` (unit, run under Wine) covers the empty and unknown keys and the UTF-16 conversion of an environment value. The banned gate forbids environment writers everywhere, so no test sets `TZ` to an invalid value in a process; the conversion is tested directly.
+
 ## Toolchain
 
 The MinGW profile `conan/profiles/mingw-x86_64` uses llvm-mingw 20261202 (UCRT, libc++, clang 23.1.7) through `NACAR_LLVM_MINGW`. Conan 2.30 accepts clang settings only up to 22, so the profile labels the compiler `compiler.version=22`. The label does not change the compiler that runs.
