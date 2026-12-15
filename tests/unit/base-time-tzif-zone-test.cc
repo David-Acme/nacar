@@ -302,3 +302,67 @@ TEST_CASE("TzifTimeZone with no transitions keeps its only type everywhere")
         std::chrono::minutes{60});
   CHECK(zone->startOfDay(2050y / 4 / 4) == instantOf("2050-04-03T23:00:00Z"));
 }
+
+TEST_CASE("TzifTimeZone applies the footer rule after the last transition")
+{
+  auto spec = newYorkLike();
+  spec.footer = "EST5EDT,M3.2.0,M11.1.0";
+  const auto zone = zoneOf(spec);
+
+  CHECK(zone->offsetAt(instantOf("2040-07-01T16:00:00Z")) ==
+        std::chrono::minutes{-240});
+  CHECK(zone->offsetAt(instantOf("2040-01-15T12:00:00Z")) ==
+        std::chrono::minutes{-300});
+  CHECK(zone->toInstant(localAt(2040y / 7 / 1, 12 * 60)) ==
+        instantOf("2040-07-01T16:00:00Z"));
+  const auto skipped = zone->toInstant(localAt(2040y / 3 / 11, 2 * 60 + 30));
+  REQUIRE_FALSE(skipped.has_value());
+  CHECK(nacar::is(skipped.error(), nacar::time_errors::NONEXISTENT_LOCAL_TIME));
+  const auto early = zone->toInstant(
+      withAmbiguity(localAt(2040y / 11 / 4, 90), Ambiguity::earliest));
+  const auto late = zone->toInstant(
+      withAmbiguity(localAt(2040y / 11 / 4, 90), Ambiguity::latest));
+  REQUIRE(early.has_value());
+  REQUIRE(late.has_value());
+  CHECK(*early == instantOf("2040-11-04T05:30:00Z"));
+  CHECK(*late == instantOf("2040-11-04T06:30:00Z"));
+}
+
+TEST_CASE(
+    "TzifTimeZone keeps the last transition's type when the footer is empty")
+{
+  const auto zone = zoneOf(newYorkLike());
+
+  CHECK(zone->offsetAt(instantOf("2040-07-01T16:00:00Z")) ==
+        std::chrono::minutes{-300});
+}
+
+TEST_CASE("TzifTimeZone with no transitions applies a fixed footer rule")
+{
+  auto spec = TzifSpec{};
+  spec.types = {typeOf(0, false, 0)};
+  spec.footer = "IRST-3:30";
+  const auto zone = zoneOf(spec);
+
+  CHECK(zone->offsetAt(instantOf("2040-07-01T00:00:00Z")) ==
+        std::chrono::minutes{210});
+  CHECK(zone->startOfDay(2040y / 7 / 1) == instantOf("2040-06-30T20:30:00Z"));
+}
+
+TEST_CASE("TzifTimeZone applies a southern footer rule across the year end")
+{
+  auto spec = TzifSpec{};
+  spec.types = {typeOf(-14400, false, 0)};
+  spec.footer = "<-04>4<-03>,M9.1.6/24,M4.1.6/24";
+  const auto zone = zoneOf(spec);
+
+  CHECK(zone->offsetAt(instantOf("2041-01-01T02:30:00Z")) ==
+        std::chrono::minutes{-180});
+  CHECK(zone->dateOf(instantOf("2041-01-01T02:30:00Z")) ==
+        CivilDate{2040y / 12 / 31});
+  CHECK(minutesOfDay(zone->timeOf(instantOf("2041-01-01T02:30:00Z"))) ==
+        std::chrono::minutes{23 * 60 + 30});
+  CHECK(zone->offsetAt(instantOf("2040-07-15T12:00:00Z")) ==
+        std::chrono::minutes{-240});
+  CHECK(zone->startOfDay(2040y / 9 / 2) == instantOf("2040-09-02T04:00:00Z"));
+}

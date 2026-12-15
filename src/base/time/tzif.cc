@@ -1,6 +1,7 @@
 #include "base/time/tzif.hxx"
 
 #include "base/time/binary-reader.hxx"
+#include "base/time/posix-tz.hxx"
 
 #include <algorithm>
 #include <cstddef>
@@ -268,6 +269,18 @@ Result<std::string> readFooter(const Layout& layout)
   return footer;
 }
 
+Result<std::optional<PosixTzRule>> parseFooter(std::string_view text)
+{
+  if (text.empty()) {
+    return std::optional<PosixTzRule>{};
+  }
+  auto rule = parsePosixTz(text);
+  if (!rule) {
+    return tl::unexpected<Error>{rule.error()};
+  }
+  return std::optional<PosixTzRule>{std::move(*rule)};
+}
+
 Result<TzifData> parseBody(const Layout& layout)
 {
   auto times = readTransitionTimes(layout);
@@ -290,10 +303,14 @@ Result<TzifData> parseBody(const Layout& layout)
   if (!footer) {
     return tl::unexpected<Error>{footer.error()};
   }
+  auto rule = parseFooter(*footer);
+  if (!rule) {
+    return tl::unexpected<Error>{rule.error()};
+  }
   return TzifData{.transitionTimes = std::move(*times),
                   .transitionTypes = std::move(*indexes),
                   .types = std::move(*types),
-                  .footer = std::move(*footer)};
+                  .footer = std::move(*rule)};
 }
 }
 

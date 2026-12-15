@@ -1,5 +1,6 @@
 #include "base/time/tzif-time-zone.hxx"
 
+#include "base/time/posix-tz.hxx"
 #include "base/time/tzif.hxx"
 #include "base/time/zone-fields.hxx"
 
@@ -48,6 +49,12 @@ struct Resolution
   std::int64_t gap = 0;
 };
 
+Period footerPeriod(const PosixTzRule& rule, std::int64_t utcSeconds)
+{
+  return Period{.offset = offsetAt(rule, utcSeconds).utcOffsetSeconds,
+                .end = nextTransition(rule, utcSeconds)};
+}
+
 Period periodAt(const TzifData& data, std::int64_t utcSeconds)
 {
   const auto& times = data.transitionTimes;
@@ -58,6 +65,9 @@ Period periodAt(const TzifData& data, std::int64_t utcSeconds)
         after == 0 ? std::uint8_t{0} : data.transitionTypes[after - 1];
     return Period{.offset = data.types[type].utcOffsetSeconds,
                   .end = times[after]};
+  }
+  if (data.footer) {
+    return footerPeriod(*data.footer, utcSeconds);
   }
   const auto type =
       times.empty() ? std::uint8_t{0} : data.transitionTypes.back();

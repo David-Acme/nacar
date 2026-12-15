@@ -84,7 +84,10 @@ TEST_CASE("parseTzif reads the transitions, types and footer of a file")
   CHECK_FALSE(zone->types[0].isDst);
   CHECK(zone->types[1].utcOffsetSeconds == -14400);
   CHECK(zone->types[1].isDst);
-  CHECK(zone->footer == "EST5EDT,M3.2.0,M11.1.0");
+  REQUIRE(zone->footer.has_value());
+  CHECK(zone->footer->standardUtcOffsetSeconds == -18000);
+  REQUIRE(zone->footer->dst.has_value());
+  CHECK(zone->footer->dst->dstUtcOffsetSeconds == -14400);
 }
 
 TEST_CASE(
@@ -95,7 +98,7 @@ TEST_CASE(
   REQUIRE(zone.has_value());
   CHECK(zone->transitionTimes.empty());
   CHECK(zone->transitionTypes.empty());
-  CHECK(zone->footer.empty());
+  CHECK_FALSE(zone->footer.has_value());
 }
 
 TEST_CASE("parseTzif accepts version 3 and version 4 files")
@@ -324,6 +327,28 @@ TEST_CASE("parseTzif rejects bytes after the footer")
   bytes.push_back('X');
 
   CHECK(rejects(bytes));
+}
+
+TEST_CASE("parseTzif reports a footer that is not a POSIX TZ rule")
+{
+  auto spec = oneTypeSpec(0);
+  spec.footer = "garbage";
+  const auto zone = parseTzif(encodeTzif(spec));
+
+  REQUIRE_FALSE(zone.has_value());
+  CHECK(nacar::is(zone.error(), nacar::time_errors::INVALID_TZ_RULE));
+}
+
+TEST_CASE(
+    "parseTzif accepts a footer offset up to 24:59:59 and rejects 25 hours")
+{
+  auto spec = oneTypeSpec(0);
+  spec.footer = "XYZ-24:59:59";
+  CHECK(parseTzif(encodeTzif(spec)).has_value());
+  spec.footer = "XYZ-25";
+  const auto zone = parseTzif(encodeTzif(spec));
+  REQUIRE_FALSE(zone.has_value());
+  CHECK(nacar::is(zone.error(), nacar::time_errors::INVALID_TZ_RULE));
 }
 
 TEST_CASE("parseTzif rejects an empty input")
