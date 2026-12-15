@@ -31,7 +31,7 @@ The profiles set `tools.cmake.cmaketoolchain:user_presets` to empty, so Conan do
 
 | Variable | Used by | Default |
 |---|---|---|
-| `NACAR_ANDROID_NDK` | `android-*` profiles | `~/Android/Sdk/ndk/30.0.16248370` (NDK r30; r27 lacks `std::jthread`) |
+| `NACAR_ANDROID_NDK` | `android-*` profiles | `~/Android/Sdk/ndk/30.0.16248370` (NDK r30 or later, libc++ 21; see `docs/decisions/0004-platform-support.md`) |
 | `NACAR_LLVM_MINGW` | `mingw-x86_64` profile | `~/.local/share/nacar-toolchains/llvm-mingw-20261202-ucrt-ubuntu-22.04-x86_64` |
 | `NACAR_WINE` | Wine runner | `~/.local/share/nacar-toolchains/wine-11.23-amd64-wow64/bin/wine` |
 | `WINEPREFIX` | Wine runner | `~/.local/share/nacar-toolchains/wineprefix` |
