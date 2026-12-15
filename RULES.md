@@ -106,6 +106,10 @@ Checked by review and by clang-tidy where a check exists.
   `cmake/nacar-platform.cmake` takes the first suffix found in the platform's
   search order (`docs/decisions/0004-platform-support.md`). A platform with no
   file is a CMake `FATAL_ERROR`.
+- In `*-windows.cc` files `<windows.h>` is the first system include, in its own
+  block (`.clang-format` keeps it there), because the Windows SDK headers need
+  the architecture macros it defines. The API headers that declare what the file
+  uses follow it; `misc-include-cleaner` ignores `windows.h`.
 - `new` and `delete`, and raw owning pointers. Use `std::unique_ptr`, arenas or
   handles.
 - Global mutable state and singletons. The only root object is the `App` that

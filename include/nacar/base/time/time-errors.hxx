@@ -50,4 +50,8 @@ inline constexpr ErrorDefinition
 inline constexpr ErrorDefinition
     INVALID_TIME_ZONE_NAME{.code = "time.invalid-time-zone-name",
                            .message = "Invalid IANA time zone name"};
+
+inline constexpr ErrorDefinition
+    INVALID_TZ_RULE{.code = "time.invalid-tz-rule",
+                    .message = "Invalid POSIX TZ rule in a TZif footer"};
 }
