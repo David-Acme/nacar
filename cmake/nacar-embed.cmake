@@ -10,14 +10,16 @@ function(nacar_embed_files)
     message(FATAL_ERROR "nacar_embed_files NAME must be a C++ identifier")
   endif()
   set(OUTPUTS ${NACAR_EMBED_DIR}/${ARG_NAME}.cc ${NACAR_EMBED_DIR}/${ARG_NAME}.hxx)
+  set(LIST_FILE ${NACAR_EMBED_DIR}/${ARG_NAME}.files)
+  file(CONFIGURE OUTPUT ${LIST_FILE} CONTENT "${ARG_FILES}" @ONLY)
   add_custom_command(
     OUTPUT ${OUTPUTS}
     COMMAND ${CMAKE_COMMAND}
       "-DNACAR_EMBED_NAME=${ARG_NAME}"
       "-DNACAR_EMBED_DIR=${NACAR_EMBED_DIR}"
-      "-DNACAR_EMBED_FILES=${ARG_FILES}"
+      "-DNACAR_EMBED_LIST=${LIST_FILE}"
       -P ${PROJECT_SOURCE_DIR}/cmake/nacar-embed-generate.cmake
-    DEPENDS ${ARG_FILES} ${PROJECT_SOURCE_DIR}/cmake/nacar-embed-generate.cmake
+    DEPENDS ${ARG_FILES} ${LIST_FILE} ${PROJECT_SOURCE_DIR}/cmake/nacar-embed-generate.cmake
     VERBATIM)
   set_source_files_properties(${OUTPUTS} PROPERTIES GENERATED TRUE)
   target_sources(${ARG_TARGET} PRIVATE ${OUTPUTS})
