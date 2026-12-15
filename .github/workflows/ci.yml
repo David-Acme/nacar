@@ -154,7 +154,7 @@ jobs:
             '
 
   manylinux:
-    name: libnacar on manylinux_2_28 (gcc-toolset 14, static libstdc++)
+    name: AppImage and libnacar on manylinux_2_28 (gcc-toolset 14, static libstdc++)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -167,33 +167,46 @@ jobs:
         with:
           path: ${{ runner.temp }}/conan-home/p
           key: conan-${{ runner.os }}-gcc14-manylinux-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
-      - name: Build libnacar with gcc-toolset 14 and check that libstdc++ is not a dependency
+      - name: Download appimagetool 1.9.1 (sha256 checked)
         run: |
+          dir="$RUNNER_TEMP/appimagetool"
+          mkdir -p "$dir"
+          curl --fail --location --silent --show-error --output "$dir/appimagetool-x86_64.AppImage" https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  $dir/appimagetool-x86_64.AppImage" | sha256sum --check
+          chmod +x "$dir/appimagetool-x86_64.AppImage"
+      - name: Build nacar-platform-check, libnacar and the AppImage in manylinux_2_28
+        run: |
+          mkdir -p dist
           docker run --rm --name nacar-p8-manylinux-2-28 \
             -e CONAN_HOME=/conan-home \
+            -e APPIMAGE_EXTRACT_AND_RUN=1 \
             -v "$GITHUB_WORKSPACE:/work" \
             -v "$RUNNER_TEMP/conan-home:/conan-home" \
+            -v "$RUNNER_TEMP/appimagetool:/tools:ro" \
             -w /work \
             quay.io/pypa/manylinux_2_28_x86_64 \
             bash -euxo pipefail -c '
               source /opt/rh/gcc-toolset-14/enable
-              curl --fail --location --silent --show-error --output /tmp/rustup-init https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-unknown-linux-gnu/rustup-init
-              echo "b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55  /tmp/rustup-init" | sha256sum --check
-              chmod +x /tmp/rustup-init
-              /tmp/rustup-init -y --profile minimal --default-toolchain 1.100.1
-              export PATH=/root/.cargo/bin:$PATH
               /opt/python/cp313-cp313/bin/python3 -m venv /opt/conan
               /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0 cmake==3.31.6 ninja==1.13.2
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
               conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20
-              cmake --preset release -DCMAKE_CXX_COMPILER_LAUNCHER= -DCMAKE_SHARED_LINKER_FLAGS="-static-libstdc++ -static-libgcc"
-              cmake --build --preset release --target nacar_runtime --parallel 4
+              cmake --preset release -DNACAR_BUILD_TESTS=OFF -DCMAKE_CXX_COMPILER_LAUNCHER= -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc" -DCMAKE_SHARED_LINKER_FLAGS="-static-libstdc++ -static-libgcc"
+              cmake --build --preset release --target nacar-platform-check nacar_runtime --parallel 4
               test -f build/release/src/capi/libnacar.so
               readelf -d build/release/src/capi/libnacar.so > /tmp/readelf.txt
               if grep -q libstdc /tmp/readelf.txt; then echo "libstdc++ is a dynamic dependency"; exit 1; fi
+              cmake -DNACAR_BUILD_DIR=/work/build/release -DNACAR_SOURCE_DIR=/work -DNACAR_APPIMAGETOOL=/tools/appimagetool-x86_64.AppImage -DNACAR_OUTPUT=/work/dist/nacar-platform-check-0.1.0-x86_64.AppImage -DNACAR_VERSION=0.1.0 -P packaging/linux/appimage/nacar-appimage.cmake
             '
-      - name: Upload the shared library (actions/upload-artifact v7.0.2)
+      - name: Upload the AppImage (actions/upload-artifact v7.0.2)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nacar-platform-check-AppImage
+          path: dist/*.AppImage
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload libnacar (actions/upload-artifact v7.0.2)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: libnacar-manylinux_2_28
