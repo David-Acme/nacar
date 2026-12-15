@@ -190,6 +190,19 @@ TEST_CASE("exact zone file rejects a name whose spelling differs from the file")
   }
 }
 
+TEST_CASE("exact zone file refuses dot components even though the file exists")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto zoneinfo = scratch.path() / ZONEINFO;
+  writeFile(zoneinfo / "Europe/London", LONDON_DATA);
+  REQUIRE(exactZoneFile(zoneinfo, "Europe/London").has_value());
+  for (const auto name : {std::string_view{"Europe/../Europe/London"},
+                          std::string_view{"./Europe/London"},
+                          std::string_view{"Europe/./London"}}) {
+    CHECK_FALSE(exactZoneFile(zoneinfo, name).has_value());
+  }
+}
+
 TEST_CASE("exact zone file follows a link and rejects directories and misses")
 {
   const auto scratch = ScratchDirectory{};
