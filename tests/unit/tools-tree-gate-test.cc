@@ -7,8 +7,9 @@
 #include <ios>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
+#include <random>
 #include <string>
-#include <unistd.h>
+#include <system_error>
 #include <vector>
 
 namespace
@@ -17,11 +18,22 @@ namespace fs = std::filesystem;
 
 fs::path scratchRoot(const std::string& name)
 {
-  auto root = fs::temp_directory_path() /
-              ("nacar-gates-tree-" + name + "-" + std::to_string(::getpid()));
+  auto root =
+      fs::temp_directory_path() / ("nacar-gates-tree-" + name + "-" +
+                                   std::to_string(std::random_device{}()));
   fs::remove_all(root);
   fs::create_directories(root);
   return root;
+}
+
+bool readable(const fs::path& path)
+{
+  if (fs::is_directory(path)) {
+    auto error = std::error_code{};
+    static_cast<void>(fs::directory_iterator{path, error});
+    return !error;
+  }
+  return std::ifstream{path}.is_open();
 }
 
 void writeFile(const fs::path& file, const std::string& content)
@@ -113,18 +125,20 @@ TEST_CASE("the layout gate reports a bad file name")
 TEST_CASE(
     "a file that cannot be read is reported and the other files are checked")
 {
-  if (::geteuid() == 0) {
-    SKIP("root reads every file");
-  }
   const auto root = scratchRoot("unreadable");
   writeFile(root / "src" / "a.cc", "throw a;\n");
   writeFile(root / "src" / "b.cc", "int b;\n");
   fs::permissions(root / "src" / "a.cc", fs::perms::none);
+  const auto enforced = !readable(root / "src" / "a.cc");
 
   const auto violations = nacar::gates::checkTree("banned", root).value();
   fs::permissions(root / "src" / "a.cc",
                   fs::perms::owner_read | fs::perms::owner_write);
 
+  if (!enforced) {
+    fs::remove_all(root);
+    SKIP("this user reads a file without read permission");
+  }
   REQUIRE(violations.size() == 1);
   CHECK(violations.front() ==
         nacar::gates::Violation{.path = "src/a.cc",

@@ -118,6 +118,10 @@ Checked by review and by clang-tidy where a check exists.
   never exposed as mutable globals.
 - `char8_t` and `u8` literals in the API. Strings are UTF-8 in `std::string` and
   `std::string_view`. UTF-16 appears only inside Windows `.cc` files.
+- Identifiers that a supported platform defines as macros, such as `OVERFLOW`,
+  `ERROR`, `far` and `near`. The list is `PLATFORM_MACRO_NAMES` in
+  `tools/gates/banned-gate.cc`. `min` and `max` are allowed only with a scope
+  qualifier, as in `std::max` or `std::numeric_limits<T>::max()`.
 
 ## Time
 
@@ -184,6 +188,12 @@ Time uses `nacar::base` (`include/nacar/base/time/`):
   the network and do not depend on the time zone.
 - Unit test executables are named `nacar-test-<module>` and built by
   `nacar_unit_test`. Catch2 test names are plain English sentences.
+- Unit tests contain no POSIX or Win32 calls (`fork`, `pipe`, `dup2`, `getpid`,
+  `geteuid`, `<unistd.h>`, `<sys/wait.h>`, `<windows.h>`). A behaviour that ends
+  the process or writes to a standard stream is a probe: `nacar_probe_test`
+  builds `nacar-probe-<name>`, and `cmake/nacar-check-probe.cmake` runs one
+  scenario and accepts only the expected outcome (an abort, or identical stdout
+  and stderr). A probe that cannot start, exits 0 or exits 1 fails.
 
 ## Hardening
 

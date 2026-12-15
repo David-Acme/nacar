@@ -9,8 +9,9 @@ inline constexpr ErrorDefinition
                       .message = "Money amounts use different currencies"};
 
 inline constexpr ErrorDefinition
-    OVERFLOW{.code = "money.overflow",
-             .message = "Money amount outside the supported 64-bit range"};
+    ARITHMETIC_OVERFLOW{.code = "money.overflow",
+                        .message =
+                            "Money amount outside the supported 64-bit range"};
 
 inline constexpr ErrorDefinition INVALID_AMOUNT{
     .code = "money.invalid-amount",
