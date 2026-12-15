@@ -4,7 +4,8 @@ Targets: `mingw-x86_64-debug` and `mingw-x86_64-release` (cross-compiled from Li
 
 ## Status
 
-- `mingw-x86_64-debug` does not configure yet. The configure step stops in `cmake/nacar-platform.cmake` because `src/base/id` has no `secure-random-windows.cc`: the Windows secure random source is P9. Until P9 lands, no MinGW test runs.
+- `mingw-x86_64-debug` configures and builds every target except those that need `src/base/time`: llvm-mingw's libc++ has no `std::chrono::time_zone`, so the time module waits for the time zone engine that replaces the chrono backend (ADR 0005). Under Wine, 601 of the 612 registered tests pass; the 11 others are the time, id and log tests and probes that link the time module.
+- libc++ in fast hardening mode traps without a message. Under Wine the bounds probe exits with 29, the low byte of `0xC000001D`; natively it is `0xC000001D`, or `0xC0000409` when the MSVC STL fails fast.
 - The MSVC and clang-cl presets and profiles have not been run: there is no Windows host here.
 
 ## Toolchain

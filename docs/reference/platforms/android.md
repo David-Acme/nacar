@@ -21,6 +21,7 @@ The runner accepts only a marker that carries this run's nonce at the end of the
 
 ## Limits
 
-- Directory arguments are not pushed. A test that gives the program a host directory (the tree gates in `tests/gates`) cannot read it on the device.
-- Tests that execute a target binary through a helper script (`cmake -P` with `$<TARGET_FILE:...>`) bypass the runner and run on the host. `hardening-bounds` and the gate check scripts are of this kind.
+- Directory arguments are not pushed. The tree gates and the format check in `tests/gates` read the source tree, so they register only for native builds; the host build runs them.
+- A helper script (`cmake -P`) that runs a target binary must run it through the target's `CROSSCOMPILING_EMULATOR`, as `nacar-check-probe.cmake` and `nacar-hardening-check.cmake` do. libc++ in fast hardening mode traps without a message, so the bounds probe reports 132 (SIGILL) on x86_64 and 133 (SIGTRAP) on arm64 through this runner.
+- `std::chrono::time_zone` does not exist in the NDK's libc++, so `src/base/time` does not build for Android until the time zone engine replaces the chrono backend (ADR 0005).
 - Only the x86_64 emulator has been run. The arm64 preset is build-only here.
