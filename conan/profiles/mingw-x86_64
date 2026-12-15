@@ -10,3 +10,6 @@ compiler.cppstd=20
 [conf]
 tools.build:compiler_executables={"c": "{{ llvm }}/bin/x86_64-w64-mingw32-clang", "cpp": "{{ llvm }}/bin/x86_64-w64-mingw32-clang++", "rc": "{{ llvm }}/bin/x86_64-w64-mingw32-windres"}
 tools.cmake.cmaketoolchain:user_presets=
+
+[buildenv]
+WINDRES={{ llvm }}/bin/x86_64-w64-mingw32-windres
