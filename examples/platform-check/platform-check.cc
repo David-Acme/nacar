@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <fmt/base.h>
-#include <nacar/base/error/result.hxx>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/id/uuid7.hxx>
 #include <nacar/base/time/clock.hxx>
 #include <nacar/base/time/instant.hxx>
