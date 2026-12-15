@@ -72,8 +72,21 @@ cmake -DJSON=build/coverage/summary.json -DSOURCE_ROOT="$PWD" -P cmake/nacar-che
 - `llvm-cov` takes every object, so a line that one test binary covers counts even when another binary
   compiled it. Use `llvm-profdata` and `llvm-cov` from the same LLVM as the clang that built the preset
   (LLVM 23.1.5 in CI).
-- `llvm-cov` may print `N functions have mismatched data`. The export still succeeds and the gate reads
-  the summary as it is.
+- `llvm-cov` prints `warning: 116 functions have mismatched data` at the baseline. Each one is a coverage
+  record with hash 0 that clang writes for an inline or template function the binary does not emit (an
+  unused copy, with zero counts there). The merged profile holds the emitted, instrumented copy of the
+  same name from another binary, with a non-zero hash. `llvm-cov` pairs them by name, sees the hashes
+  differ and skips the unused copy. All 116 warnings report lookup hash `0x0`, and every object with its
+  own profile gives zero warnings when read against that profile.
+- The 116 split into 65 in `tests/support/property-generators.hxx`, 41 in `include/` headers and 10 in
+  `src/base/time/binary-reader.hxx`. The gate counts only `src/`, so only the 10 can reach the numbers.
+  They come from five binaries: `nacar-test-base-time-packed-tzdata`, `nacar-test-base-time-tz-tree`,
+  `nacar-test-tools-tzpack`, `nacar-test-tzpack-read` and `nacar-tzpack`. Leaving those five out of the
+  export changes no `src/` line or branch count (2912 lines and 1313 branches at the baseline), so the
+  effect is bounded at zero lines and zero branches. The gate keeps them in the list anyway, so the
+  measured set does not depend on which test binary carries a header.
+- Limiting the export to `src/` does not remove the warnings, because `llvm-cov` reports them while it
+  loads the mapping. The export still succeeds and the gate reads the summary as it is.
 
 ## Reading the output
 
