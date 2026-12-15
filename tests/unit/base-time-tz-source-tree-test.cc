@@ -536,6 +536,16 @@ TEST_CASE("localtime regular file searches the TZDIR directory when it is set")
   CHECK(zone->name == "Asia/Tokyo");
 }
 
+TEST_CASE("localtime regular file over one mebibyte is invalid TZif")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "etc/localtime",
+            std::string(MAX_TZIF_FILE_SIZE + 1, 'x'));
+  const auto zone = currentSystemZone({.root = scratch.path()});
+  REQUIRE_FALSE(zone.has_value());
+  CHECK(is(zone.error(), INVALID_TZIF));
+}
+
 TEST_CASE("TZ takes precedence over a localtime regular file")
 {
   const auto scratch = ScratchDirectory{};

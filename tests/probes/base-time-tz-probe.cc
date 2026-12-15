@@ -32,6 +32,15 @@ void report(const std::string& line)
   static_cast<void>(std::fwrite(line.data(), 1, line.size(), stderr));
 }
 
+bool writeText(const std::filesystem::path& file, const std::string& text)
+{
+  auto error = std::error_code{};
+  std::filesystem::create_directories(file.parent_path(), error);
+  auto stream = std::ofstream{file, std::ios::binary};
+  stream.write(text.data(), static_cast<std::streamsize>(text.size()));
+  return static_cast<bool>(stream);
+}
+
 bool writeTokyoFile(const std::filesystem::path& file)
 {
   auto spec = nacar::tz_fixture::TzifSpec{};
@@ -41,12 +50,7 @@ bool writeTokyoFile(const std::filesystem::path& file)
                                   .designation = 0}};
   spec.designations = std::string{"JST\0", 4};
   const auto bytes = nacar::tz_fixture::encodeTzif(spec);
-  const auto text = std::string(bytes.begin(), bytes.end());
-  auto error = std::error_code{};
-  std::filesystem::create_directories(file.parent_path(), error);
-  auto stream = std::ofstream{file, std::ios::binary};
-  stream.write(text.data(), static_cast<std::streamsize>(text.size()));
-  return static_cast<bool>(stream);
+  return writeText(file, std::string(bytes.begin(), bytes.end()));
 }
 
 bool tokyoOffsetAt(const nacar::TimeZone& zone, std::string_view instant)
@@ -137,6 +141,19 @@ int main(int argc, char* const* argv)
       return 1;
     }
     report(std::string{EXPECTED_ZONE} + " +09:00\n");
+    return 0;
+  }
+  if (scenario == "tz-path-invalid") {
+    const auto* tz = std::getenv("TZ");
+    if (tz == nullptr || !writeText(tz, "not a TZif file\n")) {
+      return 1;
+    }
+    const auto zone = nacar::findSystemTimeZone();
+    if (zone || !nacar::is(zone.error(), nacar::time_errors::INVALID_TZIF) ||
+        !isUtcEverywhere(nacar::systemTimeZone())) {
+      return 1;
+    }
+    report(std::string{UTC_FALLBACK});
     return 0;
   }
   if (scenario == "tz-path-missing") {
