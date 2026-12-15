@@ -33,18 +33,53 @@ open.
 
 | Platform | Zone data | Current zone |
 |---|---|---|
-| Linux | `TZDIR`, else `/usr/share/zoneinfo/<name>`, else the target of a `tzdata.zi` link line | `TZ`, else the target of the `/etc/localtime` link |
-| Android | the packed file `/apex/com.android.tzdata/etc/tz/tzdata`, else `/system/usr/share/zoneinfo/tzdata` | `TZ`, else the `persist.sys.timezone` property, else UTC |
-| macOS, iOS | `/var/db/timezone/zoneinfo`, else `/usr/share/zoneinfo`, else the bundled copy | `TZ`, else `CFTimeZoneCopySystem` |
-| Windows | the bundled copy | `TZ`, else `GetDynamicTimeZoneInformation` mapped through CLDR `windowsZones` |
+| Linux | `TZDIR`, else `/usr/share/zoneinfo/<name>`, else the target of a `tzdata.zi` link line | `TZ` (forms below), else the target of the `/etc/localtime` link, else the bytes of a regular-file `/etc/localtime` |
+| Android | the packed file `/apex/com.android.tzdata/etc/tz/tzdata`, else `/system/usr/share/zoneinfo/tzdata` | `TZ` (forms below), else the `persist.sys.timezone` property, else UTC |
+| macOS, iOS | `/var/db/timezone/zoneinfo`, else `/usr/share/zoneinfo`, else the bundled copy | `TZ` (forms below), else `CFTimeZoneCopySystem` |
+| Windows | the bundled copy | `TZ` (forms below), else `GetDynamicTimeZoneInformation` mapped through CLDR `windowsZones` |
 
 - The bundled copy uses Android's packed format (a 24-byte header, 52-byte
   index entries, TZif blobs), so one reader serves Android's system file and the
   bundle. It is generated from a pinned IANA release and compiled into the
   library where a platform needs it (about 200 KB). On Linux a CMake option
   forces the bundled source so its code path is tested natively.
-- Zone names are validated before they reach a file path: IANA names only
-  (letters, digits, `_`, `-`, `+`, `/`), no empty component, no `.` or `..`.
+- Zone names are validated before they reach a file path: at most 39
+  characters in total, at most 14 per `/`-separated component, only letters,
+  digits, `.`, `_`, `-` and `+`, no empty component, no `.` or `..` component,
+  and no component that starts with `-`. Every name from every source passes
+  this check except a TZ path, which is the user's own choice as in glibc. A TZ
+  path names a file to read and is never used to look up a zone by name.
+- A `TZ` value is resolved after one leading `:` is stripped, in glibc's order.
+  glibc checked on this machine: `EST5EDT` is both a zone file and a rule, and
+  `TZ=EST5EDT` at 2006-03-20T12:00Z is EST, so the file wins.
+  1. A value starting with `/` is a TZif file, opened under the injected root
+     (`/` in production). It must be a regular file of at most 1 MiB. A missing
+     or non-regular file is `time.tzdata-unavailable`; a larger file is
+     `time.invalid-tzif`. Its name is the part after the last `zoneinfo/` when
+     that part is a valid zone name, else the whole value.
+  2. A valid zone name whose zone file exists is loaded by name, as before.
+  3. Otherwise a POSIX TZ rule parsed by `parsePosixTz` is the zone: a
+     `TzifTimeZone` with no transitions and the rule as its footer, so the rule
+     runs on the same engine as a TZif footer. Its name is the TZ value. A valid
+     zone name with no file that is also a rule, such as `UTC+3`, takes this path.
+  4. Anything else fails: `time.invalid-time-zone-name` for text that is neither
+     a name nor a rule, and `time.unknown-time-zone` for a valid name with no
+     file and no rule (today's error).
+  An empty `TZ` is UTC, as before. glibc also treats `:` as UTC and turns an
+  unreadable or unknown value into UTC silently. nacar keeps `:` an error and
+  fails on every such value instead of falling back to UTC.
+- A regular-file `/etc/localtime` (Linux) gives its own bytes, at most 1 MiB,
+  which must parse as TZif. Its name is the first zone file under the zoneinfo
+  directory (`TZDIR`, else `/usr/share/zoneinfo`) whose bytes are identical,
+  found depth first in name order and skipping `posix`, `right`, `localtime`,
+  `posixrules` and `Factory` at any depth. OpenJDK's `findZoneinfoFile` takes
+  the first match in `readdir` order, which differs between file systems; nacar
+  sorts each directory so that the name is the same everywhere. The OpenJDK
+  source checked for this record skips hidden names, `ROC`, `posixrules` and
+  `localtime`, and does not skip `posix`, `right` or `Factory`; the skip list
+  here is the one the owner set. A symbolic link names its zone from its target
+  as before. When no zone file matches, the name is `GMT`: OpenJDK's
+  `TimeZone.setDefaultZone` falls back to `GMT_ID` when the lookup finds nothing.
 - On a system zoneinfo directory (Linux, and Apple before the bundled copy), a
   name with no file is looked up in that directory's `tzdata.zi` link lines
   (`L <target> <name>`), and the target's file is loaded under the requested
@@ -56,11 +91,15 @@ open.
   read only when a name has no file, and only up to the matching line.
 - `std::chrono` tzdb stays in the test suite on Linux as an oracle: the engine's
   answers are compared with libstdc++ over the same million queries A1 used.
+- Lookups of the current zone and TZ forms share one resolver in `tz-source.cc`;
+  each platform supplies only the name of its current zone and its zone data.
 
 ## Consequences
 
 - Same answers on all five platforms for the same data version, and no
   dependency on experimental standard library features.
+- A TZ path reads any regular file of at most 1 MiB that the process may read,
+  and the TZif parser checks its content before use.
 - nacar now parses untrusted binary input. The TZif parser, the POSIX rule
   parser and the packed-file reader are libFuzzer targets.
 - Debian and Ubuntu keep the backward names that libstdc++ resolved before P12.
@@ -91,3 +130,7 @@ open.
 - CLDR `windowsZones.xml`: https://github.com/unicode-org/cldr/blob/main/common/supplemental/windowsZones.xml
 - Hinnant date/tz: https://github.com/HowardHinnant/date
 - jiff platform notes (same design, Rust): https://docs.rs/jiff/latest/jiff/_documentation/platform/index.html
+- tzset(3), TZ forms and glibc's fallback: https://man7.org/linux/man-pages/man3/tzset.3.html
+- POSIX XBD 8.3, the TZ variable: https://pubs.opengroup.org/onlinepubs/9699919799/basedefs/V1_chap08.html
+- OpenJDK `TimeZone_md.c`: https://github.com/openjdk/jdk/blob/master/src/java.base/unix/native/libjava/TimeZone_md.c
+- OpenJDK `TimeZone.java`: https://github.com/openjdk/jdk/blob/master/src/java.base/share/classes/java/util/TimeZone.java
