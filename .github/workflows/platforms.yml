@@ -153,6 +153,11 @@ jobs:
     name: ${{ matrix.preset }} on windows-2025
     runs-on: windows-2025
     timeout-minutes: 180
+    env:
+      PRESET: ${{ matrix.preset }}
+      CONAN_PROFILE: ${{ matrix.profile }}
+      BUILD_TYPE: ${{ matrix.build_type }}
+      COMPILER: ${{ matrix.compiler }}
     strategy:
       fail-fast: false
       matrix:
@@ -197,7 +202,7 @@ jobs:
           $before = @{}
           Get-ChildItem Env: | ForEach-Object { $before[$_.Name] = $_.Value }
           & (Join-Path $vs 'Common7\Tools\Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
-          if ('${{ matrix.compiler }}' -eq 'clang-cl') { $env:PATH = (Join-Path $vs 'VC\Tools\Llvm\x64\bin') + ';' + $env:PATH }
+          if ($env:COMPILER -eq 'clang-cl') { $env:PATH = (Join-Path $vs 'VC\Tools\Llvm\x64\bin') + ';' + $env:PATH }
           Get-ChildItem Env: | ForEach-Object {
             if ($before[$_.Name] -ne $_.Value) { Add-Content -LiteralPath $env:GITHUB_ENV -Value ("{0}={1}" -f $_.Name, $_.Value) }
           }
@@ -206,7 +211,7 @@ jobs:
         run: |
           if ([version]$env:VCToolsVersion -lt [version]'14.44') { throw "MSVC toolset $env:VCToolsVersion is older than 17.14" }
           cl 2>&1 | Select-Object -First 1
-          if ('${{ matrix.compiler }}' -eq 'clang-cl') {
+          if ($env:COMPILER -eq 'clang-cl') {
             $clang = (Get-Command clang-cl).Source
             if (-not $clang.StartsWith($env:VCINSTALLDIR)) { throw "clang-cl resolves to $clang, not the one Visual Studio ships" }
             clang-cl --version | Select-Object -First 1
@@ -222,22 +227,25 @@ jobs:
         shell: pwsh
         run: |
           conan profile detect --force
-          conan install . -pr:h=conan/profiles/${{ matrix.profile }} -pr:b=default --output-folder=build/conan-${{ matrix.preset }} --build=missing -s build_type=${{ matrix.build_type }}
+          conan install . -pr:h=conan/profiles/${env:CONAN_PROFILE} -pr:b=default --output-folder=build/conan-${env:PRESET} --build=missing -s build_type=${env:BUILD_TYPE}
       - name: Configure and build ${{ matrix.preset }}
         timeout-minutes: 90
         shell: pwsh
         run: |
-          cmake --preset ${{ matrix.preset }}
-          cmake --build --preset ${{ matrix.preset }} --parallel 4 -- -k 0
+          cmake --preset $env:PRESET
+          cmake --build --preset $env:PRESET --parallel 4 -- -k 0
       - name: Run the tests (a test that shows a CRT dialog is killed after 600 seconds)
         timeout-minutes: 60
         shell: pwsh
-        run: ctest --preset ${{ matrix.preset }} --parallel 4 --timeout 600
+        run: ctest --preset $env:PRESET --parallel 4 --timeout 600
 
   macos:
     name: ${{ matrix.preset }} on macos-15 (Xcode 26)
     runs-on: macos-15
     timeout-minutes: 150
+    env:
+      PRESET: ${{ matrix.preset }}
+      BUILD_TYPE: ${{ matrix.build_type }}
     strategy:
       fail-fast: false
       matrix:
@@ -275,15 +283,15 @@ jobs:
         timeout-minutes: 60
         run: |
           conan profile detect --force
-          conan install . -pr:h=conan/profiles/macos -pr:b=default --output-folder=build/conan-${{ matrix.preset }} --build=missing -s build_type=${{ matrix.build_type }}
+          conan install . -pr:h=conan/profiles/macos -pr:b=default --output-folder="build/conan-$PRESET" --build=missing -s build_type="$BUILD_TYPE"
       - name: Configure and build ${{ matrix.preset }}
         timeout-minutes: 90
         run: |
-          cmake --preset ${{ matrix.preset }}
-          cmake --build --preset ${{ matrix.preset }} --parallel 4 -- -k 0
+          cmake --preset "$PRESET"
+          cmake --build --preset "$PRESET" --parallel 4 -- -k 0
       - name: Run the tests
         timeout-minutes: 60
-        run: ctest --preset ${{ matrix.preset }} --parallel 4 --timeout 600
+        run: ctest --preset "$PRESET" --parallel 4 --timeout 600
 
   ios-simulator:
     name: ios-simulator-debug tests on an iOS 26 simulator

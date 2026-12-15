@@ -68,6 +68,10 @@ jobs:
     name: debug build and tests on ${{ matrix.slug }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    env:
+      CONTAINER_NAME: nacar-p8-${{ matrix.slug }}
+      CONTAINER_IMAGE: ${{ matrix.image }}
+      DISTRO_INSTALL: ${{ matrix.install }}
     strategy:
       fail-fast: false
       matrix:
@@ -101,14 +105,15 @@ jobs:
           key: conan-${{ runner.os }}-${{ matrix.slug }}-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
       - name: Build and test the debug preset in ${{ matrix.image }}
         run: |
-          docker run --rm --name "nacar-p8-${{ matrix.slug }}" \
+          docker run --rm --name "$CONTAINER_NAME" \
             -e CONAN_HOME=/conan-home \
+            -e DISTRO_INSTALL \
             -v "$GITHUB_WORKSPACE:/work" \
             -v "$RUNNER_TEMP/conan-home:/conan-home" \
             -w /work \
-            "${{ matrix.image }}" \
+            "$CONTAINER_IMAGE" \
             bash -euxo pipefail -c '
-              ${{ matrix.install }}
+              eval "$DISTRO_INSTALL"
               python3 -m venv /opt/conan
               /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0
               export PATH=/opt/conan/bin:$PATH
@@ -123,6 +128,8 @@ jobs:
     name: ${{ matrix.preset }} on archlinux
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    env:
+      PRESET: ${{ matrix.preset }}
     strategy:
       fail-fast: false
       matrix:
@@ -141,8 +148,9 @@ jobs:
           key: conan-${{ runner.os }}-clang-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
       - name: Build and test the ${{ matrix.preset }} preset in archlinux:latest
         run: |
-          docker run --rm --name "nacar-p8-arch-${{ matrix.preset }}" \
+          docker run --rm --name "nacar-p8-arch-$PRESET" \
             -e CONAN_HOME=/conan-home \
+            -e PRESET \
             -v "$GITHUB_WORKSPACE:/work" \
             -v "$RUNNER_TEMP/conan-home:/conan-home" \
             -w /work \
@@ -154,9 +162,9 @@ jobs:
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
               conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
-              cmake --preset ${{ matrix.preset }}
-              cmake --build --preset ${{ matrix.preset }} --parallel 4
-              ctest --preset ${{ matrix.preset }} --parallel 4 -E ^format$
+              cmake --preset "$PRESET"
+              cmake --build --preset "$PRESET" --parallel 4
+              ctest --preset "$PRESET" --parallel 4 -E ^format$
             '
 
   manylinux:
