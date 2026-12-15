@@ -1,4 +1,5 @@
 #include <crtdbg.h>
+#include <initializer_list>
 
 namespace
 {

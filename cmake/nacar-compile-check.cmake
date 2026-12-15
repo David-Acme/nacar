@@ -20,18 +20,18 @@ endforeach()
 execute_process(
   COMMAND "${CXX}" ${NACAR_COMPILE_FLAGS} ${NACAR_INCLUDE_FLAGS} "${SOURCE}"
   RESULT_VARIABLE NACAR_COMPILE_RESULT
-  OUTPUT_QUIET
-  ERROR_VARIABLE NACAR_COMPILE_STDERR)
+  OUTPUT_VARIABLE NACAR_COMPILE_OUTPUT
+  ERROR_VARIABLE NACAR_COMPILE_OUTPUT)
 if(EXPECT STREQUAL "pass")
   if(NOT NACAR_COMPILE_RESULT EQUAL 0)
-    message(FATAL_ERROR "${SOURCE} must compile:\n${NACAR_COMPILE_STDERR}")
+    message(FATAL_ERROR "${SOURCE} must compile:\n${NACAR_COMPILE_OUTPUT}")
   endif()
 elseif(EXPECT STREQUAL "fail")
   if(NACAR_COMPILE_RESULT EQUAL 0)
     message(FATAL_ERROR "${SOURCE} must not compile")
   endif()
-  if(NOT NACAR_COMPILE_STDERR MATCHES "log formatting was instantiated")
-    message(FATAL_ERROR "${SOURCE} failed for another reason:\n${NACAR_COMPILE_STDERR}")
+  if(NOT NACAR_COMPILE_OUTPUT MATCHES "log formatting was instantiated")
+    message(FATAL_ERROR "${SOURCE} failed for another reason:\n${NACAR_COMPILE_OUTPUT}")
   endif()
 else()
   message(FATAL_ERROR "EXPECT must be pass or fail")
