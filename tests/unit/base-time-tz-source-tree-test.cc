@@ -264,6 +264,17 @@ TEST_CASE(
   const auto data = systemZoneData({.root = scratch.path()}, "Evil/Zone");
   REQUIRE_FALSE(data.has_value());
   CHECK(is(data.error(), UNKNOWN_TIME_ZONE));
+  const auto zoneinfo = scratch.path() / ZONEINFO;
+  writeFile(zoneinfo / "Europe/FifteenLetters1", LONDON_DATA);
+  writeFile(zoneinfo / "Europe/Lon~don", LONDON_DATA);
+  writeFile(zoneinfo / "tzdata.zi", "L Europe/FifteenLetters1 Evil/Long\n"
+                                    "L Europe/Lon~don Evil/Tilde\n");
+  for (const auto alias :
+       {std::string_view{"Evil/Long"}, std::string_view{"Evil/Tilde"}}) {
+    const auto invalid = systemZoneData({.root = scratch.path()}, alias);
+    REQUIRE_FALSE(invalid.has_value());
+    CHECK(is(invalid.error(), UNKNOWN_TIME_ZONE));
+  }
 }
 
 TEST_CASE(

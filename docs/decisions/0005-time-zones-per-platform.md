@@ -66,6 +66,10 @@ open.
 - Debian and Ubuntu keep the backward names that libstdc++ resolved before P12.
   The fallback needs `tzdata.zi` next to the zone files; without it, a backward
   name whose file is missing is unknown on that system.
+- `systemTimeZone()` falls back to UTC without writing a log record: `base-log`
+  depends on `base-time` (records carry an instant), so `base-time` cannot log
+  without a dependency cycle. Callers that need the reason call
+  `findSystemTimeZone()`, which returns the error.
 - The bundled copy must be regenerated for each IANA release; Windows and the
   iOS fallback ship with the nacar release that contains it. Linux, Android and
   Apple use the data the OS updates.
