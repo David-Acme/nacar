@@ -31,8 +31,9 @@ set_tests_properties(probe-check-rejects-failing-control PROPERTIES PASS_REGULAR
 set_tests_properties(probe-check-rejects-exit-one-as-pair PROPERTIES PASS_REGULAR_EXPRESSION "expected exit 0")
 set_tests_properties(probe-check-rejects-silent-pair PROPERTIES PASS_REGULAR_EXPRESSION "no output on stdout or stderr")
 set_tests_properties(probe-check-rejects-stdout-only PROPERTIES PASS_REGULAR_EXPRESSION "stdout differs from stderr")
+set_tests_properties(probe-check-rejects-exit-one probe-check-rejects-exit-zero probe-check-rejects-missing-probe probe-check-rejects-failing-control probe-check-rejects-exit-one-as-pair probe-check-rejects-silent-pair probe-check-rejects-stdout-only PROPERTIES FAIL_REGULAR_EXPRESSION "probe ok")
 
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Windows")
   add_test(NAME probe-check-rejects-terminate-signal COMMAND ${CMAKE_COMMAND} ${NACAR_FIXTURE_RUN} -DSCENARIO=terminate-signal -DEXPECT=abort -P ${NACAR_PROBE_CHECK})
-  set_tests_properties(probe-check-rejects-terminate-signal PROPERTIES PASS_REGULAR_EXPRESSION "expected an abort")
+  set_tests_properties(probe-check-rejects-terminate-signal PROPERTIES PASS_REGULAR_EXPRESSION "expected an abort" FAIL_REGULAR_EXPRESSION "probe ok")
 endif()
