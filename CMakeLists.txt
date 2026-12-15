@@ -9,6 +9,7 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(cmake/nacar-platform.cmake)
+include(cmake/nacar-tzdata.cmake)
 
 option(NACAR_BUILD_TESTS "Build the unit tests" ON)
 option(NACAR_WERROR "Treat compiler warnings as errors" ON)

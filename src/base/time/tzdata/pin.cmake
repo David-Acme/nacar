@@ -1,0 +1,5 @@
+set(NACAR_TZDATA_VERSION 2026f)
+set(NACAR_TZDATA_URL https://data.iana.org/time-zones/releases/tzdata2026f.tar.gz)
+set(NACAR_TZDATA_SHA256 01b4a91cec5167ed48c11e8ab78f2048cead78ce94b0cafcad0ae8c5a3044d3d)
+set(NACAR_CLDR_URL https://raw.githubusercontent.com/unicode-org/cldr/release-49/common/supplemental/windowsZones.xml)
+set(NACAR_CLDR_SHA256 5f902f94106a396cb7774f0b0e1ca4dfecb686494045350c0b4935d378e3913b)
