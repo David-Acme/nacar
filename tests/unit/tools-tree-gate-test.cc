@@ -46,13 +46,14 @@ void writeFile(const fs::path& file, const std::string& content)
 }
 }
 
-TEST_CASE("only the five known gate names are accepted")
+TEST_CASE("only the known gate names are accepted")
 {
   CHECK(nacar::gates::isKnownGate("comments"));
   CHECK(nacar::gates::isKnownGate("banned"));
   CHECK(nacar::gates::isKnownGate("layout"));
   CHECK(nacar::gates::isKnownGate("log-content"));
   CHECK(nacar::gates::isKnownGate("abi"));
+  CHECK(nacar::gates::isKnownGate("deps"));
   CHECK(!nacar::gates::isKnownGate("Banned"));
   CHECK(!nacar::gates::isKnownGate("log_content"));
   CHECK(!nacar::gates::isKnownGate(""));
@@ -64,7 +65,7 @@ TEST_CASE("the unknown gate message names every gate the tree accepts")
       std::string_view{nacar::gate_errors::UNKNOWN_GATE.message};
 
   for (const auto gate :
-       {"comments", "banned", "layout", "log-content", "abi"}) {
+       {"comments", "banned", "layout", "log-content", "abi", "deps"}) {
     CAPTURE(gate);
     CHECK(nacar::gates::isKnownGate(gate));
     CHECK(message.find(gate) != std::string_view::npos);

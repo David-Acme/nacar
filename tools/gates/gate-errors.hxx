@@ -22,8 +22,8 @@ inline constexpr ErrorDefinition UNREADABLE_FILE{.code = "gate.unreadable-file",
 
 inline constexpr ErrorDefinition UNKNOWN_GATE{
     .code = "gate.unknown-gate",
-    .message = "Unknown gate, expected comments, banned, layout, log-content "
-               "or abi"};
+    .message = "Unknown gate, expected comments, banned, layout, log-content, "
+               "abi or deps"};
 
 inline constexpr ErrorDefinition
     UNSUPPORTED_DECLARATION{.code = "gate.unsupported-declaration",
