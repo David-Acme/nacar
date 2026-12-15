@@ -9,6 +9,7 @@ set_target_properties(nacar-abi-c-test PROPERTIES
   C_STANDARD 11
   C_STANDARD_REQUIRED ON
   C_EXTENSIONS OFF)
+nacar_apply_platform(nacar-abi-c-test)
 nacar_apply_sanitizers(nacar-abi-c-test)
 nacar_apply_hardening(nacar-abi-c-test)
 nacar_apply_release(nacar-abi-c-test)
