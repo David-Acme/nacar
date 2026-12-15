@@ -128,6 +128,15 @@ TEST_CASE("a file without the TZif magic is rejected")
   CHECK(is(packed.error(), INVALID_ZONE_FILE));
 }
 
+TEST_CASE("a zone file shorter than the TZif magic is rejected")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "Europe/London", "TZ");
+  const auto packed = packZoneTree(scratch.path(), VERSION);
+  REQUIRE_FALSE(packed.has_value());
+  CHECK(is(packed.error(), INVALID_ZONE_FILE));
+}
+
 TEST_CASE("a file whose path is not a valid zone name is rejected")
 {
   const auto scratch = ScratchDirectory{};
@@ -145,6 +154,18 @@ TEST_CASE("a version that does not fit the header field is rejected")
        {std::string_view{""}, std::string_view{"2026F"},
         std::string_view{"123456"}, std::string_view{"20 26"},
         std::string_view{"2026-f"}}) {
+    const auto packed = packZoneTree(scratch.path(), version);
+    REQUIRE_FALSE(packed.has_value());
+    CHECK(is(packed.error(), INVALID_VERSION));
+  }
+}
+
+TEST_CASE("a version with a character after z is rejected")
+{
+  const auto scratch = ScratchDirectory{};
+  writeZoneTree(scratch.path());
+  for (const auto version :
+       {std::string_view{"2026{"}, std::string_view{"2026~"}}) {
     const auto packed = packZoneTree(scratch.path(), version);
     REQUIRE_FALSE(packed.has_value());
     CHECK(is(packed.error(), INVALID_VERSION));
