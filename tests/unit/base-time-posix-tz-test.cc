@@ -438,6 +438,26 @@ TEST_CASE("a day number counts February 29 only when it is zero based")
                                          .afterIsDst = false}});
 }
 
+TEST_CASE("a one-based day number follows the Gregorian century leap rule")
+{
+  checkChanges("EST5EDT,J60/2,J300/2", {{.at = "2000-03-01T07:00:00Z",
+                                         .before = -18000,
+                                         .after = -14400,
+                                         .afterIsDst = true},
+                                        {.at = "2000-10-27T06:00:00Z",
+                                         .before = -14400,
+                                         .after = -18000,
+                                         .afterIsDst = false},
+                                        {.at = "2100-03-01T07:00:00Z",
+                                         .before = -18000,
+                                         .after = -14400,
+                                         .afterIsDst = true},
+                                        {.at = "2100-10-27T06:00:00Z",
+                                         .before = -14400,
+                                         .after = -18000,
+                                         .afterIsDst = false}});
+}
+
 TEST_CASE("a transition time may be negative or reach 167 hours")
 {
   checkChanges("<-03>3<-02>,M3.5.0/-2,M10.5.0/-1",
