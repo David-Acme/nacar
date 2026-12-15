@@ -7,7 +7,6 @@
 #include <cstdlib>
 #include <functional>
 #include <nacar/base/error/error-definition.hxx>
-#include <nacar/base/error/result.hxx>
 #include <nacar/base/time/time-errors.hxx>
 #include <span>
 #include <string>
