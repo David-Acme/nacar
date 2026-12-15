@@ -1,0 +1,49 @@
+name: Bug report
+description: Report a defect in nacar.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Do not report security problems here. Use the private advisory link in the issue chooser.
+  - type: input
+    id: commit
+    attributes:
+      label: Commit
+      description: The commit you built, from git rev-parse HEAD.
+    validations:
+      required: true
+  - type: input
+    id: preset
+    attributes:
+      label: Preset
+      description: The CMake preset you used, for example debug or clang-debug.
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: Operating system, distribution, compiler and their versions.
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: A short program, input or command sequence that shows the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: Build or test output that matters. Remove anything private first.
+    validations:
+      required: false

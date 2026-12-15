@@ -1,0 +1,28 @@
+name: Feature request
+description: Suggest a change to nacar.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Start with the problem. nacar is pre-1.0 and keeps its scope small.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What you cannot do today, and why it matters.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: The change you suggest. An example or a short API sketch helps.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Other ways you considered.
+    validations:
+      required: false

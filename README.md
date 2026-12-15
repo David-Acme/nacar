@@ -1,5 +1,7 @@
 # nacar
 
+[![ci](https://github.com/David-Acme/nacar/actions/workflows/ci.yml/badge.svg)](https://github.com/David-Acme/nacar/actions/workflows/ci.yml) [![platforms](https://github.com/David-Acme/nacar/actions/workflows/platforms.yml/badge.svg)](https://github.com/David-Acme/nacar/actions/workflows/platforms.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/David-Acme/nacar/badge)](https://scorecard.dev/viewer/?uri=github.com/David-Acme/nacar)
+
 nacar is an MIT-licensed declarative UI framework in strict C++20, in the spirit of Qt Quick and QML.
 Screens are described in `.nac` files; the public interface is a C ABI with a header-only C++ wrapper.
 This repository holds the `nacar::base` foundation (errors, time, test doubles) and the build system.

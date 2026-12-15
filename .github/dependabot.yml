@@ -5,4 +5,20 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+      include: scope
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: cargo
+    directory: /tests/abi/rust
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
     open-pull-requests-limit: 5
