@@ -271,6 +271,17 @@ TEST_CASE("parseTzif rejects a designation index with no NUL at or after it")
   CHECK(rejects(outOfRange));
 }
 
+TEST_CASE(
+    "parseTzif accepts a designation index that points at the terminating NUL")
+{
+  auto spec = TzifSpec{};
+  spec.types = {
+      TypeSpec{.utcOffsetSeconds = 0, .isDst = false, .designation = 3}};
+  spec.designations = std::string{"UTC\0", 4};
+
+  CHECK(parseTzif(encodeTzif(spec)).has_value());
+}
+
 TEST_CASE("parseTzif rejects designations without any NUL terminator")
 {
   auto spec = TzifSpec{};
