@@ -1,16 +1,12 @@
 #include <catch2/catch_test_macros.hpp>
-#include <csignal>
 #include <cstdint>
 #include <memory>
 #include <nacar/base/async/task.hxx>
 #include <nacar/base/error/result.hxx>
 #include <nacar/test/run.hxx>
 #include <string>
-#include <sys/wait.h>
 #include <type_traits>
-#include <unistd.h>
 #include <utility>
-#include <vector>
 
 namespace
 {
@@ -270,44 +266,4 @@ TEST_CASE("resumeOn returns the handle of a Task that has no executor yet")
   CHECK(nacar::async_detail::resumeOn(handle.promise()).address() ==
         handle.address());
   handle.destroy();
-}
-
-namespace
-{
-constexpr unsigned SIGNAL_BITS = 0x7FU;
-
-template <typename Body>
-int signalOfChild(Body body)
-{
-  const auto pid = fork();
-  if (pid == 0) {
-    static_cast<void>(std::signal(SIGABRT, SIG_DFL));
-    body();
-    _exit(0);
-  }
-  auto status = 0;
-  if (pid < 0 || waitpid(pid, &status, 0) != pid) {
-    return -1;
-  }
-  return static_cast<int>(static_cast<unsigned>(status) & SIGNAL_BITS);
-}
-
-nacar::Task<void> escapingVoid()
-{
-  static_cast<void>(std::vector<int>{}.at(0));
-  co_return;
-}
-
-nacar::Task<int> escapingValue()
-{
-  co_return std::vector<int>{}.at(0);
-}
-}
-
-TEST_CASE("an exception that leaves a coroutine body aborts")
-{
-  CHECK(signalOfChild([] { nacar::test::run(escapingVoid()); }) == SIGABRT);
-  CHECK(signalOfChild([] {
-          static_cast<void>(nacar::test::run(escapingValue()));
-        }) == SIGABRT);
 }

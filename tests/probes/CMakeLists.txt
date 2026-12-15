@@ -4,6 +4,8 @@ nacar_apply_sanitizers(nacar-probe-fixture)
 nacar_apply_hardening(nacar-probe-fixture)
 nacar_apply_release(nacar-probe-fixture)
 
+nacar_probe_test(NAME base-async SOURCES base-async-probe.cc DEPENDS nacar::base-async EXPECT abort SCENARIOS escape-void escape-value destroy-active-scope control)
+
 set(NACAR_PROBE_CHECK ${PROJECT_SOURCE_DIR}/cmake/nacar-check-probe.cmake)
 
 add_test(NAME probe-check-accepts-abort COMMAND ${CMAKE_COMMAND} -DPROBE=$<TARGET_FILE:nacar-probe-fixture> -DSCENARIO=abort -DEXPECT=abort -DTARGET_SYSTEM=${CMAKE_SYSTEM_NAME} -P ${NACAR_PROBE_CHECK})

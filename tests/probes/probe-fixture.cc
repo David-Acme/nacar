@@ -3,7 +3,7 @@
 #include <cstdlib>
 #include <string_view>
 
-int main(int argc, char** argv)
+int main(int argc, char* const* argv)
 {
   if (argc != 2) {
     return 2;
