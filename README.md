@@ -9,7 +9,10 @@ Rules are in [RULES.md](RULES.md), vocabulary in [CONTEXT.md](CONTEXT.md), and d
 ## Requirements
 
 - CMake 3.28 or later, Ninja, ccache
-- GCC 16 or Clang 23 (with clang-tidy and clang-format for the gates)
+- GCC 16 or Clang 23 (with clang-tidy and clang-format for the gates). Measured at
+  commit 164bccb: the full suite passes with GCC 16.2 and Clang 23.1 (libstdc++ 16);
+  GCC 13 to 15 and Clang 18 to 21 build but fail some tests, mainly time zones. See
+  [docs/reference/platforms/linux.md](docs/reference/platforms/linux.md).
 - Conan 2
 
 ## Install dependencies

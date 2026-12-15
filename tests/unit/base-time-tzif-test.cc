@@ -1,3 +1,4 @@
+#include "base/time/posix-tz.hxx"
 #include "base/time/tzif.hxx"
 
 #include <catch2/catch_message.hpp>
@@ -84,7 +85,11 @@ TEST_CASE("parseTzif reads the transitions, types and footer of a file")
   CHECK_FALSE(zone->types[0].isDst);
   CHECK(zone->types[1].utcOffsetSeconds == -14400);
   CHECK(zone->types[1].isDst);
-  CHECK(zone->footer == "EST5EDT,M3.2.0,M11.1.0");
+  REQUIRE(zone->footer.has_value());
+  const auto footer = zone->footer.value_or(nacar::tz_detail::PosixTzRule{});
+  CHECK(footer.standardUtcOffsetSeconds == -18000);
+  CHECK(footer.dst.value_or(nacar::tz_detail::DstRules{}).dstUtcOffsetSeconds ==
+        -14400);
 }
 
 TEST_CASE(
@@ -95,7 +100,7 @@ TEST_CASE(
   REQUIRE(zone.has_value());
   CHECK(zone->transitionTimes.empty());
   CHECK(zone->transitionTypes.empty());
-  CHECK(zone->footer.empty());
+  CHECK_FALSE(zone->footer.has_value());
 }
 
 TEST_CASE("parseTzif accepts version 3 and version 4 files")
@@ -116,6 +121,21 @@ TEST_CASE("parseTzif skips the contents of the version 1 block")
                           std::numeric_limits<std::int32_t>::min())});
 
   CHECK(parseTzif(bytes).has_value());
+}
+
+TEST_CASE("parseTzif skips the indicators of the version 1 block")
+{
+  auto bytes = validFile();
+  bytes.insert(bytes.begin() + static_cast<std::ptrdiff_t>(V2), 2,
+               std::uint8_t{0});
+  nacar::tz_fixture::patch(bytes, Patch{.offset = 20,
+                                        .integer = nacar::tz_fixture::u32(1)});
+  nacar::tz_fixture::patch(bytes, Patch{.offset = 24,
+                                        .integer = nacar::tz_fixture::u32(1)});
+  const auto zone = parseTzif(bytes);
+
+  REQUIRE(zone.has_value());
+  CHECK(zone->transitionTimes == std::vector<std::int64_t>{-1000, 1000});
 }
 
 TEST_CASE("parseTzif rejects a version 1 file that has no 64-bit data")
@@ -189,6 +209,10 @@ TEST_CASE("parseTzif rejects a zero type count or a zero designation count")
   CHECK(rejects(
       withPatch(validFile(),
                 Patch{.offset = 36, .integer = nacar::tz_fixture::u32(0)})));
+  auto noTypes = TzifSpec{};
+  noTypes.types = {};
+  noTypes.footer = "UTC0";
+  CHECK(rejects(noTypes));
 }
 
 TEST_CASE(
@@ -271,6 +295,17 @@ TEST_CASE("parseTzif rejects a designation index with no NUL at or after it")
   CHECK(rejects(outOfRange));
 }
 
+TEST_CASE(
+    "parseTzif accepts a designation index that points at the terminating NUL")
+{
+  auto spec = TzifSpec{};
+  spec.types = {
+      TypeSpec{.utcOffsetSeconds = 0, .isDst = false, .designation = 3}};
+  spec.designations = std::string{"UTC\0", 4};
+
+  CHECK(parseTzif(encodeTzif(spec)).has_value());
+}
+
 TEST_CASE("parseTzif rejects designations without any NUL terminator")
 {
   auto spec = TzifSpec{};
@@ -280,13 +315,15 @@ TEST_CASE("parseTzif rejects designations without any NUL terminator")
   CHECK(rejects(spec));
 }
 
-TEST_CASE("parseTzif rejects leap second times that are not strictly ascending")
+TEST_CASE("parseTzif rejects leap second records, as the right/ zones have")
 {
   auto spec = TzifSpec{};
-  spec.leapTimes = {5, 5};
+  spec.leapTimes = {5};
   CHECK(rejects(spec));
   spec.leapTimes = {5, 6};
-  CHECK(parseTzif(encodeTzif(spec)).has_value());
+  CHECK(rejects(spec));
+  spec.leapTimes = {5, 5};
+  CHECK(rejects(spec));
 }
 
 TEST_CASE("parseTzif rejects a footer that is missing")
@@ -313,6 +350,32 @@ TEST_CASE("parseTzif rejects bytes after the footer")
   bytes.push_back('X');
 
   CHECK(rejects(bytes));
+}
+
+TEST_CASE("parseTzif reports a footer that is not a POSIX TZ rule")
+{
+  auto spec = oneTypeSpec(0);
+  spec.footer = "garbage";
+  const auto zone = parseTzif(encodeTzif(spec));
+
+  REQUIRE_FALSE(zone.has_value());
+  CHECK(nacar::is(zone.error(), nacar::time_errors::INVALID_TZ_RULE));
+  spec.footer = "A";
+  const auto single = parseTzif(encodeTzif(spec));
+  REQUIRE_FALSE(single.has_value());
+  CHECK(nacar::is(single.error(), nacar::time_errors::INVALID_TZ_RULE));
+}
+
+TEST_CASE(
+    "parseTzif accepts a footer offset up to 24:59:59 and rejects 25 hours")
+{
+  auto spec = oneTypeSpec(0);
+  spec.footer = "XYZ-24:59:59";
+  CHECK(parseTzif(encodeTzif(spec)).has_value());
+  spec.footer = "XYZ-25";
+  const auto zone = parseTzif(encodeTzif(spec));
+  REQUIRE_FALSE(zone.has_value());
+  CHECK(nacar::is(zone.error(), nacar::time_errors::INVALID_TZ_RULE));
 }
 
 TEST_CASE("parseTzif rejects an empty input")

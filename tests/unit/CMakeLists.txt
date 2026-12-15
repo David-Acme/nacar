@@ -5,6 +5,7 @@ nacar_unit_test(NAME base-money SOURCES base-money-currency-test.cc base-money-a
 nacar_unit_test(NAME base-text SOURCES base-text-utf8-test.cc base-text-normalize-test.cc base-text-ascii-test.cc base-text-number-test.cc DEPENDS nacar::base-text)
 nacar_unit_test(NAME base-id SOURCES base-id-uuid7-test.cc base-id-secure-random-test.cc DEPENDS nacar::base-id nacar::base-time)
 nacar_unit_test(NAME base-log SOURCES base-log-test.cc DEPENDS nacar::base-log)
+nacar_unit_test(NAME base-log-platform-sink SOURCES base-log-platform-sink-test.cc DEPENDS nacar::base-log)
 nacar_unit_test(NAME capi SOURCES capi-app-test.cc DEPENDS nacar::runtime)
 target_compile_definitions(nacar-test-capi PRIVATE
   NACAR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
@@ -22,4 +23,11 @@ target_include_directories(nacar-test-tools-tzpack PRIVATE ${PROJECT_SOURCE_DIR}
 if(NACAR_PLATFORM STREQUAL "linux")
   nacar_unit_test(NAME base-time-tz-tree SOURCES base-time-tz-source-tree-test.cc ../support/scratch-directory.cc DEPENDS nacar::base-time)
   target_include_directories(nacar-test-base-time-tz-tree PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+endif()
+nacar_unit_test(NAME base-time-tzif-zone SOURCES base-time-tzif-zone-test.cc ../support/tz-bytes.cc DEPENDS nacar::base-time)
+target_include_directories(nacar-test-base-time-tzif-zone PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+include(CheckCXXSymbolExists)
+check_cxx_symbol_exists(__GLIBCXX__ version NACAR_LIBSTDCXX)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NACAR_LIBSTDCXX)
+  nacar_unit_test(NAME base-time-tzif-oracle SOURCES base-time-tzif-oracle-test.cc DEPENDS nacar::base-time)
 endif()

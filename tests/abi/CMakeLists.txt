@@ -4,7 +4,11 @@ target_compile_definitions(nacar-abi-c-test PRIVATE
   NACAR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
   NACAR_VERSION_MINOR=${PROJECT_VERSION_MINOR}
   NACAR_VERSION_PATCH=${PROJECT_VERSION_PATCH})
-target_compile_options(nacar-abi-c-test PRIVATE -Wall -Wextra -Werror -pedantic)
+if(MSVC)
+  target_compile_options(nacar-abi-c-test PRIVATE /W4 /WX)
+else()
+  target_compile_options(nacar-abi-c-test PRIVATE -Wall -Wextra -Werror -pedantic)
+endif()
 set_target_properties(nacar-abi-c-test PROPERTIES
   C_STANDARD 11
   C_STANDARD_REQUIRED ON
@@ -17,7 +21,9 @@ nacar_apply_release(nacar-abi-c-test)
 add_test(NAME abi-c COMMAND nacar-abi-c-test)
 
 if(NACAR_OBJECT_FORMAT STREQUAL "pe")
-  find_program(NACAR_EXPORT_TOOL NAMES llvm-readobj REQUIRED)
+  get_filename_component(NACAR_COMPILER_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
+  find_program(NACAR_EXPORT_TOOL NAMES llvm-readobj
+    HINTS "${NACAR_COMPILER_DIR}" "$ENV{VCINSTALLDIR}/Tools/Llvm/x64/bin" REQUIRED)
 elseif(CMAKE_NM)
   set(NACAR_EXPORT_TOOL ${CMAKE_NM})
 else()
@@ -38,7 +44,7 @@ if(NACAR_CARGO AND NOT CMAKE_CROSSCOMPILING)
   add_test(NAME abi-rust-build COMMAND ${CMAKE_COMMAND} -E env
     CARGO_TARGET_DIR=${NACAR_RUST_TARGET_DIR}
     NACAR_INCLUDE_DIR=${PROJECT_SOURCE_DIR}/include
-    NACAR_LIBRARY_DIR=$<TARGET_FILE_DIR:nacar_runtime>
+    NACAR_LIBRARY_DIR=$<TARGET_LINKER_FILE_DIR:nacar_runtime>
     ${NACAR_CARGO} build -j 2 --release --locked
     --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml)
   set_tests_properties(abi-rust-build PROPERTIES FIXTURES_SETUP abi-rust)
@@ -59,4 +65,8 @@ if(NACAR_CARGO AND NOT CMAKE_CROSSCOMPILING)
   add_test(NAME abi-rust COMMAND ${CMAKE_COMMAND} -E env ${NACAR_RUST_RUN_ENVIRONMENT}
     ${NACAR_RUST_TARGET_DIR}/release/nacar-abi-check)
   set_tests_properties(abi-rust PROPERTIES FIXTURES_REQUIRED abi-rust)
+  if(WIN32)
+    set_tests_properties(abi-rust PROPERTIES
+      ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:nacar_runtime>")
+  endif()
 endif()

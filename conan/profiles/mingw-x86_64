@@ -1,0 +1,12 @@
+{% set llvm = os.getenv("NACAR_LLVM_MINGW") or os.path.expanduser("~/.local/share/nacar-toolchains/llvm-mingw-20261202-ucrt-ubuntu-22.04-x86_64") %}
+[settings]
+os=Windows
+arch=x86_64
+compiler=clang
+compiler.version=22
+compiler.libcxx=libc++
+compiler.cppstd=20
+
+[conf]
+tools.build:compiler_executables={"c": "{{ llvm }}/bin/x86_64-w64-mingw32-clang", "cpp": "{{ llvm }}/bin/x86_64-w64-mingw32-clang++"}
+tools.cmake.cmaketoolchain:user_presets=
