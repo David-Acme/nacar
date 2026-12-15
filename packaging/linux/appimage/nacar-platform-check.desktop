@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=nacar platform check
+Exec=nacar-platform-check
+Icon=nacar-platform-check
+Terminal=true
+Categories=Development;

@@ -1,16 +1,33 @@
-if(NOT DEFINED PROBE)
-  message(FATAL_ERROR "PROBE is not set")
+cmake_minimum_required(VERSION 3.28)
+if(NOT DEFINED PROBE OR NOT DEFINED TARGET_SYSTEM)
+  message(FATAL_ERROR "PROBE and TARGET_SYSTEM must be defined")
+endif()
+set(NACAR_PROBE_COMMAND "${PROBE}")
+if(NOT "${EMULATOR}" STREQUAL "")
+  set(NACAR_PROBE_COMMAND ${EMULATOR} "${PROBE}")
 endif()
 execute_process(
-  COMMAND "${PROBE}"
+  COMMAND ${NACAR_PROBE_COMMAND}
   RESULT_VARIABLE NACAR_PROBE_RESULT
   OUTPUT_QUIET
   ERROR_VARIABLE NACAR_PROBE_STDERR)
 if("${NACAR_PROBE_RESULT}" STREQUAL "0")
   message(FATAL_ERROR "out-of-range operator[] exited 0: the bounds assertion did not fire")
 endif()
-if(NOT NACAR_PROBE_STDERR MATCHES "__n < this->size\\(\\)' failed|vector\\[\\] index out of bounds|vector subscript out of range")
-  message(FATAL_ERROR "stderr lacks the libstdc++ bounds assertion:\n${NACAR_PROBE_STDERR}")
+if(TARGET_SYSTEM STREQUAL "Windows")
+  if("${EMULATOR}" STREQUAL "")
+    set(NACAR_TRAP_RESULTS "Illegal instruction" "Exit code 0xc0000409")
+  else()
+    set(NACAR_TRAP_RESULTS 29)
+  endif()
+elseif("${EMULATOR}" STREQUAL "")
+  set(NACAR_TRAP_RESULTS "Illegal instruction" "Trace/breakpoint trap")
+else()
+  set(NACAR_TRAP_RESULTS 132 133)
+endif()
+if(NOT NACAR_PROBE_STDERR MATCHES "__n < this->size\\(\\)' failed|vector\\[\\] index out of bounds|vector subscript out of range"
+   AND NOT "${NACAR_PROBE_RESULT}" IN_LIST NACAR_TRAP_RESULTS)
+  message(FATAL_ERROR "no bounds assertion text on stderr and no libc++ trap (${NACAR_TRAP_RESULTS}), result '${NACAR_PROBE_RESULT}':\n${NACAR_PROBE_STDERR}")
 endif()
 message(STATUS "hardening probe: exit=${NACAR_PROBE_RESULT}")
 message(STATUS "hardening probe stderr: ${NACAR_PROBE_STDERR}")

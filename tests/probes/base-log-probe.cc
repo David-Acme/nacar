@@ -9,7 +9,7 @@ namespace
 {
 constexpr std::int64_t SAMPLE_EPOCH_MS = 1797262200123;
 
-void writeRecord()
+void writeRecord(nacar::log::Sink& sink)
 {
   const auto record =
       nacar::log::Record{.level = nacar::log::Level::error,
@@ -17,7 +17,6 @@ void writeRecord()
                          .message = "stderr sink check"};
   const auto text = nacar::log::formatRecord(record);
   static_cast<void>(std::fwrite(text.data(), 1, text.size(), stdout));
-  auto sink = nacar::log::StderrSink{};
   sink.write(record);
 }
 }
@@ -32,7 +31,13 @@ int main(int argc, char* const* argv)
     return 0;
   }
   if (scenario == "stderr-sink") {
-    writeRecord();
+    auto sink = nacar::log::StderrSink{};
+    writeRecord(sink);
+    return 0;
+  }
+  if (scenario == "platform-sink") {
+    auto sink = nacar::log::PlatformSink{};
+    writeRecord(sink);
     return 0;
   }
   return 2;

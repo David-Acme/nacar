@@ -1,0 +1,15 @@
+build src/base/time/CMakeFiles/nacar_base_time.dir/chrono-time-zone.cc.o
+build src/base/time/CMakeFiles/nacar_base_time.dir/time-zone.cc.o
+test nacar-test-base-time_NOT_BUILT
+test nacar-test-base-id_NOT_BUILT
+test nacar-test-base-log_NOT_BUILT
+test nacar-test-base-log-platform-sink_NOT_BUILT
+test probe-base-id-read-fails
+test probe-base-id-read-makes-no-progress
+test probe-base-id-read-overcounts
+test probe-base-id-read-overcounts-later
+test probe-base-id-counter-overflows
+test probe-base-id-control
+test probe-base-log-stderr-sink
+test probe-base-log-control
+test platform-check

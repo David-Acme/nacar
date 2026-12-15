@@ -114,6 +114,184 @@
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_CXX_COMPILER": "clang++"
       }
+    },
+    {
+      "name": "android-x86_64-debug",
+      "inherits": "common",
+      "displayName": "Android x86_64 Debug (NDK r30, API 29)",
+      "toolchainFile": "${sourceDir}/build/conan-android-x86_64-debug/conan_toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-android.cmake;--",
+        "CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST"
+      }
+    },
+    {
+      "name": "android-x86_64-release",
+      "inherits": "common",
+      "displayName": "Android x86_64 Release (NDK r30, API 29)",
+      "toolchainFile": "${sourceDir}/build/conan-android-x86_64-release/conan_toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-android.cmake;--",
+        "CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST"
+      }
+    },
+    {
+      "name": "android-arm64-release",
+      "inherits": "common",
+      "displayName": "Android arm64 Release (NDK r30, API 29, device)",
+      "toolchainFile": "${sourceDir}/build/conan-android-arm64-release/conan_toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-android.cmake;--",
+        "CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST"
+      }
+    },
+    {
+      "name": "mingw-x86_64-debug",
+      "inherits": "common",
+      "displayName": "MinGW x86_64 Debug (llvm-mingw, Wine)",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "toolchainFile": "${sourceDir}/build/conan-mingw-x86_64-debug/conan_toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_EXE_LINKER_FLAGS": "-static",
+        "CMAKE_SHARED_LINKER_FLAGS": "-static",
+        "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-wine.cmake;--",
+        "CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST"
+      }
+    },
+    {
+      "name": "mingw-x86_64-release",
+      "inherits": "common",
+      "displayName": "MinGW x86_64 Release (llvm-mingw, Wine)",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "toolchainFile": "${sourceDir}/build/conan-mingw-x86_64-release/conan_toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_EXE_LINKER_FLAGS": "-static",
+        "CMAKE_SHARED_LINKER_FLAGS": "-static",
+        "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-wine.cmake;--",
+        "CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST"
+      }
+    },
+    {
+      "name": "windows-msvc-debug",
+      "inherits": "common",
+      "displayName": "Windows MSVC Debug",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "toolchainFile": "${sourceDir}/build/conan-windows-msvc-debug/conan_toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_C_COMPILER": "cl",
+        "CMAKE_CXX_COMPILER": "cl"
+      }
+    },
+    {
+      "name": "windows-msvc-release",
+      "inherits": "common",
+      "displayName": "Windows MSVC Release",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "toolchainFile": "${sourceDir}/build/conan-windows-msvc-release/conan_toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_C_COMPILER": "cl",
+        "CMAKE_CXX_COMPILER": "cl"
+      }
+    },
+    {
+      "name": "windows-clang-cl-debug",
+      "inherits": "common",
+      "displayName": "Windows clang-cl Debug",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "toolchainFile": "${sourceDir}/build/conan-windows-clang-cl-debug/conan_toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_C_COMPILER": "clang-cl",
+        "CMAKE_CXX_COMPILER": "clang-cl"
+      }
+    },
+    {
+      "name": "macos-debug",
+      "inherits": "common",
+      "displayName": "macOS Debug (Xcode, deployment 13.3)",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "toolchainFile": "${sourceDir}/build/conan-macos-debug/conan_toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "macos-release",
+      "inherits": "common",
+      "displayName": "macOS Release (Xcode, deployment 13.3)",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "toolchainFile": "${sourceDir}/build/conan-macos-release/conan_toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "ios-simulator-debug",
+      "inherits": "common",
+      "displayName": "iOS simulator Debug (iOS 16.3, simulator)",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "toolchainFile": "${sourceDir}/build/conan-ios-simulator-debug/conan_toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-ios-simulator.cmake;--",
+        "CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST",
+        "CMAKE_MACOSX_BUNDLE": "OFF"
+      }
+    },
+    {
+      "name": "ios-arm64-release",
+      "inherits": "common",
+      "displayName": "iOS arm64 Release (iOS 16.3, device build only)",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "toolchainFile": "${sourceDir}/build/conan-ios-arm64-release/conan_toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_MACOSX_BUNDLE": "OFF",
+        "CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST"
+      }
     }
   ],
   "buildPresets": [
@@ -148,6 +326,99 @@
     {
       "name": "clang-release",
       "configurePreset": "clang-release"
+    },
+    {
+      "name": "android-x86_64-debug",
+      "configurePreset": "android-x86_64-debug"
+    },
+    {
+      "name": "android-x86_64-release",
+      "configurePreset": "android-x86_64-release"
+    },
+    {
+      "name": "android-arm64-release",
+      "configurePreset": "android-arm64-release"
+    },
+    {
+      "name": "mingw-x86_64-debug",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "configurePreset": "mingw-x86_64-debug"
+    },
+    {
+      "name": "mingw-x86_64-release",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "configurePreset": "mingw-x86_64-release"
+    },
+    {
+      "name": "windows-msvc-debug",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "configurePreset": "windows-msvc-debug"
+    },
+    {
+      "name": "windows-msvc-release",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "configurePreset": "windows-msvc-release"
+    },
+    {
+      "name": "windows-clang-cl-debug",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "configurePreset": "windows-clang-cl-debug"
+    },
+    {
+      "name": "macos-debug",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "configurePreset": "macos-debug"
+    },
+    {
+      "name": "macos-release",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "configurePreset": "macos-release"
+    },
+    {
+      "name": "ios-simulator-debug",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "configurePreset": "ios-simulator-debug"
+    },
+    {
+      "name": "ios-arm64-release",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "configurePreset": "ios-arm64-release"
     }
   ],
   "testPresets": [
@@ -203,6 +474,128 @@
     {
       "name": "clang-release",
       "configurePreset": "clang-release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "android-x86_64-debug",
+      "configurePreset": "android-x86_64-debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "environment": {
+        "NACAR_ANDROID_LIBRARY_DIRS": "${sourceDir}/build/android-x86_64-debug/src/capi"
+      }
+    },
+    {
+      "name": "android-x86_64-release",
+      "configurePreset": "android-x86_64-release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "environment": {
+        "NACAR_ANDROID_LIBRARY_DIRS": "${sourceDir}/build/android-x86_64-release/src/capi"
+      }
+    },
+    {
+      "name": "mingw-x86_64-debug",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "configurePreset": "mingw-x86_64-debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "environment": {
+        "NACAR_WINE_LIBRARY_DIRS": "${sourceDir}/build/mingw-x86_64-debug/bin"
+      }
+    },
+    {
+      "name": "mingw-x86_64-release",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "configurePreset": "mingw-x86_64-release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "environment": {
+        "NACAR_WINE_LIBRARY_DIRS": "${sourceDir}/build/mingw-x86_64-release/bin"
+      }
+    },
+    {
+      "name": "windows-msvc-debug",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "configurePreset": "windows-msvc-debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "windows-msvc-release",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "configurePreset": "windows-msvc-release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "windows-clang-cl-debug",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "configurePreset": "windows-clang-cl-debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "macos-debug",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "configurePreset": "macos-debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "macos-release",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "configurePreset": "macos-release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "ios-simulator-debug",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "configurePreset": "ios-simulator-debug",
       "output": {
         "outputOnFailure": true
       }
