@@ -6,6 +6,7 @@ target_compile_definitions(nacar_tools_cli PRIVATE
   NACAR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
   NACAR_VERSION_MINOR=${PROJECT_VERSION_MINOR}
   NACAR_VERSION_PATCH=${PROJECT_VERSION_PATCH})
+target_compile_options(nacar_tools_cli PRIVATE -UNDEBUG "-DTOML_ASSERT(expr)=((void)0)")
 
 add_executable(nacar main.cc)
 target_link_libraries(nacar PRIVATE nacar::tools-cli)

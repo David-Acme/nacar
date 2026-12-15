@@ -281,3 +281,15 @@ TEST_CASE("problems in different sections are each reported once")
   CHECK(hasIssue(issues, "platforms.ios.min-version",
                  nacar::cli_errors::INVALID_IOS_VERSION));
 }
+
+TEST_CASE("a table header whose key starts with an invalid character is a "
+          "syntax error")
+{
+  for (const auto* text :
+       {"[(pp]\nname = \"a\"\n", "[\nname = \"a\"\n", "[=x]\nname = \"a\"\n"}) {
+    const auto issues = issuesOf(text);
+    REQUIRE(issues.size() == 1);
+    CHECK(issues[0].definition == &TOML_SYNTAX);
+    CHECK(issues[0].line == 1);
+  }
+}
