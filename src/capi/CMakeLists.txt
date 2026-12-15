@@ -17,12 +17,10 @@ target_compile_definitions(nacar_runtime PRIVATE
   NACAR_VERSION_MINOR=${PROJECT_VERSION_MINOR}
   NACAR_VERSION_PATCH=${PROJECT_VERSION_PATCH})
 
-if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  message(FATAL_ERROR "libnacar exports are pinned only for Linux in F0-A: add abi/<platform>.map for ${CMAKE_SYSTEM_NAME}")
-endif()
-target_link_options(nacar_runtime PRIVATE -Wl,--version-script=${PROJECT_SOURCE_DIR}/abi/nacar-linux.map)
-set_target_properties(nacar_runtime PROPERTIES LINK_DEPENDS ${PROJECT_SOURCE_DIR}/abi/nacar-linux.map)
+include(${PROJECT_SOURCE_DIR}/cmake/nacar-export-list.cmake)
+nacar_export_list(nacar_runtime ${PROJECT_SOURCE_DIR}/abi/nacar.symbols)
 target_link_libraries(nacar_runtime PUBLIC nacar::base-error)
+nacar_apply_platform(nacar_runtime)
 target_compile_options(nacar_runtime PRIVATE -fno-exceptions -fno-rtti)
 
 nacar_apply_warnings(nacar_runtime)

@@ -27,6 +27,20 @@ constexpr auto BANNED_IDENTIFIERS =
                                      "wprintf",      "fwprintf", "swprintf",
                                      "scanf",        "fscanf",   "sscanf",
                                      "vscanf",       "vfscanf",  "vsscanf"};
+constexpr auto PLATFORM_MACRO_NAMES =
+    std::array<std::string_view, 31>{"OVERFLOW", "UNDERFLOW", "DOMAIN",
+                                     "SING",     "TLOSS",     "PLOSS",
+                                     "ERROR",    "DELETE",    "IN",
+                                     "OUT",      "OPTIONAL",  "NEAR",
+                                     "FAR",      "CONST",     "VOID",
+                                     "TRUE",     "FALSE",     "INFINITE",
+                                     "IGNORE",   "PASCAL",    "CALLBACK",
+                                     "WINAPI",   "min",       "max",
+                                     "near",     "far",       "small",
+                                     "hyper",    "interface", "pascal",
+                                     "cdecl"};
+constexpr auto QUALIFIED_MACRO_NAMES =
+    std::array<std::string_view, 2>{"min", "max"};
 constexpr auto UTF16_IDENTIFIERS =
     std::array<std::string_view, 3>{"char16_t", "u16string", "u16string_view"};
 constexpr auto STD_BANNED_NAMES =
@@ -113,6 +127,12 @@ private:
            tokens_[index].text == text;
   }
 
+  bool isScopeQualified(std::size_t index) const
+  {
+    return index >= 2 && isPunctuator(index - 1, ":") &&
+           isPunctuator(index - 2, ":");
+  }
+
   bool startsDirective(std::size_t index) const
   {
     if (!isPunctuator(index, "#")) {
@@ -157,6 +177,10 @@ private:
     const auto text = std::string_view{token.text};
     if (contains(BANNED_IDENTIFIERS, text)) {
       report(index, std::string{text} + " is not allowed");
+    }
+    if (contains(PLATFORM_MACRO_NAMES, text) &&
+        !(contains(QUALIFIED_MACRO_NAMES, text) && isScopeQualified(index))) {
+      report(index, std::string{text} + " is a macro on a supported platform");
     }
     if (startsWith(text, FORBIDDEN_LOCALTIME) ||
         startsWith(text, FORBIDDEN_GMTIME)) {

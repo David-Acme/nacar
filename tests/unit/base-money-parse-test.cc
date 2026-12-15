@@ -182,33 +182,33 @@ TEST_CASE("Money parse reports malformed text before an overflow")
                    nacar::money_errors::INVALID_AMOUNT);
 }
 
-TEST_CASE(
-    "Money parse reports an amount one unit past the int64 limits as OVERFLOW")
+TEST_CASE("Money parse reports an amount one unit past the int64 limits as "
+          "ARITHMETIC_OVERFLOW")
 {
   expectParseError("92233720368547758.08", nacar::currencies::USD,
-                   nacar::money_errors::OVERFLOW);
+                   nacar::money_errors::ARITHMETIC_OVERFLOW);
   expectParseError("92233720368547758.10", nacar::currencies::USD,
-                   nacar::money_errors::OVERFLOW);
+                   nacar::money_errors::ARITHMETIC_OVERFLOW);
   expectParseError("-92233720368547758.09", nacar::currencies::USD,
-                   nacar::money_errors::OVERFLOW);
+                   nacar::money_errors::ARITHMETIC_OVERFLOW);
   expectParseError("92233720368547759", nacar::currencies::USD,
-                   nacar::money_errors::OVERFLOW);
+                   nacar::money_errors::ARITHMETIC_OVERFLOW);
   expectParseError("-9223372036854775809", withMinorUnits(0),
-                   nacar::money_errors::OVERFLOW);
+                   nacar::money_errors::ARITHMETIC_OVERFLOW);
   expectParseError("9.223372036854775808", withMinorUnits(18),
-                   nacar::money_errors::OVERFLOW);
+                   nacar::money_errors::ARITHMETIC_OVERFLOW);
   expectParseError("-9.223372036854775809", withMinorUnits(18),
-                   nacar::money_errors::OVERFLOW);
+                   nacar::money_errors::ARITHMETIC_OVERFLOW);
 }
 
-TEST_CASE("Money parse reports a very long amount as OVERFLOW")
+TEST_CASE("Money parse reports a very long amount as ARITHMETIC_OVERFLOW")
 {
   expectParseError("9999999999999999999999", nacar::currencies::USD,
-                   nacar::money_errors::OVERFLOW);
+                   nacar::money_errors::ARITHMETIC_OVERFLOW);
   expectParseError(std::string(400, '9'), nacar::currencies::USD,
-                   nacar::money_errors::OVERFLOW);
+                   nacar::money_errors::ARITHMETIC_OVERFLOW);
   expectParseError("-" + std::string(400, '9'), nacar::currencies::USD,
-                   nacar::money_errors::OVERFLOW);
+                   nacar::money_errors::ARITHMETIC_OVERFLOW);
 }
 
 TEST_CASE("Money parse and format reject minor units outside zero to eighteen")
@@ -381,7 +381,8 @@ TEST_CASE(
     const auto parsed = nacar::parseMoney(text, nacar::currencies::USD);
     if (!parsed.has_value()) {
       if (!nacar::is(parsed.error(), nacar::money_errors::INVALID_AMOUNT) &&
-          !nacar::is(parsed.error(), nacar::money_errors::OVERFLOW)) {
+          !nacar::is(parsed.error(),
+                     nacar::money_errors::ARITHMETIC_OVERFLOW)) {
         ++failures;
       }
       continue;
