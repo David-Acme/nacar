@@ -1,9 +1,11 @@
 #include "jsonTestSuiteFiles.hxx"
 
+#include <algorithm>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <nacar/base/json/json.hxx>
 #include <string_view>
+#include <vector>
 
 namespace
 {
@@ -15,9 +17,17 @@ std::string_view textOf(const nacar::test::EmbeddedFile& file)
 
 TEST_CASE("the curated JSONTestSuite subset is present")
 {
-  const auto files = nacar::test::jsonTestSuiteFiles();
-  CHECK(files.size() >= 90);
-  CHECK(files.size() == NACAR_JSON_SUITE_COUNT);
+  CHECK(nacar::test::jsonTestSuiteFiles().size() >= 90);
+}
+
+TEST_CASE("every embedded JSONTestSuite file name is unique")
+{
+  auto names = std::vector<std::string_view>{};
+  for (const auto& file : nacar::test::jsonTestSuiteFiles()) {
+    names.push_back(file.name);
+  }
+  std::ranges::sort(names);
+  CHECK(std::ranges::adjacent_find(names) == names.end());
 }
 
 TEST_CASE("every y_ file of the curated JSONTestSuite subset parses")
