@@ -61,3 +61,6 @@ nacar_unit_test(NAME base-id-property SOURCES base-id-property-test.cc ../suppor
 target_include_directories(nacar-test-base-id-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_unit_test(NAME embed-files SOURCES embed-files-test.cc)
 nacar_embed_files(TARGET nacar-test-embed-files NAME embedFixtureFiles FILES ${PROJECT_SOURCE_DIR}/tests/data/embed-fixture/zero-byte.bin ${PROJECT_SOURCE_DIR}/tests/data/embed-fixture/nul-byte.bin)
+nacar_unit_test(NAME text SOURCES text-font-face-test.cc text-shape-run-test.cc text-shape-golden-test.cc text-rasterize-glyph-test.cc DEPENDS nacar::text nacar::base-text Freetype::Freetype)
+target_include_directories(nacar-test-text PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+nacar_embed_files(TARGET nacar-test-text NAME textTestFonts FILES ${PROJECT_SOURCE_DIR}/tests/data/fonts/nacar-test-sans.ttf)
