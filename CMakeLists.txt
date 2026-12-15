@@ -35,6 +35,10 @@ if(NOT "${NACAR_SANITIZE}" MATCHES "^(|address|thread)$")
   message(FATAL_ERROR "NACAR_SANITIZE must be empty, address or thread")
 endif()
 
+if(MSVC AND (NOT "${NACAR_SANITIZE}" STREQUAL "" OR NACAR_COVERAGE OR NACAR_FUZZ))
+  message(FATAL_ERROR "NACAR_SANITIZE, NACAR_COVERAGE and NACAR_FUZZ need a Clang or GCC driver")
+endif()
+
 if(NOT "${NACAR_LOG_MIN_LEVEL}" MATCHES "^(trace|debug|info|warn|error)$")
   message(FATAL_ERROR "NACAR_LOG_MIN_LEVEL must be trace, debug, info, warn or error")
 endif()
