@@ -85,8 +85,11 @@ constexpr auto TIME_ZONE_DATABASE_NAMES =
 constexpr auto UTF16_IDENTIFIERS =
     std::array<std::string_view, 3>{"char16_t", "u16string", "u16string_view"};
 constexpr auto STD_BANNED_NAMES =
-    std::array<std::string_view, 6>{"bind",   "endl",  "regex",
-                                    "future", "async", "tm"};
+    std::array<std::string_view, 7>{"bind",  "endl", "regex", "future",
+                                    "async", "tm",   "format"};
+constexpr auto BANNED_INCLUDES =
+    std::array<std::string_view, 2>{"<iostream>", "<format>"};
+constexpr auto NODISCARD = std::string_view{"nodiscard"};
 constexpr auto RETURN_LIKE =
     std::array<std::string_view, 15>{"return",   "co_return", "co_yield",
                                      "co_await", "throw",     "case",
@@ -114,7 +117,6 @@ constexpr auto FOLLOWING_PUNCTUATORS =
 constexpr auto FORBIDDEN_LOCALTIME = std::string_view{"localtime"};
 constexpr auto FORBIDDEN_GMTIME = std::string_view{"gmtime"};
 constexpr auto NACAR_PREFIX = std::string_view{"NACAR_"};
-constexpr auto INCLUDE_IOSTREAM = std::string_view{"<iostream>"};
 constexpr auto SYSTEM_CLOCK_FILE =
     std::string_view{"src/base/time/system-clock.cc"};
 
@@ -240,6 +242,8 @@ private:
     checkSystemClock(index);
     checkStdName(index);
     checkTimeZoneDatabase(index);
+    checkDetach(index);
+    checkNodiscard(index);
     if (text == "tm" && isIdentifier(index - 1, "struct")) {
       report(index, "struct tm is not allowed; use nacar::base time");
     }
@@ -307,6 +311,45 @@ private:
     }
   }
 
+  void checkDetach(std::size_t index)
+  {
+    if (textAt(index) != "detach" || !isPunctuator(index + 1, "(")) {
+      return;
+    }
+    const auto member =
+        isPunctuator(index - 1, ".") ||
+        (isPunctuator(index - 1, ">") && isPunctuator(index - 2, "-"));
+    if (member) {
+      report(index, "detach() is not allowed; use std::jthread or TaskScope");
+    }
+  }
+
+  bool typeKeywordBefore(std::size_t open) const
+  {
+    auto cursor = open;
+    while (cursor > 0) {
+      --cursor;
+      if (tokens_[cursor].kind != TokenKind::endOfLine) {
+        return isIdentifier(cursor, "class") || isIdentifier(cursor, "struct");
+      }
+    }
+    return false;
+  }
+
+  void checkNodiscard(std::size_t index)
+  {
+    if (textAt(index) != NODISCARD || !isPunctuator(index - 1, "[") ||
+        !isPunctuator(index - 2, "[")) {
+      return;
+    }
+    const auto typeDeclaration =
+        typeKeywordBefore(index - 2) && isPunctuator(index + 1, "]");
+    if (!typeDeclaration) {
+      report(index, "[[nodiscard]] is only allowed on a class, struct or enum "
+                    "class declaration");
+    }
+  }
+
   void checkTimeZoneDatabase(std::size_t index)
   {
     const auto text = textAt(index);
@@ -323,7 +366,8 @@ private:
       return;
     }
     const auto name = tokens_[index - 1].text;
-    if (contains(RETURN_LIKE, name) || name == "operator" || name == "auto") {
+    if (contains(RETURN_LIKE, name) || name == "operator" || name == "auto" ||
+        name == "class" || name == "struct") {
       return;
     }
     if (isBuiltinType(name)) {
@@ -418,8 +462,8 @@ private:
     for (auto cursor = index + 2; cursor < end; ++cursor) {
       header += tokens_[cursor].text;
     }
-    if (header == INCLUDE_IOSTREAM) {
-      report(index, "<iostream> is not allowed");
+    if (contains(BANNED_INCLUDES, header)) {
+      report(index, header + " is not allowed");
     }
   }
 

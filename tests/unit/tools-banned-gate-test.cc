@@ -250,7 +250,7 @@ TEST_CASE("indexing an existing value is not a C array")
   CHECK(countOf("src/a.cc",
                 "auto f = [](int) { return 1; };\nint z = a[1] + b[2];\n") ==
         0);
-  CHECK(countOf("src/a.cc", "[[nodiscard]] int h();\n") == 0);
+  CHECK(countOf("src/a.cc", "class [[nodiscard]] h;\n") == 0);
 }
 
 TEST_CASE("C arrays are allowed in C files")
@@ -622,4 +622,108 @@ TEST_CASE(
   CHECK(countOf("src/base/time/a.cc", "auto v = my_remote_version;\n") == 0);
   CHECK(countOf("src/base/time/a.cc", "using zoned_time_offset = int;\n") == 0);
   CHECK(countOf("src/base/time/a.cc", "int get_tzdb_list_size = 0;\n") == 0);
+}
+
+TEST_CASE("std::format and the format header are banned")
+{
+  CHECK(countOf("src/a.cc", "auto s = std::format(\"{}\", 1);\n") == 1);
+  CHECK(countOf("src/a.cc", "using std::format;\n") == 1);
+  CHECK(countOf("src/a.cc", "#include <format>\n") == 1);
+  CHECK(countOf("src/a.cc", "#include <fmt/format.h>\n") == 0);
+}
+
+TEST_CASE("fmt format and a format identifier are allowed")
+{
+  CHECK(countOf("src/a.cc", "auto s = fmt::format(\"{}\", 1);\n") == 0);
+  CHECK(countOf("src/a.cc", "int format = 0;\nint reformat = format;\n") == 0);
+  CHECK(countOf("src/a.cc", "auto s = my::format(1);\n") == 0);
+}
+
+TEST_CASE("the format header is reported on the include line")
+{
+  CHECK(reportsLine("src/a.cc", "int x;\n#include <format>\n", 2));
+  const auto violations = check("src/a.cc", "#include <format>\n");
+  REQUIRE(violations.size() == 1);
+  CHECK(violations.front().message == "<format> is not allowed");
+}
+
+TEST_CASE("a member call to detach is banned")
+{
+  CHECK(countOf("src/a.cc", "void f(std::thread& t) { t.detach(); }\n") == 1);
+  CHECK(countOf("src/a.cc", "void f(std::thread* t) { t->detach(); }\n") == 1);
+  CHECK(countOf("src/a.cc", "void f(T& t) { t . detach ( ); }\n") == 1);
+  CHECK(check("src/a.cc", "void f(std::thread& t) { t.detach(); }\n")
+            .front()
+            .message ==
+        "detach() is not allowed; use std::jthread or TaskScope");
+}
+
+TEST_CASE("detach that is not a member call is not reported")
+{
+  CHECK(countOf("src/a.cc", "void f(Node& n) { n.detachChild(); }\n") == 0);
+  CHECK(countOf("src/a.cc", "void f(Node& n) { n.detach_all(); }\n") == 0);
+  CHECK(countOf("src/a.cc", "void detach();\n") == 0);
+  CHECK(countOf("src/a.cc", "void f() { detach(); }\n") == 0);
+  CHECK(countOf("src/a.cc", "auto p = &Node::detach;\n") == 0);
+  CHECK(countOf("src/a.cc", "int detach = 1;\nint y = detach;\n") == 0);
+  CHECK(countOf("src/a.cc", "void f(T& t) { t.detach; }\n") == 0);
+}
+
+TEST_CASE("nodiscard is allowed on a class, struct or enum class declaration")
+{
+  CHECK(countOf("include/nacar/a.hxx", "class [[nodiscard]] Task;\n") == 0);
+  CHECK(countOf("include/nacar/a.hxx",
+                "struct [[nodiscard]] Result {\n  int v;\n};\n") == 0);
+  CHECK(countOf("include/nacar/a.hxx",
+                "enum class [[nodiscard]] Status { ok };\n") == 0);
+  CHECK(countOf("src/a.cc",
+                "template <class T>\nclass [[nodiscard]] Box {};\n") == 0);
+  CHECK(countOf("src/a.cc", "enum class [[nodiscard]] Status { ok };\n") == 0);
+  CHECK(countOf("src/a.cc", "struct [[nodiscard]] Result {};\n") == 0);
+}
+
+TEST_CASE("nodiscard on a function is reported on its line")
+{
+  CHECK(countOf("src/a.cc", "[[nodiscard]] int f();\n") == 1);
+  CHECK(reportsLine("src/a.cc", "int x;\n[[nodiscard]] int f();\n", 2));
+  const auto violations = check("src/a.cc", "[[nodiscard]] int f();\n");
+  REQUIRE(violations.size() == 1);
+  CHECK(violations.front().message ==
+        "[[nodiscard]] is only allowed on a class, struct or enum class "
+        "declaration");
+}
+
+TEST_CASE("nodiscard is banned on methods, constructors and lambdas")
+{
+  CHECK(countOf("src/a.cc",
+                "struct S {\n  [[nodiscard]] int get() const;\n};\n") == 1);
+  CHECK(countOf("src/a.cc", "struct S {\n  [[nodiscard]] S();\n};\n") == 1);
+  CHECK(countOf("src/a.cc", "auto f = []() [[nodiscard]] { return 1; };\n") ==
+        1);
+}
+
+TEST_CASE("nodiscard is banned on templates and on specifiers")
+{
+  CHECK(countOf("src/a.cc", "template <class T>\n[[nodiscard]] T f();\n") == 1);
+  CHECK(countOf("src/a.cc", "struct S { static [[nodiscard]] int f(); };\n") ==
+        1);
+  CHECK(countOf("src/a.cc",
+                "constexpr [[nodiscard]] int f() { return 1; }\n") == 1);
+  CHECK(countOf("src/a.cc", "inline [[nodiscard]] int f();\n") == 1);
+  CHECK(countOf("src/a.cc", "struct S { virtual [[nodiscard]] int f(); };\n") ==
+        1);
+  CHECK(countOf("src/a.cc", "struct S { friend [[nodiscard]] int f(S); };\n") ==
+        1);
+}
+
+TEST_CASE("nodiscard with a reason is banned on a function and on a type")
+{
+  CHECK(countOf("src/a.cc", "[[nodiscard(\"reason\")]] int f();\n") == 1);
+  CHECK(countOf("src/a.cc", "class [[nodiscard(\"reason\")]] Task;\n") == 1);
+}
+
+TEST_CASE("a nodiscard name without the double bracket is not an attribute")
+{
+  CHECK(countOf("src/a.cc", "int nodiscard = 1;\nint y = nodiscard;\n") == 0);
+  CHECK(countOf("src/a.cc", "auto c = [nodiscard](int) { return 1; };\n") == 0);
 }

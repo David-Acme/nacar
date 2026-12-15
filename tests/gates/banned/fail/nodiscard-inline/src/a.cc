@@ -1,0 +1,1 @@
+inline [[nodiscard]] int f();
