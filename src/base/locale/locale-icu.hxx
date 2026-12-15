@@ -1,0 +1,23 @@
+#pragma once
+
+#include "locale-backend.hxx"
+
+#include <functional>
+#include <memory>
+#include <nacar/base/error/result.hxx>
+#include <string_view>
+
+namespace nacar::icu
+{
+using SymbolResolver = std::function<void*(std::string_view)>;
+
+class LibraryHandles
+{
+public:
+  virtual ~LibraryHandles() = default;
+};
+
+Result<std::unique_ptr<LocaleBackend>>
+openIcuBackend(const SymbolResolver& resolve,
+               std::unique_ptr<LibraryHandles> handles);
+}
