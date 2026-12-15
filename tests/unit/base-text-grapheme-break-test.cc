@@ -1,4 +1,3 @@
-#include "embedded-file.hxx"
 #include "graphemeBreakTestFiles.hxx"
 
 #include <algorithm>
