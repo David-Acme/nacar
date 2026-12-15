@@ -5,6 +5,7 @@
 #include "compiler/syntax/syntax-errors.hxx"
 #include "compiler/syntax/token-kind.hxx"
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <nacar/base/error/result.hxx>
@@ -195,6 +196,24 @@ TreeBuilder::TreeBuilder() : store_{std::make_shared<GreenStore>()} {}
 void TreeBuilder::startNode(NodeKind kind)
 {
   open_.push_back(OpenNode{.kind = kind, .children = {}});
+}
+
+std::size_t TreeBuilder::checkpoint() const
+{
+  return open_.empty() ? 0 : open_.back().children.size();
+}
+
+void TreeBuilder::startNodeAt(std::size_t position, NodeKind kind)
+{
+  if (open_.empty() || position > open_.back().children.size()) {
+    valid_ = false;
+    return;
+  }
+  auto& children = open_.back().children;
+  const auto first = children.begin() + static_cast<std::ptrdiff_t>(position);
+  auto moved = std::vector<GreenElement>(first, children.end());
+  children.erase(first, children.end());
+  open_.push_back(OpenNode{.kind = kind, .children = std::move(moved)});
 }
 
 void TreeBuilder::token(TokenParams params)
