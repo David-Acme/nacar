@@ -12,5 +12,6 @@ The spike code and raw results are not on `main`. Each spike's branch is kept as
 | S1 GPU render layer | `s1-render.md` | 0009 |
 | S2 paragraph text layout | `s2-text.md` | 0010 |
 | S3 `.nac` language and bytecode | `s3-lang.md` (raw output in `s3-lang-raw.txt`) | 0008 |
+| S4 IME per platform | `s4-ime.md` | 0013 |
 | S5 accessibility semantic tree | `s5-a11y.md` | 0011 |
 | S8 locale formatting | `s8-locale.md` | 0007 |
