@@ -2,7 +2,6 @@
 #include "base/time/tz-source.hxx"
 #include "base/time/tzif-time-zone.hxx"
 
-#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -216,7 +215,9 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
       tzdata->zones[static_cast<std::size_t>(wordAt(bytes, ZONE_FIELD)) %
                     tzdata->zones.size()];
   const auto blob = nacar::tz_detail::findZone(*tzdata, entry.name);
-  require(blob.has_value());
+  if (!blob) {
+    std::abort();
+  }
   const auto zone = nacar::tz_detail::TzifTimeZone::create(entry.name, *blob);
   require(zone.has_value());
   checkToInstant(**zone, inputFrom(bytes));

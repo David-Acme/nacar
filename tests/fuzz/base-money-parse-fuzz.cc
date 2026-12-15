@@ -6,6 +6,7 @@
 #include <nacar/base/money/currency.hxx>
 #include <nacar/base/money/money-errors.hxx>
 #include <nacar/base/money/money.hxx>
+#include <span>
 #include <string>
 
 namespace
@@ -38,8 +39,9 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
   if (size == 0) {
     return 0;
   }
+  const auto currencies = std::span{CURRENCIES};
   const auto currency =
-      CURRENCIES[static_cast<std::size_t>(data[0]) % CURRENCIES.size()];
+      currencies[static_cast<std::size_t>(data[0]) % currencies.size()];
   const auto text = std::string(data + 1, data + size);
   const auto money = nacar::parseMoney(text, currency);
   if (!money) {
