@@ -46,7 +46,8 @@ void expectSum(std::int64_t left, std::int64_t right, std::int64_t expected)
 
 void expectSumOverflows(std::int64_t left, std::int64_t right)
 {
-  expectError(nacar::add(usd(left), usd(right)), nacar::money_errors::OVERFLOW);
+  expectError(nacar::add(usd(left), usd(right)),
+              nacar::money_errors::ARITHMETIC_OVERFLOW);
 }
 
 void expectDifference(std::int64_t left, std::int64_t right,
@@ -58,7 +59,7 @@ void expectDifference(std::int64_t left, std::int64_t right,
 void expectDifferenceOverflows(std::int64_t left, std::int64_t right)
 {
   expectError(nacar::subtract(usd(left), usd(right)),
-              nacar::money_errors::OVERFLOW);
+              nacar::money_errors::ARITHMETIC_OVERFLOW);
 }
 
 void expectProduct(std::int64_t minor, nacar::Ratio ratio,
@@ -70,7 +71,7 @@ void expectProduct(std::int64_t minor, nacar::Ratio ratio,
 void expectProductOverflows(std::int64_t minor, nacar::Ratio ratio)
 {
   expectError(nacar::multiply(usd(minor), ratio),
-              nacar::money_errors::OVERFLOW);
+              nacar::money_errors::ARITHMETIC_OVERFLOW);
 }
 }
 
@@ -208,7 +209,8 @@ TEST_CASE(
 
 TEST_CASE("Money negate reports overflow for the int64 minimum")
 {
-  expectError(nacar::negate(usd(MIN_INT64)), nacar::money_errors::OVERFLOW);
+  expectError(nacar::negate(usd(MIN_INT64)),
+              nacar::money_errors::ARITHMETIC_OVERFLOW);
 }
 
 TEST_CASE("Money negate keeps the currency")
