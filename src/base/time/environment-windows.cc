@@ -3,10 +3,12 @@
 #include <windows.h>
 
 #include <cstddef>
+#include <errhandlingapi.h>
 #include <optional>
 #include <processenv.h>
 #include <string>
 #include <stringapiset.h>
+#include <winerror.h>
 #include <winnls.h>
 
 namespace nacar::tz_detail
@@ -62,10 +64,14 @@ std::optional<std::string> environmentValue(const char* name)
   }
   while (true) {
     auto wide = std::wstring(capacity, L'\0');
+    SetLastError(ERROR_SUCCESS);
     const auto copied =
         GetEnvironmentVariableW(key->c_str(), wide.data(), capacity);
     if (copied == 0) {
-      return std::nullopt;
+      if (GetLastError() != ERROR_SUCCESS) {
+        return std::nullopt;
+      }
+      return std::string{};
     }
     if (copied < capacity) {
       wide.resize(copied);
