@@ -12,11 +12,18 @@ class NacarConan(ConanFile):
         self.requires("fast_float/8.4.0")
         self.requires("yoga/3.2.0")
         self.requires("yyjson/0.12.0")
+        self.requires("harfbuzz/15.0.0")
+        self.requires("freetype/2.15.0")
         self.test_requires("catch2/3.16.1")
         if self.settings.os in ("Linux", "Windows", "Macos"):
             self.requires("sdl/3.4.16")
 
     def configure(self):
+        for name in ("with_freetype", "with_glib", "with_icu", "with_subset",
+                     "with_png", "with_zlib"):
+            setattr(self.options["harfbuzz"], name, False)
+        for name in ("with_brotli", "with_bzip2", "with_png", "with_zlib"):
+            setattr(self.options["freetype"], name, False)
         if self.settings.os not in ("Linux", "Windows", "Macos"):
             return
         sdl = self.options["sdl"]

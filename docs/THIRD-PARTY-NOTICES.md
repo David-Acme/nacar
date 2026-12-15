@@ -89,6 +89,21 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## DejaVu Sans subset (test font)
+
+- Files: `tests/data/fonts/nacar-test-sans.ttf`, a 428-glyph subset of DejaVu
+  Sans. Its name records read NacarTestSans, because the Bitstream Vera
+  licence does not allow a modified font to carry the Bitstream or Vera names.
+  The full licence text is beside it in `tests/data/fonts/DejaVu-LICENSE.txt`.
+- Shipped: no. Test data only, embedded in the `nacar-test-text` test
+  executable.
+- Licence: the Bitstream Vera Fonts licence and the Arev Fonts licence; the
+  DejaVu changes are in the public domain. The notices that must travel with
+  copies are "Copyright (c) 2003 by Bitstream, Inc. All Rights Reserved.
+  Bitstream Vera is a trademark of Bitstream, Inc." and "Copyright (c) 2006 by
+  Tavmjong Bah. All Rights Reserved.", together with the permission notices in
+  `DejaVu-LICENSE.txt`.
+
 ## Unicode License V3
 
 The CLDR and Unicode entries above are under this licence, as published at

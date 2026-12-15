@@ -64,6 +64,8 @@ find_package(utf8proc REQUIRED)
 find_package(FastFloat REQUIRED)
 find_package(yoga REQUIRED)
 find_package(yyjson REQUIRED)
+find_package(harfbuzz REQUIRED)
+find_package(freetype REQUIRED)
 find_package(Threads REQUIRED)
 
 if(NACAR_BUILD_TESTS)
@@ -93,4 +95,8 @@ if(NACAR_RUN_CLANG_TIDY)
     COMMAND ${NACAR_RUN_CLANG_TIDY} -p ${CMAKE_BINARY_DIR} -quiet "^${NACAR_TIDY_SOURCE}/(src|tools|tests|examples)/"
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
     VERBATIM)
+  get_property(NACAR_EMBED_TARGETS GLOBAL PROPERTY NACAR_EMBED_TARGETS)
+  if(NACAR_EMBED_TARGETS)
+    add_dependencies(tidy ${NACAR_EMBED_TARGETS})
+  endif()
 endif()
