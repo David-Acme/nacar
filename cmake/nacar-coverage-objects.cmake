@@ -1,3 +1,4 @@
+cmake_minimum_required(VERSION 3.28)
 if(NOT DEFINED BUILD_DIR OR NOT DEFINED OUTPUT)
   message(FATAL_ERROR "BUILD_DIR and OUTPUT must be set")
 endif()
