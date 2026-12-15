@@ -29,7 +29,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-${{ runner.arch }}-ndk-clang-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-ndk-clang-${{ hashFiles('conanfile.py', 'conan/profiles/*') }}
       - name: Install ccache and Conan 2.30.0 in a venv
         run: |
           sudo apt-get update
@@ -103,7 +103,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-${{ runner.arch }}-${{ matrix.profile }}-ndk-clang-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-${{ matrix.profile }}-ndk-clang-${{ hashFiles('conanfile.py', 'conan/profiles/*') }}
       - name: Install ccache and Conan 2.30.0 in a venv
         run: |
           sudo apt-get update
@@ -158,7 +158,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-${{ runner.arch }}-mingw-clang-${{ matrix.preset }}-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-mingw-clang-${{ matrix.preset }}-${{ hashFiles('conanfile.py', 'conan/profiles/*') }}
       - name: Install ccache and Conan 2.30.0 in a venv
         run: |
           sudo apt-get update
@@ -272,7 +272,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}\conan-home\p
-          key: conan-${{ runner.os }}-${{ runner.arch }}-${{ matrix.compiler }}-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-${{ matrix.compiler }}-${{ hashFiles('conanfile.py', 'conan/profiles/*') }}
       - name: Install ccache (Chocolatey) and Conan 2.30.0 in a venv
         shell: pwsh
         run: |
@@ -365,7 +365,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-${{ runner.arch }}-apple-clang-${{ matrix.profile }}-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-apple-clang-${{ matrix.profile }}-${{ hashFiles('conanfile.py', 'conan/profiles/*') }}
       - name: Select the newest Xcode 26
         run: |
           xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
@@ -407,7 +407,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-${{ runner.arch }}-apple-clang-ios-simulator-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-apple-clang-ios-simulator-${{ hashFiles('conanfile.py', 'conan/profiles/*') }}
       - name: Select the newest Xcode 26
         run: |
           xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
@@ -457,7 +457,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-${{ runner.arch }}-apple-clang-ios-device-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-apple-clang-ios-device-${{ hashFiles('conanfile.py', 'conan/profiles/*') }}
       - name: Select the newest Xcode 26
         run: |
           xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
