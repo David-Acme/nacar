@@ -88,6 +88,10 @@ Removed from the earlier gate's list, because nacar has no such data:
   `message`, `name` or `label`, passes. Those stay review items.
 - Only the last member of a member chain is looked at, and only `substr` counts
   as content among the members. `text.data()` passes.
+- Namespace aliases and using-declarations apply only to the file that declares
+  them. A header that declares `namespace L = nacar::log;` and a source file that
+  calls `L::info(...)` are not linked, so the call passes. Qualifiers named `log`
+  are always checked, whatever file they are in.
 - A log function reached through a function pointer or `std::invoke` is not
   tracked. Macros are not expanded.
 - A file the scanner cannot read (for example an unterminated literal) is left to
