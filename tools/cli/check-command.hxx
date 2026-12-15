@@ -1,0 +1,12 @@
+#pragma once
+
+#include "console.hxx"
+
+#include <span>
+#include <string_view>
+
+namespace nacar::cli
+{
+int runCheck(std::span<const std::string_view> arguments,
+             const Console& console);
+}

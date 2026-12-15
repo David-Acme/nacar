@@ -1,0 +1,17 @@
+find_package(tomlplusplus REQUIRED)
+
+nacar_module(NAME tools-cli SOURCES manifest.cc manifest-rules.cc console.cc check-command.cc cli.cc DEPENDS nacar::base-error nacar::base-validate fmt::fmt tomlplusplus::tomlplusplus)
+target_compile_definitions(nacar_tools_cli PRIVATE
+  TOML_EXCEPTIONS=0
+  NACAR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
+  NACAR_VERSION_MINOR=${PROJECT_VERSION_MINOR}
+  NACAR_VERSION_PATCH=${PROJECT_VERSION_PATCH})
+
+add_executable(nacar main.cc)
+target_link_libraries(nacar PRIVATE nacar::tools-cli)
+nacar_apply_no_exceptions(nacar)
+nacar_apply_platform(nacar)
+nacar_apply_warnings(nacar)
+nacar_apply_sanitizers(nacar)
+nacar_apply_hardening(nacar)
+nacar_apply_release(nacar)
