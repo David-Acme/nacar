@@ -4,11 +4,13 @@ Each target platform has one configure preset, one build preset and, where a run
 
 | Preset | Host | Tests run |
 |---|---|---|
-| `android-x86_64-debug`, `android-x86_64-release` | any | Android emulator or device (runner `cmake/nacar-run-android.cmake`) |
+| `android-x86_64-debug` | any | Android emulator or device (runner `cmake/nacar-run-android.cmake`) |
+| `android-x86_64-release` | any | Android emulator or device (runner `cmake/nacar-run-android.cmake`); CI builds it only |
 | `android-arm64-release` | any | build only: needs an arm64 device, and the x86_64 emulator cannot run it |
 | `mingw-x86_64-debug`, `mingw-x86_64-release` | Linux | Wine (runner `cmake/nacar-run-wine.cmake`) |
-| `windows-msvc-debug`, `windows-msvc-release`, `windows-clang-cl-debug` | Windows | native |
-| `macos-debug`, `macos-release` | macOS | native |
+| `windows-msvc-debug`, `windows-msvc-release` | Windows, x64 or arm64 | native |
+| `windows-clang-cl-debug` | Windows | native |
+| `macos-debug`, `macos-release` | macOS, arm64 or x86_64 | native |
 | `ios-simulator-debug` | macOS | iOS simulator (runner `cmake/nacar-run-ios-simulator.cmake`) |
 | `ios-arm64-release` | macOS | build only: a device is needed to run it |
 
@@ -23,7 +25,7 @@ conan install . -pr:h=conan/profiles/android-x86_64 -pr:b=default -s build_type=
   --output-folder=build/conan-android-x86_64-debug --build=missing
 ```
 
-The families are `android-x86_64`, `android-arm64`, `mingw-x86_64`, `windows-msvc`, `windows-clang-cl`, `macos`, `ios-simulator` and `ios-arm64`. Use `-s build_type=Release` for the release presets, and give `--output-folder` the name `build/conan-<preset>`. The build profile `-pr:b=default` is the Linux host profile.
+The families are `android-x86_64`, `android-arm64`, `mingw-x86_64`, `windows-msvc`, `windows-msvc-arm64`, `windows-clang-cl`, `macos`, `macos-x86_64`, `ios-simulator` and `ios-arm64`. The `windows-msvc-arm64` and `macos-x86_64` profiles include `windows-msvc` and `macos` and change only `arch`. Use `-s build_type=Release` for the release presets, and give `--output-folder` the name `build/conan-<preset>`. The build profile `-pr:b=default` is the Linux host profile.
 
 The profiles set `tools.cmake.cmaketoolchain:user_presets` to empty, so Conan does not write a `CMakeUserPresets.json` into the source tree.
 
