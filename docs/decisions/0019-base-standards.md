@@ -108,7 +108,7 @@ Details, with the files that show them:
   name first. §7.9 writes `field(&LoginDto::email, ...)` without a name.
 - **JSON.** `nacar::json` (`json/convert.hxx`) has `toJson` overloads that write
   to a `Writer`, and `fromJson` overloads that return `Result<T>`. The parser is
-  yyjson 0.12.0, from `conanfile.txt`.
+  yyjson 0.12.0, from `conanfile.py`.
 
 Reference pages exist for `async`, `json`, `text`, `time` and `validate`
 (`docs/reference/base/`). The error, id, log and money modules have none.
@@ -153,4 +153,4 @@ gate does not check them (`tools/gates/banned-gate.cc`). See
 - Proposal §3.2, §5.3, §7, §7.1 to §7.11, §28 (no item on the base), Appendix C
   0006.
 - Repository files as cited in the text, `RULES.md` (Time, Errors, Logging),
-  `docs/reference/base/`, `conanfile.txt`, `src/base/*/CMakeLists.txt`.
+  `docs/reference/base/`, `conanfile.py`, `src/base/*/CMakeLists.txt`.

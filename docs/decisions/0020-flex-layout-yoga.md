@@ -19,7 +19,7 @@ decision holds whether or not the branch merges.
 
 Facts from branch `layout-yoga`:
 
-- `conanfile.txt` requires `yoga/3.2.0` from Conan Center. The Yoga license is
+- `conanfile.py` requires `yoga/3.2.0` from Conan Center. The Yoga license is
   MIT. Its `LICENSE` file says "MIT License, Copyright (c) Facebook, Inc. and its
   affiliates" (https://github.com/facebook/yoga/blob/main/LICENSE, fetched).
 - `src/layout/CMakeLists.txt` builds `nacar::layout` from `input-check.cc`,
@@ -35,7 +35,7 @@ Facts from branch `layout-yoga`:
 
 - Flex layout is computed by Yoga, through a nacar module named `layout`. Yoga is
   linked privately and does not appear in a public header. Its version is pinned
-  in `conanfile.txt` (3.2.0 on the branch).
+  in `conanfile.py` (3.2.0).
 - The public API has these parts, as the branch defines them:
   - `LayoutTree` owns its nodes. Callers hold `NodeId` values with a slot and a
     generation, not pointers. A node has at most one parent. Removing a node

@@ -107,7 +107,7 @@ SOFTWARE.
 ## utf8proc
 
 - Files: none in this repository. utf8proc 2.12.0 comes through Conan
-  (`conanfile.txt`, `utf8proc/2.12.0`), and `nacar::base-text` links it.
+  (`conanfile.py`, `utf8proc/2.12.0`), and `nacar::base-text` links it.
 - Shipped: yes, in every binary that links `nacar::base-text`, because its code
   and the Unicode tables in `utf8proc_data.c` are compiled in. The shared library
   `libnacar` does not link `base-text` yet.

@@ -16,7 +16,8 @@ The repository already follows the proposal:
 
 - `LICENSE` is the MIT licence text. `README.md` says the project is MIT (line 5)
   and names the licence in its License section (lines 60 to 62).
-- `conanfile.txt` lists the direct dependencies: tl-expected 1.2.0, fmt 12.2.1,
+- When this record was written, `conanfile.txt` (now `conanfile.py`) listed the
+  direct dependencies: tl-expected 1.2.0, fmt 12.2.1,
   utf8proc 2.12.0, fast_float 8.4.0 and yyjson 0.12.0. Catch2 3.16.1 is a test
   requirement only.
 - For tl-expected and fast_float, the licence was read from the Conan recipe
@@ -52,7 +53,7 @@ The `licenses` gate of §4.4 does not exist on `wave3`. See
   when the code is linked.
 - A new dependency whose licence is not on the allowlist needs its own ADR before
   it is added.
-- Until the `licenses` gate exists, a reviewer checks `conanfile.txt` and the
+- Until the `licenses` gate exists, a reviewer checks `conanfile.py` and the
   licence file of each new dependency when the dependency is added.
 - Tools are outside the allowlist when nacar never links them and never ships
   them. Wine, the runner of the `mingw` test presets, and shellcheck are such tools.
@@ -61,7 +62,7 @@ The `licenses` gate of §4.4 does not exist on `wave3`. See
 ## Consequences
 
 - One licence covers the code and the direct dependencies listed in
-  `conanfile.txt`.
+  `conanfile.py`.
 - Libraries that are only offered under LGPL or GPL cannot be linked under this
   rule. ADR 0011 must choose a Linux D-Bus route that fits the allowlist, or
   record an exception in a new ADR.
@@ -77,7 +78,7 @@ The `licenses` gate of §4.4 does not exist on `wave3`. See
 
 - Proposal §23 (licence and allowlist), §1 (licences of other frameworks),
   Appendix C 0001.
-- Repository files: [LICENSE](../../LICENSE), `README.md`, `conanfile.txt`.
+- Repository files: [LICENSE](../../LICENSE), `README.md`, `conanfile.py`.
 - Licence fields of the Conan recipes for tl-expected and fast_float, and the
   fast_float package licence files, read on the development machine. No URL.
 - MIT licence text, as published by the Open Source Initiative:
