@@ -41,7 +41,7 @@ The Rust toolchain is 1.100.1 in CI. The manifest sets `rust-version = "1.85"`, 
 
 ## Regenerating bindings.rs
 
-`bindings.rs` is generated with bindgen-cli 0.73.2, the version the existing `tests/abi/rust` check uses. Install that version under the build directory and regenerate:
+`bindings.rs` is generated with bindgen-cli 0.73.2, the version that `cmake/nacar-check-rust-drift.cmake` pins. Install that version under the build directory and regenerate:
 
 ```sh
 cargo install --locked --root build/bindgen bindgen-cli --version 0.73.2
@@ -62,10 +62,11 @@ The output was the same with two libclang versions: the one from LLVM 23.1.5, wh
 
 ## Checks
 
-Two ctests guard the binding. Both are in `tests/rust/CMakeLists.txt`, and both run in every preset that runs ctest.
+The ctests that guard the binding are in `tests/rust/CMakeLists.txt`.
 
 - `rust-symbols` (`cmake/nacar-check-rust-surface.cmake`): every name in `abi/nacar.symbols` has a `pub fn` in `bindings.rs`, and the `EXPECTED_VERSION` constant of the hello world equals the CMake project version. It needs no bindgen.
 - `rust-bindings-drift` (`cmake/nacar-check-rust-drift.cmake`): regenerates the bindings with the pinned bindgen-cli and fails unless the committed file is byte-identical. It finds `bindgen` on `PATH`, or the path in `-DNACAR_BINDGEN`. Without it the test is reported as `Skipped` with the reason `nacar-skip:`.
+- `rust-build`, `rust-test` and `rust-hello` build `nacar-hello` against the `nacar_capi` that CMake built, run `cargo test --locked`, and run the hello world. They are registered only when `cargo` is on the path and the build is not a cross build. `rust-test` is not registered under `asan` or `tsan`, because cargo would run the instrumented library without the sanitizer runtime. Under those two presets the hello world runs with the runtime preloaded.
 
 The hello world takes its expected version from `EXPECTED_VERSION`. The C header has no version macros: CMake passes `NACAR_VERSION_*` as compile definitions to `nacar_capi`. So the version is pinned in the Rust crate and checked against `project()` by `rust-symbols`.
 
@@ -92,7 +93,7 @@ The hello binary is dynamically linked to `libnacar.so`, so its size is the Rust
 
 ## Dependencies and licences
 
-`nacar-sys` and `nacar-hello` have no registry dependencies. `bindings/rust/Cargo.lock` lists only the two workspace members. The licences gate reads only `tests/abi/rust/Cargo.lock`, so a registry crate added to `bindings/rust/Cargo.lock` would not be checked. A dependency needs a record in `licenses/third-party.txt` and a gate change first.
+`nacar-sys` and `nacar-hello` have no registry dependencies. `bindings/rust/Cargo.lock` lists only the two workspace members. The licences gate reads that file. A registry crate in it needs a record in `licenses/third-party.txt` with its exact name and version, and its licence in the allowlist; the gate fails until then.
 
 bindgen-cli is a host build tool, not code the product links, so it has no record (see the licences gate reference).
 
