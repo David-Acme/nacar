@@ -185,8 +185,9 @@ assertion inside it.
 
 The churn case warms up for 8 frames first. The rasterizer writes into one scratch
 `GlyphBitmap` that the cache owns (see `shaping.md`), so its byte vector allocates only
-when a larger glyph than any before appears. Before the scratch bitmap, the same churn
-window allocated 60 times, once per rasterization.
+when a glyph larger than any before appears. If the atlas refuses a glyph as too large,
+the cache frees the scratch storage, so a refused glyph does not keep its bitmap. Before
+the scratch bitmap, the same churn window allocated 60 times, once per rasterization.
 
 The counter sees only `operator new`. FreeType allocates through `malloc`, which this
 count does not include. That is not measured here.

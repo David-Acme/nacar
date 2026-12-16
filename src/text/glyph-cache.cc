@@ -156,6 +156,7 @@ Result<CachedGlyph> GlyphCache::lookupOrRasterize(FontFace& face,
   const auto activeBefore = atlas_.activePlotCount();
   auto location = allocateSpace(scratch_.width, scratch_.height);
   if (!location.has_value()) {
+    scratch_.bytes = std::vector<std::uint8_t>{};
     return tl::unexpected<Error>{location.error()};
   }
   const auto written =
