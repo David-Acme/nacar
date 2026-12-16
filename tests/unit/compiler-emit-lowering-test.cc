@@ -252,3 +252,22 @@ TEST_CASE("a dependency list names the slot of every property read",
   CHECK(binding.dependencyCount == 1);
   CHECK(emitted->dependencies[binding.dependencyBegin] == 5);
 }
+
+TEST_CASE("the slot limit is accepted at MAX_SLOTS and refused one above",
+          "[compiler-emit][errors]")
+{
+  const auto wide = [](std::size_t count) {
+    auto source = std::string{"export component Wide {\n"};
+    for (std::size_t index = 0; index < count; ++index) {
+      source += "    in property p" + std::to_string(index) + ": length\n";
+    }
+    return source + "}\n";
+  };
+  const auto base = emitText(wide(0));
+  REQUIRE(base.has_value());
+  const auto room = nacar::vm::MAX_SLOTS - base->slotTypes.size();
+  const auto fits = emitText(wide(room));
+  REQUIRE(fits.has_value());
+  CHECK(fits->slotTypes.size() == nacar::vm::MAX_SLOTS);
+  CHECK(errorCode(emitText(wide(room + 1))) == "emit.too-large");
+}
