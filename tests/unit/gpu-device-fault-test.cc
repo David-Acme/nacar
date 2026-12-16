@@ -22,9 +22,16 @@ using nacar::test::SdlCall;
 
 constexpr std::uint32_t TARGET_SIDE = 4;
 constexpr std::size_t BYTES_PER_PIXEL = 4;
+constexpr std::size_t TARGET_BYTES =
+    static_cast<std::size_t>(TARGET_SIDE) * TARGET_SIDE * BYTES_PER_PIXEL;
 
 struct DisarmOnExit
 {
+  DisarmOnExit() = default;
+  DisarmOnExit(const DisarmOnExit&) = delete;
+  DisarmOnExit(DisarmOnExit&&) = delete;
+  DisarmOnExit& operator=(const DisarmOnExit&) = delete;
+  DisarmOnExit& operator=(DisarmOnExit&&) = delete;
   ~DisarmOnExit() { disarmSdlFaults(); }
 };
 
@@ -157,8 +164,7 @@ TEST_CASE(
   auto device = gpu_test::requireDevice();
   auto target = device.createRenderTarget(TARGET_SIDE, TARGET_SIDE);
   REQUIRE(target.has_value());
-  auto pixels =
-      std::vector<std::uint8_t>(TARGET_SIDE * TARGET_SIDE * BYTES_PER_PIXEL);
+  auto pixels = std::vector<std::uint8_t>(TARGET_BYTES);
   armSdlFault(SdlCall::createTransferBuffer);
   CHECK(failedWith(device.readback(*target, pixels),
                    gpu_errors::BACKEND_FAILURE));
@@ -170,8 +176,7 @@ TEST_CASE("a failed idle wait in readback reports gpu.backend-failure")
   auto device = gpu_test::requireDevice();
   auto target = device.createRenderTarget(TARGET_SIDE, TARGET_SIDE);
   REQUIRE(target.has_value());
-  auto pixels =
-      std::vector<std::uint8_t>(TARGET_SIDE * TARGET_SIDE * BYTES_PER_PIXEL);
+  auto pixels = std::vector<std::uint8_t>(TARGET_BYTES);
   armSdlFault(SdlCall::waitForIdle);
   CHECK(failedWith(device.readback(*target, pixels),
                    gpu_errors::BACKEND_FAILURE));
@@ -184,8 +189,7 @@ TEST_CASE(
   auto device = gpu_test::requireDevice();
   auto target = device.createRenderTarget(TARGET_SIDE, TARGET_SIDE);
   REQUIRE(target.has_value());
-  auto pixels =
-      std::vector<std::uint8_t>(TARGET_SIDE * TARGET_SIDE * BYTES_PER_PIXEL);
+  auto pixels = std::vector<std::uint8_t>(TARGET_BYTES);
   armSdlFault(SdlCall::acquireCommands);
   CHECK(failedWith(device.readback(*target, pixels),
                    gpu_errors::BACKEND_FAILURE));
@@ -197,8 +201,7 @@ TEST_CASE("a failed submit in readback reports gpu.backend-failure")
   auto device = gpu_test::requireDevice();
   auto target = device.createRenderTarget(TARGET_SIDE, TARGET_SIDE);
   REQUIRE(target.has_value());
-  auto pixels =
-      std::vector<std::uint8_t>(TARGET_SIDE * TARGET_SIDE * BYTES_PER_PIXEL);
+  auto pixels = std::vector<std::uint8_t>(TARGET_BYTES);
   armSdlFault(SdlCall::submitCommands);
   CHECK(failedWith(device.readback(*target, pixels),
                    gpu_errors::BACKEND_FAILURE));
@@ -210,8 +213,7 @@ TEST_CASE("a failed fence wait in readback reports gpu.backend-failure")
   auto device = gpu_test::requireDevice();
   auto target = device.createRenderTarget(TARGET_SIDE, TARGET_SIDE);
   REQUIRE(target.has_value());
-  auto pixels =
-      std::vector<std::uint8_t>(TARGET_SIDE * TARGET_SIDE * BYTES_PER_PIXEL);
+  auto pixels = std::vector<std::uint8_t>(TARGET_BYTES);
   armSdlFault(SdlCall::waitForFences);
   CHECK(failedWith(device.readback(*target, pixels),
                    gpu_errors::BACKEND_FAILURE));
@@ -223,8 +225,7 @@ TEST_CASE("a failed download map in readback reports gpu.backend-failure")
   auto device = gpu_test::requireDevice();
   auto target = device.createRenderTarget(TARGET_SIDE, TARGET_SIDE);
   REQUIRE(target.has_value());
-  auto pixels =
-      std::vector<std::uint8_t>(TARGET_SIDE * TARGET_SIDE * BYTES_PER_PIXEL);
+  auto pixels = std::vector<std::uint8_t>(TARGET_BYTES);
   armSdlFault(SdlCall::mapTransferBuffer);
   CHECK(failedWith(device.readback(*target, pixels),
                    gpu_errors::BACKEND_FAILURE));
