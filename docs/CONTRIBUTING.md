@@ -26,7 +26,7 @@ The Linux presets are `debug`, `clang-debug`, `asan`, `tsan`, `coverage`, `fuzz`
 
 A change must pass the gates and the lint checks that CI runs (see `.github/workflows/ci.yml`):
 
-- `nacar-gate comments`, `nacar-gate banned`, `nacar-gate layout`, `nacar-gate log-content` and `nacar-gate deps` on the repository. The log content gate is described in [the log content gate reference](reference/gates/log-content.md), and the dependency gate in [the deps gate reference](reference/gates/deps.md).
+- `nacar-gate comments`, `nacar-gate banned`, `nacar-gate layout`, `nacar-gate log-content`, `nacar-gate deps` and `nacar-gate includes` on the repository. The log content gate is described in [the log content gate reference](reference/gates/log-content.md), the dependency gate in [the deps gate reference](reference/gates/deps.md), and the includes gate in [the includes gate reference](reference/gates/includes.md).
 - The clang-format check: `cmake -DCLANG_FORMAT="$(command -v clang-format)" -DROOT="$PWD" -P cmake/nacar-check-format.cmake`.
 - clang-tidy: `cmake --preset clang-debug && cmake --build --preset clang-debug --target tidy`.
 - The coverage gate, which checks the line and branch thresholds of the core: see [the coverage gate reference](reference/gates/coverage.md).

@@ -1,7 +1,8 @@
+#include "gates/deps-gate.hxx"
+#include "gates/violation.hxx"
+
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
-#include <gates/deps-gate.hxx>
-#include <gates/violation.hxx>
 #include <string>
 #include <string_view>
 #include <utility>

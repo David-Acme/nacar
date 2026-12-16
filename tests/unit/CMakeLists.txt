@@ -22,7 +22,7 @@ target_compile_definitions(nacar-test-capi PRIVATE
   NACAR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
   NACAR_VERSION_MINOR=${PROJECT_VERSION_MINOR}
   NACAR_VERSION_PATCH=${PROJECT_VERSION_PATCH})
-nacar_unit_test(NAME tools SOURCES tools-source-scanner-test.cc tools-banned-gate-test.cc tools-comments-gate-test.cc tools-layout-gate-test.cc tools-log-content-gate-test.cc tools-deps-gate-test.cc tools-file-tree-test.cc tools-tree-gate-test.cc tools-abi-gate-test.cc DEPENDS nacar::tools-gates)
+nacar_unit_test(NAME tools SOURCES tools-source-scanner-test.cc tools-banned-gate-test.cc tools-comments-gate-test.cc tools-layout-gate-test.cc tools-log-content-gate-test.cc tools-deps-gate-test.cc tools-file-tree-test.cc tools-tree-gate-test.cc tools-abi-gate-test.cc tools-includes-gate-test.cc DEPENDS nacar::tools-gates)
 target_include_directories(nacar-test-tools PRIVATE ${PROJECT_SOURCE_DIR}/tools)
 nacar_unit_test(NAME base-async SOURCES base-async-task-test.cc base-async-propagation-test.cc base-async-affinity-test.cc base-async-scope-test.cc base-async-pool-test.cc base-async-executor-test.cc DEPENDS nacar::base-async Threads::Threads)
 nacar_unit_test(NAME base-time-tzif SOURCES base-time-tzif-test.cc ../support/tz-bytes.cc DEPENDS nacar::base-time)

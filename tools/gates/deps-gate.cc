@@ -1,9 +1,9 @@
-#include "deps-gate.hxx"
+#include "gates/deps-gate.hxx"
 
-#include "file-tree.hxx"
-#include "source-files.hxx"
-#include "source-scanner.hxx"
-#include "violation.hxx"
+#include "gates/file-tree.hxx"
+#include "gates/source-files.hxx"
+#include "gates/source-scanner.hxx"
+#include "gates/violation.hxx"
 
 #include <algorithm>
 #include <array>

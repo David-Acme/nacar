@@ -1,7 +1,7 @@
-#include "plural-rules.hxx"
+#include "plurals/plural-rules.hxx"
 
 #include "base/locale/plural-format.hxx"
-#include "plural-pack-errors.hxx"
+#include "plurals/plural-pack-errors.hxx"
 
 #include <cstddef>
 #include <cstdint>

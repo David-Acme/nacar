@@ -1,0 +1,1 @@
+[[nodiscard("reason")]] int f();
