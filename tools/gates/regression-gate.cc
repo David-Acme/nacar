@@ -64,7 +64,7 @@ Result<std::vector<Benchmark>> manifestOf(const std::filesystem::path& root)
 Result<std::filesystem::path> scratchOf(const std::filesystem::path& head)
 {
   auto scratch = head / std::filesystem::path{BUILD_DIRECTORY} /
-                       std::filesystem::path{SCRATCH_DIRECTORY};
+                 std::filesystem::path{SCRATCH_DIRECTORY};
   auto error = std::error_code{};
   std::filesystem::create_directories(scratch, error);
   if (error) {
