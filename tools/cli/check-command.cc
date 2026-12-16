@@ -6,10 +6,12 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fmt/base.h>
 #include <fstream>
 #include <ios>
+#include <istream>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <span>
