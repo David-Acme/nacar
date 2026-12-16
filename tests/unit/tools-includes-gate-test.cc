@@ -56,6 +56,20 @@ TEST_CASE("the generated log configuration header is a known public header")
 }
 
 TEST_CASE(
+    "only the log configuration header is generated under the public root")
+{
+  CHECK(countOf({{.path = "include/nacar/base/log/log.hxx",
+                  .text = "#include <nacar/base/log/log-config.hxx>\n"}}) == 0);
+  CHECK(messageOf({{.path = "include/nacar/base/log/log.hxx",
+                    .text = "#include <nacar/base/log/other-config.hxx>\n"}}) ==
+        "<nacar/base/log/other-config.hxx> is not a public header under "
+        "include/");
+  CHECK(messageOf({{.path = "include/nacar/a.hxx",
+                    .text = "#include <nacar/anything.hxx>\n"}}) ==
+        "<nacar/anything.hxx> is not a public header under include/");
+}
+
+TEST_CASE(
     "the generated quoted headers are allowed where the tree generates them")
 {
   CHECK(countOf({{.path = "cmake/nacar-tzdata.cmake",
@@ -231,6 +245,17 @@ TEST_CASE("an include with an unterminated or trailing header is malformed")
   CHECK(messageOf(
             {{.path = "src/a.cc", .text = "#include \"base/y.hxx\" extra\n"},
              {.path = "src/base/y.hxx", .text = ""}}) == "malformed #include");
+}
+
+TEST_CASE("an angle include followed by more tokens on the line is malformed")
+{
+  CHECK(messageOf({{.path = "include/nacar/a.hxx",
+                    .text = "#include <nacar/base/error/result.hxx> extra\n"},
+                   {.path = "include/nacar/base/error/result.hxx",
+                    .text = ""}}) == "malformed #include");
+  CHECK(
+      messageOf({{.path = "src/a.cc", .text = "#include <a.hxx> <b.hxx>\n"}}) ==
+      "malformed #include");
 }
 
 TEST_CASE("an include reported on its own line keeps that line")
