@@ -134,7 +134,8 @@ TEST_CASE("the allocation counter linked into this test sees a heap allocation")
 {
   const auto before = nacar::test::allocationCount();
   const auto grown = std::vector<std::int64_t>(64, 1);
+  const std::int64_t* volatile sink = grown.data();
 
-  CHECK(grown.size() == 64);
+  CHECK(sink != nullptr);
   CHECK(nacar::test::allocationCount() > before);
 }
