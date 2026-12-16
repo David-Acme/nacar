@@ -52,9 +52,8 @@ Facts from branch `layout-yoga`:
   Unsupported). The proposal's fallback, a nacar grid on the same protocol, stays
   open for F1 (§10).
 - `margin` is removed from layout, as proposal §10 says ("sin `margin`"). Owner
-  decision, 2026-12-15. The branch `layout-yoga`'s `style.hxx` still has
-  `Edges<Length> margin` (line 128). Its removal is a later task and is not part
-  of this record.
+  decision, 2026-12-15. `Style` has no `margin` field, and layout never sets a
+  Yoga margin (`docs/reference/layout.md`).
 
 ## Consequences
 
