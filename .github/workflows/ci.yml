@@ -272,6 +272,44 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
 
+  size-perf:
+    name: size and perf gates on the Linux release build
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out the repository (actions/checkout v7.0.1)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Point Conan at the runner temp directory
+        run: echo "CONAN_HOME=$RUNNER_TEMP/conan-home" >> "$GITHUB_ENV"
+      - name: Restore Conan packages (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/conan-home/p
+          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc-${{ hashFiles('conanfile.py', 'conan/profiles/*', 'conan/recipes/**') }}
+      - name: Install ccache and Conan 2.30.0 in a venv
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ccache
+          python3 -m venv "$RUNNER_TEMP/conan-venv"
+          "$RUNNER_TEMP/conan-venv/bin/pip" install --disable-pip-version-check conan==2.30.0
+          echo "$RUNNER_TEMP/conan-venv/bin" >> "$GITHUB_PATH"
+      - name: Conan install for the release preset
+        run: |
+          conan profile detect --force
+          conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
+          conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20
+      - name: Build the gate tool, the C ABI, the CLI and the benchmarks (release preset)
+        run: |
+          cmake --preset release
+          cmake --build --preset release --target nacar-gate nacar_capi nacar nacar-bench-scene nacar-test-runtime-reactive --parallel 4
+      - name: Run the size gate on the stripped release binaries
+        run: build/release/tools/gates/nacar-gate size .
+      - name: Run the perf gate (median of 5 runs per benchmark)
+        run: build/release/tools/gates/nacar-gate perf .
+
   fuzz:
     name: ${{ github.event_name == 'schedule' && 'fuzz nightly (1 h per target)' || 'fuzz smoke (60 s per target)' }}
     if: ${{ github.event_name != 'schedule' || github.repository == 'David-Acme/nacar' }}
