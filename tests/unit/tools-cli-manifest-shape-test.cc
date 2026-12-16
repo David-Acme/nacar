@@ -62,6 +62,27 @@ TEST_CASE("an unknown top-level key is an error")
   CHECK(hasIssue(issues, "extra", UNKNOWN_KEY));
 }
 
+TEST_CASE("an empty unknown key is named by a quoted path")
+{
+  const auto issues = issuesOf(std::string{"'' = \"x\"\n"} + std::string{APP});
+  REQUIRE(issues.size() == 1);
+  CHECK(hasIssue(issues, "\"\"", UNKNOWN_KEY));
+}
+
+TEST_CASE("an unknown key with a dot stays distinct from a nested path")
+{
+  const auto issues = issuesOf(withExtra("\"n.me\" = \"x\"\n"));
+  REQUIRE(issues.size() == 1);
+  CHECK(hasIssue(issues, "app.\"n.me\"", UNKNOWN_KEY));
+}
+
+TEST_CASE("control characters and quotes in an unknown key are escaped")
+{
+  const auto issues = issuesOf(withExtra("\"a\\u001b[31m\\\"\\\\\" = \"x\"\n"));
+  REQUIRE(issues.size() == 1);
+  CHECK(hasIssue(issues, "app.\"a\\u001B[31m\\\"\\\\\"", UNKNOWN_KEY));
+}
+
 TEST_CASE("an unknown top-level table is an error")
 {
   const auto issues = issuesOf(withExtra("\n[telemetry]\non = true\n"));

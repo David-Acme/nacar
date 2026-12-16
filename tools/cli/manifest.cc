@@ -29,6 +29,42 @@ constexpr std::int64_t MIN_ANDROID_SDK = 29;
 constexpr std::string_view STRICT = "strict";
 constexpr std::string_view FORBID = "forbid";
 constexpr std::string_view REQUIRED = "required";
+constexpr std::string_view HEX_DIGITS = "0123456789ABCDEF";
+constexpr unsigned char FIRST_PRINTABLE = 0x20;
+constexpr unsigned char DELETE_CHARACTER = 0x7F;
+constexpr unsigned HIGH_NIBBLE_SHIFT = 4U;
+constexpr unsigned NIBBLE_MASK = 0x0FU;
+
+bool isBareKeyCharacter(char value)
+{
+  return (value >= 'A' && value <= 'Z') || (value >= 'a' && value <= 'z') ||
+         (value >= '0' && value <= '9') || value == '_' || value == '-';
+}
+
+std::string keySegment(std::string_view key)
+{
+  if (!key.empty() && std::ranges::all_of(key, isBareKeyCharacter)) {
+    return std::string{key};
+  }
+  auto quoted = std::string{"\""};
+  for (const char value : key) {
+    const auto byte = static_cast<unsigned char>(value);
+    if (value == '"' || value == '\\') {
+      quoted += '\\';
+      quoted += value;
+    }
+    else if (byte < FIRST_PRINTABLE || byte == DELETE_CHARACTER) {
+      quoted += "\\u00";
+      quoted += HEX_DIGITS[byte >> HIGH_NIBBLE_SHIFT];
+      quoted += HEX_DIGITS[byte & NIBBLE_MASK];
+    }
+    else {
+      quoted += value;
+    }
+  }
+  quoted += '"';
+  return quoted;
+}
 
 struct Position
 {
@@ -97,7 +133,7 @@ struct Section
   std::string pathOf(std::string_view key) const
   {
     auto path = prefix.empty() ? std::string{} : prefix + '.';
-    path += key;
+    path += keySegment(key);
     return path;
   }
 
@@ -119,8 +155,14 @@ struct Section
   void reportNode(std::string_view key, const ErrorDefinition& definition,
                   const toml::node& node) const
   {
+    reportAt(pathOf(key), definition, node);
+  }
+
+  void reportAt(std::string path, const ErrorDefinition& definition,
+                const toml::node& node) const
+  {
     const auto at = toPosition(node.source().begin);
-    reader.report(ManifestIssue{.path = pathOf(key),
+    reader.report(ManifestIssue{.path = std::move(path),
                                 .definition = &definition,
                                 .line = at.line,
                                 .column = at.column});
@@ -309,16 +351,16 @@ void readImports(const Section& rules, std::vector<RuleImport>& imports)
     return;
   }
   for (auto index = std::size_t{0}; index < list->size(); ++index) {
-    const auto key = std::string{"imports["} + std::to_string(index) + "]";
+    const auto path =
+        rules.pathOf("imports") + "[" + std::to_string(index) + "]";
     const auto& element = (*list)[index];
     const auto* table = element.as_table();
     if (table == nullptr) {
-      rules.reportNode(key, cli_errors::WRONG_TYPE, element);
+      rules.reportAt(path, cli_errors::WRONG_TYPE, element);
       continue;
     }
-    const auto entry = Section{.reader = rules.reader,
-                               .content = *table,
-                               .prefix = rules.pathOf(key)};
+    const auto entry =
+        Section{.reader = rules.reader, .content = *table, .prefix = path};
     auto item = RuleImport{};
     item.from = entry.requiredText("from");
     item.allow = entry.requiredTexts("allow");
