@@ -68,16 +68,24 @@ NodeHandle makeSized(Scene& scene, const Sized& sized)
   return node;
 }
 
-NodeHandle placed(Scene& scene, NodeHandle parent, float x, float y,
-                  float width, float height)
+struct Placement
 {
-  auto style = sizedStyle(width, height);
+  NodeHandle parent{};
+  float x = 0.0F;
+  float y = 0.0F;
+  float width = 0.0F;
+  float height = 0.0F;
+};
+
+NodeHandle placed(Scene& scene, const Placement& placement)
+{
+  auto style = sizedStyle(placement.width, placement.height);
   style.positionType = PositionType::absolute;
-  style.inset.left = Length{.unit = LengthUnit::points, .value = x};
-  style.inset.top = Length{.unit = LengthUnit::points, .value = y};
+  style.inset.left = Length{.unit = LengthUnit::points, .value = placement.x};
+  style.inset.top = Length{.unit = LengthUnit::points, .value = placement.y};
   const auto node = makeNode(scene, NodeKind::rect);
   REQUIRE(scene.setStyle(node, style).has_value());
-  REQUIRE(scene.appendChild(parent, node).has_value());
+  REQUIRE(scene.appendChild(placement.parent, node).has_value());
   return node;
 }
 
@@ -409,8 +417,16 @@ TEST_CASE("reparenting a node above an overlapping sibling damages its painted "
           "[scene][damage]")
 {
   auto scene = makeScene();
-  const auto back = placed(scene, scene.root(), 10.0F, 10.0F, 20.0F, 20.0F);
-  placed(scene, scene.root(), 15.0F, 15.0F, 20.0F, 20.0F);
+  const auto back = placed(scene, Placement{.parent = scene.root(),
+                                            .x = 10.0F,
+                                            .y = 10.0F,
+                                            .width = 20.0F,
+                                            .height = 20.0F});
+  placed(scene, Placement{.parent = scene.root(),
+                          .x = 15.0F,
+                          .y = 15.0F,
+                          .width = 20.0F,
+                          .height = 20.0F});
   update(scene);
 
   REQUIRE(scene.reparent(back, scene.root()).has_value());
@@ -427,8 +443,16 @@ TEST_CASE("changing the opacity of a node damages the areas of its "
           "[scene][damage]")
 {
   auto scene = makeScene();
-  const auto group = placed(scene, scene.root(), 10.0F, 10.0F, 20.0F, 20.0F);
-  placed(scene, group, 25.0F, 25.0F, 30.0F, 30.0F);
+  const auto group = placed(scene, Placement{.parent = scene.root(),
+                                             .x = 10.0F,
+                                             .y = 10.0F,
+                                             .width = 20.0F,
+                                             .height = 20.0F});
+  placed(scene, Placement{.parent = group,
+                          .x = 25.0F,
+                          .y = 25.0F,
+                          .width = 30.0F,
+                          .height = 30.0F});
   update(scene);
 
   REQUIRE(scene.setOpacity(group, 0.5F).has_value());
@@ -441,7 +465,11 @@ TEST_CASE("reparenting a node under a detached node damages its old area once",
           "[scene][damage]")
 {
   auto scene = makeScene();
-  const auto node = placed(scene, scene.root(), 10.0F, 10.0F, 20.0F, 20.0F);
+  const auto node = placed(scene, Placement{.parent = scene.root(),
+                                            .x = 10.0F,
+                                            .y = 10.0F,
+                                            .width = 20.0F,
+                                            .height = 20.0F});
   update(scene);
 
   const auto detached = makeNode(scene, NodeKind::group);
