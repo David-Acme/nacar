@@ -63,8 +63,8 @@ bool failed(std::string_view symbol, ErrorCode* status)
 template <typename Opaque>
 Opaque* handle()
 {
-  static int value = 0;
-  return static_cast<Opaque*>(static_cast<void*>(&value));
+  static constexpr int HANDLE = 0;
+  return std::bit_cast<Opaque*>(std::bit_cast<std::uintptr_t>(&HANDLE));
 }
 
 struct Output
