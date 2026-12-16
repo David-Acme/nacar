@@ -18,7 +18,7 @@ namespace
 constexpr auto NODE_COUNT = std::size_t{2000};
 constexpr auto ROUNDS = std::size_t{300};
 constexpr auto POINTS_PER_ROUND = std::size_t{20};
-constexpr auto LAYOUT_ALLOCATIONS_PER_PASS_LIMIT = std::size_t{2};
+constexpr auto YOGA_FLEX_LINE_ALLOCATIONS = std::size_t{481};
 constexpr auto VIEWPORT =
     nacar::scene::Viewport{.width = 800.0F, .height = 600.0F};
 
@@ -118,8 +118,10 @@ TEST_CASE("steady-state paint changes, hit tests and paint walks allocate "
   CHECK(nacar::test::allocationCount() - before == 0U);
 }
 
-TEST_CASE("layout passes stay within the measured allocation bound",
-          "[scene][alloc][layout]")
+TEST_CASE(
+    "layout passes allocate only the flex-line buffers Yoga reserves, 481 over "
+    "300 passes",
+    "[scene][alloc][layout]")
 {
   auto created = Scene::create();
   REQUIRE(created.has_value());
@@ -139,5 +141,5 @@ TEST_CASE("layout passes stay within the measured allocation bound",
   const auto allocated = nacar::test::allocationCount() - before;
   WARN("allocations during layout passes: " << allocated << " over " << ROUNDS
                                             << " passes");
-  CHECK(allocated <= ROUNDS * LAYOUT_ALLOCATIONS_PER_PASS_LIMIT);
+  CHECK(allocated == YOGA_FLEX_LINE_ALLOCATIONS);
 }
