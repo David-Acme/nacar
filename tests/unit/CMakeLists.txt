@@ -90,7 +90,7 @@ nacar_embed_files(TARGET nacar-test-render NAME renderGoldenFiles FILES ${PROJEC
 nacar_unit_test(NAME compiler-syntax SOURCES compiler-syntax-lexer-test.cc compiler-syntax-line-index-test.cc compiler-syntax-tree-test.cc compiler-syntax-property-test.cc compiler-syntax-switch-test.cc compiler-syntax-parser-test.cc compiler-syntax-parser-recovery-test.cc compiler-syntax-parser-property-test.cc ../support/property.cc DEPENDS nacar::compiler-syntax)
 target_include_directories(nacar-test-compiler-syntax PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_embed_files(TARGET nacar-test-compiler-syntax NAME compilerSyntaxSwitchFiles FILES ${PROJECT_SOURCE_DIR}/tests/data/nac/switch.nac)
-nacar_unit_test(NAME compiler-check SOURCES compiler-check-golden-test.cc compiler-check-literal-test.cc compiler-check-limits-test.cc compiler-check-property-test.cc compiler-check-model-test.cc compiler-check-scope-test.cc compiler-check-access-test.cc compiler-check-duplicate-id-test.cc ../support/property.cc DEPENDS nacar::compiler-check nacar::compiler-syntax)
+nacar_unit_test(NAME compiler-check SOURCES compiler-check-golden-test.cc compiler-check-literal-test.cc compiler-check-limits-test.cc compiler-check-property-test.cc compiler-check-model-test.cc compiler-check-scope-test.cc compiler-check-access-test.cc compiler-check-duplicate-id-test.cc compiler-check-recovery-test.cc ../support/property.cc DEPENDS nacar::compiler-check nacar::compiler-syntax)
 target_include_directories(nacar-test-compiler-check PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_embed_files(TARGET nacar-test-compiler-check NAME compilerCheckGoldenFiles FILES
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-argument-count.expected
