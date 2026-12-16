@@ -3,6 +3,7 @@
 #include "runtime/reactive/graph.hxx"
 
 #include <algorithm>
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
 #include <cstddef>
@@ -128,7 +129,7 @@ TEST_CASE("Ten thousand derived cells with three inputs each: one source write "
                 .count()) /
         static_cast<double>(COMMITS_PER_RUN));
   }
-  std::sort(runMedians.begin(), runMedians.end());
+  std::ranges::sort(runMedians);
   WARN("evaluations per commit: " +
        std::to_string(static_cast<double>(evaluator.evaluations()) /
                       static_cast<double>(RUNS * COMMITS_PER_RUN)));
