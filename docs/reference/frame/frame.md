@@ -113,46 +113,69 @@ with the FMA setting of the compiler.
 ## Measured
 
 Allocation: after a warm-up, 300 colour frames on a 2000-node scene allocate nothing (`nacar-test-frame-alloc`). A
-volatile-sink control case in the same binary shows that the counter sees an allocation.
+volatile-sink control case in the same binary shows that the counter sees an allocation. The incremental path passes
+the same test.
 
-Benchmark (`nacar-bench-frame`, clang release, 10,000 absolutely placed nodes, canvas 1920 x 1080 = 8,294,400 bytes,
-101 frames per scenario). Each cell is the median of the frames in one run, shown as the range over three runs. The
-machine was shared, with a load average of 14 to 22 during these runs, so run-to-run spread is large.
+Profile before the change. `perf` is not installed and this machine gives no root, so `perf` could not be used. A `-pg`
+build with gprof attributed the time to the bench as a whole: `paintRegions` 26%, coverage 23%, compositing 10%,
+`Scene::info` 7.9%, Yoga layout getters at least 6%. gprof has no entry for the builder, so it did not isolate stage (b). A scratch timing
+program measured stage (b) on the old builder: p50 3.3 to 3.5 ms, and `Scene::info` on the 10,000 nodes alone took p50
+2.8 to 3.0 ms. So about 85 to 90% of the old stage (b) was one `info` call per node, which is why the warm path judges
+only the journaled nodes.
 
-| Stage | Full frame | One-node colour change | One-node resize (layout) |
+Benchmark (`nacar-bench-frame`, g++ Release build in `build/release`, 10,000 absolutely placed nodes, canvas 1920 x 1080 = 8,294,400
+bytes, 101 frames per scenario). Each stage is timed within the same frame, and p50 and p95 are over the frames of one
+run. The baseline binary was built from `a34204f` and run interleaved with the new one, three runs each. Its compiler and flags were not recorded in this session, so the comparison assumes the same toolchain. The machine was
+shared. During the final series the one-minute load was 24 to 26 and the five-minute load 32 to 34. The baseline binary
+printed a median for each stage and p95 only for the budget and total, so per-stage p95 has no baseline figure.
+
+Values are per run, in the order run 1, run 2, run 3.
+
+| Scenario, stage | Baseline (median) | Incremental p50 | Incremental p95 |
 | --- | --- | --- | --- |
-| (a) scene update and layout | 0.39 to 0.60 ms | 0.26 to 0.48 us | 4.6 to 8.2 ms |
-| (b) display-list build | 1.78 to 2.21 ms | 1.01 to 1.48 ms | 0.90 to 2.12 ms |
-| (c) damage computation | 0.4 to 0.6 us | 0.10 to 0.21 us | 0.5 to 0.7 us |
-| (a)+(b)+(c) median of per-frame sums | 2.19 to 2.81 ms | 1.01 to 1.48 ms | 5.55 to 10.36 ms |
-| (d) CPU raster, `render::paint` | 25.0 to 35.0 ms | 0.94 to 1.12 ms | 0.94 to 1.66 ms |
-| (e) total, median of per-frame sums | 27.5 to 37.6 ms | 2.15 to 2.43 ms | 6.49 to 11.94 ms |
-| Display list bytes | 1,240,000 | 1,240,000 | 1,240,000 |
+| One-node colour, (b) build | 3.41 / 3.55 / 3.51 ms | 5.21 / 4.69 / 4.42 us | 8.18 / 6.38 / 6.02 us |
+| One-node colour, (a)+(b)+(c) budget | 3.41 / 3.55 / 3.51 ms (p95 8.10 / 4.33 / 3.83 ms) | 7.07 / 6.42 / 5.99 us | 10.71 / 8.58 / 8.19 us |
+| 100 changed nodes, (b) build | not measured, see below | 121.3 / 122.3 / 121.0 us | 161.1 / 146.0 / 164.4 us |
+| 100 changed nodes, (a)+(b)+(c) budget | not measured, see below | 135.9 / 137.3 / 136.6 us | 175.3 / 173.8 / 184.8 us |
+| All 10,000 nodes changed, (b) build | 3.58 / 3.56 / 3.64 ms | 4.40 / 4.48 / 4.22 ms | 7.85 / 9.74 / 10.76 ms |
+| All 10,000 nodes changed, (a)+(b)+(c) budget | 4.33 / 4.28 / 4.37 ms (p95 10.50 / 7.81 / 7.75 ms) | 5.11 / 5.19 / 4.93 ms | 8.50 / 12.72 / 11.59 ms |
+| One-node resize, (b) build | 3.46 / 3.50 / 3.61 ms | 5.71 / 6.00 / 6.05 us | 7.44 / 7.49 / 8.38 us |
+| One-node resize, (a)+(b)+(c) budget | 13.07 / 13.86 / 14.08 ms (p95 22.73 / 18.95 / 30.01 ms) | 10.79 / 9.94 / 10.43 ms | 22.44 / 19.06 / 18.24 ms |
 
-Each stage is timed on its own within the same frame. The total is the per-frame sum of the four stages, so its median
-is not the sum of the stage medians. The budget row is (a)+(b)+(c), the part to fit in the 1 ms UI-thread budget for a
-one-node change.
+For the one-node resize, the (a)+(b)+(c) median of 9.9 to 10.8 ms is almost all stage (a), the layout pass, because (b) is about 6 us. That is outside this change
+and is reported only. Stage (d), the CPU raster, is not part of the budget and is about 1.8 to 1.9 ms for the colour scenario
+and 50 to 55 ms for the full frame in both builds; it is not compared here.
 
-For the one-node colour change, (a)+(b)+(c) is 1.01 to 1.48 ms, so it misses the 1 ms budget in all three runs. The
-dominant stage is (b). The builder walks all 10,000 nodes and rewrites the full list of about 1.24 MB on every frame,
-which is roughly 100 to 150 ns per node. That attribution is inferred from the per-node cost, not from a profile. For
-the one-node resize, (a) dominates at 4.6 to 8.2 ms, and that is the layout pass over the flat tree. Nothing has been
-optimised. The CPU raster is the test and fallback path, so it is reported but is not the budget question.
+What the numbers say:
 
-The earlier totals (39.5 ms full frame, 3.9 ms one-node change) came from a different timer under a load average of
-about 50. They are superseded by this table. The figures are information only and are not a gate.
+- One changed node: the builder cost falls from about 3.4 ms to 4 to 5 us. The (a)+(b)+(c) budget of 6 to 7 us p50 is
+  well inside the 1 ms budget, and p95 is 10.71 us at most.
+- 100 changed nodes: the budget is 136 to 137 us p50 and 174 to 185 us p95, inside the 1 ms budget. The baseline has no
+  100-node scenario, but it rebuilds every node on every frame, so its builder cost does not depend on the count. Its
+  full-frame figure of 3.6 ms is the comparable number. This is an inference from the baseline code, not a measurement.
+- All nodes changed: the warm path would cost about 2.2 times the full walk, so the builder takes the full walk instead
+  when the journal covers more than half of the live nodes. What remains is about 20 to 25% over the old full walk
+  (4.2 to 4.5 ms against 3.6 ms). That is the cost of journaling and slot bookkeeping on the cold path. It is not
+  optimised. A full-change frame still misses the 1 ms budget, as it did before this change.
 
-Coverage (`coverage` preset, the three frame test binaries): lines 98.38% (243 of 247; 4 missed), branches 93.15%
-(68 of 73; 5 missed), functions 100%. The missed lines and branches are:
+The first series, run before the journal-size fallback, showed the cost that the fallback removes. There the all-nodes
+builder took 8.0 to 9.1 ms p50 under a one-minute load of 33 to 41. The baseline in that series gave 3.6 ms for the full
+walk in runs 2 and 3, and 8.0 ms in run 1, which had the highest load (41). The baseline one-node colour build in that
+series was 3.3 to 3.6 ms, in line with the table.
 
-- `display-list-builder.cc` lines 80-81 and 109-110 return an error from `Scene::info`, and their branches are the
-  `!info` and `!parent` tests. The builder only walks handles that the scene produced, so these are defensive and not
-  reachable through the public API.
-- `repaint-rects.cc` `isFinite`: the conjunction is never decided by `y`, `width` or `height` alone. The NaN test
-  decides it at `x`, so the other short-circuit branches are not taken.
+Coverage (`coverage` preset, `nacar-test-frame`, `nacar-test-frame-property` and `nacar-test-frame-alloc`, `llvm-cov
+report` on the three files of `src/frame`): lines 97.25% (13 of 473 missed), branches 92.40% (13 of 171 missed),
+functions 100%, regions 96.74% (7 of 215 missed). Per file, `display-list-builder.cc` is 96.36% of lines and 92.59% of
+branches, `repaint-rects.cc` is 100% of lines and 86.36% of branches, and `frame-paint.cc` is 100% of lines and of
+branches.
 
-`frame-paint.cc` is fully covered: the early return for a region wholly outside the target is taken by the left,
-right and above cases of `frame-paint-test.cc`.
+The 13 missed lines of `display-list-builder.cc` are of two kinds. Twelve are error returns that run when `Scene::info`
+or a layout lookup fails: lines 119-120, 156-157, 181-182, 200-201, 204-205 and 290-291. The builder only asks for
+handles that the scene produced, so the public API cannot reach them. Line 399 is the `absent` label of the tally
+switch. It shares its body with `visited`, and a slot is only tallied after it has an outcome, so it is kept for an
+exhaustive switch and never taken. In `repaint-rects.cc` the three missed branches are the non-finite cases of `y`,
+`width` and `height` in `isFinite`: the NaN test on `x` decides the conjunction first, so those branches are never
+evaluated false.
 
 ## Not built yet
 
@@ -160,8 +183,9 @@ right and above cases of `frame-paint-test.cc`.
 - Gradients. A fill is a solid colour.
 - Partial repaint across a surface size change. A changed viewport needs a full repaint, because the partial path
   assumes a fixed-size surface.
-- A frame budget. The one-node colour change misses the 1 ms budget for (a)+(b)+(c), at 1.01 to 1.48 ms median, and the
-  builder (b) is the dominant stage there. No optimisation has been made; the fix is for the owner to plan (see Measured).
+- A frame budget for a full-change frame. When every node changes, the builder takes the full walk and still misses the
+  1 ms budget, at 4.9 to 5.2 ms p50 for (a)+(b)+(c). The one-node colour change is inside the budget (see Measured). The
+  one-node resize misses it because of the layout pass (a), which is out of scope.
 
 ## Not decided
 
