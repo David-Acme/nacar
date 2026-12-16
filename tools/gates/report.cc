@@ -6,7 +6,6 @@
 #include <cstddef>
 #include <filesystem>
 #include <fmt/base.h>
-#include <fmt/format.h>
 #include <string>
 #include <string_view>
 

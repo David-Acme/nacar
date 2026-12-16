@@ -13,7 +13,6 @@
 #include <filesystem>
 #include <fmt/base.h>
 #include <fmt/format.h>
-#include <functional>
 #include <map>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>

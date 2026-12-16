@@ -6,8 +6,10 @@
 #include <charconv>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <nacar/base/error/result.hxx>
 #include <nacar/base/text/number.hxx>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -25,7 +27,7 @@ constexpr auto MANN_WHITNEY_MIN_RUNS = std::size_t{8};
 constexpr auto HALF = 0.5;
 constexpr auto TWO = 2.0;
 constexpr auto TWELVE = 12.0;
-constexpr auto SQRT_TWO = 1.4142135623730951;
+constexpr auto SQRT_TWO = std::numbers::sqrt2;
 
 struct RankedValue
 {

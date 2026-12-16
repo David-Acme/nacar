@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <fmt/base.h>
 #include <fmt/format.h>
+#include <functional>
 #include <map>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
@@ -62,7 +63,7 @@ Result<std::vector<Benchmark>> manifestOf(const std::filesystem::path& root)
 
 Result<std::filesystem::path> scratchOf(const std::filesystem::path& head)
 {
-  const auto scratch = head / std::filesystem::path{BUILD_DIRECTORY} /
+  auto scratch = head / std::filesystem::path{BUILD_DIRECTORY} /
                        std::filesystem::path{SCRATCH_DIRECTORY};
   auto error = std::error_code{};
   std::filesystem::create_directories(scratch, error);

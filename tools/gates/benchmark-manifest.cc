@@ -4,10 +4,7 @@
 #include "gates/file-tree.hxx"
 #include "gates/gate-errors.hxx"
 
-#include <algorithm>
-#include <cstddef>
 #include <filesystem>
-#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <ranges>
 #include <string>
