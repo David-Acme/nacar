@@ -1,5 +1,8 @@
 add_subdirectory(fuzz)
 add_subdirectory(unit)
+if(NACAR_PLATFORM MATCHES "^(linux|windows|macos)$")
+  add_subdirectory(display)
+endif()
 add_subdirectory(alloc)
 add_subdirectory(probes)
 add_subdirectory(hardening)
