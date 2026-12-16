@@ -79,7 +79,7 @@ Result<void> checked(HRESULT hr, std::string_view call)
   if (SUCCEEDED(hr)) {
     return {};
   }
-  return fail(fonts_errors::LOOKUP_FAILED,
+  return fail(text_errors::LOOKUP_FAILED,
               std::string{call} + " failed with HRESULT " + std::to_string(hr));
 }
 
@@ -88,7 +88,7 @@ Result<void> opened(HRESULT hr, std::string_view call)
   if (SUCCEEDED(hr)) {
     return {};
   }
-  return fail(fonts_errors::BACKEND_UNAVAILABLE,
+  return fail(text_errors::BACKEND_UNAVAILABLE,
               std::string{call} + " failed with HRESULT " + std::to_string(hr));
 }
 
@@ -178,7 +178,7 @@ Result<void> fileOf(IDWriteFont* font, FontFile& out)
     return ok;
   }
   if (count != 1) {
-    return fail(fonts_errors::LOOKUP_FAILED,
+    return fail(text_errors::LOOKUP_FAILED,
                 "the font is not made of exactly one file");
   }
   auto* fileRaw = static_cast<IDWriteFontFile*>(nullptr);
@@ -203,7 +203,7 @@ Result<void> fileOf(IDWriteFont* font, FontFile& out)
                                          std::bit_cast<void**>(&localRaw)),
                   "IDWriteFontFileLoader::QueryInterface");
       !ok) {
-    return fail(fonts_errors::LOOKUP_FAILED,
+    return fail(text_errors::LOOKUP_FAILED,
                 "the font loader is not a local file loader");
   }
   const auto local = adopt(localRaw);
@@ -327,14 +327,14 @@ public:
     module_ = std::make_unique<ModuleHandle>(
         LoadLibraryExW(DWRITE_LIBRARY, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32));
     if (module_->get() == nullptr) {
-      return fail(fonts_errors::BACKEND_UNAVAILABLE,
+      return fail(text_errors::BACKEND_UNAVAILABLE,
                   "LoadLibraryExW dwrite.dll failed with " +
                       std::to_string(GetLastError()));
     }
     const auto procedure =
         GetProcAddress(module_->get(), DWRITE_CREATE_FACTORY);
     if (procedure == nullptr) {
-      return fail(fonts_errors::BACKEND_UNAVAILABLE,
+      return fail(text_errors::BACKEND_UNAVAILABLE,
                   "dwrite.dll has no DWriteCreateFactory");
     }
     const auto create = std::bit_cast<DWriteCreateFactoryFn>(procedure);
@@ -382,7 +382,7 @@ public:
     metrics.cbSize = sizeof(metrics);
     if (SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(metrics),
                               &metrics, 0) == 0) {
-      return fail(fonts_errors::LOOKUP_FAILED,
+      return fail(text_errors::LOOKUP_FAILED,
                   "SystemParametersInfoW failed with " +
                       std::to_string(GetLastError()));
     }
@@ -431,7 +431,7 @@ public:
         return ok;
       }
       if (mappedLength == 0) {
-        return fail(fonts_errors::LOOKUP_FAILED,
+        return fail(text_errors::LOOKUP_FAILED,
                     "MapCharacters mapped no characters");
       }
       position += mappedLength;
@@ -468,7 +468,7 @@ private:
       return ok;
     }
     if (exists == 0) {
-      return fail(fonts_errors::NO_MATCH, "no installed family has the name");
+      return fail(text_errors::NO_MATCH, "no installed family has the name");
     }
     auto* familyRaw = static_cast<IDWriteFontFamily*>(nullptr);
     if (auto ok = checked(collection_->GetFontFamily(index, &familyRaw),

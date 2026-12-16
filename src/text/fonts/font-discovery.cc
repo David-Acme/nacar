@@ -1,10 +1,10 @@
 #include "text/fonts/font-discovery.hxx"
 
+#include "text/fonts/font-backend.hxx"
+#include "text/fonts/font-query.hxx"
 #include "text/fonts/fonts-errors.hxx"
 
 #include <algorithm>
-#include <cstddef>
-#include <cstdint>
 #include <memory>
 #include <nacar/base/error/result.hxx>
 #include <nacar/base/text/utf8.hxx>
@@ -36,7 +36,7 @@ bool isValidCodePoint(char32_t value)
 Result<void> validateNames(std::string_view family, std::string_view locale)
 {
   if (!isValidUtf8(family) || !isValidUtf8(locale)) {
-    return fail(fonts_errors::INVALID_QUERY, "family and locale must be UTF-8");
+    return fail(text_errors::INVALID_QUERY, "family and locale must be UTF-8");
   }
   return {};
 }
@@ -46,7 +46,7 @@ Result<void> validateFontQuery(const FontQuery& query, bool requireFamily)
   if (query.weight < MIN_WEIGHT || query.weight > MAX_WEIGHT ||
       query.stretch < MIN_STRETCH || query.stretch > MAX_STRETCH ||
       !isKnownSlant(query.slant) || (requireFamily && query.family.empty())) {
-    return fail(fonts_errors::INVALID_QUERY,
+    return fail(text_errors::INVALID_QUERY,
                 "weight, stretch, slant or family out of range");
   }
   return validateNames(query.family, query.locale);
@@ -57,7 +57,7 @@ Result<void> validateFallbackQuery(const FallbackQuery& query)
   if (query.codePoints.empty() ||
       query.codePoints.size() > MAX_FALLBACK_CODE_POINTS ||
       !std::ranges::all_of(query.codePoints, isValidCodePoint)) {
-    return fail(fonts_errors::INVALID_QUERY,
+    return fail(text_errors::INVALID_QUERY,
                 "code points must be 1 to 4096 Unicode scalar values");
   }
   return validateNames(query.primaryFamily, query.locale);
@@ -134,7 +134,7 @@ Result<void> FontDiscovery::fallbackFonts(const FallbackQuery& query,
     return found;
   }
   if (files.empty()) {
-    return fail(fonts_errors::NO_MATCH);
+    return fail(text_errors::NO_MATCH);
   }
   if (files.size() > MAX_FALLBACK_CANDIDATES) {
     files.resize(MAX_FALLBACK_CANDIDATES);
@@ -156,14 +156,13 @@ Result<void> FontDiscovery::singleFont(QueryKind kind, const FontQuery& query,
     return opened;
   }
   auto file = FontFile{};
-  const auto found = kind == QueryKind::systemUi
-                         ? backend_->systemUiFont(query, file)
-                         : backend_->findFont(query, file);
+  auto found = kind == QueryKind::systemUi ? backend_->systemUiFont(query, file)
+                                           : backend_->findFont(query, file);
   if (!found) {
     return found;
   }
   if (file.path.empty()) {
-    return fail(fonts_errors::NO_MATCH);
+    return fail(text_errors::NO_MATCH);
   }
   store(view, std::vector<FontFile>{file});
   out = std::move(file);
@@ -181,7 +180,7 @@ const CacheSlot* FontDiscovery::findSlot(const CacheQuery& query) const
 
 void FontDiscovery::store(const CacheQuery& query, std::vector<FontFile> files)
 {
-  auto& slot = cache_[nextSlot_];
+  auto& slot = cache_.at(nextSlot_);
   nextSlot_ = (nextSlot_ + 1) % CACHE_SLOTS;
   slot.occupied = true;
   slot.key =

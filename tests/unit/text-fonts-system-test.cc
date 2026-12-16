@@ -1,18 +1,21 @@
 #include "text/font-face.hxx"
+#include "text/fonts/font-backend.hxx"
 #include "text/fonts/font-discovery.hxx"
 #include "text/fonts/font-query.hxx"
 #include "text/fonts/fonts-errors.hxx"
 
 #include <algorithm>
 #include <array>
-#include <bit>
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <freetype/freetype.h>
+#include <freetype/fttypes.h>
 #include <fstream>
+#include <ios>
 #include <iterator>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
@@ -25,13 +28,13 @@ namespace
 {
 using nacar::is;
 using nacar::Result;
-using nacar::fonts_errors::NO_MATCH;
 using nacar::text::FontFace;
 using nacar::text::fonts::FallbackQuery;
 using nacar::text::fonts::FontDiscovery;
 using nacar::text::fonts::FontFile;
 using nacar::text::fonts::FontQuery;
 using nacar::text::fonts::openPlatformBackend;
+using nacar::text_errors::NO_MATCH;
 
 struct Script
 {
@@ -69,8 +72,8 @@ std::vector<std::byte> readFontFile(const std::string& path)
   auto stream = std::ifstream{path, std::ios::binary};
   const auto text = std::string{std::istreambuf_iterator<char>{stream},
                                 std::istreambuf_iterator<char>{}};
-  const auto* data = std::bit_cast<const std::byte*>(text.data());
-  return std::vector<std::byte>{data, data + text.size()};
+  const auto bytes = std::as_bytes(std::span{text});
+  return std::vector<std::byte>{bytes.begin(), bytes.end()};
 }
 
 std::string familyNameOf(const FontFace& face)
@@ -190,10 +193,9 @@ TEST_CASE(
     SKIP("this platform has no system UI font through its backend");
   }
   const auto collection =
-      std::find_if(fallback.begin(), fallback.end(),
-                   [](const FontFile& candidate) {
-                     return candidate.path.ends_with(".ttc");
-                   });
+      std::ranges::find_if(fallback, [](const FontFile& candidate) {
+        return candidate.path.ends_with(".ttc");
+      });
   if (collection == fallback.end()) {
     SKIP("no installed font collection covers the CJK code point");
   }

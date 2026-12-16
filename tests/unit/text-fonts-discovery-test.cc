@@ -1,6 +1,9 @@
+#include "text/fonts/font-backend.hxx"
 #include "text/fonts/font-discovery.hxx"
+#include "text/fonts/font-query.hxx"
 #include "text/fonts/fonts-errors.hxx"
 
+#include <bit>
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
 #include <memory>
@@ -15,10 +18,6 @@ namespace
 {
 using nacar::is;
 using nacar::Result;
-using nacar::fonts_errors::BACKEND_UNAVAILABLE;
-using nacar::fonts_errors::INVALID_QUERY;
-using nacar::fonts_errors::LOOKUP_FAILED;
-using nacar::fonts_errors::NO_MATCH;
 using nacar::text::fonts::CACHE_SLOTS;
 using nacar::text::fonts::FallbackQuery;
 using nacar::text::fonts::FontBackend;
@@ -28,6 +27,10 @@ using nacar::text::fonts::FontQuery;
 using nacar::text::fonts::MAX_FALLBACK_CANDIDATES;
 using nacar::text::fonts::MAX_FALLBACK_CODE_POINTS;
 using nacar::text::fonts::Slant;
+using nacar::text_errors::BACKEND_UNAVAILABLE;
+using nacar::text_errors::INVALID_QUERY;
+using nacar::text_errors::LOOKUP_FAILED;
+using nacar::text_errors::NO_MATCH;
 
 struct FakeState
 {
@@ -95,7 +98,7 @@ public:
   }
 
 private:
-  Result<void> single(const FontQuery& query, FontFile& out)
+  Result<void> single(const FontQuery& query, FontFile& out) const
   {
     if (state_.failLookups) {
       return nacar::fail(LOOKUP_FAILED, "fake lookup");
@@ -436,7 +439,9 @@ TEST_CASE("an out of range weight, stretch or slant is an invalid query")
   CHECK(isInvalidQuery(fonts.systemUiFont(FontQuery{.stretch = 49}, file)));
   CHECK(isInvalidQuery(fonts.systemUiFont(FontQuery{.stretch = 201}, file)));
   CHECK(isInvalidQuery(
-      fonts.systemUiFont(FontQuery{.slant = static_cast<Slant>(7)}, file)));
+      fonts.systemUiFont(FontQuery{.slant =
+                                       std::bit_cast<Slant>(std::uint8_t{7})},
+                         file)));
   CHECK(state.systemCalls == 0);
 }
 

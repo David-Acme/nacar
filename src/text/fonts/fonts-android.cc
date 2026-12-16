@@ -65,7 +65,7 @@ public:
   {
     auto iterator = IteratorHandle{ASystemFontIterator_open()};
     if (!iterator) {
-      return fail(fonts_errors::BACKEND_UNAVAILABLE,
+      return fail(text_errors::BACKEND_UNAVAILABLE,
                   "ASystemFontIterator_open returned null");
     }
     faces_.clear();
@@ -75,7 +75,7 @@ public:
       }
     }
     if (faces_.empty()) {
-      return fail(fonts_errors::BACKEND_UNAVAILABLE,
+      return fail(text_errors::BACKEND_UNAVAILABLE,
                   "ASystemFontIterator listed no font files");
     }
     return {};
@@ -95,7 +95,7 @@ public:
                                         .italic = italic});
     }
     if (index == NO_FACE) {
-      return fail(fonts_errors::NO_MATCH, "no system font file is listed");
+      return fail(text_errors::NO_MATCH, "no system font file is listed");
     }
     out = fileOf(faces_[index]);
     return {};
@@ -105,7 +105,7 @@ public:
   {
     const auto key = familyKeyOfName(query.family);
     if (key.empty()) {
-      return fail(fonts_errors::NO_MATCH, "the family name has no letters");
+      return fail(text_errors::NO_MATCH, "the family name has no letters");
     }
     const auto index =
         bestFace(faces_, FaceWish{.family = key,
@@ -113,7 +113,7 @@ public:
                                   .weight = query.weight,
                                   .italic = query.slant != Slant::upright});
     if (index == NO_FACE) {
-      return fail(fonts_errors::NO_MATCH, "no system font file matches");
+      return fail(text_errors::NO_MATCH, "no system font file matches");
     }
     out = fileOf(faces_[index]);
     return {};

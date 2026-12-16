@@ -25,13 +25,15 @@ Unicode scalar values, none a surrogate, none above U+10FFFF.
 - `fallbackFonts(query, out)` returns candidate files, at most 8, best first.
 
 Each call returns `Result<void>`. The errors are in `fonts-errors.hxx`:
-`fonts.backend-unavailable` (the backend could not open), `fonts.no-match`
-(nothing fits; an empty result is never a success), `fonts.invalid-query`
-(validation failed before any lookup) and `fonts.lookup-failed` (the platform
+`text.backend-unavailable` (the backend could not open), `text.no-match`
+(nothing fits; an empty result is never a success), `text.invalid-query`
+(validation failed before any lookup) and `text.lookup-failed` (the platform
 call failed). On error the caller's `out` is left unchanged.
 
-The codes are `fonts.*`, not `text.fonts.*` as the brief had it. `RULES.md`
-asks for the `<module>.<kebab>` form, and the module name is `fonts`.
+The codes are `text.*` in namespace `nacar::text_errors`. The module sits under
+the `text` area, as `src/render/atlas/` sits under `render` (`render.atlas-full`,
+namespace `render_errors`) and `src/text/glyph-cache` does (`text.glyph-cache-full`).
+An earlier `fonts.*` prefix named the sub-folder, and no other error code does that.
 
 ## Backends
 
@@ -41,8 +43,9 @@ implementation of `FontBackend` in its own `fonts-<platform>.cc`.
 ### Linux: fontconfig, loaded at run time
 
 `fonts-linux.cc` calls `dlopen("libfontconfig.so.1", RTLD_NOW | RTLD_LOCAL |
-RTLD_NODELETE)` and resolves 17 symbols with `dlsym`. A missing symbol is
-`fonts.backend-unavailable` and the error names the symbol. fontconfig is not
+RTLD_NODELETE)` and resolves 18 symbols with `dlsym`. The backend calls `FcFini` when it is
+destroyed, so fontconfig's global state is released. A missing symbol is
+`text.backend-unavailable` and the error names the symbol. fontconfig is not
 linked, shipped or vendored, so it has no licence record (see
 `gates/licenses.md`, "System libraries").
 
@@ -58,7 +61,7 @@ Calls, as declared in the installed `fontconfig/fontconfig.h` (2.18.3):
 The backend uses the library's current configuration. It does not destroy it.
 `findFont` requires the best match to carry the requested family name, compared
 ignoring ASCII case. A family alias that fontconfig would map to another family
-gives `fonts.no-match`. The aliases are not followed.
+gives `text.no-match`. The aliases are not followed.
 
 Reference: https://www.freedesktop.org/software/fontconfig/fontconfig-devel/
 (the installed header is the signature source).
@@ -108,12 +111,53 @@ collection of system fonts is filled by the framework in Zygote-forked app
 processes. The iterator reads `/system/etc/fonts.xml` when that collection is
 empty. See https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/native/android/system_fonts.cpp.
 
-### Apple: not implemented
+### Apple: Core Text, macOS and iOS
 
-`fonts-apple.cc` is a stub. Every call returns `fonts.backend-unavailable` with
-the detail "the Core Text backend is not implemented yet". The stub keeps the
-macOS and iOS configure working, because `nacar_platform_source` requires one
-file per platform. It was only syntax-checked on Linux; no Apple SDK is here.
+`fonts-apple.cc` serves macOS and iOS, which `nacar_platform_source` selects
+through the `apple` suffix. It uses the C API only, with no Objective-C. Every
+owned `Create` or `Copy` result is held by a `unique_ptr` whose deleter calls
+`CFRelease`. Array elements and dictionary values are `Get` results and are not
+released. The file links `CoreFoundation` and `CoreText` (`src/text/fonts/CMakeLists.txt`).
+
+- Enumeration, once in `open()`: `CTFontCollectionCreateFromAvailableFonts` and
+  `CTFontCollectionCreateMatchingFontDescriptors`. From each descriptor the path
+  comes from `kCTFontURLAttribute`, the PostScript name from `kCTFontNameAttribute`,
+  the family from `kCTFontFamilyNameAttribute`, the first entry of
+  `kCTFontLanguagesAttribute`, and the weight and italic bit from
+  `kCTFontTraitsAttribute`. `CTFontManagerCopyAvailableFontURLs` is not used: its
+  header marks it unavailable on iOS.
+- Face index: `CTFontManagerCreateFontDescriptorsFromURL` lists the faces of one
+  file. A face's index is its position in that list, found by PostScript name, and
+  each file is read once. The assumption that the list is in face order is not
+  checked on a device.
+- Weight: `kCTFontWeightTrait` is in [-1, 1]. It maps to the nearest of the nine
+  AppKit `NSFontWeight` values (ultraLight -0.8 is 100, black 0.62 is 900). Italic
+  is the `kCTFontTraitItalic` bit of `kCTFontSymbolicTrait`.
+- `systemUiFont`: `CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, 0.0, nullptr)`.
+  The deprecated `kCTFontSystemFontType` is not used. The family of that font
+  picks a listed face by weight and slant, through the shared ranking. If no listed
+  face has the family, the file of the UI font itself is returned.
+- `findFont`: the shared ranking, as on Linux and Android. An empty family is
+  `text.no-match`.
+- `fallbackFonts`: `CTFontCreateWithName` with the primary family (the UI font when
+  it is empty) is the base. For each code point, `CTFontCreateForString` gives the
+  font Core Text chooses. A font is kept only when `CTFontCopyCharacterSet` covers
+  the code point, and each file is listed once, in order. The locale is not passed
+  to Core Text. Its fallback follows the user's language list, so the locale does
+  not change the result on this platform.
+
+Sources:
+
+- SDK headers, from the macOS 10.13 and 11.3 SDKs mirrored at
+  https://github.com/phracker/MacOSX-SDKs: `CoreText.framework/Versions/A/Headers/`
+  `CTFont.h`, `CTFontCollection.h`, `CTFontDescriptor.h`, `CTFontManager.h`,
+  `CTFontTraits.h`, and `CoreFoundation.framework/Versions/A/Headers/` `CFString.h`,
+  `CFURL.h`. The signatures and the availability macros were read from these. The
+  11.3 SDK marks none of the functions used here as deprecated.
+- Core Text Functions index: https://developer.apple.com/documentation/coretext/core-text-functions.
+  The pages of the individual functions were not fetched.
+- NSFontWeight values, from Chromium `ui/gfx/platform_font_mac.mm`:
+  https://chromium.googlesource.com/chromium/src/+/master/ui/gfx/platform_font_mac.mm
 
 ## Ranking
 
@@ -124,9 +168,10 @@ the first listed face. Fallback order is: the primary family first, then the
 locale match, then the rest, stable within each group. Discovery keeps the first
 8 candidates.
 
-Fallback candidates are not checked for code point coverage on Android: the
-ordering is the only signal. The Android real-backend test checks that a returned
-candidate covers each probe code point and skips only when none does.
+Fallback candidates on Apple are kept only when `CTFontCopyCharacterSet` covers
+the code point. On Android nothing checks coverage: the ordering is the only
+signal. The Android real-backend test checks that a returned candidate covers each
+probe code point and skips only when none does.
 
 ## Caching
 
@@ -166,7 +211,27 @@ it. Windows under Wine was not timed.
 
 ## Test results
 
-Pending: per-platform runs.
+Each build below was built in full with zero warnings, then its full ctest was
+run. The tree was the branch with this module's changes on top of `42acd7b`.
+
+| Build | Warnings | ctest |
+| --- | --- | --- |
+| gcc debug (`build/debug`) | 0 warnings | 2380 of 2380 passed |
+| clang debug (`build/clang-debug`) | 0 warnings | 2380 of 2380 passed; tidy 0 findings |
+| asan, ASan and UBSan (`build/asan`) | 0 warnings | 2380 of 2380 passed |
+| release (`build/release-fd`) | 0 warnings | 2380 of 2380 passed |
+| MinGW x86_64 under Wine (`build/mingw-fd`) | 0 warnings | 2173 of 2173 passed |
+| Android x86_64 on emulator-5580 (`build/android-fd`) | 0 warnings | 2101 of 2101 passed |
+
+The Windows tests run under Wine, not on Windows. The Android tests ran on the
+emulator; the Catch2 output of the real-backend tests showed no skip or warning:
+the system UI font (4 assertions), fallback for Hebrew, Arabic, CJK and emoji
+(8), `findFont` with no match (2), `findFont` returns the named family (5), the
+system UI file loads (2), and a repeated system UI query allocates nothing (2).
+
+Not run here: Apple (only the syntax check against the SDK headers, see
+above), the CI jobs in `.github/workflows/ci.yml`, and a run on a physical
+Windows, macOS or iOS device.
 
 ## Not decided
 
@@ -182,4 +247,6 @@ Pending: per-platform runs.
   APK test. Until then the iterator's ordering approximates the system's fallback
   order.
 - Linux: family aliases (fontconfig `<alias>`) are not followed.
-- Apple: the Core Text backend, and how a face index is obtained there.
+- Apple: the face index assumes that `CTFontManagerCreateFontDescriptorsFromURL`
+  lists a file's faces in face order; the Core Text backend has not run on a
+  device or simulator yet. Core Text's fallback ignores the locale argument.

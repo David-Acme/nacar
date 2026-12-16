@@ -12,7 +12,11 @@ inline constexpr int RESULT_MATCH = 0;
 inline constexpr int RESULT_NO_MATCH = 1;
 inline constexpr std::string_view DUPLICATE_MODE = "duplicate";
 
-const char* failureMode = nullptr;
+const char*& failureMode()
+{
+  static const char* mode = nullptr;
+  return mode;
+}
 
 struct FakeFace
 {
@@ -30,10 +34,10 @@ inline constexpr auto FACES = std::array<FakeFace, 2>{
 
 bool failing(std::string_view function, std::string_view object = {})
 {
-  if (failureMode == nullptr) {
+  if (failureMode() == nullptr) {
     return false;
   }
-  const auto text = std::string_view{failureMode};
+  const auto text = std::string_view{failureMode()};
   if (text == function) {
     return true;
   }
@@ -71,7 +75,6 @@ void deallocate(T* value)
 {
   std::unique_ptr<T>{value};
 }
-}
 
 struct FcConfig
 {
@@ -80,26 +83,25 @@ struct FcConfig
 
 struct FcPattern
 {
-  std::string family{};
-  std::string lang{};
-  std::string file{};
+  std::string family;
+  std::string lang;
+  std::string file;
   int index = 0;
 };
 
 struct FcCharSet
 {
-  std::vector<std::uint32_t> chars{};
+  std::vector<std::uint32_t> chars;
 };
 
 struct FcFontSet
 {
-  int nfont;
-  int sfont;
-  FcPattern** fonts;
+  int nfont = 0;
+  int sfont = 0;
+  FcPattern** fonts = nullptr;
+  std::vector<FcPattern*> storage;
 };
 
-namespace
-{
 FcPattern* patternFor(const FakeFace& face)
 {
   auto* pattern = allocate<FcPattern>();
@@ -113,40 +115,48 @@ FcPattern* patternFor(const FakeFace& face)
 extern "C" {
 void nacar_fake_fontconfig_fail(const char* mode)
 {
-  failureMode = mode;
+  failureMode() = mode;
 }
 
-FcConfig* FcConfigGetCurrent()
+FcConfig* fcConfigGetCurrent() __asm__("FcConfigGetCurrent");
+FcConfig* fcConfigGetCurrent()
 {
   static auto config = FcConfig{};
   return failing("FcConfigGetCurrent") ? nullptr : &config;
 }
 
-int FcConfigSubstitute(FcConfig*, FcPattern*, int)
+int fcConfigSubstitute(FcConfig*, FcPattern*,
+                       int) __asm__("FcConfigSubstitute");
+int fcConfigSubstitute(FcConfig*, FcPattern*, int)
 {
   return failing("FcConfigSubstitute") ? 0 : 1;
 }
 
-void FcDefaultSubstitute(FcPattern*) {}
+void fcDefaultSubstitute(FcPattern*) __asm__("FcDefaultSubstitute");
+void fcDefaultSubstitute(FcPattern*) {}
 
-FcPattern* FcPatternCreate()
+FcPattern* fcPatternCreate() __asm__("FcPatternCreate");
+FcPattern* fcPatternCreate()
 {
   return failing("FcPatternCreate") ? nullptr : allocate<FcPattern>();
 }
 
-void FcPatternDestroy(FcPattern* pattern)
+void fcPatternDestroy(FcPattern* pattern) __asm__("FcPatternDestroy");
+void fcPatternDestroy(FcPattern* pattern)
 {
   deallocate(pattern);
 }
 
-int FcPatternAddString(FcPattern* pattern, const char* object,
-                       const unsigned char* value)
+int fcPatternAddString(FcPattern* pattern, const char* object,
+                       const char* value) __asm__("FcPatternAddString");
+int fcPatternAddString(FcPattern* pattern, const char* object,
+                       const char* value)
 {
   if (failing("FcPatternAddString", object)) {
     return 0;
   }
   const auto key = std::string_view{object};
-  const auto text = std::string{reinterpret_cast<const char*>(value)};
+  const auto text = std::string{value};
   if (key == "family") {
     pattern->family = text;
   }
@@ -156,38 +166,46 @@ int FcPatternAddString(FcPattern* pattern, const char* object,
   return 1;
 }
 
-int FcPatternAddInteger(FcPattern*, const char* object, int)
+int fcPatternAddInteger(FcPattern*, const char* object,
+                        int) __asm__("FcPatternAddInteger");
+int fcPatternAddInteger(FcPattern*, const char* object, int)
 {
   return failing("FcPatternAddInteger", object) ? 0 : 1;
 }
 
-int FcPatternAddCharSet(FcPattern*, const char* object, const FcCharSet*)
+int fcPatternAddCharSet(FcPattern*, const char* object,
+                        const FcCharSet*) __asm__("FcPatternAddCharSet");
+int fcPatternAddCharSet(FcPattern*, const char* object, const FcCharSet*)
 {
   return failing("FcPatternAddCharSet", object) ? 0 : 1;
 }
 
-int FcPatternGetString(const FcPattern* pattern, const char* object, int id,
-                       unsigned char** out)
+int fcPatternGetString(FcPattern* pattern, const char* object, int id,
+                       char** out) __asm__("FcPatternGetString");
+int fcPatternGetString(FcPattern* pattern, const char* object, int id,
+                       char** out)
 {
   const auto key = std::string_view{object};
   if (failing("FcPatternGetString", key) || id != 0) {
     return RESULT_NO_MATCH;
   }
-  auto* text = static_cast<const char*>(nullptr);
+  auto* text = static_cast<char*>(nullptr);
   if (key == "family" && !pattern->family.empty()) {
-    text = pattern->family.c_str();
+    text = pattern->family.data();
   }
   else if (key == "file" && !pattern->file.empty()) {
-    text = pattern->file.c_str();
+    text = pattern->file.data();
   }
   if (text == nullptr) {
     return RESULT_NO_MATCH;
   }
-  *out = reinterpret_cast<unsigned char*>(const_cast<char*>(text));
+  *out = text;
   return RESULT_MATCH;
 }
 
-int FcPatternGetInteger(const FcPattern* pattern, const char* object, int id,
+int fcPatternGetInteger(const FcPattern* pattern, const char* object, int id,
+                        int* out) __asm__("FcPatternGetInteger");
+int fcPatternGetInteger(const FcPattern* pattern, const char* object, int id,
                         int* out)
 {
   if (failing("FcPatternGetInteger", object) || id != 0 ||
@@ -198,12 +216,15 @@ int FcPatternGetInteger(const FcPattern* pattern, const char* object, int id,
   return RESULT_MATCH;
 }
 
-FcCharSet* FcCharSetCreate()
+FcCharSet* fcCharSetCreate() __asm__("FcCharSetCreate");
+FcCharSet* fcCharSetCreate()
 {
   return failing("FcCharSetCreate") ? nullptr : allocate<FcCharSet>();
 }
 
-int FcCharSetAddChar(FcCharSet* set, std::uint32_t character)
+int fcCharSetAddChar(FcCharSet* set,
+                     std::uint32_t character) __asm__("FcCharSetAddChar");
+int fcCharSetAddChar(FcCharSet* set, std::uint32_t character)
 {
   if (failing("FcCharSetAddChar")) {
     return 0;
@@ -212,12 +233,15 @@ int FcCharSetAddChar(FcCharSet* set, std::uint32_t character)
   return 1;
 }
 
-void FcCharSetDestroy(FcCharSet* set)
+void fcCharSetDestroy(FcCharSet* set) __asm__("FcCharSetDestroy");
+void fcCharSetDestroy(FcCharSet* set)
 {
   deallocate(set);
 }
 
-FcPattern* FcFontMatch(FcConfig*, FcPattern* request, int* result)
+FcPattern* fcFontMatch(FcConfig*, const FcPattern* request,
+                       int* result) __asm__("FcFontMatch");
+FcPattern* fcFontMatch(FcConfig*, const FcPattern* request, int* result)
 {
   if (failing("FcFontMatch")) {
     return nullptr;
@@ -228,10 +252,12 @@ FcPattern* FcFontMatch(FcConfig*, FcPattern* request, int* result)
       return patternFor(face);
     }
   }
-  return patternFor(FACES[0]);
+  return patternFor(FACES.at(0));
 }
 
-FcFontSet* FcFontSort(FcConfig*, FcPattern*, int, FcCharSet**, int* result)
+FcFontSet* fcFontSort(FcConfig*, FcPattern*, int, FcCharSet**,
+                      int* result) __asm__("FcFontSort");
+FcFontSet* fcFontSort(FcConfig*, FcPattern*, int, FcCharSet**, int* result)
 {
   if (failing("FcFontSort")) {
     return nullptr;
@@ -242,24 +268,28 @@ FcFontSet* FcFontSort(FcConfig*, FcPattern*, int, FcCharSet**, int* result)
   auto* set = allocate<FcFontSet>();
   set->nfont = static_cast<int>(count);
   set->sfont = static_cast<int>(count);
-  set->fonts = std::make_unique<FcPattern*[]>(count).release();
   for (auto index = std::size_t{0}; index < count; ++index) {
-    set->fonts[index] = patternFor(FACES[index % FACES.size()]);
+    set->storage.push_back(patternFor(FACES.at(index % FACES.size())));
   }
+  set->fonts = set->storage.data();
   return set;
 }
 
-void FcFontSetDestroy(FcFontSet* set)
+void fcFontSetDestroy(FcFontSet* set) __asm__("FcFontSetDestroy");
+void fcFontSetDestroy(FcFontSet* set)
 {
   for (auto index = 0; index < set->nfont; ++index) {
     deallocate(set->fonts[index]);
   }
-  std::unique_ptr<FcPattern*[]>{set->fonts};
   deallocate(set);
 }
 
-int FcWeightFromOpenType(int weight)
+int fcWeightFromOpenType(int weight) __asm__("FcWeightFromOpenType");
+int fcWeightFromOpenType(int weight)
 {
   return failing("FcWeightFromOpenType") ? -1 : weight;
 }
+
+void fcFini() __asm__("FcFini");
+void fcFini() {}
 }

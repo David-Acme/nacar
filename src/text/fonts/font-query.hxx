@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 
 namespace nacar::text::fonts
 {
@@ -26,14 +27,14 @@ enum class Slant : std::uint8_t
 
 struct FontFile
 {
-  std::string path{};
+  std::string path{std::string_view{}};
   std::uint32_t faceIndex = 0;
 };
 
 struct FontQuery
 {
-  std::string family{};
-  std::string locale{};
+  std::string family{std::string_view{}};
+  std::string locale{std::string_view{}};
   std::uint16_t weight = REGULAR_WEIGHT;
   Slant slant = Slant::upright;
   std::uint16_t stretch = REGULAR_STRETCH;
@@ -41,8 +42,8 @@ struct FontQuery
 
 struct FallbackQuery
 {
-  std::string primaryFamily{};
-  std::string locale{};
-  std::span<const char32_t> codePoints{};
+  std::string primaryFamily{std::string_view{}};
+  std::string locale{std::string_view{}};
+  std::span<const char32_t> codePoints{std::span<const char32_t>{}};
 };
 }

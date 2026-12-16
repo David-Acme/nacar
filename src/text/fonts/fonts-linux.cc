@@ -67,6 +67,7 @@ using FontSortFn = FcFontSet* (*)(FcConfig*, FcPattern*, int, FcCharSet**,
                                   int*);
 using FontSetDestroyFn = void (*)(FcFontSet*);
 using WeightFromOpenTypeFn = int (*)(int);
+using FiniFn = void (*)();
 
 struct Api
 {
@@ -87,6 +88,7 @@ struct Api
   FontSortFn fontSort = nullptr;
   FontSetDestroyFn fontSetDestroy = nullptr;
   WeightFromOpenTypeFn weightFromOpenType = nullptr;
+  FiniFn fini = nullptr;
 };
 
 struct PatternDeleter
@@ -128,7 +130,7 @@ Result<void> loadSymbol(void* library, const char* name, Fn& target)
 {
   const auto symbol = dlsym(library, name);
   if (symbol == nullptr) {
-    return fail(fonts_errors::BACKEND_UNAVAILABLE,
+    return fail(text_errors::BACKEND_UNAVAILABLE,
                 std::string{"missing fontconfig symbol "} + name);
   }
   target = std::bit_cast<Fn>(symbol);
@@ -160,6 +162,7 @@ Result<void> loadApi(void* library, Api& api)
   load("FcFontSort", api.fontSort);
   load("FcFontSetDestroy", api.fontSetDestroy);
   load("FcWeightFromOpenType", api.weightFromOpenType);
+  load("FcFini", api.fini);
   return loaded;
 }
 
@@ -198,6 +201,9 @@ public:
 
   ~FontconfigBackend() override
   {
+    if (api_.fini != nullptr) {
+      api_.fini();
+    }
     if (handle_ != nullptr) {
       dlclose(handle_);
     }
@@ -213,7 +219,7 @@ public:
     handle_ = dlopen(library_.c_str(), OPEN_FLAGS);
     if (handle_ == nullptr) {
       const auto* reason = dlerror();
-      return fail(fonts_errors::BACKEND_UNAVAILABLE,
+      return fail(text_errors::BACKEND_UNAVAILABLE,
                   "cannot open " + library_ + ": " +
                       (reason != nullptr ? reason : "no reason given"));
     }
@@ -222,7 +228,7 @@ public:
     }
     config_ = api_.configCurrent();
     if (config_ == nullptr) {
-      return fail(fonts_errors::BACKEND_UNAVAILABLE,
+      return fail(text_errors::BACKEND_UNAVAILABLE,
                   "FcConfigGetCurrent returned no configuration");
     }
     return {};
@@ -260,7 +266,7 @@ public:
       return found;
     }
     if (!hasFamily(matched.get(), query.family)) {
-      return fail(fonts_errors::NO_MATCH,
+      return fail(text_errors::NO_MATCH,
                   "the best match has a different family name");
     }
     return fileOf(matched.get(), out);
@@ -275,19 +281,19 @@ public:
     if (auto made = makePattern(spec, pattern); !made) {
       return made;
     }
-    auto charset = CharSetHandle{api_.charSetCreate(),
-                                 CharSetDeleter{api_.charSetDestroy}};
+    const auto charset = CharSetHandle{api_.charSetCreate(),
+                                       CharSetDeleter{api_.charSetDestroy}};
     if (!charset) {
-      return fail(fonts_errors::LOOKUP_FAILED, "FcCharSetCreate returned null");
+      return fail(text_errors::LOOKUP_FAILED, "FcCharSetCreate returned null");
     }
     for (const auto codePoint : query.codePoints) {
       if (api_.charSetAddChar(charset.get(),
                               static_cast<std::uint32_t>(codePoint)) == 0) {
-        return fail(fonts_errors::LOOKUP_FAILED, "FcCharSetAddChar failed");
+        return fail(text_errors::LOOKUP_FAILED, "FcCharSetAddChar failed");
       }
     }
     if (api_.patternAddCharSet(pattern.get(), FC_CHARSET, charset.get()) == 0) {
-      return fail(fonts_errors::LOOKUP_FAILED, "FcPatternAddCharSet failed");
+      return fail(text_errors::LOOKUP_FAILED, "FcPatternAddCharSet failed");
     }
     substitute(pattern.get());
     auto result = 0;
@@ -295,7 +301,7 @@ public:
                                                     FC_TRUE, nullptr, &result),
                                       FontSetDeleter{api_.fontSetDestroy}};
     if (!sorted) {
-      return fail(fonts_errors::LOOKUP_FAILED, "FcFontSort returned no set");
+      return fail(text_errors::LOOKUP_FAILED, "FcFontSort returned no set");
     }
     out.clear();
     for (auto index = 0; index < sorted->nfont; ++index) {
@@ -317,21 +323,22 @@ public:
 
 private:
   Result<void> addString(FcPattern* pattern, const char* object,
-                         std::string_view value)
+                         std::string_view value) const
   {
     const auto text = std::string{value};
     if (api_.patternAddString(pattern, object,
                               std::bit_cast<const FcChar8*>(text.c_str())) ==
         0) {
-      return fail(fonts_errors::LOOKUP_FAILED, "FcPatternAddString failed");
+      return fail(text_errors::LOOKUP_FAILED, "FcPatternAddString failed");
     }
     return {};
   }
 
-  Result<void> addInteger(FcPattern* pattern, const char* object, int value)
+  Result<void> addInteger(FcPattern* pattern, const char* object,
+                          int value) const
   {
     if (value < 0 || api_.patternAddInteger(pattern, object, value) == 0) {
-      return fail(fonts_errors::LOOKUP_FAILED,
+      return fail(text_errors::LOOKUP_FAILED,
                   std::string{"FcPatternAddInteger failed for "} + object);
     }
     return {};
@@ -341,7 +348,7 @@ private:
   {
     auto* created = api_.patternCreate();
     if (created == nullptr) {
-      return fail(fonts_errors::LOOKUP_FAILED, "FcPatternCreate returned null");
+      return fail(text_errors::LOOKUP_FAILED, "FcPatternCreate returned null");
     }
     out = PatternHandle{created, PatternDeleter{api_.patternDestroy}};
     if (!spec.family.empty()) {
@@ -379,7 +386,7 @@ private:
     out = PatternHandle{api_.fontMatch(config_, pattern, &result),
                         PatternDeleter{api_.patternDestroy}};
     if (!out) {
-      return fail(fonts_errors::LOOKUP_FAILED,
+      return fail(text_errors::LOOKUP_FAILED,
                   "FcFontMatch returned no pattern");
     }
     return {};
@@ -413,13 +420,13 @@ private:
     auto* file = static_cast<FcChar8*>(nullptr);
     if (api_.patternGetString(pattern, FC_FILE, 0, &file) != FC_RESULT_MATCH ||
         file == nullptr) {
-      return fail(fonts_errors::LOOKUP_FAILED, "the matched font has no file");
+      return fail(text_errors::LOOKUP_FAILED, "the matched font has no file");
     }
     auto index = 0;
     if (api_.patternGetInteger(pattern, FC_INDEX, 0, &index) !=
             FC_RESULT_MATCH ||
         index < 0) {
-      return fail(fonts_errors::LOOKUP_FAILED,
+      return fail(text_errors::LOOKUP_FAILED,
                   "the matched font has no face index");
     }
     out.path = std::bit_cast<const char*>(file);

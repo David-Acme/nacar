@@ -4,56 +4,40 @@
 #include "text/fonts/fonts-errors.hxx"
 
 #include <array>
-#include <bit>
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include <dlfcn.h>
+#include <cstdint>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
-#include <string>
 #include <vector>
+
+extern "C" void nacar_fake_fontconfig_fail(const char* mode);
 
 namespace
 {
 using nacar::is;
 using nacar::Result;
-using nacar::fonts_errors::BACKEND_UNAVAILABLE;
 using nacar::text::fonts::FallbackQuery;
 using nacar::text::fonts::FontDiscovery;
 using nacar::text::fonts::FontFile;
 using nacar::text::fonts::FontQuery;
 using nacar::text::fonts::openFontconfigFrom;
-
-using SetFailureFn = void (*)(const char*);
+using nacar::text_errors::BACKEND_UNAVAILABLE;
 
 class FailureMode
 {
 public:
-  explicit FailureMode(const char* mode)
-      : handle_(dlopen(NACAR_FAKE_FONTCONFIG, RTLD_NOW | RTLD_LOCAL))
-  {
-    setFailure(mode);
-  }
+  explicit FailureMode(const char* mode) { nacar_fake_fontconfig_fail(mode); }
 
-  ~FailureMode()
-  {
-    setFailure(nullptr);
-    dlclose(handle_);
-  }
+  ~FailureMode() { nacar_fake_fontconfig_fail(nullptr); }
 
   FailureMode(const FailureMode&) = delete;
   FailureMode& operator=(const FailureMode&) = delete;
-
-private:
-  void setFailure(const char* mode) const
-  {
-    const auto symbol = dlsym(handle_, "nacar_fake_fontconfig_fail");
-    std::bit_cast<SetFailureFn>(symbol)(mode);
-  }
-
-  void* handle_;
+  FailureMode(FailureMode&&) = delete;
+  FailureMode& operator=(FailureMode&&) = delete;
 };
 
-enum class Probe
+enum class Probe : std::uint8_t
 {
   system,
   find,
@@ -69,45 +53,90 @@ struct Failure
 };
 
 inline constexpr auto FAILURES = std::array<Failure, 21>{
-    Failure{"FcConfigGetCurrent", Probe::system, "",
-            "FcConfigGetCurrent returned no configuration"},
-    Failure{"FcPatternCreate", Probe::system, "",
-            "FcPatternCreate returned null"},
-    Failure{"FcPatternAddString:family", Probe::system, "",
-            "FcPatternAddString failed"},
-    Failure{"FcPatternAddString:lang", Probe::fallback, "ja",
-            "FcPatternAddString failed"},
-    Failure{"FcPatternAddInteger:weight", Probe::system, "",
-            "FcPatternAddInteger failed for weight"},
-    Failure{"FcPatternAddInteger:slant", Probe::system, "",
-            "FcPatternAddInteger failed for slant"},
-    Failure{"FcPatternAddInteger:width", Probe::system, "",
-            "FcPatternAddInteger failed for width"},
-    Failure{"FcWeightFromOpenType", Probe::system, "",
-            "FcPatternAddInteger failed for weight"},
-    Failure{"FcFontMatch", Probe::system, "",
-            "FcFontMatch returned no pattern"},
-    Failure{"FcPatternGetString:file", Probe::system, "",
-            "the matched font has no file"},
-    Failure{"FcPatternGetInteger:index", Probe::system, "",
-            "the matched font has no face index"},
-    Failure{"FcCharSetCreate", Probe::fallback, "",
-            "FcCharSetCreate returned null"},
-    Failure{"FcCharSetAddChar", Probe::fallback, "", "FcCharSetAddChar failed"},
-    Failure{"FcPatternAddCharSet", Probe::fallback, "",
-            "FcPatternAddCharSet failed"},
-    Failure{"FcFontSort", Probe::fallback, "", "FcFontSort returned no set"},
-    Failure{"FcPatternCreate", Probe::fallback, "",
-            "FcPatternCreate returned null"},
-    Failure{"FcPatternGetString:family", Probe::find, "",
-            "the best match has a different family name"},
-    Failure{"FcPatternAddInteger:slant", Probe::find, "",
-            "FcPatternAddInteger failed for slant"},
-    Failure{"FcPatternAddString:family", Probe::find, "",
-            "FcPatternAddString failed"},
-    Failure{"FcFontMatch", Probe::find, "", "FcFontMatch returned no pattern"},
-    Failure{"FcPatternGetInteger:index", Probe::find, "",
-            "the matched font has no face index"},
+    Failure{.mode = "FcConfigGetCurrent",
+            .probe = Probe::system,
+            .locale = "",
+            .detail = "FcConfigGetCurrent returned no configuration"},
+    Failure{.mode = "FcPatternCreate",
+            .probe = Probe::system,
+            .locale = "",
+            .detail = "FcPatternCreate returned null"},
+    Failure{.mode = "FcPatternAddString:family",
+            .probe = Probe::system,
+            .locale = "",
+            .detail = "FcPatternAddString failed"},
+    Failure{.mode = "FcPatternAddString:lang",
+            .probe = Probe::fallback,
+            .locale = "ja",
+            .detail = "FcPatternAddString failed"},
+    Failure{.mode = "FcPatternAddInteger:weight",
+            .probe = Probe::system,
+            .locale = "",
+            .detail = "FcPatternAddInteger failed for weight"},
+    Failure{.mode = "FcPatternAddInteger:slant",
+            .probe = Probe::system,
+            .locale = "",
+            .detail = "FcPatternAddInteger failed for slant"},
+    Failure{.mode = "FcPatternAddInteger:width",
+            .probe = Probe::system,
+            .locale = "",
+            .detail = "FcPatternAddInteger failed for width"},
+    Failure{.mode = "FcWeightFromOpenType",
+            .probe = Probe::system,
+            .locale = "",
+            .detail = "FcPatternAddInteger failed for weight"},
+    Failure{.mode = "FcFontMatch",
+            .probe = Probe::system,
+            .locale = "",
+            .detail = "FcFontMatch returned no pattern"},
+    Failure{.mode = "FcPatternGetString:file",
+            .probe = Probe::system,
+            .locale = "",
+            .detail = "the matched font has no file"},
+    Failure{.mode = "FcPatternGetInteger:index",
+            .probe = Probe::system,
+            .locale = "",
+            .detail = "the matched font has no face index"},
+    Failure{.mode = "FcCharSetCreate",
+            .probe = Probe::fallback,
+            .locale = "",
+            .detail = "FcCharSetCreate returned null"},
+    Failure{.mode = "FcCharSetAddChar",
+            .probe = Probe::fallback,
+            .locale = "",
+            .detail = "FcCharSetAddChar failed"},
+    Failure{.mode = "FcPatternAddCharSet",
+            .probe = Probe::fallback,
+            .locale = "",
+            .detail = "FcPatternAddCharSet failed"},
+    Failure{.mode = "FcFontSort",
+            .probe = Probe::fallback,
+            .locale = "",
+            .detail = "FcFontSort returned no set"},
+    Failure{.mode = "FcPatternCreate",
+            .probe = Probe::fallback,
+            .locale = "",
+            .detail = "FcPatternCreate returned null"},
+    Failure{.mode = "FcPatternGetString:family",
+            .probe = Probe::find,
+            .locale = "",
+            .detail = "the best match has a different family name"},
+    Failure{.mode = "FcPatternAddInteger:slant",
+            .probe = Probe::find,
+            .locale = "",
+            .detail = "FcPatternAddInteger failed for slant"},
+    Failure{.mode = "FcPatternAddString:family",
+            .probe = Probe::find,
+            .locale = "",
+            .detail = "FcPatternAddString failed"},
+    Failure{.mode = "FcFontMatch",
+            .probe = Probe::find,
+            .locale = "",
+            .detail = "FcFontMatch returned no pattern"},
+    Failure{.mode = "FcPatternGetInteger:index",
+            .probe = Probe::find,
+            .locale = "",
+            .detail = "the matched font has no face index"},
 };
 
 Result<void> probe(FontDiscovery& fonts, Probe kind, const char* locale)
