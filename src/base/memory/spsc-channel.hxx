@@ -2,6 +2,7 @@
 
 #include "base/memory/memory-errors.hxx"
 
+#include <array>
 #include <atomic>
 #include <bit>
 #include <cstddef>
@@ -79,11 +80,18 @@ public:
 private:
   std::size_t mask_;
   std::vector<std::optional<Element>> cells_;
+  std::array<std::byte, CACHE_PADDING_BYTES - sizeof(std::size_t) -
+                            sizeof(std::vector<std::optional<Element>>)>
+      readOnlyPad_{};
 
   alignas(CACHE_PADDING_BYTES) std::atomic<std::size_t> head_{0};
   std::size_t cachedTail_ = 0;
+  std::array<std::byte, CACHE_PADDING_BYTES - 2U * sizeof(std::size_t)>
+      consumerPad_{};
 
   alignas(CACHE_PADDING_BYTES) std::atomic<std::size_t> tail_{0};
   std::size_t cachedHead_ = 0;
+  std::array<std::byte, CACHE_PADDING_BYTES - 2U * sizeof(std::size_t)>
+      producerPad_{};
 };
 }
