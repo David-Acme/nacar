@@ -8,6 +8,7 @@ struct PoolStats
 {
   std::size_t systemAllocations = 0;
   std::size_t systemDeallocations = 0;
+  std::size_t largeAllocations = 0;
 };
 
 struct CacheStats

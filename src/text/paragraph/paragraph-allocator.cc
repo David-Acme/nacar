@@ -36,6 +36,7 @@ struct ClassCache
 struct Counters
 {
   std::atomic<std::size_t> allocations{0};
+  std::atomic<std::size_t> largeAllocations{0};
   std::atomic<std::size_t> deallocations{0};
 };
 
@@ -165,6 +166,9 @@ void* allocateBlock(std::size_t size) noexcept
     return nullptr;
   }
   counters().allocations.fetch_add(1, std::memory_order_relaxed);
+  if (sizeClass == LARGE_CLASS) {
+    counters().largeAllocations.fetch_add(1, std::memory_order_relaxed);
+  }
   auto* pointer = raw + HEADER_SIZE;
   writeHeader(pointer,
               BlockHeader{.capacity = capacity, .sizeClass = sizeClass});
@@ -255,7 +259,9 @@ PoolStats poolStats() noexcept
 {
   return PoolStats{.systemAllocations =
                        counters().allocations.load(std::memory_order_relaxed),
-                   .systemDeallocations = counters().deallocations.load(
+                   .systemDeallocations =
+                       counters().deallocations.load(std::memory_order_relaxed),
+                   .largeAllocations = counters().largeAllocations.load(
                        std::memory_order_relaxed)};
 }
 
