@@ -31,6 +31,15 @@ NodeLayout layoutOf(const LayoutTree& tree, NodeId node)
   REQUIRE(layout.has_value());
   return layout.value();
 }
+
+Edges<Length> startInset(float points)
+{
+  return Edges<Length>{.left = AUTOMATIC_LENGTH,
+                       .top = AUTOMATIC_LENGTH,
+                       .right = AUTOMATIC_LENGTH,
+                       .bottom = AUTOMATIC_LENGTH,
+                       .start = Length{.value = points}};
+}
 }
 
 TEST_CASE(
@@ -1008,12 +1017,16 @@ TEST_CASE(
         Catch::Approx(10.0).margin(1e-4).epsilon(0));
 }
 
-TEST_CASE("yoga fixture flex_direction_row_reverse_margin_start from "
+TEST_CASE("yoga fixture flex_direction_row_reverse_start_padding from "
           "YGFlexDirectionTest matches Yoga",
           "[layout][yoga-fixture]")
 {
   LayoutTree tree;
+  const auto wrapper = tree.createNode();
   const auto root = tree.createNode();
+  REQUIRE(tree.insertChild(
+                  ChildPlacement{.parent = wrapper, .child = root, .index = 0})
+              .has_value());
   const auto rootChild0 = tree.createNode();
   REQUIRE(
       tree.insertChild(
@@ -1029,13 +1042,16 @@ TEST_CASE("yoga fixture flex_direction_row_reverse_margin_start from "
       tree.insertChild(
               ChildPlacement{.parent = root, .child = rootChild2, .index = 2})
           .has_value());
-  REQUIRE(tree.setStyle(root, Style{.positionType = PositionType::absolute,
-                                    .flexDirection = FlexDirection::rowReverse,
+  REQUIRE(
+      tree.setStyle(wrapper,
+                    Style{.width = Length{.value = 200.0F},
+                          .height = Length{.value = 100.0F},
+                          .padding =
+                              Edges<Length>{.start = Length{.value = 100.0F}}})
+          .has_value());
+  REQUIRE(tree.setStyle(root, Style{.flexDirection = FlexDirection::rowReverse,
                                     .width = Length{.value = 100.0F},
-                                    .height = Length{.value = 100.0F},
-                                    .margin =
-                                        Edges<Length>{
-                                            .start = Length{.value = 100.0F}}})
+                                    .height = Length{.value = 100.0F}})
               .has_value());
   REQUIRE(tree.setStyle(rootChild0, Style{.width = Length{.value = 10.0F}})
               .has_value());
@@ -1044,7 +1060,7 @@ TEST_CASE("yoga fixture flex_direction_row_reverse_margin_start from "
   REQUIRE(tree.setStyle(rootChild2, Style{.width = Length{.value = 10.0F}})
               .has_value());
   REQUIRE(
-      tree.compute(ComputeOptions{.root = root, .direction = Direction::ltr})
+      tree.compute(ComputeOptions{.root = wrapper, .direction = Direction::ltr})
           .has_value());
   CHECK(layoutOf(tree, root).frame.x ==
         Catch::Approx(100.0).margin(1e-4).epsilon(0));
@@ -1079,7 +1095,7 @@ TEST_CASE("yoga fixture flex_direction_row_reverse_margin_start from "
   CHECK(layoutOf(tree, rootChild2).frame.height ==
         Catch::Approx(100.0).margin(1e-4).epsilon(0));
   REQUIRE(
-      tree.compute(ComputeOptions{.root = root, .direction = Direction::rtl})
+      tree.compute(ComputeOptions{.root = wrapper, .direction = Direction::rtl})
           .has_value());
   CHECK(layoutOf(tree, root).frame.x ==
         Catch::Approx(0.0).margin(1e-4).epsilon(0));
@@ -1451,11 +1467,15 @@ TEST_CASE("yoga fixture align_stretch_with_row_reverse from YGAlignItemsTest "
 {
   LayoutTree tree;
   const auto root = tree.createNode();
+  const auto wrapper0 = tree.createNode();
+  REQUIRE(tree.insertChild(
+                  ChildPlacement{.parent = root, .child = wrapper0, .index = 0})
+              .has_value());
   const auto rootChild0 = tree.createNode();
-  REQUIRE(
-      tree.insertChild(
-              ChildPlacement{.parent = root, .child = rootChild0, .index = 0})
-          .has_value());
+  REQUIRE(tree.insertChild(ChildPlacement{.parent = wrapper0,
+                                          .child = rootChild0,
+                                          .index = 0})
+              .has_value());
   const auto rootChild1 = tree.createNode();
   REQUIRE(
       tree.insertChild(
@@ -1467,13 +1487,14 @@ TEST_CASE("yoga fixture align_stretch_with_row_reverse from YGAlignItemsTest "
                                     .height = Length{.value = 75.0F}})
               .has_value());
   REQUIRE(
-      tree.setStyle(rootChild0,
-                    Style{.width = Length{.value = 50.0F},
-                          .height = Length{.value = 50.0F},
-                          .margin =
+      tree.setStyle(wrapper0,
+                    Style{.padding =
                               Edges<Length>{.left = Length{.value = 3.0F},
                                             .right = Length{.value = 5.0F}}})
           .has_value());
+  REQUIRE(tree.setStyle(rootChild0, Style{.width = Length{.value = 50.0F},
+                                          .height = Length{.value = 50.0F}})
+              .has_value());
   REQUIRE(tree.setStyle(rootChild1, Style{.width = Length{.value = 50.0F},
                                           .height = Length{.value = 50.0F}})
               .has_value());
@@ -1488,7 +1509,7 @@ TEST_CASE("yoga fixture align_stretch_with_row_reverse from YGAlignItemsTest "
         Catch::Approx(100.0).margin(1e-4).epsilon(0));
   CHECK(layoutOf(tree, root).frame.height ==
         Catch::Approx(75.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.x ==
+  CHECK(layoutOf(tree, wrapper0).frame.x + layoutOf(tree, rootChild0).frame.x ==
         Catch::Approx(3.0).margin(1e-4).epsilon(0));
   CHECK(layoutOf(tree, rootChild0).frame.y ==
         Catch::Approx(0.0).margin(1e-4).epsilon(0));
@@ -1515,7 +1536,7 @@ TEST_CASE("yoga fixture align_stretch_with_row_reverse from YGAlignItemsTest "
         Catch::Approx(100.0).margin(1e-4).epsilon(0));
   CHECK(layoutOf(tree, root).frame.height ==
         Catch::Approx(75.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.x ==
+  CHECK(layoutOf(tree, wrapper0).frame.x + layoutOf(tree, rootChild0).frame.x ==
         Catch::Approx(45.0).margin(1e-4).epsilon(0));
   CHECK(layoutOf(tree, rootChild0).frame.y ==
         Catch::Approx(0.0).margin(1e-4).epsilon(0));
@@ -2447,66 +2468,6 @@ TEST_CASE("yoga fixture auto_position from YGAutoTest matches Yoga",
         Catch::Approx(25.0).margin(1e-4).epsilon(0));
 }
 
-TEST_CASE("yoga fixture auto_margin from YGAutoTest matches Yoga",
-          "[layout][yoga-fixture]")
-{
-  LayoutTree tree;
-  const auto root = tree.createNode();
-  const auto rootChild0 = tree.createNode();
-  REQUIRE(
-      tree.insertChild(
-              ChildPlacement{.parent = root, .child = rootChild0, .index = 0})
-          .has_value());
-  REQUIRE(tree.setStyle(root, Style{.positionType = PositionType::absolute,
-                                    .width = Length{.value = 50.0F},
-                                    .height = Length{.value = 50.0F}})
-              .has_value());
-  REQUIRE(
-      tree.setStyle(rootChild0,
-                    Style{.width = Length{.value = 25.0F},
-                          .height = Length{.value = 25.0F},
-                          .margin = Edges<Length>{.left = AUTOMATIC_LENGTH}})
-          .has_value());
-  REQUIRE(
-      tree.compute(ComputeOptions{.root = root, .direction = Direction::ltr})
-          .has_value());
-  CHECK(layoutOf(tree, root).frame.x ==
-        Catch::Approx(0.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, root).frame.y ==
-        Catch::Approx(0.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, root).frame.width ==
-        Catch::Approx(50.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, root).frame.height ==
-        Catch::Approx(50.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.x ==
-        Catch::Approx(25.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.y ==
-        Catch::Approx(0.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.width ==
-        Catch::Approx(25.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.height ==
-        Catch::Approx(25.0).margin(1e-4).epsilon(0));
-  REQUIRE(
-      tree.compute(ComputeOptions{.root = root, .direction = Direction::rtl})
-          .has_value());
-  CHECK(layoutOf(tree, root).frame.x ==
-        Catch::Approx(0.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, root).frame.y ==
-        Catch::Approx(0.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, root).frame.width ==
-        Catch::Approx(50.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, root).frame.height ==
-        Catch::Approx(50.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.x ==
-        Catch::Approx(25.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.y ==
-        Catch::Approx(0.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.width ==
-        Catch::Approx(25.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.height ==
-        Catch::Approx(25.0).margin(1e-4).epsilon(0));
-}
-
 TEST_CASE(
     "yoga fixture border_container_match_child from YGBorderTest matches Yoga",
     "[layout][yoga-fixture]")
@@ -3162,7 +3123,7 @@ TEST_CASE(
         Catch::Approx(100.0).margin(1e-4).epsilon(0));
 }
 
-TEST_CASE("yoga fixture margin_start from YGMarginTest matches Yoga",
+TEST_CASE("yoga fixture start_inset_offset from YGMarginTest matches Yoga",
           "[layout][yoga-fixture]")
 {
   LayoutTree tree;
@@ -3177,12 +3138,9 @@ TEST_CASE("yoga fixture margin_start from YGMarginTest matches Yoga",
                                     .width = Length{.value = 100.0F},
                                     .height = Length{.value = 100.0F}})
               .has_value());
-  REQUIRE(
-      tree.setStyle(rootChild0,
-                    Style{.width = Length{.value = 10.0F},
-                          .margin =
-                              Edges<Length>{.start = Length{.value = 10.0F}}})
-          .has_value());
+  REQUIRE(tree.setStyle(rootChild0, Style{.inset = startInset(10.0F),
+                                          .width = Length{.value = 10.0F}})
+              .has_value());
   REQUIRE(
       tree.compute(ComputeOptions{.root = root, .direction = Direction::ltr})
           .has_value());
@@ -3223,94 +3181,9 @@ TEST_CASE("yoga fixture margin_start from YGMarginTest matches Yoga",
         Catch::Approx(100.0).margin(1e-4).epsilon(0));
 }
 
-TEST_CASE("yoga fixture margin_auto_top_and_bottom_stretch from YGMarginTest "
-          "matches Yoga",
-          "[layout][yoga-fixture]")
-{
-  LayoutTree tree;
-  const auto root = tree.createNode();
-  const auto rootChild0 = tree.createNode();
-  REQUIRE(
-      tree.insertChild(
-              ChildPlacement{.parent = root, .child = rootChild0, .index = 0})
-          .has_value());
-  const auto rootChild1 = tree.createNode();
-  REQUIRE(
-      tree.insertChild(
-              ChildPlacement{.parent = root, .child = rootChild1, .index = 1})
-          .has_value());
-  REQUIRE(tree.setStyle(root, Style{.positionType = PositionType::absolute,
-                                    .width = Length{.value = 200.0F},
-                                    .height = Length{.value = 200.0F}})
-              .has_value());
-  REQUIRE(
-      tree.setStyle(rootChild0,
-                    Style{.width = Length{.value = 50.0F},
-                          .height = Length{.value = 50.0F},
-                          .margin = Edges<Length>{.top = AUTOMATIC_LENGTH,
-                                                  .bottom = AUTOMATIC_LENGTH}})
-          .has_value());
-  REQUIRE(tree.setStyle(rootChild1, Style{.width = Length{.value = 50.0F},
-                                          .height = Length{.value = 50.0F}})
-              .has_value());
-  REQUIRE(
-      tree.compute(ComputeOptions{.root = root, .direction = Direction::ltr})
-          .has_value());
-  CHECK(layoutOf(tree, root).frame.x ==
-        Catch::Approx(0.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, root).frame.y ==
-        Catch::Approx(0.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, root).frame.width ==
-        Catch::Approx(200.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, root).frame.height ==
-        Catch::Approx(200.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.x ==
-        Catch::Approx(0.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.y ==
-        Catch::Approx(50.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.width ==
-        Catch::Approx(50.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.height ==
-        Catch::Approx(50.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild1).frame.x ==
-        Catch::Approx(0.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild1).frame.y ==
-        Catch::Approx(150.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild1).frame.width ==
-        Catch::Approx(50.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild1).frame.height ==
-        Catch::Approx(50.0).margin(1e-4).epsilon(0));
-  REQUIRE(
-      tree.compute(ComputeOptions{.root = root, .direction = Direction::rtl})
-          .has_value());
-  CHECK(layoutOf(tree, root).frame.x ==
-        Catch::Approx(0.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, root).frame.y ==
-        Catch::Approx(0.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, root).frame.width ==
-        Catch::Approx(200.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, root).frame.height ==
-        Catch::Approx(200.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.x ==
-        Catch::Approx(150.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.y ==
-        Catch::Approx(50.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.width ==
-        Catch::Approx(50.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.height ==
-        Catch::Approx(50.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild1).frame.x ==
-        Catch::Approx(150.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild1).frame.y ==
-        Catch::Approx(150.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild1).frame.width ==
-        Catch::Approx(50.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild1).frame.height ==
-        Catch::Approx(50.0).margin(1e-4).epsilon(0));
-}
-
 TEST_CASE(
-    "yoga fixture margin_auto_left_and_right from YGMarginTest matches Yoga",
+    "yoga fixture auto_sides_as_align_self_center from YGMarginTest matches "
+    "Yoga",
     "[layout][yoga-fixture]")
 {
   LayoutTree tree;
@@ -3329,13 +3202,10 @@ TEST_CASE(
                                     .width = Length{.value = 200.0F},
                                     .height = Length{.value = 200.0F}})
               .has_value());
-  REQUIRE(
-      tree.setStyle(rootChild0,
-                    Style{.width = Length{.value = 50.0F},
-                          .height = Length{.value = 50.0F},
-                          .margin = Edges<Length>{.left = AUTOMATIC_LENGTH,
-                                                  .right = AUTOMATIC_LENGTH}})
-          .has_value());
+  REQUIRE(tree.setStyle(rootChild0, Style{.alignSelf = Align::center,
+                                          .width = Length{.value = 50.0F},
+                                          .height = Length{.value = 50.0F}})
+              .has_value());
   REQUIRE(tree.setStyle(rootChild1, Style{.width = Length{.value = 50.0F},
                                           .height = Length{.value = 50.0F}})
               .has_value());
@@ -3393,69 +3263,6 @@ TEST_CASE(
         Catch::Approx(50.0).margin(1e-4).epsilon(0));
   CHECK(layoutOf(tree, rootChild1).frame.height ==
         Catch::Approx(50.0).margin(1e-4).epsilon(0));
-}
-
-TEST_CASE("yoga fixture margin_should_not_be_part_of_max_width from "
-          "YGMarginTest matches Yoga",
-          "[layout][yoga-fixture]")
-{
-  LayoutTree tree;
-  const auto root = tree.createNode();
-  const auto rootChild0 = tree.createNode();
-  REQUIRE(
-      tree.insertChild(
-              ChildPlacement{.parent = root, .child = rootChild0, .index = 0})
-          .has_value());
-  REQUIRE(tree.setStyle(root, Style{.positionType = PositionType::absolute,
-                                    .width = Length{.value = 250.0F},
-                                    .height = Length{.value = 250.0F}})
-              .has_value());
-  REQUIRE(
-      tree.setStyle(rootChild0,
-                    Style{.width = Length{.value = 100.0F},
-                          .height = Length{.value = 100.0F},
-                          .maxWidth = Length{.value = 100.0F},
-                          .margin =
-                              Edges<Length>{.left = Length{.value = 20.0F}}})
-          .has_value());
-  REQUIRE(
-      tree.compute(ComputeOptions{.root = root, .direction = Direction::ltr})
-          .has_value());
-  CHECK(layoutOf(tree, root).frame.x ==
-        Catch::Approx(0.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, root).frame.y ==
-        Catch::Approx(0.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, root).frame.width ==
-        Catch::Approx(250.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, root).frame.height ==
-        Catch::Approx(250.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.x ==
-        Catch::Approx(20.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.y ==
-        Catch::Approx(0.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.width ==
-        Catch::Approx(100.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.height ==
-        Catch::Approx(100.0).margin(1e-4).epsilon(0));
-  REQUIRE(
-      tree.compute(ComputeOptions{.root = root, .direction = Direction::rtl})
-          .has_value());
-  CHECK(layoutOf(tree, root).frame.x ==
-        Catch::Approx(0.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, root).frame.y ==
-        Catch::Approx(0.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, root).frame.width ==
-        Catch::Approx(250.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, root).frame.height ==
-        Catch::Approx(250.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.x ==
-        Catch::Approx(150.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.y ==
-        Catch::Approx(0.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.width ==
-        Catch::Approx(100.0).margin(1e-4).epsilon(0));
-  CHECK(layoutOf(tree, rootChild0).frame.height ==
-        Catch::Approx(100.0).margin(1e-4).epsilon(0));
 }
 
 TEST_CASE("yoga fixture max_width from YGMinMaxDimensionTest matches Yoga",

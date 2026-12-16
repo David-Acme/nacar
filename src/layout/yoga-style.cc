@@ -139,21 +139,6 @@ void applyMaxHeight(YGNodeRef node, Length length)
   }
 }
 
-void applyMargin(YGNodeRef node, YGEdge edge, Length length)
-{
-  switch (length.unit) {
-    case LengthUnit::points:
-      YGNodeStyleSetMargin(node, edge, length.value);
-      return;
-    case LengthUnit::percent:
-      YGNodeStyleSetMarginPercent(node, edge, length.value);
-      return;
-    case LengthUnit::automatic:
-      YGNodeStyleSetMarginAuto(node, edge);
-      return;
-  }
-}
-
 void applyPadding(YGNodeRef node, YGEdge edge, Length length)
 {
   if (length.unit == LengthUnit::percent) {
@@ -336,7 +321,6 @@ void applyStyle(YGNodeRef node, const Style& style)
   applyMaxWidth(node, style.maxWidth);
   applyMaxHeight(node, style.maxHeight);
   YGNodeStyleSetAspectRatio(node, style.aspectRatio.value_or(UNDEFINED_VALUE));
-  applyEdges(node, style.margin, applyMargin);
   applyEdges(node, style.padding, applyPadding);
   applyEdges(node, style.border, applyBorder);
   applyGapLength(node, YGGutterRow, style.gap.row);
@@ -466,7 +450,6 @@ Style readStyle(YGNodeConstRef node, GapUnits gapUnits)
       .maxWidth = lengthFromYoga(YGNodeStyleGetMaxWidth(node)),
       .maxHeight = lengthFromYoga(YGNodeStyleGetMaxHeight(node)),
       .aspectRatio = optionalPointsFromYoga(YGNodeStyleGetAspectRatio(node)),
-      .margin = lengthEdges(node, YGNodeStyleGetMargin),
       .padding = lengthEdges(node, YGNodeStyleGetPadding),
       .border = borderEdges(node),
       .gap = Gap{.row = Length{.unit = gapUnits.row,

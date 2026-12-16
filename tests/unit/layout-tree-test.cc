@@ -643,7 +643,7 @@ TEST_CASE(
   CHECK(tree.liveNodes() == LEAF_COUNT + 1);
 }
 
-TEST_CASE("percent margin and padding resolve against the parent width",
+TEST_CASE("percent inset and padding resolve against the parent width",
           "[layout][tree]")
 {
   LayoutTree tree;
@@ -658,7 +658,7 @@ TEST_CASE("percent margin and padding resolve against the parent width",
               .has_value());
   REQUIRE(
       tree.setStyle(child,
-                    Style{.margin =
+                    Style{.inset =
                               Edges<Length>{
                                   .left =
                                       Length{.unit = nacar::LengthUnit::percent,

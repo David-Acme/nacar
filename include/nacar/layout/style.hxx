@@ -125,7 +125,6 @@ struct Style
   Length maxWidth = AUTOMATIC_LENGTH;
   Length maxHeight = AUTOMATIC_LENGTH;
   std::optional<float> aspectRatio = std::nullopt;
-  Edges<Length> margin{};
   Edges<Length> padding{};
   Edges<float> border{};
   Gap gap{};
