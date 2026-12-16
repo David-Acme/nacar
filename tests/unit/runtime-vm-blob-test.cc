@@ -389,6 +389,7 @@ TEST_CASE("every opcode and value type has a readable name",
   CHECK(nacar::vm::nameOf(ValueType::string) == "string");
   CHECK(nacar::vm::nameOf(ValueType::length) == "length");
   CHECK(nacar::vm::nameOf(ValueType::duration) == "duration");
+  CHECK(nacar::vm::nameOf(ValueType::color) == "color");
   CHECK(nacar::vm::nameOf(static_cast<ValueType>(0)) == "?");
 }
 
@@ -414,4 +415,28 @@ TEST_CASE("the largest program the count limits allow stays below the blob "
       MAX_BINDINGS * nacar::vm::BLOB_BINDING_BYTES +
       MAX_DEPENDENCIES * nacar::vm::BLOB_DEPENDENCY_BYTES + MAX_STRING_BYTES;
   CHECK(largest < MAX_BLOB_BYTES);
+}
+
+TEST_CASE("a colour constant round trips through the blob",
+          "[runtime-vm][blob]")
+{
+  auto program = Program{};
+  program.slotTypes = {ValueType::color};
+  program.groups = {0};
+  program.constants = {
+      Constant{.type = ValueType::color, .number = 0x1D1D1FFF, .text = {}}};
+  program.code = {Instruction{.opcode = Opcode::pushConstant,
+                              .type = ValueType::color,
+                              .operand = 0}};
+  program.bindings = {BindingSpec{.target = 0,
+                                  .codeBegin = 0,
+                                  .codeCount = 1,
+                                  .dependencyBegin = 0,
+                                  .dependencyCount = 0}};
+  const auto bytes = blobOf(program);
+  const auto decoded = decodeBlob(bytes);
+  REQUIRE(decoded.has_value());
+  CHECK(decoded->constants[0].type == ValueType::color);
+  CHECK(decoded->constants[0].number == 0x1D1D1FFF);
+  REQUIRE(blobOf(*decoded) == bytes);
 }

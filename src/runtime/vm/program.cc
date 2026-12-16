@@ -60,6 +60,8 @@ std::string_view nameOf(ValueType type)
       return "length";
     case ValueType::duration:
       return "duration";
+    case ValueType::color:
+      return "color";
   }
   return "?";
 }

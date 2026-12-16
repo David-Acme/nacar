@@ -136,6 +136,8 @@ std::string_view typeName(ValueType type)
       return "length";
     case ValueType::duration:
       return "duration";
+    case ValueType::color:
+      return "color";
   }
   return "length";
 }
@@ -241,6 +243,8 @@ Node leafNode(SeededRandom& random, ValueType type)
         return sourceNode(type, 3, "label");
       }
       return stringNode(LABELS.at(random.below(LABELS.size())));
+    case ValueType::color:
+      break;
   }
   return zeroNode(ValueType::length);
 }
@@ -307,6 +311,8 @@ Shape operatorShape(SeededRandom& random, ValueType type)
       return Shape{.op = Op::conditional,
                    .children = {ValueType::boolean, ValueType::string,
                                 ValueType::string}};
+    case ValueType::color:
+      break;
   }
   return Shape{};
 }

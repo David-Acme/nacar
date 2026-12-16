@@ -85,6 +85,16 @@ void writeActual(std::string_view stem, const std::string& actual)
   stream << actual;
 }
 
+std::string hexColor(std::uint32_t value)
+{
+  constexpr auto DIGITS = std::string_view{"0123456789ABCDEF"};
+  auto text = std::string{"#"};
+  for (auto shift = 28; shift >= 0; shift -= 4) {
+    text.push_back(DIGITS[(value >> shift) & 0xFU]);
+  }
+  return text;
+}
+
 std::string slotLine(const Machine& machine, const Program& program,
                      std::uint32_t slot)
 {
@@ -94,6 +104,11 @@ std::string slotLine(const Machine& machine, const Program& program,
     const auto text = machine.text(slot);
     REQUIRE(text.has_value());
     value = "\"" + std::string{*text} + "\"";
+  }
+  else if (type == ValueType::color) {
+    const auto color = machine.color(slot);
+    REQUIRE(color.has_value());
+    value = hexColor(*color);
   }
   else {
     const auto number = machine.number(slot);
@@ -148,6 +163,12 @@ std::string writeAllSources(Machine& machine, const Program& program)
         const auto value = static_cast<std::int64_t>(slot + 1) * 1000;
         REQUIRE(machine.writeDuration(slot, value).has_value());
         text += "write " + name + " duration " + std::to_string(value) + "\n";
+        break;
+      }
+      case ValueType::color: {
+        const auto value = std::uint32_t{0x10203040} + slot;
+        REQUIRE(machine.writeColor(slot, value).has_value());
+        text += "write " + name + " color " + hexColor(value) + "\n";
         break;
       }
       case ValueType::string: {

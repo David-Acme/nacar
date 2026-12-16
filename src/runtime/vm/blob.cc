@@ -102,7 +102,7 @@ std::uint64_t getU64(std::span<const std::uint8_t> bytes, std::size_t at)
 bool isValueTypeTag(std::uint8_t tag)
 {
   return tag >= static_cast<std::uint8_t>(ValueType::boolean) &&
-         tag <= static_cast<std::uint8_t>(ValueType::duration);
+         tag <= static_cast<std::uint8_t>(ValueType::color);
 }
 
 bool isOpcodeTag(std::uint8_t tag)

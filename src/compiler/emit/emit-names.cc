@@ -51,6 +51,8 @@ Result<vm::ValueType> Emitter::valueTypeOf(check::Type type,
       return vm::ValueType::length;
     case check::TypeKind::duration:
       return vm::ValueType::duration;
+    case check::TypeKind::color:
+      return vm::ValueType::color;
     case check::TypeKind::zero:
       return context;
     default:

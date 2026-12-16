@@ -21,7 +21,8 @@ enum class ValueType : std::uint8_t
   boolean = 1,
   string = 2,
   length = 3,
-  duration = 4
+  duration = 4,
+  color = 5
 };
 
 enum class Opcode : std::uint8_t

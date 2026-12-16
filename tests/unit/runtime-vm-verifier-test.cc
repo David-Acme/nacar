@@ -37,6 +37,7 @@ namespace reactive = nacar::reactive;
 
 constexpr auto LENGTH = ValueType::length;
 constexpr auto BOOLEAN = ValueType::boolean;
+constexpr auto COLOR = ValueType::color;
 
 Instruction op(Opcode opcode, ValueType type, std::uint32_t operand = 0)
 {
@@ -590,4 +591,42 @@ TEST_CASE("an unconditional jump onto a path with another depth is rejected",
                                 pushed(LENGTH)},
                                LENGTH)),
                   vm_errors::STACK_RESIDUE);
+}
+
+TEST_CASE("colour constants must fit in 32 bits", "[runtime-vm][verifier]")
+{
+  auto widest = valid();
+  widest.constants.push_back(
+      Constant{.type = COLOR, .number = 0xFFFFFFFF, .text = {}});
+  CHECK(verifyProgram(widest).has_value());
+
+  auto overflow = valid();
+  overflow.constants.push_back(
+      Constant{.type = COLOR, .number = 0x100000000, .text = {}});
+  requireRejected(verifyProgram(overflow), vm_errors::BAD_CONSTANT);
+
+  auto negative = valid();
+  negative.constants.push_back(
+      Constant{.type = COLOR, .number = -1, .text = {}});
+  requireRejected(verifyProgram(negative), vm_errors::BAD_CONSTANT);
+}
+
+TEST_CASE("colour equality verifies and colour ordering does not",
+          "[runtime-vm][verifier]")
+{
+  auto program = Program{};
+  program.slotTypes = {COLOR, COLOR, BOOLEAN};
+  program.groups = {0, 1, 2};
+  program.code = {op(Opcode::load, COLOR, 0), op(Opcode::load, COLOR, 1),
+                  op(Opcode::equal, COLOR)};
+  program.bindings = {BindingSpec{.target = 2,
+                                  .codeBegin = 0,
+                                  .codeCount = 3,
+                                  .dependencyBegin = 0,
+                                  .dependencyCount = 2}};
+  program.dependencies = {0, 1};
+  CHECK(verifyProgram(program).has_value());
+
+  program.code[2] = op(Opcode::less, COLOR);
+  requireRejected(verifyProgram(program), vm_errors::TYPE_MISMATCH);
 }

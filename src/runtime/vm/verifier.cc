@@ -22,13 +22,15 @@ namespace nacar::vm
 namespace
 {
 constexpr auto INSTRUCTION_BYTES = std::uint32_t{8};
+constexpr auto MAX_COLOR_VALUE = std::int64_t{0xFFFFFFFF};
 
 using Stack = std::vector<ValueType>;
 
 bool isValueType(ValueType type)
 {
   return type == ValueType::boolean || type == ValueType::string ||
-         type == ValueType::length || type == ValueType::duration;
+         type == ValueType::length || type == ValueType::duration ||
+         type == ValueType::color;
 }
 
 bool isUnit(ValueType type)
@@ -102,6 +104,10 @@ Result<void> verifyConstants(const Program& program)
     }
     if (constant.type == ValueType::boolean && constant.number != 0 &&
         constant.number != 1) {
+      return fail(vm_errors::BAD_CONSTANT);
+    }
+    if (constant.type == ValueType::color &&
+        (constant.number < 0 || constant.number > MAX_COLOR_VALUE)) {
       return fail(vm_errors::BAD_CONSTANT);
     }
   }

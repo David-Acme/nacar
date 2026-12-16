@@ -1,4 +1,5 @@
 #include "compiler/check/check.hxx"
+#include "compiler/check/color-literal.hxx"
 #include "compiler/check/green-walk.hxx"
 #include "compiler/check/number-literal.hxx"
 #include "compiler/emit/emit-errors.hxx"
@@ -218,6 +219,12 @@ Result<check::Type> Emitter::typeOf(std::uint32_t element,
             return fail(emit_errors::MALFORMED_TREE);
           }
           return check::Type{.kind = check::TypeKind::string};
+        case syntax::TokenKind::colorLiteral:
+          if (check::classifyColor(check::tokenTextOf(*token)).cls !=
+              check::ColorClass::valid) {
+            return fail(emit_errors::MALFORMED_TREE);
+          }
+          return check::Type{.kind = check::TypeKind::color};
         default:
           break;
       }
@@ -397,6 +404,19 @@ Result<vm::ValueType> Emitter::emitLiteral(const check::Cursor& node,
            1);
       return vm::ValueType::string;
     }
+    case syntax::TokenKind::colorLiteral: {
+      const auto color = check::classifyColor(check::tokenTextOf(*token));
+      if (color.cls != check::ColorClass::valid) {
+        return fail(emit_errors::MALFORMED_TREE);
+      }
+      push(vm::Opcode::pushConstant, vm::ValueType::color,
+           constantIndex(
+               vm::Constant{.type = vm::ValueType::color,
+                            .number = static_cast<std::int64_t>(color.rgba),
+                            .text = {}}),
+           1);
+      return vm::ValueType::color;
+    }
     default:
       break;
   }
@@ -548,6 +568,7 @@ Result<vm::ValueType> Emitter::emitBinary(std::uint32_t element,
       const auto compared =
           leftType->kind == check::TypeKind::boolean  ? vm::ValueType::boolean
           : leftType->kind == check::TypeKind::string ? vm::ValueType::string
+          : leftType->kind == check::TypeKind::color  ? vm::ValueType::color
                                                       : unit;
       if (auto both = emitBoth(compared); !both) {
         return tl::unexpected(both.error());

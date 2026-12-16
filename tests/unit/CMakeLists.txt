@@ -225,6 +225,8 @@ nacar_embed_files(TARGET nacar-test-compiler-check NAME compilerCheckGoldenFiles
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-write-private.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/proposal-switch.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/proposal-switch.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-color.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-color.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-comparisons.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-comparisons.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-component-handler.expected

@@ -562,3 +562,18 @@ TEST_CASE("the checker rejects the bindings the emitter would refuse by type",
 }
 )") == std::vector<std::string>{"check.unknown-property"});
 }
+
+TEST_CASE("colour literals push packed colours and equality compares colours",
+          "[compiler-emit][lowering]")
+{
+  const auto emitted = emitText(R"(export component Paint {
+    in property fill: color
+    property stroke: color = #1D1D1F
+    property same: bool = fill == stroke
+}
+)");
+  REQUIRE(emitted.has_value());
+  CHECK(listing(*emitted) == "b0 s6: [push color 488447999]\n"
+                             "b1 s7: [load s5] [load s6] [eq.color]\n");
+  CHECK(emitted->constants[0].number == 0x1D1D1FFF);
+}

@@ -32,6 +32,7 @@ namespace runtime_errors = nacar::runtime_errors;
 constexpr auto LENGTH = ValueType::length;
 constexpr auto BOOLEAN = ValueType::boolean;
 constexpr auto STRING = ValueType::string;
+constexpr auto COLOR = ValueType::color;
 constexpr auto LARGEST = std::numeric_limits<std::int64_t>::max();
 constexpr auto SMALLEST = std::numeric_limits<std::int64_t>::min();
 
@@ -390,4 +391,63 @@ TEST_CASE("typed getters refuse unknown slots and the wrong type",
   CHECK(nacar::is(words->writeString(0, "x").error(),
                   runtime_errors::NO_TRANSACTION));
   CHECK(nacar::is(words->commit().error(), runtime_errors::NO_TRANSACTION));
+}
+
+namespace
+{
+Program colorProgram()
+{
+  auto program = Program{};
+  program.slotTypes = {COLOR, COLOR, BOOLEAN};
+  program.groups = {0, 1, 2};
+  program.code = {op(Opcode::load, COLOR, 0), op(Opcode::load, COLOR, 1),
+                  op(Opcode::equal, COLOR)};
+  program.bindings = {BindingSpec{.target = 2,
+                                  .codeBegin = 0,
+                                  .codeCount = 3,
+                                  .dependencyBegin = 0,
+                                  .dependencyCount = 2}};
+  program.dependencies = {0, 1};
+  return program;
+}
+}
+
+TEST_CASE("colour slots hold colours and refuse other types",
+          "[runtime-vm][machine]")
+{
+  auto machine = loadOrFail(colorProgram());
+  REQUIRE(machine->begin().has_value());
+  CHECK(
+      nacar::is(machine->writeLength(0, 1).error(), vm_errors::TYPE_MISMATCH));
+  CHECK(
+      nacar::is(machine->writeBool(0, true).error(), vm_errors::TYPE_MISMATCH));
+  CHECK(nacar::is(machine->writeString(0, "x").error(),
+                  vm_errors::TYPE_MISMATCH));
+  CHECK(nacar::is(machine->number(0).error(), vm_errors::TYPE_MISMATCH));
+  CHECK(nacar::is(machine->color(2).error(), vm_errors::TYPE_MISMATCH));
+  REQUIRE(machine->writeColor(0, 0xF5F5F7FF).has_value());
+  REQUIRE(machine->writeColor(1, 0x1D1D1FFF).has_value());
+  REQUIRE(machine->commit().has_value());
+  const auto first = machine->color(0);
+  REQUIRE(first.has_value());
+  CHECK(*first == 0xF5F5F7FF);
+}
+
+TEST_CASE("colour equality compares the packed values after a commit",
+          "[runtime-vm][interpreter]")
+{
+  auto machine = loadOrFail(colorProgram());
+  REQUIRE(machine->begin().has_value());
+  REQUIRE(machine->writeColor(0, 0x1D1D1FFF).has_value());
+  REQUIRE(machine->writeColor(1, 0x1D1D1FFF).has_value());
+  REQUIRE(machine->commit().has_value());
+  const auto same = machine->number(2);
+  REQUIRE(same.has_value());
+  CHECK(*same == 1);
+  REQUIRE(machine->begin().has_value());
+  REQUIRE(machine->writeColor(1, 0x1D1D1FFE).has_value());
+  REQUIRE(machine->commit().has_value());
+  const auto differ = machine->number(2);
+  REQUIRE(differ.has_value());
+  CHECK(*differ == 0);
 }

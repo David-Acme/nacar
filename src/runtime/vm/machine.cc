@@ -101,6 +101,11 @@ Result<void> Machine::writeBool(std::uint32_t slot, bool value)
   return writeNumber(slot, ValueType::boolean, value ? 1 : 0);
 }
 
+Result<void> Machine::writeColor(std::uint32_t slot, std::uint32_t value)
+{
+  return writeNumber(slot, ValueType::color, value);
+}
+
 Result<void> Machine::writeString(std::uint32_t slot, std::string_view value)
 {
   if (auto checked = checkWritable(slot, ValueType::string); !checked) {
@@ -131,10 +136,22 @@ Result<std::int64_t> Machine::number(std::uint32_t slot) const
   if (slot >= slots_.size()) {
     return fail(vm_errors::UNKNOWN_SLOT, std::to_string(slot));
   }
-  if (slots_.type(slot) == ValueType::string) {
+  if (slots_.type(slot) == ValueType::string ||
+      slots_.type(slot) == ValueType::color) {
     return fail(vm_errors::TYPE_MISMATCH, "slot " + std::to_string(slot));
   }
   return slots_.number(representative_[slot]);
+}
+
+Result<std::uint32_t> Machine::color(std::uint32_t slot) const
+{
+  if (slot >= slots_.size()) {
+    return fail(vm_errors::UNKNOWN_SLOT, std::to_string(slot));
+  }
+  if (slots_.type(slot) != ValueType::color) {
+    return fail(vm_errors::TYPE_MISMATCH, "slot " + std::to_string(slot));
+  }
+  return static_cast<std::uint32_t>(slots_.number(representative_[slot]));
 }
 
 Result<std::string_view> Machine::text(std::uint32_t slot) const
