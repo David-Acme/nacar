@@ -43,11 +43,16 @@ TEST_CASE(
   }
 
   const auto before = nacar::test::allocationCount();
+  auto failures = std::size_t{0};
   for (auto round = std::size_t{0}; round < HIT_ROUNDS; ++round) {
-    REQUIRE(fonts.systemUiFont(query, file).has_value());
+    if (!fonts.systemUiFont(query, file).has_value()) {
+      ++failures;
+    }
   }
+  const auto allocated = allocationsSince(before);
 
-  CHECK(allocationsSince(before) == 0);
+  CHECK(failures == 0);
+  CHECK(allocated == 0);
 }
 
 TEST_CASE("a repeated fallback query allocates nothing after the first query")
@@ -62,9 +67,14 @@ TEST_CASE("a repeated fallback query allocates nothing after the first query")
   }
 
   const auto before = nacar::test::allocationCount();
+  auto failures = std::size_t{0};
   for (auto round = std::size_t{0}; round < HIT_ROUNDS; ++round) {
-    REQUIRE(fonts.fallbackFonts(query, candidates).has_value());
+    if (!fonts.fallbackFonts(query, candidates).has_value()) {
+      ++failures;
+    }
   }
+  const auto allocated = allocationsSince(before);
 
-  CHECK(allocationsSince(before) == 0);
+  CHECK(failures == 0);
+  CHECK(allocated == 0);
 }
