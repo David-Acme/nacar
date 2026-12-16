@@ -117,12 +117,7 @@ make the Vulkan loader and lavapipe allocate state that lives for the whole proc
 driver). LeakSanitizer reports that state as direct leaks. It is one allocation pair per process whatever the
 number of devices: measured, 256 bytes in 2 allocations with one device and with two. SDL unloads the loader, and
 the loader dlcloses lavapipe, before LeakSanitizer symbolizes at exit, so those frames print as `<unknown module>`.
-`pinLoadedObjects` (`tests/support/gpu-lsan-suppressions.cc`) keeps the modules mapped. `requireDevice` calls it
-right after each successful `Device::create`, and it calls `dlopen` with `RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE` on
-every loaded object that has a name. The body is compiled only when `NACAR_PIN_LOADED_MODULES` is defined, which
-`tests/CMakeLists.txt` does on Linux; elsewhere the function does nothing. The dlopen(3) page (man7.org, DESCRIPTION) says RTLD_NODELETE means "Do not
-unload the shared object during dlclose()", and that RTLD_NOLOAD "can also be used to promote the flags on a shared
-object that is already loaded". With the modules mapped, lavapipe frames print as `/usr/lib/libvulkan_lvp.so+0x...`
+`tests/support/gpu-lsan-suppressions.cc` keeps the modules mapped. A Catch2 listener (`CATCH_REGISTER_LISTENER`, `testRunStarting`) runs before the first test in every process, so every single-case `ctest` process is covered, including a create that fails. It calls `dlopen` with `RTLD_NOW | RTLD_NODELETE` on `libvulkan.so.1` and on the ICD library named by each manifest in `VK_DRIVER_FILES`. The manifest is parsed with `nacar::json`, and `ICD.library_path` is resolved as the loader resolves it: a relative path with a directory is relative to the manifest, and a bare name goes to `dlopen` unchanged, so it names the object the loader opens. The body is compiled only when `NACAR_PIN_LOADED_MODULES` is defined, which `tests/CMakeLists.txt` does on Linux; elsewhere the file has no pin. The dlopen(3) page (man7.org, DESCRIPTION) says RTLD_NODELETE means "Do not unload the shared object during dlclose()". The pin lives in test support only; `src/gpu` has no pinning code. With the modules mapped, lavapipe frames print as `/usr/lib/libvulkan_lvp.so+0x...`
 and the loader's frames are symbolized. Lavapipe frames carry no function names in the installed package. One frame
 of the Khronos validation layer, in the same leak, still prints as `<unknown module>` in the run with the hook emptied;
 the lavapipe frames of that leak still match the module pattern, so the leak is suppressed. The cause was not isolated.
@@ -130,10 +125,10 @@ the lavapipe frames of that leak still match the module pattern, so the leak is 
 The four GPU test binaries (device, device-fault, render, device-alloc) compile the hook
 `__lsan_default_suppressions` from `tests/support/gpu-lsan-suppressions.cc`. Its patterns name modules only:
 `leak:libvulkan.so.1` and `leak:libvulkan_lvp.so`. No SDL or thread-start frame is suppressed, so a leak made in a
-thread that a test starts is reported. In the final run each binary had one suppressed leak (128 bytes), and
-"Suppressions used" credited it to `libvulkan_lvp.so`. In an earlier run of the same pin, `gpu-device` credited its leak to
-`libvulkan.so.1` instead, so the credited name is not stable across runs. An environment variable was not used: `nacar_unit_test` forwards one
+thread that a test starts is reported. The single-case runs (`ctest -R` with the exact name) show three things: the failed-create case `a failed frame upload buffer reports gpu.backend-failure` passes with no LeakSanitizer report and no suppression used; a planted main-thread leak and a planted `std::thread` leak (128 bytes each, removed afterwards) are each reported, and no suppression matches them. An environment variable was not used: `nacar_unit_test` forwards one
 `ENVIRONMENT` value per test.
+
+With `VK_DRIVER_FILES` unset only the loader is pinned, and the ICD comes from the default `icd.d` directories. Measured on this host, where lavapipe is installed as `/usr/share/vulkan/icd.d/lvp_icd.json` and `VK_DRIVER_FILES` and `NACAR_REQUIRE_GPU` are unset, the binaries run directly: `nacar-test-gpu-device` ran 16 cases, 15 passed and 1 skipped (`without a Vulkan driver device creation reports gpu.device-unavailable`, which skips unless `NACAR_GPU_NO_DRIVER` is set); `nacar-test-gpu-device-fault` passed 18 cases; `nacar-test-gpu-render` passed 8. In that mode the lavapipe frames are not pinned and print as `<unknown module>`, LeakSanitizer reports 26 allocations (3328 bytes) that match `libvulkan.so.1`, and each binary exits 0.
 
 Coverage: the four GPU test binaries cover 96.98% of `src/gpu/device.cc` lines (449 of 463), 93.28% of its branches
 (125 of 134) and 97.31% of its regions. Before the fault-injection binary, the same tree gave 88.55% and 77.61%; at
