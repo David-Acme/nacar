@@ -324,6 +324,16 @@ Not run here: Apple (only the syntax check against the SDK headers, see
 above), the CI jobs in `.github/workflows/ci.yml`, and a run on a physical
 Windows, macOS or iOS device.
 
+Commit `3fdf96d` changed six helpers to take parameter structs (RULES.md,
+"Parameters and dependencies"). After that change the full matrix above was not
+repeated; the text-fonts binaries were re-run instead: the fontconfig, system, alloc,
+ranking and discovery tests on clang-debug, ASan (no LeakSanitizer suppression) and
+release, all passing; the full clang-debug build with 0 warnings; the full tidy target
+with 0 findings; format (466 files clean); the 8 gates, all exit 0. MinGW under Wine
+(a private prefix) ran 45 of 45 selected tests, and Android on emulator-5580 ran 44 of
+44. The selection is every test in the text-fonts binaries built for that platform, by
+name, so a name shared by two binaries counts twice.
+
 ## Not decided
 
 - mmap or read: the module returns paths. Whether `FontFace::load` maps the file
