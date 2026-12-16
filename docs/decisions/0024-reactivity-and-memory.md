@@ -1,6 +1,6 @@
 # 0024. Reactivity, models and memory layout
 
-Status: Proposed, 2026-12-15. Draft from proposal §2.2, §9.3 and §22, and from spike S3 (`docs/spikes/s3-lang.md`). The owner accepts or changes it. Numbering: proposal Appendix C calls this topic 0011; this repository numbers it 0024 in writing order. [0008](0008-nac-bytecode-execution-path.md) already decides part of this topic (see Context). This ADR does not restate that part.
+Status: Accepted, 2026-12-15 (owner). Draft from proposal §2.2, §9.3 and §22, and from spike S3 (`docs/spikes/s3-lang.md`). Numbering: proposal Appendix C calls this topic 0011; this repository numbers it 0024 in writing order. [0008](0008-nac-bytecode-execution-path.md) already decides part of this topic (see Context). This ADR does not restate that part.
 
 ## Context
 
@@ -25,7 +25,7 @@ Budgets from proposal §22: at most 96 B per node; zero allocations per frame in
 3. Two-way bindings. `<=>` is one storage. Both sides refer to one slot, and no second value exists (§9.3, S3 §11.5).
 4. Models. A model change is a range diff (§9.3). Keyed rows keep their identity (ADR 0008, and `model x: Row by id` in ADR 0023).
 5. Memory layout. Component state lives in structs, one per component. Nodes live in an arena and are named by generational handles (§9.3). Constant data lives in static tables that are shared (§9.3).
-6. Budgets. Each node costs at most 96 B, read as live bytes as ADR 0008 requires. Steady-state frames make no allocations (§22). Image and atlas budgets are set per device class (§9.3).
+6. Budgets. Decided by the owner on 2026-12-15: the at-most-96 B per node budget counts only the scene node, read as live bytes as ADR 0008 requires. Layout (Yoga) has its own per-node budget, measured and reported separately. The repository has no measured Yoga figure (searched `docs/` on 2026-12-15), so that budget will be measured. Steady-state frames make no allocations (§22). Image and atlas budgets are set per device class (§9.3).
 
 ## Consequences
 

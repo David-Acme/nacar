@@ -1,4 +1,4 @@
-#include "plurals.hxx"
+#include "plurals/plurals.hxx"
 
 #include <filesystem>
 #include <fmt/base.h>

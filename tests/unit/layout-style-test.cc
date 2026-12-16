@@ -155,6 +155,17 @@ TEST_CASE("style accepts unset start and end edges", "[layout][errors]")
   CHECK(tree.setStyle(node, Style{}).has_value());
 }
 
+TEST_CASE("style rejects an automatic length that carries a value",
+          "[layout][errors]")
+{
+  const auto width = rejectedStyle(
+      Style{.width = Length{.unit = LengthUnit::automatic, .value = 5.0F}});
+
+  CHECK(reports(width,
+                FieldRule{.field = "width",
+                          .rule = &nacar::layout_errors::UNSUPPORTED_VALUE}));
+}
+
 TEST_CASE("style rejects a negative padding start", "[layout][errors]")
 {
   const auto error = rejectedStyle(

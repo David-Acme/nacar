@@ -1,8 +1,8 @@
-#include "log-content-gate.hxx"
+#include "gates/log-content-gate.hxx"
 
-#include "source-files.hxx"
-#include "source-scanner.hxx"
-#include "violation.hxx"
+#include "gates/source-files.hxx"
+#include "gates/source-scanner.hxx"
+#include "gates/violation.hxx"
 
 #include <algorithm>
 #include <array>

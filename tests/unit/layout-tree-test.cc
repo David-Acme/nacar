@@ -16,6 +16,7 @@ using nacar::Display;
 using nacar::Edges;
 using nacar::LayoutTree;
 using nacar::Length;
+using nacar::MeasureFunction;
 using nacar::MeasureRequest;
 using nacar::NodeId;
 using nacar::NodeLayout;
@@ -26,6 +27,7 @@ using nacar::Style;
 namespace
 {
 constexpr std::size_t LEAF_COUNT = 10000;
+constexpr std::size_t GROWTH_COUNT = 1000;
 
 NodeLayout layoutOf(const LayoutTree& tree, NodeId node)
 {
@@ -111,18 +113,21 @@ TEST_CASE("a measured leaf rejects children and setMeasure rejects a parent",
   const auto child = tree.createNode();
   const auto parent = tree.createNode();
   REQUIRE(tree.setMeasure(leaf,
-                          [](const MeasureRequest&) {
-                            return fixedSize(1.0F, 1.0F);
-                          })
+                          MeasureFunction{.callback =
+                                              [](void*, const MeasureRequest&) {
+                                                return fixedSize(1.0F, 1.0F);
+                                              }})
               .has_value());
   const auto insert = tree.insertChild(
       ChildPlacement{.parent = leaf, .child = child, .index = 0});
   REQUIRE(tree.insertChild(
                   ChildPlacement{.parent = parent, .child = child, .index = 0})
               .has_value());
-  const auto measure = tree.setMeasure(parent, [](const MeasureRequest&) {
-    return fixedSize(1.0F, 1.0F);
-  });
+  const auto measure =
+      tree.setMeasure(parent, MeasureFunction{
+                                  .callback = [](void*, const MeasureRequest&) {
+                                    return fixedSize(1.0F, 1.0F);
+                                  }});
 
   REQUIRE_FALSE(insert.has_value());
   CHECK(nacar::is(insert.error(), nacar::layout_errors::MEASURED_HAS_CHILDREN));
@@ -188,14 +193,85 @@ TEST_CASE("a measure that reports a negative size is rejected",
                   ChildPlacement{.parent = root, .child = leaf, .index = 0})
               .has_value());
   REQUIRE(tree.setMeasure(leaf,
-                          [](const MeasureRequest&) {
-                            return fixedSize(-1.0F, 1.0F);
-                          })
+                          MeasureFunction{.callback =
+                                              [](void*, const MeasureRequest&) {
+                                                return fixedSize(-1.0F, 1.0F);
+                                              }})
               .has_value());
   const auto result = tree.compute(ComputeOptions{.root = root});
 
   REQUIRE_FALSE(result.has_value());
   CHECK(nacar::is(result.error(), nacar::layout_errors::INVALID_MEASURE));
+}
+
+TEST_CASE("each measured leaf keeps its own context after the storage grows",
+          "[layout][tree][measure]")
+{
+  auto firstCalls = 0;
+  auto secondCalls = 0;
+  LayoutTree tree;
+  const auto root = tree.createNode();
+  const auto first = tree.createNode();
+  REQUIRE(tree.insertChild(
+                  ChildPlacement{.parent = root, .child = first, .index = 0})
+              .has_value());
+  REQUIRE(tree.setMeasure(first,
+                          MeasureFunction{.callback =
+                                              [](void* context,
+                                                 const MeasureRequest&) {
+                                                ++*static_cast<int*>(context);
+                                                return fixedSize(10.0F, 10.0F);
+                                              },
+                                          .context = &firstCalls})
+              .has_value());
+  for (auto index = std::size_t{0}; index < GROWTH_COUNT; ++index) {
+    tree.createNode();
+  }
+  const auto second = tree.createNode();
+  REQUIRE(tree.insertChild(
+                  ChildPlacement{.parent = root, .child = second, .index = 1})
+              .has_value());
+  REQUIRE(tree.setMeasure(second,
+                          MeasureFunction{.callback =
+                                              [](void* context,
+                                                 const MeasureRequest&) {
+                                                ++*static_cast<int*>(context);
+                                                return fixedSize(20.0F, 30.0F);
+                                              },
+                                          .context = &secondCalls})
+              .has_value());
+  REQUIRE(tree.compute(ComputeOptions{.root = root}).has_value());
+
+  CHECK(firstCalls > 0);
+  CHECK(secondCalls > 0);
+  CHECK(layoutOf(tree, first).frame.height == 10.0F);
+  CHECK(layoutOf(tree, second).frame.height == 30.0F);
+}
+
+TEST_CASE("a removed node id keeps failing after its slot is reused and the "
+          "storage grows",
+          "[layout][tree][errors]")
+{
+  LayoutTree tree;
+  const auto root = tree.createNode();
+  const auto child = tree.createNode();
+  REQUIRE(tree.insertChild(
+                  ChildPlacement{.parent = root, .child = child, .index = 0})
+              .has_value());
+  REQUIRE(tree.removeChild(root, child).has_value());
+  const auto reused = tree.createNode();
+  for (auto index = std::size_t{0}; index < GROWTH_COUNT; ++index) {
+    tree.createNode();
+  }
+
+  CHECK(reused.slot == child.slot);
+  CHECK(tree.style(reused).has_value());
+  const auto read = tree.style(child);
+  REQUIRE_FALSE(read.has_value());
+  CHECK(nacar::is(read.error(), nacar::layout_errors::INVALID_NODE));
+  const auto styled = tree.setStyle(child, Style{});
+  REQUIRE_FALSE(styled.has_value());
+  CHECK(nacar::is(styled.error(), nacar::layout_errors::INVALID_NODE));
 }
 
 TEST_CASE("unknown node ids are rejected by every operation",
@@ -213,9 +289,12 @@ TEST_CASE("unknown node ids are rejected by every operation",
   REQUIRE_FALSE(read.has_value());
   CHECK(nacar::is(read.error(), nacar::layout_errors::INVALID_NODE));
 
-  const auto measure = tree.setMeasure(unknown, [](const MeasureRequest&) {
-    return fixedSize(1.0F, 1.0F);
-  });
+  const auto measure =
+      tree.setMeasure(unknown,
+                      MeasureFunction{
+                          .callback = [](void*, const MeasureRequest&) {
+                            return fixedSize(1.0F, 1.0F);
+                          }});
   REQUIRE_FALSE(measure.has_value());
   CHECK(nacar::is(measure.error(), nacar::layout_errors::INVALID_NODE));
 
@@ -275,9 +354,10 @@ TEST_CASE("dirty state follows measure and style changes",
                   ChildPlacement{.parent = root, .child = leaf, .index = 0})
               .has_value());
   REQUIRE(tree.setMeasure(leaf,
-                          [](const MeasureRequest&) {
-                            return fixedSize(10.0F, 10.0F);
-                          })
+                          MeasureFunction{.callback =
+                                              [](void*, const MeasureRequest&) {
+                                                return fixedSize(10.0F, 10.0F);
+                                              }})
               .has_value());
   CHECK(tree.isDirty(leaf).value());
 
@@ -312,16 +392,22 @@ TEST_CASE("compute re-measures only leaves whose content changed",
                   ChildPlacement{.parent = root, .child = second, .index = 1})
               .has_value());
   REQUIRE(tree.setMeasure(first,
-                          [&firstCalls](const MeasureRequest&) {
-                            ++firstCalls;
-                            return fixedSize(10.0F, 10.0F);
-                          })
+                          MeasureFunction{.callback =
+                                              [](void* context,
+                                                 const MeasureRequest&) {
+                                                ++*static_cast<int*>(context);
+                                                return fixedSize(10.0F, 10.0F);
+                                              },
+                                          .context = &firstCalls})
               .has_value());
   REQUIRE(tree.setMeasure(second,
-                          [&secondCalls](const MeasureRequest&) {
-                            ++secondCalls;
-                            return fixedSize(10.0F, 10.0F);
-                          })
+                          MeasureFunction{.callback =
+                                              [](void* context,
+                                                 const MeasureRequest&) {
+                                                ++*static_cast<int*>(context);
+                                                return fixedSize(10.0F, 10.0F);
+                                              },
+                                          .context = &secondCalls})
               .has_value());
   const auto options = ComputeOptions{.root = root, .availableWidth = 100.0F};
 
@@ -470,11 +556,13 @@ TEST_CASE("rounding keeps every frame edge on the pixel grid",
         tree.insertChild(
                 ChildPlacement{.parent = root, .child = leaf, .index = index})
             .has_value());
-    REQUIRE(tree.setMeasure(leaf,
-                            [](const MeasureRequest&) {
-                              return fixedSize(10.3F, 3.7F);
-                            })
-                .has_value());
+    REQUIRE(
+        tree.setMeasure(leaf,
+                        MeasureFunction{.callback =
+                                            [](void*, const MeasureRequest&) {
+                                              return fixedSize(10.3F, 3.7F);
+                                            }})
+            .has_value());
     leaves.push_back(leaf);
   }
   REQUIRE(tree.compute(ComputeOptions{.root = root, .pointScale = scale})

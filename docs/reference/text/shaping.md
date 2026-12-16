@@ -14,7 +14,7 @@ are outside it.
 | HarfBuzz | 15.0.0 | MIT (`Old MIT`) | https://github.com/harfbuzz/harfbuzz |
 | FreeType | 2.15.0 | FreeType License (FTL) | https://gitlab.freedesktop.org/freetype/freetype |
 
-Both come from Conan Center, pinned in `conanfile.txt`. HarfBuzz is built with
+Both come from Conan Center, pinned in `conanfile.py`. HarfBuzz is built with
 its native OpenType font functions, not `hb-ft`. The options turn off what the
 text module does not use: HarfBuzz without FreeType, GLib, ICU, subset, PNG and
 zlib; FreeType without Brotli, bzip2, PNG and zlib. FreeType is used under the

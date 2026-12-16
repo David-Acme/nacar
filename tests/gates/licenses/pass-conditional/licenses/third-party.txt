@@ -1,0 +1,3 @@
+fmt | 12.2.1 | MIT | link | conan | https://example.org/fmt/LICENSE
+catch2 | 3.16.1 | BSL-1.0 | test | conan | https://example.org/catch2/LICENSE.txt
+sdl | 3.4.16 | Zlib | link | conan | https://example.org/sdl/LICENSE.txt

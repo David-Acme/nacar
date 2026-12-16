@@ -1,14 +1,16 @@
-#include "tree-gate.hxx"
+#include "gates/tree-gate.hxx"
 
-#include "abi-gate.hxx"
-#include "banned-gate.hxx"
-#include "comments-gate.hxx"
-#include "deps-gate.hxx"
-#include "file-tree.hxx"
-#include "gate-errors.hxx"
-#include "layout-gate.hxx"
-#include "log-content-gate.hxx"
-#include "violation.hxx"
+#include "gates/abi-gate.hxx"
+#include "gates/banned-gate.hxx"
+#include "gates/comments-gate.hxx"
+#include "gates/deps-gate.hxx"
+#include "gates/file-tree.hxx"
+#include "gates/gate-errors.hxx"
+#include "gates/includes-gate.hxx"
+#include "gates/layout-gate.hxx"
+#include "gates/licenses-gate.hxx"
+#include "gates/log-content-gate.hxx"
+#include "gates/violation.hxx"
 
 #include <algorithm>
 #include <array>
@@ -25,8 +27,9 @@ namespace nacar::gates
 namespace
 {
 constexpr auto GATES =
-    std::array<std::string_view, 6>{"comments",    "banned", "layout",
-                                    "log-content", "abi",    "deps"};
+    std::array<std::string_view, 8>{"comments",    "banned",   "layout",
+                                    "log-content", "licenses", "abi",
+                                    "deps",        "includes"};
 
 std::vector<Violation> checkWith(std::string_view gate, std::string_view path,
                                  std::string_view text)
@@ -55,11 +58,17 @@ Result<std::vector<Violation>> checkTree(std::string_view gate,
   if (!isKnownGate(gate)) {
     return fail(gate_errors::UNKNOWN_GATE, std::string{gate});
   }
+  if (gate == "licenses") {
+    return checkLicenses(root);
+  }
   if (gate == "abi") {
     return checkAbiTree(root);
   }
   if (gate == "deps") {
     return checkDeps(root);
+  }
+  if (gate == "includes") {
+    return checkIncludesTree(root);
   }
   const auto files = listFiles(root);
   if (!files) {

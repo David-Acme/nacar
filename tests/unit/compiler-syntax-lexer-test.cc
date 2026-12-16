@@ -593,3 +593,59 @@ TEST_CASE("a source of exactly the maximum source size is accepted")
   REQUIRE(result.has_value());
   CHECK(result->lexemes.size() == 2);
 }
+
+TEST_CASE(
+    "a byte-order mark at offset 0 is one trivia lexeme with no diagnostic")
+{
+  const auto bom = std::string{"\xEF\xBB\xBF", 3};
+  const auto source = bom + "a";
+  const auto lexed = nacar::syntax::lex(source);
+  REQUIRE(lexed.has_value());
+  REQUIRE(lexed->lexemes.size() == 3);
+  CHECK(lexed->lexemes[0].kind == TokenKind::byteOrderMark);
+  CHECK(lexed->lexemes[0].begin == 0);
+  CHECK(lexed->lexemes[0].length == 3);
+  CHECK(lexed->lexemes[1].kind == TokenKind::identifier);
+  CHECK(lexed->lexemes[1].begin == 3);
+  CHECK(lexed->diagnostics.empty());
+  CHECK(nacar::syntax::isTrivia(TokenKind::byteOrderMark));
+}
+
+TEST_CASE("a byte-order mark alone is trivia before the end of file")
+{
+  const auto source = std::string{"\xEF\xBB\xBF", 3};
+  const auto lexed = nacar::syntax::lex(source);
+  REQUIRE(lexed.has_value());
+  REQUIRE(lexed->lexemes.size() == 2);
+  CHECK(lexed->lexemes[0].kind == TokenKind::byteOrderMark);
+  CHECK(lexed->lexemes[1].kind == TokenKind::eof);
+  CHECK(lexed->lexemes[1].begin == 3);
+  CHECK(lexed->diagnostics.empty());
+}
+
+TEST_CASE("a byte-order mark after offset 0 is an unexpected character")
+{
+  const auto source = std::string{"a"} + std::string{"\xEF\xBB\xBF", 3};
+  const auto lexed = nacar::syntax::lex(source);
+  REQUIRE(lexed.has_value());
+  REQUIRE(lexed->lexemes.size() == 3);
+  CHECK(lexed->lexemes[0].kind == TokenKind::identifier);
+  CHECK(lexed->lexemes[1].kind == TokenKind::error);
+  CHECK(lexed->lexemes[1].length == 3);
+  REQUIRE(lexed->diagnostics.size() == 1);
+  CHECK(lexed->diagnostics[0].code ==
+        &nacar::syntax_errors::UNEXPECTED_CHARACTER);
+}
+
+TEST_CASE("a second byte-order mark at the start is an unexpected character")
+{
+  const auto bom = std::string{"\xEF\xBB\xBF", 3};
+  const auto lexed = nacar::syntax::lex(bom + bom);
+  REQUIRE(lexed.has_value());
+  REQUIRE(lexed->lexemes.size() == 3);
+  CHECK(lexed->lexemes[0].kind == TokenKind::byteOrderMark);
+  CHECK(lexed->lexemes[1].kind == TokenKind::error);
+  CHECK(lexed->lexemes[1].begin == 3);
+  REQUIRE(lexed->diagnostics.size() == 1);
+  CHECK(lexed->diagnostics[0].begin == 3);
+}

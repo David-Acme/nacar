@@ -44,15 +44,42 @@ unknown. ADR 0005 has the details.
 
 ### The system zone
 
-`findSystemTimeZone()` returns the zone the platform reports as current. The `TZ` variable names
-the zone when it is set. Without it, each platform reports its own setting. Once a zone is found,
-it is kept for the whole process.
+`findSystemTimeZone()` returns the zone the platform reports as current. When the `TZ` variable is
+set, it names the zone, in one of these forms. The leading `:` that glibc allows is ignored, once.
+
+- An absolute path (`/usr/share/zoneinfo/Asia/Tokyo`) is a TZif file. It must be a regular file of
+  at most 1 MiB that parses as TZif. Its name is the part after the last `zoneinfo/` when that part
+  is a valid zone name, and the whole path otherwise. A missing or non-regular file fails with
+  `time.tzdata-unavailable`; a file over 1 MiB fails with `time.invalid-tzif`.
+- A zone name whose zone file exists (`Europe/London`, `EST5EDT`) names that zone, as before. When a
+  name is both a file and a rule, the file wins, as in glibc.
+- A POSIX TZ rule (`EST5EDT,M3.2.0,M11.1.0`, `UTC+3`, `<+0330>-3:30`) is the zone. Its name is the
+  rule text. A rule uses the same engine as a TZif footer: daylight saving rules apply in every year.
+  `UTC+3` is three hours behind UTC, as POSIX defines it.
+- Any other value fails with `time.invalid-time-zone-name`. A valid zone name with no file and no
+  rule fails with `time.unknown-time-zone`.
+
+An empty `TZ` means UTC. A `TZ` of `:` fails, where glibc uses UTC.
+
+Without `TZ`, each platform reports its own setting. On Linux a `/etc/localtime` symbolic link names
+its zone from its target. A regular-file `/etc/localtime` gives its own bytes, and its name is the
+first zone file in the zoneinfo directory with identical bytes, found the way OpenJDK finds it, and
+mapped to its canonical name through `tzdata.zi` when that file lists it. When no zone file matches,
+the name is `/etc/localtime`. The search lists at most 4096 entries in all, directories included. A
+directory that would take the count past that stops the search, and the name is `/etc/localtime`. A
+zone file read here, including the packed tzdata on Android, is read under the 1 MiB limit. ADR 0005
+has the details.
+
+Once a zone is found, it is kept for the whole process.
 
 `systemTimeZone()` returns the same zone. When the system zone cannot be found, it returns UTC
 instead: a zone named `UTC` with offset zero at every instant. Use `findSystemTimeZone()` to see
 the error. It fails with `time.tzdata-unavailable`, `time.invalid-time-zone-name`,
-`time.unknown-time-zone`, `time.invalid-tzif` or `time.invalid-packed-tzdata`. The `name()` of the
-system zone is the name the platform reports, for example `America/New_York`.
+`time.unknown-time-zone`, `time.invalid-tzif` or `time.invalid-packed-tzdata`.
+
+The `name()` of the system zone is the name the platform reports, for example `America/New_York`.
+On Windows, the name is the IANA name that CLDR `windowsZones` maps the Windows zone key to, for
+example `America/Los_Angeles` for `Pacific Standard Time`, not the Windows name.
 
 ## Supported range
 

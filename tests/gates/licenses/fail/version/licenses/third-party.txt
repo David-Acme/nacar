@@ -1,0 +1,2 @@
+catch2 | 3.16.1 | BSL-1.0 | test | conan | https://example.org/catch2/LICENSE.txt
+fmt | 12.1.0 | MIT | link | conan | https://example.org/fmt/LICENSE

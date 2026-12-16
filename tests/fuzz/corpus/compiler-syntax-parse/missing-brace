@@ -1,0 +1,4 @@
+component A {
+  property x: bool
+component B {
+}
