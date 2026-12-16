@@ -1,5 +1,7 @@
 #include "fake-icu.hxx"
 
+#include "base/locale/locale-icu.hxx"
+
 #include <algorithm>
 #include <bit>
 #include <cstddef>
@@ -14,6 +16,11 @@ namespace nacar::test
 {
 namespace
 {
+template <typename Function>
+void* addressOf(Function* function)
+{
+  return std::bit_cast<void*>(std::bit_cast<std::uintptr_t>(function));
+}
 using Char = char16_t;
 using ErrorCode = std::int32_t;
 
@@ -97,7 +104,7 @@ std::string asciiOf(const Char* source, std::int32_t length)
 
 void fakeVersion(std::uint8_t* version)
 {
-  auto bytes = std::span{version, VERSION_BYTES};
+  const auto bytes = std::span{version, VERSION_BYTES};
   bytes[0] = VERSION_MAJOR;
   bytes[1] = VERSION_MINOR;
 }
@@ -213,25 +220,24 @@ std::int32_t fakeListFormat(const void*, const Char* const*,
 void* resolveFake(std::string_view name)
 {
   const auto symbols = std::map<std::string_view, void*>{
-      {"u_getVersion", std::bit_cast<void*>(&fakeVersion)},
-      {"u_strToUTF8", std::bit_cast<void*>(&fakeToUtf8)},
-      {"u_strFromUTF8", std::bit_cast<void*>(&fakeFromUtf8)},
-      {"udat_open", std::bit_cast<void*>(&fakeDateOpen)},
-      {"udat_format", std::bit_cast<void*>(&fakeDateFormat)},
-      {"udat_close", std::bit_cast<void*>(&fakeDateClose)},
-      {"udatpg_open", std::bit_cast<void*>(&fakeGeneratorOpen)},
-      {"udatpg_close", std::bit_cast<void*>(&fakeGeneratorClose)},
+      {"u_getVersion", addressOf(&fakeVersion)},
+      {"u_strToUTF8", addressOf(&fakeToUtf8)},
+      {"u_strFromUTF8", addressOf(&fakeFromUtf8)},
+      {"udat_open", addressOf(&fakeDateOpen)},
+      {"udat_format", addressOf(&fakeDateFormat)},
+      {"udat_close", addressOf(&fakeDateClose)},
+      {"udatpg_open", addressOf(&fakeGeneratorOpen)},
+      {"udatpg_close", addressOf(&fakeGeneratorClose)},
       {"udatpg_getBestPatternWithOptions",
-       std::bit_cast<void*>(&fakeGeneratorBestPattern)},
-      {"unum_open", std::bit_cast<void*>(&fakeNumberOpen)},
-      {"unum_close", std::bit_cast<void*>(&fakeNumberClose)},
-      {"unum_formatDecimal", std::bit_cast<void*>(&fakeNumberFormatDecimal)},
-      {"unum_setAttribute", std::bit_cast<void*>(&fakeNumberSetAttribute)},
-      {"unum_setTextAttribute",
-       std::bit_cast<void*>(&fakeNumberSetTextAttribute)},
-      {"ulistfmt_openForType", std::bit_cast<void*>(&fakeListOpen)},
-      {"ulistfmt_close", std::bit_cast<void*>(&fakeListClose)},
-      {"ulistfmt_format", std::bit_cast<void*>(&fakeListFormat)},
+       addressOf(&fakeGeneratorBestPattern)},
+      {"unum_open", addressOf(&fakeNumberOpen)},
+      {"unum_close", addressOf(&fakeNumberClose)},
+      {"unum_formatDecimal", addressOf(&fakeNumberFormatDecimal)},
+      {"unum_setAttribute", addressOf(&fakeNumberSetAttribute)},
+      {"unum_setTextAttribute", addressOf(&fakeNumberSetTextAttribute)},
+      {"ulistfmt_openForType", addressOf(&fakeListOpen)},
+      {"ulistfmt_close", addressOf(&fakeListClose)},
+      {"ulistfmt_format", addressOf(&fakeListFormat)},
   };
   const auto found = symbols.find(name);
   return found == symbols.end() ? nullptr : found->second;

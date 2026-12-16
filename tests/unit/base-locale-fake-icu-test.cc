@@ -1,3 +1,4 @@
+#include "base/locale/locale-icu.hxx"
 #include "fake-icu.hxx"
 
 #include <array>
