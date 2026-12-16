@@ -1,0 +1,5 @@
+add_executable(nacar-bench-scene scene-bench.cc)
+target_include_directories(nacar-bench-scene PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(nacar-bench-scene PRIVATE nacar::scene yoga::yoga)
+nacar_apply_platform(nacar-bench-scene)
+nacar_apply_warnings(nacar-bench-scene)
