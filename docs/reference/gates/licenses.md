@@ -181,6 +181,73 @@ The notices file must exist; a missing file is an unreadable file error.
 
 A library that the program loads at run time from the operating system, and does not ship, has no record. Examples are ICU, which the locale module loads with `dlopen` on Linux and as `icu.dll` on Windows. The gate reads `conanfile.py` and the committed files only, and such a library is in neither. A change that ships, vendors or links one of them at build time needs a record with use `link` and an entry in `docs/THIRD-PARTY-NOTICES.md`.
 
+## X.Org headers (`xorg`)
+
+The record `xorg` covers the X11 headers that SDL 3.4.16's X11 objects reach in
+the Release Conan build on the build machine (Arch Linux). Its `use` is `link`:
+the headers are compiled into SDL, which ships. nacar neither links nor ships
+the X.Org libraries, which SDL loads with `dlopen`. The header list with its
+package is in `docs/THIRD-PARTY-NOTICES.md`, section `xorg`.
+
+Record: `MIT AND MIT-open-group AND X11 AND HPND AND HPND-sell-variant AND
+LicenseRef-nacar-SGI-HPND`.
+
+Measurement. The compiler dependency files (`*.o.d`) of all 236 objects of
+`SDL3-static.dir` in the Release build list 46 X11 headers and no xcb header.
+`cc -M`, with the same defines, include paths and `cmake_pch.h`, run on the 26
+X11 sources (`src/video/x11/*.c`, `src/events/SDL_events.c`,
+`src/core/linux/SDL_fcitx.c`), gives the same 46. The package that owns each
+header is taken from `pacman -Qo`.
+
+Classification. Each header's notice is matched with the SPDX matching
+guidelines and with the equivalent-words list of `spdx/license-list-XML`
+(`equivalentwords.txt` at commit `436bd32cf774db16fcd3e9e38aa02b3e42cba67a`,
+the last change to that file). A licence is matched when its paragraphs,
+from the permission paragraph to the disclaimer, match one template in full. Trailing text after the matched licence
+is attribution when every trailing paragraph starts with `Author:` or
+`Authors:`; any other trailing text is extra text and not a match. Guideline
+B.13.2 says to ignore text after the obvious end of a licence that is not
+licence text, and B.11 says to ignore copyright notices. B.13 does not name
+author lines, so they are treated like copyright notices. Five notices end with
+such a line: `randr.h` and `render.h` (`HPND-sell-variant`), `Xrandr.h` and
+`Xrender.h` (`HPND-sell-variant`), and `Xge.h` (`MIT`). The base identifier is
+recorded for each.
+
+| Term | Headers |
+|---|---|
+| `MIT` | `X11/extensions/Xfixes.h` (libxfixes), `X11/extensions/xfixeswire.h` (xorgproto), `X11/extensions/XI2.h` (xorgproto), `X11/extensions/XInput2.h` (libxi), `X11/extensions/Xge.h` (libxext, attribution line) |
+| `MIT-open-group` | 26 headers: `X11/Xlib.h`, `X11/Xlibint.h`, `X11/Xutil.h`, `X11/Xresource.h`, `X11/cursorfont.h`, `X11/X.h`, `X11/Xproto.h`, `X11/Xprotostr.h`, `X11/Xmd.h`, `X11/Xosdefs.h`, `X11/Xfuncs.h`, `X11/Xfuncproto.h`, `X11/Xthreads.h`, `X11/keysym.h`, `X11/keysymdef.h`, `X11/extensions/Xext.h`, `X11/extensions/shape.h`, `X11/extensions/shapeconst.h`, `X11/extensions/shm.h`, `X11/extensions/XShm.h`, `X11/extensions/sync.h`, `X11/extensions/syncconst.h`, `X11/extensions/XI.h`, `X11/extensions/XInput.h`, `X11/extensions/XTest.h`, `X11/extensions/xtestconst.h` |
+| `X11` | `X11/extensions/dbe.h`, `X11/extensions/Xdbe.h`, `X11/extensions/saver.h`, `X11/extensions/scrnsaver.h` |
+| `HPND` | `X11/X.h`, `X11/Xmd.h`, `X11/Xproto.h`, `X11/Xprotostr.h`, `X11/Xresource.h`, `X11/Xutil.h`, `X11/keysym.h`, `X11/keysymdef.h`, `X11/extensions/sync.h`, `X11/extensions/syncconst.h`, `X11/extensions/XI.h`, `X11/extensions/XInput.h` |
+| `HPND-sell-variant` | `X11/XlibConf.h`, `X11/Xcursor/Xcursor.h`, `X11/extensions/Xfixes.h`, `X11/extensions/xfixeswire.h`, `X11/extensions/randr.h` (attribution line), `X11/extensions/render.h` (attribution line), `X11/extensions/Xrandr.h` (attribution line), `X11/extensions/Xrender.h` (attribution line) |
+| `LicenseRef-nacar-SGI-HPND` | `X11/extensions/XKB.h`, `X11/extensions/XKBstr.h`, `X11/XKBlib.h` |
+
+`X11/Xdefs.h` contributes no term. It is declarations only, no object code, not
+distributed; notice has no grant sentence (XFree86 1999). The header holds
+include guards, `#include <X11/Xmd.h>` under `_XSERVER64` (not defined by the
+SDL build, so not included), and typedefs. A translation unit that contains
+only `#include <X11/Xdefs.h>`, compiled with the Release SDL flags, has no
+symbols (its symbol table holds only the null and file entries), and
+`size -A` reports `.text`, `.data` and `.bss` at 0; it has no `.rodata` section.
+Its notice is quoted in full in `docs/THIRD-PARTY-NOTICES.md`. No allowlist id
+is added for it, and no grant-less licence is recorded.
+
+`X11/Xatom.h` has no notice. It is a generated file: include guards, a comment
+that says so, and 70 atom-name macros. It contributes no term.
+
+Notice texts that are not in the record. Four texts are in `COPYING` files of
+the packages, and none is compiled into SDL or shipped. The Tektronix and SGI
+texts are in no measured header. The XFree86 block is in `X11/Xdefs.h`, which
+holds declarations only:
+
+- the Tektronix Xcms notice of libX11's `COPYING` (lines 136 to 170). It is in
+  libX11's Xcms source, which is not a measured header;
+- `COPYING-glproto` (SGI Free Software License B, SPDX `SGI-B-2.0`). No GL header
+  is reached by SDL's X11 objects;
+- the XFree86 block of `COPYING-fontsproto` (line 69) and of `COPYING-x11proto`
+  (line 91). Its only copy in a measured header is `X11/Xdefs.h`, which is
+  declarations only, as stated above.
+
 ## Allowlists
 
 The licenses accepted for every record are in `licenses/allowlist.txt`. A
@@ -226,6 +293,29 @@ Entries that are not in the table above:
   Compared with the SPDX text of `Unicode-DFS-2015`, provisos (a) and (b) say
   "this copyright and permission notice" there and "the above copyright
   notice(s) and this permission notice" in the utf8proc notice.
+
+- `MIT-open-group`, `X11`, `HPND`, `HPND-sell-variant`: the notices of the X.Org
+  headers in the record `xorg` (`licenses/third-party.txt`). The headers and
+  the term of each are in "X.Org headers (`xorg`)" below. Auditor decision of
+  2026-12-16 under the section 23 MIT row, pending owner confirmation.
+- `LicenseRef-nacar-SGI-HPND`: the Silicon Graphics notice of
+  `X11/extensions/XKB.h`, `X11/extensions/XKBstr.h` and `X11/XKBlib.h`, whose
+  verbatim text is `licenses/LicenseRef-nacar-SGI-HPND.txt`. No SPDX identifier
+  matches it: the SGI text says "makes no representation about the suitability"
+  (singular) and "without any express or implied warranty", and the SPDX `HPND`
+  template (`src/HPND.xml` line 34, spdx/license-list-XML at 4103e93) has the
+  literal "makes no representations about the suitability" and no "any" before
+  "express". The text is in the HPND family. Auditor decision of 2026-12-16
+  under the section 23 MIT row, pending owner confirmation.
+
+The HPND family (`HPND`, `HPND-sell-variant`, `HPND-doc`, `HPND-doc-sell`,
+`HPND-X11`) is accepted as MIT-family. Its name clause forbids using the names
+"in advertising or publicity pertaining to distribution of the software without
+specific, written prior permission". That is non-endorsement, the same as the
+`BSD-3-Clause` clause already allowlisted. It imposes no acknowledgement duty,
+where the BSD-4 advertising clause does. Only `HPND` and `HPND-sell-variant`
+are allowlisted now, because the measured headers need only those. Auditor
+decision of 2026-12-16 under the section 23 MIT row, pending owner confirmation.
 
 Choices made here:
 

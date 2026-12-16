@@ -9,7 +9,7 @@ yoga | 3.2.0 | MIT | link | conan | https://raw.githubusercontent.com/facebook/y
 harfbuzz | 15.0.0 | MIT-Modern-Variant | link | conan | https://raw.githubusercontent.com/harfbuzz/harfbuzz/15.0.0/COPYING
 freetype | 2.15.0 | FTL | link | conan | https://raw.githubusercontent.com/freetype/freetype/VER-2-15-0/docs/FTL.TXT
 sdl | 3.4.16 | Zlib | link | conan | https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.16/LICENSE.txt
-xorg | system | MIT | link | conan | https://gitlab.freedesktop.org/xorg/lib/libx11/-/raw/libX11-1.8.14/COPYING
+xorg | system | MIT AND MIT-open-group AND X11 AND HPND AND HPND-sell-variant AND LicenseRef-nacar-SGI-HPND | link | conan | https://gitlab.freedesktop.org/xorg/lib/libx11/-/raw/libX11-1.8.14/COPYING
 JSONTestSuite | master (fetched 2026-12-15) | MIT | data | tests/data/json-test-suite | https://raw.githubusercontent.com/nst/JSONTestSuite/master/LICENSE
 JSONTestSuite | master (fetched 2026-12-15) | MIT | data | tests/fuzz/corpus/base-json/nan-literal | https://raw.githubusercontent.com/nst/JSONTestSuite/master/LICENSE
 GraphemeBreakTest | 18.0.0 | Unicode-3.0 | data | tests/data/unicode | https://www.unicode.org/license.txt

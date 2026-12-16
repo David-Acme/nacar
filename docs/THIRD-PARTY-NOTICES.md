@@ -298,6 +298,17 @@ freely, subject to the following restrictions:
 
 ## xorg
 
+The `xorg` record's expression, `MIT AND MIT-open-group AND X11 AND HPND AND
+HPND-sell-variant AND LicenseRef-nacar-SGI-HPND`, covers the notices of the 46
+X11 headers that SDL 3.4.16's X11 objects reach in the Release Conan build on
+the build machine, listed below by package. The set was measured from the
+compiler dependency files of all 236 SDL objects (46 X11 headers, no xcb
+header) and from `cc -M` on the 26 X11 sources, which gives the same 46. Each
+header's notice was matched with the SPDX matching guidelines. `X11/Xdefs.h`
+holds declarations only and adds no term (its notice is quoted below), and
+`X11/Xatom.h` has no notice. The full COPYING texts of the packages follow, as
+before, because a whole-package notice covers the headers safely.
+
 - Files: none in this repository. The Linux build of `sdl` 3.4.16 with the `x11`
   option on takes the X.Org headers from the `xorg/system` Conan package, which
   uses the system's packages (recipe licence `MIT`, `conanfile.py` line 15 of
@@ -358,6 +369,64 @@ freely, subject to the following restrictions:
   their checksums matched the upstream files. libxcb is not used by SDL's X11
   build (no header or `dlopen` name refers to it); libX11 loads it at run time
   by itself, and nacar neither links nor redistributes it.
+
+### Header notices
+
+#### X11/Xdefs.h (xorgproto 2026.1-1)
+
+Declarations only: no object code, not distributed; the notice has no grant
+sentence (XFree86 1999). Quoted from `/usr/include/X11/Xdefs.h`, lines 3 to 20.
+
+```text
+Copyright (c) 1999  The XFree86 Project Inc.
+
+All Rights Reserved.
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+OPEN GROUP BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN
+AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Except as contained in this notice, the name of The XFree86 Project
+Inc. shall not be used in advertising or otherwise to promote the
+sale, use or other dealings in this Software without prior written
+authorization from The XFree86 Project Inc..
+```
+
+#### LicenseRef-nacar-SGI-HPND (X11/extensions/XKB.h, X11/extensions/XKBstr.h, X11/XKBlib.h)
+
+Verbatim copy of `licenses/LicenseRef-nacar-SGI-HPND.txt`. The three headers
+carry the same text (lines 2 to 23 of each).
+
+```text
+Copyright (c) 1993 by Silicon Graphics Computer Systems, Inc.
+
+Permission to use, copy, modify, and distribute this
+software and its documentation for any purpose and without
+fee is hereby granted, provided that the above copyright
+notice appear in all copies and that both that copyright
+notice and this permission notice appear in supporting
+documentation, and that the name of Silicon Graphics not be
+used in advertising or publicity pertaining to distribution
+of the software without specific prior written permission.
+Silicon Graphics makes no representation about the suitability
+of this software for any purpose. It is provided "as is"
+without any express or implied warranty.
+
+SILICON GRAPHICS DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS
+SOFTWARE, INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+AND FITNESS FOR A PARTICULAR PURPOSE. IN NO EVENT SHALL SILICON
+GRAPHICS BE LIABLE FOR ANY SPECIAL, INDIRECT OR CONSEQUENTIAL
+DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE,
+DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE
+OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION  WITH
+THE USE OR PERFORMANCE OF THIS SOFTWARE.
+```
 
 ### libX11 1.8.14
 
