@@ -6,6 +6,7 @@
 
 #include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <cstddef>
 #include <cstdint>
 #include <nacar/base/error/error-definition.hxx>
 #include <optional>
@@ -35,6 +36,9 @@ constexpr std::uint32_t FIRST_LETTER = 34;
 constexpr std::uint32_t LETTER_COUNT = 40;
 constexpr std::uint32_t CROWD_COUNT = 1600;
 constexpr std::uint32_t CROWD_FILL = 1536;
+constexpr std::uint32_t DENSE_LIMIT = 2400;
+constexpr std::uint32_t SURVIVORS = 400;
+constexpr std::uint32_t TWO_PLOT_SLOTS = 4096;
 constexpr std::uint32_t ONE_PLOT_PAGE = 512;
 constexpr std::uint32_t FOUR_PLOT_PAGE = 1024;
 constexpr std::uint32_t CHURN_SET = 9;
@@ -52,6 +56,10 @@ constexpr auto FOUR_PLOTS = AtlasConfig{.pageSize = FOUR_PLOT_PAGE,
                                         .maxPages = 1,
                                         .padding = 1,
                                         .plotSize = 512};
+constexpr auto TWO_PLOTS = AtlasConfig{.pageSize = ONE_PLOT_PAGE,
+                                       .maxPages = 2,
+                                       .padding = 1,
+                                       .plotSize = 512};
 
 FontFace loadTestFace()
 {
@@ -204,6 +212,50 @@ TEST_CASE(
   CHECK(cache.entryCount() == 1);
   CHECK(!cache.lookup(crowdKey(0)).has_value());
   CHECK(cache.entryCount() * 4 < cache.slotCount() * 3);
+}
+
+TEST_CASE("evicting a plot keeps the other plot reachable across the erased "
+          "cluster")
+{
+  auto cache = makeCache(TWO_PLOTS);
+  auto face = loadTestFace();
+  auto evicted = std::vector<std::uint32_t>{};
+  auto kept = std::vector<std::uint32_t>{};
+  auto keptGlyphs = std::vector<CachedGlyph>{};
+  for (auto index = std::uint32_t{0};
+       index < DENSE_LIMIT && kept.size() < SURVIVORS; ++index) {
+    const auto glyph = rasterized(cache, face, crowdKey(index));
+    if (glyph.location.page == 0) {
+      evicted.push_back(index);
+    }
+    else {
+      kept.push_back(index);
+      keptGlyphs.push_back(glyph);
+    }
+  }
+  REQUIRE(kept.size() == SURVIVORS);
+  REQUIRE(cache.atlas().activePlotCount() == 2);
+  REQUIRE(cache.slotCount() == TWO_PLOT_SLOTS);
+  cache.beginFrame();
+  for (auto position = std::size_t{0}; position < kept.size(); ++position) {
+    CHECK(cache.lookup(crowdKey(kept[position])).has_value());
+  }
+  const auto rasterizedBefore = cache.rasterizations();
+  const auto fresh = rasterized(cache, face, keyOf(FIRST_LETTER, SIZE_600_PX));
+  CHECK(fresh.location.page == 0);
+  CHECK(cache.plotEvictions() == 1);
+  CHECK(cache.entryCount() == kept.size() + 1);
+  for (const auto index : evicted) {
+    CHECK(!cache.lookup(crowdKey(index)).has_value());
+  }
+  for (auto position = std::size_t{0}; position < kept.size(); ++position) {
+    const auto glyph = rasterized(cache, face, crowdKey(kept[position]));
+    CHECK(glyph.location.page == keptGlyphs[position].location.page);
+    CHECK(glyph.location.x == keptGlyphs[position].location.x);
+    CHECK(glyph.location.y == keptGlyphs[position].location.y);
+  }
+  CHECK(cache.rasterizations() == rasterizedBefore + 1);
+  CHECK(cache.entryCount() == kept.size() + 1);
 }
 
 TEST_CASE("a glyph that does not fit evicts the plot when that plot is stale")
