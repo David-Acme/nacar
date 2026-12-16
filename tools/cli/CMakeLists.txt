@@ -1,4 +1,4 @@
-find_package(tomlplusplus REQUIRED)
+nacar_find_conan_package(tomlplusplus)
 
 nacar_module(NAME tools-cli SOURCES manifest.cc manifest-rules.cc console.cc check-command.cc cli.cc DEPENDS nacar::base-error nacar::base-validate fmt::fmt tomlplusplus::tomlplusplus)
 target_include_directories(nacar_tools_cli PUBLIC ${PROJECT_SOURCE_DIR}/tools)
