@@ -130,8 +130,13 @@ X.Org development packages, which the CI jobs and the distribution images
 install. Its licence record and notice are in `licenses/third-party.txt` and
 `docs/THIRD-PARTY-NOTICES.md`.
 
-SDL loads X11 at run time with `dlopen` (`SDL_X11_SHARED`). The linker would
-still record X11 as `DT_NEEDED`, so `src/platform/CMakeLists.txt` passes
+SDL loads X11 at run time with `dlopen` (`SDL_X11_SHARED`): `libX11.so.6`,
+`libXcursor.so.1`, `libXext.so.6`, `libXfixes.so.3`, `libXi.so.6`,
+`libXrandr.so.2`, `libXss.so.1` and `libXtst.so.6`. nacar does not redistribute
+these libraries; the user's system provides them. SDL's X11 build compiles in the
+X.Org headers listed under `## xorg` in `docs/THIRD-PARTY-NOTICES.md`, whose
+complete COPYING notices are quoted there. The linker would still record X11 as
+`DT_NEEDED`, so `src/platform/CMakeLists.txt` passes
 `--as-needed` on Linux, and the platform binaries then carry no X11 library
 entries. `libnacar.so` does not link the platform module at all.
 
