@@ -69,11 +69,9 @@ ShadowStrip::ShadowStrip(const ShadowRecord& shadow, ShadowColumns columns)
                       std::min(halfWidth, halfHeight));
   scale = std::sqrt(0.5) / sigma;
   const auto straightCurved = curvedAt(halfWidth, corner, 0.0);
-  const auto outsideCurved = curvedAt(halfWidth, corner, halfHeight + corner);
   for (auto index = std::size_t{0}; index < columns.count; ++index) {
     const auto x = static_cast<double>(pixelCentre(columns.first + static_cast<std::int64_t>(index), 0).x) - centerX;
     straight[index] = integralAt(x, straightCurved);
-    outside[index] = integralAt(x, outsideCurved);
   }
 }
 
@@ -102,8 +100,6 @@ ShadowRow ShadowStrip::rowAt(std::int64_t row) const
     entry.weight = gaussianWeight(sample, sigma);
     if (delta == 0.0) {
       entry.regime = ShadowRegime::straight;
-    } else if (corner * corner - delta * delta <= 0.0) {
-      entry.regime = ShadowRegime::outside;
     } else {
       entry.regime = ShadowRegime::band;
       entry.curved = curvedAt(halfWidth, corner, delta);
@@ -119,9 +115,8 @@ double ShadowStrip::coverage(const ShadowRow& row, ShadowPixel pixel) const
   auto value = 0.0;
   for (const auto& entry : row.samples) {
     const auto integral =
-        entry.regime == ShadowRegime::straight   ? straight[pixel.column]
-        : entry.regime == ShadowRegime::outside ? outside[pixel.column]
-                                                : integralAt(x, entry.curved);
+        entry.regime == ShadowRegime::straight ? straight[pixel.column]
+                                               : integralAt(x, entry.curved);
     value += integral * entry.weight * row.step;
   }
   return std::min(std::max(value, 0.0), 1.0);

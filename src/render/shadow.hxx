@@ -14,7 +14,6 @@ inline constexpr std::size_t SHADOW_SAMPLES = 4;
 enum class ShadowRegime
 {
   straight,
-  outside,
   band,
 };
 
@@ -71,6 +70,5 @@ private:
   double centerX = 0;
   double centerY = 0;
   std::array<double, SHADOW_STRIP_COLUMNS> straight{};
-  std::array<double, SHADOW_STRIP_COLUMNS> outside{};
 };
 }
