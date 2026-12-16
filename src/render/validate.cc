@@ -64,6 +64,11 @@ Result<void> validateGradient(const Gradient& gradient,
                               std::span<const GradientStop> stops,
                               const Site& site)
 {
+  if (gradient.kind != GradientKind::linear &&
+      gradient.kind != GradientKind::radial &&
+      gradient.kind != GradientKind::conic) {
+    return fail(render_errors::INVALID_GRADIENT, describe(site));
+  }
   const auto finitePoints =
       std::isfinite(gradient.start.x) && std::isfinite(gradient.start.y) &&
       std::isfinite(gradient.end.x) && std::isfinite(gradient.end.y);
@@ -234,6 +239,10 @@ Result<void> validateList(const DisplayList& list)
           return check;
         }
         break;
+      }
+      default: {
+        return fail(render_errors::INVALID_REFERENCE,
+                    describe(Site{.kind = "order", .index = position}));
       }
     }
   }

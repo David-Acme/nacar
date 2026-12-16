@@ -72,11 +72,6 @@ double coverageAt(const PreparedRect& shape, Point point)
   return std::min(std::max(0.5 - distance, 0.0), 1.0);
 }
 
-double roundedRectCoverage(const RoundedRect& shape, Point point)
-{
-  return coverageAt(prepare(shape), point);
-}
-
 RoundedRect insetRoundedRect(const RoundedRect& shape, float inset)
 {
   return RoundedRect{

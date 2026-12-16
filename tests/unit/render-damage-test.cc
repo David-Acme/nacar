@@ -265,3 +265,26 @@ TEST_CASE("a damage union larger than the rect covers every pixel once")
     }
   }
 }
+
+TEST_CASE(
+    "pixels left of or above an earlier damage rectangle are painted once")
+{
+  auto canvas = blankCanvas();
+  auto list = render::DisplayList{};
+  support::addRect(list, support::solidRect(render::Box{.x = 0,
+                                                        .y = 0,
+                                                        .width = 32,
+                                                        .height = 32},
+                                            support::color(255, 255, 255, 128),
+                                            support::everything()));
+  const auto damage = std::vector<render::PixelRect>{
+      render::PixelRect{.x = 8, .y = 8, .width = 8, .height = 8},
+      render::PixelRect{.x = 0, .y = 0, .width = SIZE, .height = SIZE},
+  };
+  REQUIRE(paintDamage(list, canvas, damage).has_value());
+  CHECK(support::pixelAt(canvas, 2, 12) == support::pixelAt(canvas, 0, 0));
+  CHECK(support::pixelAt(canvas, 12, 2) == support::pixelAt(canvas, 0, 0));
+  CHECK(support::pixelAt(canvas, 10, 10) == support::pixelAt(canvas, 0, 0));
+  CHECK(support::pixelAt(canvas, 0, 0) ==
+        std::array<std::uint8_t, 4>{128, 128, 128, 128});
+}

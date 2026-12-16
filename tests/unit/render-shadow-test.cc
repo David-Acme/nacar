@@ -193,3 +193,20 @@ TEST_CASE("a shadow with no area has no reach and no coverage rows")
   CHECK(strip.rowAt(6).step == 0.0);
   CHECK(render::shadowReach(shadow).left > render::shadowReach(shadow).right);
 }
+
+TEST_CASE("a shadow reach is ordered vertically wherever it is not empty")
+{
+  auto random = Random{};
+  auto populated = std::size_t{0};
+  auto disordered = std::size_t{0};
+  for (auto index = 0; index < SHADOW_COUNT; ++index) {
+    const auto reach = render::shadowReach(randomShadow(random));
+    if (reach.left > reach.right) {
+      continue;
+    }
+    ++populated;
+    disordered += reach.top > reach.bottom ? 1U : 0U;
+  }
+  CHECK(populated > 0);
+  CHECK(disordered == 0);
+}

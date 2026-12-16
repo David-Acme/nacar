@@ -87,7 +87,7 @@ PixelBox rectBounds(const RectRecord& rect)
 PixelBox shadowBounds(const ShadowRecord& shadow)
 {
   const auto reach = shadowReach(shadow);
-  if (reach.left > reach.right || reach.top > reach.bottom) {
+  if (reach.left > reach.right) {
     return PixelBox{};
   }
   return boundsOf(reach.left - 1.0, reach.top - 1.0, reach.right + 1.0,
@@ -108,28 +108,24 @@ PixelBox maskBounds(const MaskRecord& mask)
 
 PixelBox primitiveBounds(const DisplayList& list, const PrimitiveRef& ref)
 {
-  switch (ref.kind) {
-    case PrimitiveKind::rect:
-      return rectBounds(list.rects[ref.index]);
-    case PrimitiveKind::shadow:
-      return shadowBounds(list.shadows[ref.index]);
-    case PrimitiveKind::mask:
-      return maskBounds(list.masks[ref.index]);
+  if (ref.kind == PrimitiveKind::rect) {
+    return rectBounds(list.rects[ref.index]);
   }
-  return PixelBox{};
+  if (ref.kind == PrimitiveKind::shadow) {
+    return shadowBounds(list.shadows[ref.index]);
+  }
+  return maskBounds(list.masks[ref.index]);
 }
 
 RoundedRect clipOf(const DisplayList& list, const PrimitiveRef& ref)
 {
-  switch (ref.kind) {
-    case PrimitiveKind::rect:
-      return list.rects[ref.index].clip;
-    case PrimitiveKind::shadow:
-      return list.shadows[ref.index].clip;
-    case PrimitiveKind::mask:
-      return list.masks[ref.index].clip;
+  if (ref.kind == PrimitiveKind::rect) {
+    return list.rects[ref.index].clip;
   }
-  return RoundedRect{};
+  if (ref.kind == PrimitiveKind::shadow) {
+    return list.shadows[ref.index].clip;
+  }
+  return list.masks[ref.index].clip;
 }
 
 PixelBox clipBoundsOf(const RoundedRect& clip)
@@ -372,16 +368,14 @@ Result<void> paint(const PaintRequest& request)
       const auto bounds =
           intersect(intersect(area, primitiveBounds(request.list, ref)),
                     clipBoundsOf(clipOf(request.list, ref)));
-      switch (ref.kind) {
-        case PrimitiveKind::rect:
-          paintRect(painter, request.list.rects[ref.index], bounds);
-          break;
-        case PrimitiveKind::shadow:
-          paintShadow(painter, request.list.shadows[ref.index], bounds);
-          break;
-        case PrimitiveKind::mask:
-          paintMask(painter, request.list.masks[ref.index], bounds);
-          break;
+      if (ref.kind == PrimitiveKind::rect) {
+        paintRect(painter, request.list.rects[ref.index], bounds);
+      }
+      else if (ref.kind == PrimitiveKind::shadow) {
+        paintShadow(painter, request.list.shadows[ref.index], bounds);
+      }
+      else {
+        paintMask(painter, request.list.masks[ref.index], bounds);
       }
     }
   }

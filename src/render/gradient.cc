@@ -57,15 +57,13 @@ double conicParameter(const Gradient& gradient, Point point)
 
 double parameter(const Gradient& gradient, Point point)
 {
-  switch (gradient.kind) {
-    case GradientKind::linear:
-      return linearParameter(gradient, point);
-    case GradientKind::radial:
-      return radialParameter(gradient, point);
-    case GradientKind::conic:
-      return conicParameter(gradient, point);
+  if (gradient.kind == GradientKind::linear) {
+    return linearParameter(gradient, point);
   }
-  return 0.0;
+  if (gradient.kind == GradientKind::radial) {
+    return radialParameter(gradient, point);
+  }
+  return conicParameter(gradient, point);
 }
 
 struct Segment

@@ -19,7 +19,6 @@ struct PreparedRect
 
 PreparedRect prepare(const RoundedRect& shape);
 double coverageAt(const PreparedRect& shape, Point point);
-double roundedRectCoverage(const RoundedRect& shape, Point point);
 RoundedRect insetRoundedRect(const RoundedRect& shape, float inset);
 RoundedRect fitRadii(const RoundedRect& shape);
 }

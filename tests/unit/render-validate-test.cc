@@ -4,6 +4,7 @@
 #include "render/render-errors.hxx"
 
 #include <array>
+#include <bit>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
@@ -71,6 +72,15 @@ void expectError(const nacar::Result<void>& result,
 {
   REQUIRE(!result.has_value());
   CHECK(nacar::is(result.error(), definition));
+}
+
+nacar::Result<void> paintGradient(render::Gradient gradient)
+{
+  auto list = render::DisplayList{};
+  const auto stops = twoStops();
+  list.stops.assign(stops.begin(), stops.end());
+  support::addRect(list, gradientRect(gradient));
+  return paintList(list);
 }
 }
 
@@ -545,4 +555,151 @@ TEST_CASE("a rejected display list leaves the target untouched")
   support::addRect(list, invalid);
   expectError(support::paintWhole(list, canvas), errors::NEGATIVE_SIZE);
   CHECK(canvas.pixels == before);
+}
+
+TEST_CASE("a rect with a NaN width is rejected as non-finite")
+{
+  auto list = render::DisplayList{};
+  auto rect = validRect();
+  rect.shape.box.width = NAN_VALUE;
+  support::addRect(list, rect);
+  expectError(paintList(list), errors::NON_FINITE);
+}
+
+TEST_CASE("a rect with an infinite height is rejected as non-finite")
+{
+  auto list = render::DisplayList{};
+  auto rect = validRect();
+  rect.shape.box.height = INFINITE_VALUE;
+  support::addRect(list, rect);
+  expectError(paintList(list), errors::NON_FINITE);
+}
+
+TEST_CASE("a rect with a NaN top-right radius is rejected as non-finite")
+{
+  auto list = render::DisplayList{};
+  auto rect = validRect();
+  rect.shape.radii.topRight = NAN_VALUE;
+  support::addRect(list, rect);
+  expectError(paintList(list), errors::NON_FINITE);
+}
+
+TEST_CASE("a rect with a NaN bottom-right radius is rejected as non-finite")
+{
+  auto list = render::DisplayList{};
+  auto rect = validRect();
+  rect.shape.radii.bottomRight = NAN_VALUE;
+  support::addRect(list, rect);
+  expectError(paintList(list), errors::NON_FINITE);
+}
+
+TEST_CASE("a rect with a NaN bottom-left radius is rejected as non-finite")
+{
+  auto list = render::DisplayList{};
+  auto rect = validRect();
+  rect.shape.radii.bottomLeft = NAN_VALUE;
+  support::addRect(list, rect);
+  expectError(paintList(list), errors::NON_FINITE);
+}
+
+TEST_CASE("a negative top-right radius is rejected")
+{
+  auto list = render::DisplayList{};
+  auto rect = validRect();
+  rect.shape.radii.topRight = -1;
+  support::addRect(list, rect);
+  expectError(paintList(list), errors::NEGATIVE_RADIUS);
+}
+
+TEST_CASE("a negative bottom-right radius is rejected")
+{
+  auto list = render::DisplayList{};
+  auto rect = validRect();
+  rect.shape.radii.bottomRight = -1;
+  support::addRect(list, rect);
+  expectError(paintList(list), errors::NEGATIVE_RADIUS);
+}
+
+TEST_CASE("a gradient with a NaN start y is rejected as non-finite")
+{
+  auto gradient = linearGradient(0, 2);
+  gradient.start.y = NAN_VALUE;
+  expectError(paintGradient(gradient), errors::NON_FINITE);
+}
+
+TEST_CASE("a gradient with a NaN end x is rejected as non-finite")
+{
+  auto gradient = linearGradient(0, 2);
+  gradient.end.x = NAN_VALUE;
+  expectError(paintGradient(gradient), errors::NON_FINITE);
+}
+
+TEST_CASE("a gradient with a NaN end y is rejected as non-finite")
+{
+  auto gradient = linearGradient(0, 2);
+  gradient.end.y = NAN_VALUE;
+  expectError(paintGradient(gradient), errors::NON_FINITE);
+}
+
+TEST_CASE("a gradient with a NaN radius is rejected as non-finite")
+{
+  auto gradient = linearGradient(0, 2);
+  gradient.radius = NAN_VALUE;
+  expectError(paintGradient(gradient), errors::NON_FINITE);
+}
+
+TEST_CASE("a gradient whose first stop is past the stop list is rejected")
+{
+  expectError(paintGradient(linearGradient(3, 2)), errors::INVALID_REFERENCE);
+}
+
+TEST_CASE("a gradient of an unknown kind is rejected as an invalid gradient")
+{
+  auto gradient = linearGradient(0, 2);
+  gradient.kind = std::bit_cast<render::GradientKind>(std::uint8_t{7});
+  expectError(paintGradient(gradient), errors::INVALID_GRADIENT);
+}
+
+TEST_CASE("a shadow with a NaN vertical offset is rejected as non-finite")
+{
+  auto list = render::DisplayList{};
+  support::addShadow(list, render::ShadowRecord{
+                               .box = render::Box{.x = 2,
+                                                  .y = 2,
+                                                  .width = 4,
+                                                  .height = 4},
+                               .radius = 0,
+                               .offset = render::Point{.x = 0, .y = NAN_VALUE},
+                               .blur = 2,
+                               .spread = 0,
+                               .color = support::color(0, 0, 0, 128),
+                               .clip = support::everything(),
+                           });
+  expectError(paintList(list), errors::NON_FINITE);
+}
+
+TEST_CASE("an empty mask is accepted")
+{
+  auto list = render::DisplayList{};
+  support::addMask(list, render::MaskRecord{
+                             .x = 0,
+                             .y = 0,
+                             .width = 0,
+                             .height = 0,
+                             .stride = 0,
+                             .alpha = {},
+                             .color = support::color(0, 0, 0, 255),
+                             .clip = support::everything(),
+                         });
+  CHECK(paintList(list).has_value());
+}
+
+TEST_CASE("a primitive of an unknown kind is rejected")
+{
+  auto list = render::DisplayList{};
+  list.order.push_back(render::PrimitiveRef{
+      .kind = std::bit_cast<render::PrimitiveKind>(std::uint8_t{7}),
+      .index = 0,
+  });
+  expectError(paintList(list), errors::INVALID_REFERENCE);
 }
