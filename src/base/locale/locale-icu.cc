@@ -2,6 +2,7 @@
 
 #include "base/locale/locale-backend.hxx"
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <chrono>
@@ -82,11 +83,14 @@ using ToUtf8Fn = char* (*)(char*, std::int32_t, std::int32_t*, const Char*,
                            std::int32_t, ErrorCode*);
 using FromUtf8Fn = Char* (*)(Char*, std::int32_t, std::int32_t*, const char*,
                              std::int32_t, ErrorCode*);
+using CountAvailableFn = std::int32_t (*)();
+using GetAvailableFn = const char* (*)(std::int32_t);
 
 struct IcuApi
 {
   std::unique_ptr<LibraryHandles> handles;
   std::string version;
+  std::vector<std::string> languages;
   VersionFn getVersion = nullptr;
   DateOpenFn dateOpen = nullptr;
   DateFormatFn dateFormat = nullptr;
@@ -104,6 +108,8 @@ struct IcuApi
   ListFormatFn listFormat = nullptr;
   ToUtf8Fn toUtf8 = nullptr;
   FromUtf8Fn fromUtf8 = nullptr;
+  CountAvailableFn countAvailable = nullptr;
+  GetAvailableFn getAvailable = nullptr;
 };
 
 }
@@ -120,6 +126,7 @@ inline constexpr std::int64_t MS_PER_DAY = 86400000;
 inline constexpr std::int64_t MINUTES_PER_HOUR = 60;
 inline constexpr std::string_view UTC_ZONE = "UTC";
 inline constexpr std::string_view GREGORIAN_KEYWORD = "@calendar=gregorian";
+inline constexpr std::string_view ROOT_LOCALE_ID = "root";
 
 template <typename Owner>
 using Owned = std::unique_ptr<Owner, void (*)(Owner*)>;
@@ -186,8 +193,23 @@ private:
   std::map<std::string, Owned<Owner>> entries_;
 };
 
-std::string icuLocaleId(const Locale& locale, std::string_view keyword)
+std::string languageOf(std::string_view id, char separator)
 {
+  auto language = std::string{id.substr(0, id.find(separator))};
+  for (auto& value : language) {
+    if (value >= 'A' && value <= 'Z') {
+      value = static_cast<char>(value - 'A' + 'a');
+    }
+  }
+  return language;
+}
+
+std::string icuLocaleId(const Locale& locale, std::string_view keyword,
+                        const std::vector<std::string>& languages)
+{
+  if (!std::ranges::binary_search(languages, languageOf(locale.tag, '-'))) {
+    return std::string{ROOT_LOCALE_ID} + std::string{keyword};
+  }
   auto id = locale.tag;
   for (auto& value : id) {
     if (value == '-') {
@@ -254,7 +276,8 @@ public:
   Result<std::string>
   formatDateTime(const DateTimeRequest& request) const override
   {
-    const auto localeId = icuLocaleId(request.locale, GREGORIAN_KEYWORD);
+    const auto localeId =
+        icuLocaleId(request.locale, GREGORIAN_KEYWORD, api_.languages);
     const auto format =
         dateFormats_.get(localeId + " " + std::string{request.skeleton},
                          [this, &localeId, &request] {
@@ -310,7 +333,7 @@ public:
     if (request.items.empty()) {
       return std::string{};
     }
-    const auto localeId = icuLocaleId(request.locale, "");
+    const auto localeId = icuLocaleId(request.locale, "", api_.languages);
     const auto type =
         request.style == ListStyle::disjunction   ? icu::LIST_TYPE_DISJUNCTION
         : request.style == ListStyle::conjunction ? icu::LIST_TYPE_CONJUNCTION
@@ -458,7 +481,8 @@ private:
   {
     const auto decimal = decimalText(request.value);
     const auto spec =
-        NumberFormatSpec{.localeId = icuLocaleId(request.locale, ""),
+        NumberFormatSpec{.localeId =
+                             icuLocaleId(request.locale, "", api_.languages),
                          .style = style.style,
                          .minimumDigits = request.minFractionDigits,
                          .maximumDigits = request.maxFractionDigits,
@@ -544,7 +568,9 @@ Result<IcuApi> bindIcuApi(const SymbolResolver& resolve,
       binder.bind(api.numberSetTextAttribute, "unum_setTextAttribute") &&
       binder.bind(api.listOpen, "ulistfmt_openForType") &&
       binder.bind(api.listClose, "ulistfmt_close") &&
-      binder.bind(api.listFormat, "ulistfmt_format");
+      binder.bind(api.listFormat, "ulistfmt_format") &&
+      binder.bind(api.countAvailable, "uloc_countAvailable") &&
+      binder.bind(api.getAvailable, "uloc_getAvailable");
   if (!bound) {
     return fail(locale_errors::BACKEND_UNAVAILABLE,
                 "missing ICU symbol " + binder.missing());
@@ -552,6 +578,15 @@ Result<IcuApi> bindIcuApi(const SymbolResolver& resolve,
   auto version = std::array<std::uint8_t, 4>{};
   api.getVersion(version.data());
   api.version = std::to_string(version[0]) + "." + std::to_string(version[1]);
+  const auto available = api.countAvailable();
+  for (auto index = std::int32_t{0}; index < available; ++index) {
+    if (const auto* id = api.getAvailable(index); id != nullptr) {
+      api.languages.push_back(languageOf(id, '_'));
+    }
+  }
+  std::ranges::sort(api.languages);
+  const auto [first, last] = std::ranges::unique(api.languages);
+  api.languages.erase(first, last);
   api.handles = std::move(handles);
   return api;
 }
