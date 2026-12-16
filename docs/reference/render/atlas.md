@@ -94,8 +94,8 @@ on 16 cores during the runs. See the glyph cache page for the lookup numbers.
     (202,163 px).
   - Page 0, which took most of the glyphs, is 74.12 % dense. That is the density of the
     fuller page for this set. It is not a guaranteed figure for a full page.
-- Allocation (per glyph bitmap, median of 5 runs): `allocate` + `write` 275 ns
-  (range 175 to 466 ns across runs).
+- Allocation (per glyph bitmap, median of 5 runs): `allocate` + `write` 282 ns
+  (range 203 to 305 ns across runs, final series at commit 61aec18).
   Rasterizing dominates the miss path (see the glyph cache page).
 
 ## Tests

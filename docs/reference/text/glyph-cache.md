@@ -74,26 +74,31 @@ report the table.
 ## Measured
 
 Release build, `-O2 -DNDEBUG`, GCC, median of 5 process runs. Each process run takes
-the median of its own 5 timed repeats. The machine load was 15 to 35 on 16 cores.
+the median of its own 5 timed repeats. The figures are from the final series, on
+the code at commit 61aec18, with the machine load at 16 to 20 on 16 cores. Series
+run earlier, under heavier load, are not compared with these numbers.
 
 - Hit, 1,000,000 lookups, median of 5 runs per lookup (desktop table, 2048 px x 4 pages):
-  22.42 ns CPU time, 22.81 ns wall. Mobile (1024 px x 4 pages): 24.47 ns CPU time,
-  25.90 ns wall. Target 25 ns: the desktop preset meets it on both clocks, the mobile
-  preset on CPU time only. In runs 4 and 5 the CPU and wall times diverged (desktop wall
-  up to 46.34 ns, mobile up to 73.64 ns), which points to descheduling under load. The
-  loop uses 426 keys (glyphs 2 to 427 at 16 px, subpixel 0), all hits, and includes the
-  index and the sink.
-- 10,000 hits in one frame, median of 5 runs: 0.2237 ms desktop and 0.2411 ms mobile on
-  CPU time (wall 0.2266 ms and 0.2428 ms). Target 0.25 ms, met with little margin. The
-  heaviest run, taken under load, was 0.2578 ms desktop and 0.2734 ms mobile (CPU time).
+  21.53 ns CPU time, 23.22 ns wall. Mobile (1024 px x 4 pages): 22.52 ns CPU time,
+  23.46 ns wall. Target 25 ns, met on both clocks for both presets. The per-run CPU
+  medians ranged from 21.06 to 24.73 ns (desktop) and 17.53 to 24.41 ns (mobile). The
+  wall times spread wider, up to 28.89 ns on desktop, because the machine was shared.
+  The loop uses 426 keys (glyphs 2 to 427 at 16 px, subpixel 0), all hits, and includes
+  the index and the sink.
+- 10,000 hits in one frame, median of 5 runs: 0.2229 ms desktop and 0.2240 ms mobile on
+  CPU time (wall 0.2254 ms and 0.2292 ms). Target 0.25 ms, met on both presets. The
+  slowest run was 0.2454 ms desktop and 0.2476 ms mobile (CPU time).
 - Miss, every glyph at 12, 14, 16, 24 and 32 px with four buckets (8,560 keys), median of
-  5 runs per miss: rasterize 38,694 ns, allocate and write 275 ns, the whole cache call
-  66,197 ns. Each figure is its own median, so they do not add up exactly. Rasterizing
-  was the largest part in every run.
+  5 runs per miss: rasterize 47,953 ns, allocate and write 282 ns, the whole cache call
+  48,574 ns. Each figure is its own median, so they do not add up exactly. In four of
+  the five runs the rasterize median is within 6 percent of the cache-call median. In
+  run 5 it is higher (78,055 ns against 58,260 ns), which is why the component medians
+  are only indicative. The rasterize figure is higher than in an earlier series that
+  ran under different load, so compare miss costs within one series only.
 - Memory per cache: table 2 MiB (desktop) or 512 KiB (mobile), plus the pages that
   are touched, 4 MiB or 1 MiB each. The whole bench process (all scenarios and the font
-  loaded) had a VmHWM median of 28.91 MiB over 5 runs (range 28.59 to 29.01 MiB) and a
-  VmRSS median of 17.18 MiB at the end of the run. These are process numbers, not the
+  loaded) had a VmHWM median of 28.79 MiB over 5 runs (range 28.70 to 28.98 MiB) and a
+  VmRSS median of 17.13 MiB at the end of the run. These are process numbers, not the
   cache alone.
 - Churn, 1,000 frames, 1,712 keys per frame, with the 112, 120 and 128 px sets
   rotating every frame: 327,006 of 1,712,000 lookups failed with
