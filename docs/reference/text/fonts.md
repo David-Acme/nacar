@@ -189,9 +189,8 @@ owned `Create` or `Copy` result is held by a `unique_ptr` whose deleter calls
 `CFRelease`. Array elements and dictionary values are `Get` results and are not
 released. The file links `CoreFoundation` and `CoreText` (`src/text/fonts/CMakeLists.txt`).
 
-Nothing in this file has been compiled against the SDK on this host. A syntax
-check against minimal stub CoreFoundation and CoreText headers passes. The
-macOS and iOS builds run on the GitHub macOS runners (ADR 0032).
+A syntax check against minimal stub CoreFoundation and CoreText headers passes.
+The macOS and iOS builds run on the GitHub macOS runners (ADR 0032).
 
 - `open()` creates the system UI font once, to check that Core Text answers. It
   no longer enumerates every descriptor. Probe2 on the macOS 15.8.3 runner measured
@@ -214,7 +213,7 @@ macOS and iOS builds run on the GitHub macOS runners (ADR 0032).
   name starts with `.`. Probe2 measured 0 descriptors for `.SF NS` and for
   `.Hiragino Sans GB Interface`, and 378 for `System Font`, whose descriptors name
   the family `.SF NS`. `findFont` on a `.`-prefixed family is `text.no-match`. The
-  test for that is compiled only on macOS and iOS (`NACAR_FONT_PRIVATE_FAMILIES_HIDDEN`,
+  test for that is compiled only on macOS and iOS (`NACAR_FONT_CORE_TEXT`,
   set in `tests/unit/CMakeLists.txt`).
 - `systemUiFont`: `CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, 0.0, nullptr)`,
   then the file of that font. The deprecated `kCTFontSystemFontType` is not used.
@@ -237,13 +236,15 @@ macOS and iOS builds run on the GitHub macOS runners (ADR 0032).
      picks one: the locale against the first language of `CTFontCopySupportedLanguages`,
      then italic, then weight distance from regular. The pick is appended when it is
      not already listed.
-  The list stops at `MAX_FALLBACK_CANDIDATES` (8). Once it is full, later code
-  points are not searched. Before this change every code point was searched and the
-  list was cut afterwards; the early stop is a judgment call.
+  A code point that a listed face already covers is skipped before any Core Text
+  lookup, so a face is listed only when it covers a code point that no earlier
+  listed face covers. The list stops at `MAX_FALLBACK_CANDIDATES` (8). Each face's
+  first supported language and coverage set are cached per (path, face index), so a
+  Core Text font is created once per face.
 - Measured costs (probe2, macOS 15.8.3, descriptor queries only): U+4E00 64
   descriptors in 0.053 s, U+05D0 32 in 0.006 s, U+0627 41 in 0.016 s, U+1F600 1 in
-  0.033 s. The per-candidate `CTFontCreateWithFontDescriptor` and language query
-  were not measured.
+  0.033 s. The per-face font creation is cached (see above); the cached path was not
+  measured.
 
 Sources:
 
@@ -299,7 +300,7 @@ HVF is not drawable either. Probe1 found all PingFang faces hvgl-only. The Conan
 FreeType recipe disables `hvf` for FreeType 2.15 and later (`conanfile.py`,
 lines 98-100 of the Conan export), so FreeType cannot draw them.
 
-Costs on the debug build of this host (`-O0 -g`), each figure a fresh
+Costs, measured on an x86-64 Linux debug build (-O0 -g), each figure a fresh
 `FaceDrawability`, so each includes `FT_Init_FreeType`:
 
 - test font `nacar-test-sans.ttf`, face 0 (428 glyphs, outlines): 0.28 to 0.36 ms over
@@ -373,91 +374,12 @@ value in `addString`, because fontconfig needs a NUL-terminated string and a
 
 Measured by `text-fonts-alloc`, the Linux-only case "an uncached system UI lookup with a
 locale allocates a fixed number of times" (build define `NACAR_LINUX_LOOKUP_ALLOCATION_TEST`):
-one uncached `systemUiFont` call with the locale `ja-JP` makes 4 allocations on the
-debug build on this host, and the test requires at most 4. The counter replaces
+one uncached `systemUiFont` call with the locale `ja-JP` makes 4 allocations on an
+x86-64 Linux debug build (-O0 -g), and the test requires at most 4. The counter replaces
 `operator new`, not `malloc`, so allocations inside libfontconfig are not counted. The
 `addString` copy of `ja-JP` does not allocate: a 5-character string fits the
 small-string buffer, so the 4 do not come from `addString`. A locale longer than 15
 characters would make that copy allocate; this was not measured. The breakdown of the 4 was not traced.
-
-## Test results, font-apple branch
-
-Commits `c075969`, `f3336a4` and `c38f65d`, on this host, gcc debug preset
-(`build/debug`), `CCACHE_DISABLE=1`, `-j 2`:
-
-- Full build, `cmake --build build/debug`: 0 warnings, exit 0.
-- ctest: 2826 of 2827 passed. The one skip is `rust-bindings-drift`, which this
-  branch does not touch.
-- `nacar-test-text-fonts-file-faces` (portable): 58 assertions in 10 test cases.
-  It includes a generated bitmap-only sfnt, because Noto Color Emoji is PNG and
-  this build cannot draw PNG strikes.
-- `nacar-test-text-fonts-system` on Linux: 59 assertions in 5 test cases.
-- clang-tidy, `-p build/debug`, on the changed Linux files (`font-file-faces.cc`,
-  `font-drawable.cc`, `text-fonts-file-faces-test.cc`, `text-fonts-system-test.cc`):
-  exit 0.
-- clang-format `--dry-run --Werror` over `src/text/fonts` and both test files: clean.
-- Six gates (`comments`, `banned`, `layout`, `log-content`, `abi`, `deps`): exit 0.
-- Apple: `fonts-apple.cc` passes a syntax-only check against minimal CoreFoundation
-  and CoreText stub headers, with the project's warning flags. It is not compiled
-  against the SDK, and no Core Text call was run.
-
-Not run in this session: the clang-debug, asan and release presets, MinGW under
-Wine, the Android emulator, and any macOS or iOS build or test. The macOS and iOS
-jobs on the GitHub runners are the first place the Apple code is compiled.
-
-## Test results
-
-Each build below was built in full with zero warnings, then its full ctest was
-run. The tree was commit `5a0c5d1`, which contains the module's changes and the
-fix for the clang-tidy findings of `6306478`.
-
-| Build | Warnings | ctest |
-| --- | --- | --- |
-| gcc debug (`build/debug`) | 0 warnings | 2383 of 2383 passed |
-| clang debug (`build/clang-debug`) | 0 warnings | 2383 of 2383 passed; tidy 0 findings |
-| asan, ASan and UBSan (`build/asan`) | 0 warnings | 2383 of 2383 passed, no LeakSanitizer suppression |
-| release (`build/release-fd`) | 0 warnings | 2383 of 2383 passed |
-| MinGW x86_64 under Wine (`build/mingw-fd`) | 0 warnings | 2173 of 2173 passed; 14 skipped, none font-related |
-| Android x86_64 on emulator-5580 (`build/android-fd`) | 0 warnings | 2101 of 2101 passed; 1 skipped, a CLI FIFO test |
-
-The same tree also passes the eight `nacar-gate` gates (`comments`, `banned`,
-`layout`, `log-content`, `licenses`, `abi`, `deps`, `includes`), the format check
-(466 files clean) and the Apple syntax check for macOS and iOS (no output). The
-Windows tests run under Wine, not on Windows. The Android tests ran on the
-emulator; the Catch2 output of the real-backend tests showed no skip or warning:
-the system UI font (4 assertions), fallback for Hebrew, Arabic, CJK and emoji
-(8), `findFont` with no match (2), `findFont` returns the named family (5), the
-system UI file loads (2), and a repeated system UI query allocates nothing (2).
-
-Not run here: Apple (only the syntax check against the SDK headers, see
-above), the CI jobs in `.github/workflows/ci.yml`, and a run on a physical
-Windows, macOS or iOS device.
-
-Commit `3fdf96d` changed six helpers to take parameter structs (RULES.md,
-"Parameters and dependencies"). After that change the full matrix above was not
-repeated; the text-fonts binaries were re-run instead: the fontconfig, system, alloc,
-ranking and discovery tests on clang-debug, ASan (no LeakSanitizer suppression) and
-release, all passing; the full clang-debug build with 0 warnings; the full tidy target
-with 0 findings; format (466 files clean); the 8 gates, all exit 0. MinGW under Wine
-(a private prefix) ran 45 of 45 selected tests, and Android on emulator-5580 ran 44 of
-44. The selection is every test in the text-fonts binaries built for that platform, by
-name, so a name shared by two binaries counts twice.
-
-Round D re-run, on this commit's tree. Each build of the debug and clang-debug
-presets was cleaned and rebuilt in full. Each text-fonts binary was run on its own,
-with `LSAN_OPTIONS` unset.
-
-| Build | Warnings | Result |
-| --- | --- | --- |
-| gcc debug (`build/debug`) | 0 | five binaries pass: text-fonts 109 assertions, ranking 31, system 59, fontconfig 96, alloc 9 |
-| clang debug (`build/clang-debug`) | 0 | the same five pass; tidy target 0 errors |
-| asan (`build/asan`) | 0 | the same five pass |
-| release (`build/release-fd`) | 0 | the same five pass |
-| MinGW x86_64 under Wine (`build/mingw-fd`), private prefix | 0 | 45 of 45 pass, 0 skipped, with `NACAR_REQUIRE_SYSTEM_FONTS=1` |
-| Android x86_64 on emulator-5580 (`build/android-fd`) | 0 | 44 of 44 pass, 0 skipped, with `NACAR_REQUIRE_SYSTEM_FONTS=1` forwarded by the launcher |
-
-Format: 466 files clean. The eight gates exit 0. The Apple syntax check and the
-Apple tidy run for macOS and iOS exit 0 with no output.
 
 ## System font test gate
 
@@ -521,9 +443,9 @@ fontconfig honours `FONTCONFIG_FILE`: the font count changes from 1003 to 0 with
   APK test. Until then the iterator's ordering approximates the system's fallback
   order.
 - Linux: family aliases (fontconfig `<alias>`) are not followed.
-- Apple: a descriptor for a named instance maps to the face that carries it.
-  `FontFile` has no instance field, so FreeType draws the default instance. Selecting
-  an instance needs a field that is not added here.
+- Variable fonts: a named instance resolves to its face's default instance, because
+  `FontFile` carries no instance. Selecting an instance needs a field that is not
+  added here.
 - Apple: the Core Text backend has not run on a device, a simulator, or a Mac
   in this session. The SDK calls are cited above; the runtime behaviour is open.
   Core Text's fallback ignores the locale argument.
