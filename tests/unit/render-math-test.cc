@@ -131,6 +131,6 @@ TEST_CASE(
     "the deterministic angle keeps its series accuracy at the octant edge")
 {
   const auto edge = std::tan(PI_VALUE / 8.0);
-  CHECK(render::atan2Deterministic(edge, 1.0) ==
-        Catch::Approx(std::atan(edge)).margin(5.0e-12));
+  CHECK(std::fabs(render::atan2Deterministic(edge, 1.0) - std::atan(edge)) <=
+        5.0e-12);
 }

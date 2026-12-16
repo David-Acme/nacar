@@ -829,20 +829,21 @@ TEST_CASE("a hard middle stop shows the stop after it exactly at its offset")
         std::array<std::uint8_t, 4>{0, 255, 0, 255});
 }
 
-TEST_CASE("a clip that ends on a border ring removes the ring beyond it")
+TEST_CASE("a clip edge through a border ring covers that ring pixel by half")
 {
   auto canvas = blankCanvas(32, 32);
   auto list = render::DisplayList{};
   auto rect =
       support::solidRect(render::Box{.x = 4, .y = 4, .width = 16, .height = 16},
-                         opaque(255, 0, 0), clipBox(0, 0, 18, 32));
+                         support::color(0, 0, 0, 0), clipBox(0, 0, 18.5F, 32));
   rect.borderWidth = 2.0F;
   rect.borderColor = opaque(0, 0, 255);
   support::addRect(list, rect);
   REQUIRE(support::paintWhole(list, canvas).has_value());
   CHECK(support::pixelAt(canvas, 5, 10) ==
         std::array<std::uint8_t, 4>{0, 0, 255, 255});
-  CHECK(support::pixelAt(canvas, 18, 10)[3] == 0);
+  CHECK(support::pixelAt(canvas, 18, 10)[3] >= 126);
+  CHECK(support::pixelAt(canvas, 18, 10)[3] <= 130);
 }
 
 TEST_CASE("a clip edge through a pixel centre covers that pixel by half")
@@ -1011,4 +1012,22 @@ TEST_CASE("ordinary rounded corners keep their pixels unchanged")
     hash *= FNV_PRIME;
   }
   CHECK(hash == ORDINARY_CORNERS_HASH);
+}
+
+TEST_CASE("a box corner between pixel centres is antialiased by the Euclidean "
+          "distance to it")
+{
+  auto canvas = blankCanvas(16, 16);
+  auto list = render::DisplayList{};
+  support::addRect(list, support::solidRect(render::Box{.x = 0.75F,
+                                                        .y = 0.75F,
+                                                        .width = 8,
+                                                        .height = 8},
+                                            opaque(255, 0, 0),
+                                            support::everything()));
+  REQUIRE(support::paintWhole(list, canvas).has_value());
+  const auto expected =
+      255.0 * std::clamp(0.5 - std::hypot(0.25, 0.25), 0.0, 1.0);
+  CHECK(std::fabs(static_cast<double>(support::pixelAt(canvas, 0, 0)[3]) -
+                  expected) <= 1.5);
 }
