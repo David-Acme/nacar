@@ -1,0 +1,10 @@
+[[budget]]
+name = "size-no-build"
+spec = "fixture: there is no build/release directory"
+kind = "size"
+target = "nacar-gate"
+path = "tools/gates/nacar-gate"
+unit = "bytes"
+budget = 1000
+margin_percent = 0
+platforms = ["linux"]

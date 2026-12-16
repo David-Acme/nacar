@@ -1,8 +1,11 @@
+#include "gates/perf-gate.hxx"
+#include "gates/size-gate.hxx"
 #include "gates/tree-gate.hxx"
 #include "gates/violation.hxx"
 
 #include <filesystem>
 #include <fmt/base.h>
+#include <nacar/base/error/result.hxx>
 #include <string_view>
 #include <vector>
 
@@ -23,13 +26,29 @@ void printViolation(const Violation& violation)
   fmt::print("{}:{}: {}\n", violation.path, violation.line, violation.message);
 }
 
+int exitCodeOf(const Result<bool>& outcome)
+{
+  if (!outcome) {
+    fmt::print(stderr, "nacar-gate: {}: {}\n",
+               outcome.error().definition->message, outcome.error().detail);
+    return EXIT_USAGE;
+  }
+  return *outcome ? EXIT_CLEAN : EXIT_VIOLATIONS;
+}
+
 int runGate(int argc, char* const* argv)
 {
   if (argc != 3) {
     fmt::print(stderr,
                "usage: nacar-gate <comments|banned|layout|log-content|licenses|"
-               "abi|deps|includes> <root>\n");
+               "abi|deps|includes|size|perf> <root>\n");
     return EXIT_USAGE;
+  }
+  if (std::string_view{argv[1]} == "size") {
+    return exitCodeOf(runSizeGate(std::filesystem::path{argv[2]}));
+  }
+  if (std::string_view{argv[1]} == "perf") {
+    return exitCodeOf(runPerfGate(std::filesystem::path{argv[2]}));
   }
   const auto result = checkTree(argv[1], std::filesystem::path{argv[2]});
   if (!result) {

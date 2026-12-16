@@ -36,7 +36,7 @@ target_compile_definitions(nacar-test-capi PRIVATE
   NACAR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
   NACAR_VERSION_MINOR=${PROJECT_VERSION_MINOR}
   NACAR_VERSION_PATCH=${PROJECT_VERSION_PATCH})
-nacar_unit_test(NAME tools SOURCES tools-source-scanner-test.cc tools-banned-gate-test.cc tools-comments-gate-test.cc tools-layout-gate-test.cc tools-log-content-gate-test.cc tools-licenses-gate-test.cc tools-deps-gate-test.cc tools-file-tree-test.cc tools-tree-gate-test.cc tools-abi-gate-test.cc tools-includes-gate-test.cc ../support/scratch-directory.cc DEPENDS nacar::tools-gates)
+nacar_unit_test(NAME tools SOURCES tools-source-scanner-test.cc tools-banned-gate-test.cc tools-comments-gate-test.cc tools-layout-gate-test.cc tools-log-content-gate-test.cc tools-licenses-gate-test.cc tools-deps-gate-test.cc tools-file-tree-test.cc tools-tree-gate-test.cc tools-abi-gate-test.cc tools-includes-gate-test.cc tools-budget-math-test.cc tools-budget-file-test.cc ../support/scratch-directory.cc DEPENDS nacar::tools-gates)
 target_include_directories(nacar-test-tools PRIVATE ${PROJECT_SOURCE_DIR}/tools ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_unit_test(NAME base-async SOURCES base-async-task-test.cc base-async-propagation-test.cc base-async-affinity-test.cc base-async-scope-test.cc base-async-pool-test.cc base-async-executor-test.cc DEPENDS nacar::base-async Threads::Threads)
 nacar_unit_test(NAME base-time-tzif SOURCES base-time-tzif-test.cc ../support/tz-bytes.cc DEPENDS nacar::base-time)
@@ -255,7 +255,9 @@ target_include_directories(nacar-test-render-atlas-property PRIVATE ${PROJECT_SO
 nacar_unit_test(NAME text SOURCES text-font-face-test.cc text-shape-run-test.cc text-shape-golden-test.cc text-rasterize-glyph-test.cc text-glyph-cache-test.cc DEPENDS nacar::text nacar::base-text nacar::render-atlas Freetype::Freetype)
 target_include_directories(nacar-test-text PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_embed_files(TARGET nacar-test-text NAME textTestFonts FILES ${PROJECT_SOURCE_DIR}/tests/data/fonts/nacar-test-sans.ttf)
-nacar_unit_test(NAME runtime-reactive SOURCES runtime-reactive-builder-test.cc runtime-reactive-graph-test.cc runtime-reactive-bench-test.cc DEPENDS nacar::runtime-reactive)
+nacar_unit_test(NAME runtime-reactive SOURCES runtime-reactive-builder-test.cc runtime-reactive-graph-test.cc runtime-reactive-bench-test.cc ../support/bench-metrics.cc DEPENDS nacar::runtime-reactive)
+target_include_directories(nacar-test-runtime-reactive PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+nacar_benchmark(nacar-test-runtime-reactive ARGUMENTS "[.bench]")
 nacar_unit_test(NAME runtime-reactive-property SOURCES runtime-reactive-property-test.cc ../support/property.cc DEPENDS nacar::runtime-reactive)
 target_include_directories(nacar-test-runtime-reactive-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 if(NACAR_PLATFORM MATCHES "^(linux|windows|macos)$")

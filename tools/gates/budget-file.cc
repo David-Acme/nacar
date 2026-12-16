@@ -1,0 +1,205 @@
+#include "gates/budget-file.hxx"
+
+#include "gates/file-tree.hxx"
+#include "gates/gate-errors.hxx"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <filesystem>
+#include <nacar/base/error/error-definition.hxx>
+#include <nacar/base/error/result.hxx>
+#include <string>
+#include <string_view>
+#include <tl/expected.hpp>
+#include <toml++/toml.hpp>
+#include <vector>
+
+namespace nacar::gates
+{
+namespace
+{
+constexpr auto BUDGET_ARRAY = std::string_view{"budget"};
+constexpr auto SIZE_KIND = std::string_view{"size"};
+constexpr auto METRIC_KIND = std::string_view{"metric"};
+constexpr auto SIZE_UNIT = std::string_view{"bytes"};
+constexpr auto KNOWN_PLATFORMS =
+    std::array<std::string_view, 3>{"linux", "windows", "macos"};
+
+tl::unexpected<Error> invalid(std::size_t index, std::string_view key,
+                              std::string_view problem)
+{
+  return fail(gate_errors::BUDGET_FILE_INVALID,
+              "budget " + std::to_string(index + 1U) + ": " + std::string{key} +
+                  " " + std::string{problem});
+}
+
+Result<std::string> textField(const toml::table& entry, std::size_t index,
+                              std::string_view key)
+{
+  const auto* node = entry.get(key);
+  const auto* text = node == nullptr ? nullptr : node->as_string();
+  if (text == nullptr || text->get().empty()) {
+    return invalid(index, key, "must be a non-empty string");
+  }
+  return text->get();
+}
+
+Result<double> numberField(const toml::table& entry, std::size_t index,
+                           std::string_view key)
+{
+  const auto* node = entry.get(key);
+  if (node == nullptr) {
+    return invalid(index, key, "is missing");
+  }
+  auto value = 0.0;
+  if (const auto* integer = node->as_integer(); integer != nullptr) {
+    value = static_cast<double>(integer->get());
+  }
+  else if (const auto* floating = node->as_floating_point();
+           floating != nullptr) {
+    value = floating->get();
+  }
+  else {
+    return invalid(index, key, "must be a number");
+  }
+  if (value < 0.0) {
+    return invalid(index, key, "must not be negative");
+  }
+  return value;
+}
+
+Result<std::vector<std::string>> platformsField(const toml::table& entry,
+                                                std::size_t index)
+{
+  const auto* node = entry.get("platforms");
+  const auto* array = node == nullptr ? nullptr : node->as_array();
+  if (array == nullptr || array->empty()) {
+    return invalid(index, "platforms", "must be a non-empty array");
+  }
+  auto platforms = std::vector<std::string>{};
+  for (const auto& element : *array) {
+    const auto* text = element.as_string();
+    if (text == nullptr ||
+        std::ranges::find(KNOWN_PLATFORMS, std::string_view{text->get()}) ==
+            KNOWN_PLATFORMS.end()) {
+      return invalid(index, "platforms", "names an unknown platform");
+    }
+    platforms.push_back(text->get());
+  }
+  return platforms;
+}
+
+Result<Budget> parseEntry(const toml::table& entry, std::size_t index)
+{
+  auto budget = Budget{};
+  auto name = textField(entry, index, "name");
+  if (!name) {
+    return tl::unexpected<Error>{name.error()};
+  }
+  budget.name = *name;
+  auto spec = textField(entry, index, "spec");
+  if (!spec) {
+    return tl::unexpected<Error>{spec.error()};
+  }
+  budget.spec = *spec;
+  auto kind = textField(entry, index, "kind");
+  if (!kind) {
+    return tl::unexpected<Error>{kind.error()};
+  }
+  auto target = textField(entry, index, "target");
+  if (!target) {
+    return tl::unexpected<Error>{target.error()};
+  }
+  budget.target = *target;
+  auto unit = textField(entry, index, "unit");
+  if (!unit) {
+    return tl::unexpected<Error>{unit.error()};
+  }
+  budget.unit = *unit;
+  if (*kind == SIZE_KIND) {
+    budget.kind = BudgetKind::size;
+    auto path = textField(entry, index, "path");
+    if (!path) {
+      return tl::unexpected<Error>{path.error()};
+    }
+    budget.path = *path;
+    if (budget.unit != SIZE_UNIT) {
+      return invalid(index, "unit", "must be \"bytes\" for a size budget");
+    }
+  }
+  else if (*kind == METRIC_KIND) {
+    budget.kind = BudgetKind::metric;
+    auto metric = textField(entry, index, "metric");
+    if (!metric) {
+      return tl::unexpected<Error>{metric.error()};
+    }
+    budget.metric = *metric;
+  }
+  else {
+    return invalid(index, "kind", R"(must be "size" or "metric")");
+  }
+  auto budgetValue = numberField(entry, index, "budget");
+  if (!budgetValue) {
+    return tl::unexpected<Error>{budgetValue.error()};
+  }
+  budget.budget = *budgetValue;
+  auto margin = numberField(entry, index, "margin_percent");
+  if (!margin) {
+    return tl::unexpected<Error>{margin.error()};
+  }
+  budget.marginPercent = *margin;
+  auto platforms = platformsField(entry, index);
+  if (!platforms) {
+    return tl::unexpected<Error>{platforms.error()};
+  }
+  budget.platforms = *platforms;
+  return budget;
+}
+}
+
+bool appliesToPlatform(const Budget& budget, std::string_view platform)
+{
+  return std::ranges::find(budget.platforms, platform) !=
+         budget.platforms.end();
+}
+
+Result<std::vector<Budget>> readBudgets(const std::filesystem::path& file)
+{
+  const auto text = readFile(file);
+  if (!text) {
+    return tl::unexpected<Error>{text.error()};
+  }
+  auto parsed = toml::parse(*text, file.string());
+  if (parsed.failed()) {
+    return fail(gate_errors::BUDGET_FILE_INVALID,
+                std::string{parsed.error().description()});
+  }
+  const auto* node = parsed.table().get(BUDGET_ARRAY);
+  const auto* entries = node == nullptr ? nullptr : node->as_array();
+  if (entries == nullptr || entries->empty()) {
+    return fail(gate_errors::BUDGET_FILE_INVALID,
+                "no [[budget]] entries in " + file.string());
+  }
+  auto budgets = std::vector<Budget>{};
+  for (const auto& element : *entries) {
+    const auto* entry = element.as_table();
+    if (entry == nullptr) {
+      return fail(gate_errors::BUDGET_FILE_INVALID,
+                  "every [[budget]] entry must be a table");
+    }
+    auto budget = parseEntry(*entry, budgets.size());
+    if (!budget) {
+      return tl::unexpected<Error>{budget.error()};
+    }
+    if (std::ranges::any_of(budgets, [&budget](const Budget& other) {
+          return other.name == budget->name;
+        })) {
+      return fail(gate_errors::BUDGET_FILE_INVALID,
+                  "duplicate budget name " + budget->name);
+    }
+    budgets.push_back(*budget);
+  }
+  return budgets;
+}
+}

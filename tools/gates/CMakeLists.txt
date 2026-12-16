@@ -1,5 +1,10 @@
-nacar_module(NAME tools-gates SOURCES source-scanner.cc source-files.cc comments-gate.cc banned-gate.cc layout-gate.cc log-content-gate.cc licenses-gate.cc abi-gate.cc deps-gate.cc includes-gate.cc file-tree.cc tree-gate.cc DEPENDS nacar::base-error fmt::fmt)
+nacar_find_conan_package(tomlplusplus)
+nacar_platform_source(NACAR_PROCESS_SOURCE process)
+
+nacar_module(NAME tools-gates SOURCES source-scanner.cc source-files.cc comments-gate.cc banned-gate.cc layout-gate.cc log-content-gate.cc licenses-gate.cc abi-gate.cc deps-gate.cc includes-gate.cc file-tree.cc tree-gate.cc budget-file.cc budget-math.cc size-gate.cc perf-gate.cc measurement-environment.cc ${NACAR_PROCESS_SOURCE} DEPENDS nacar::base-error fmt::fmt tomlplusplus::tomlplusplus)
 target_include_directories(nacar_tools_gates PUBLIC ${PROJECT_SOURCE_DIR}/tools)
+target_compile_definitions(nacar_tools_gates PRIVATE TOML_EXCEPTIONS=0)
+target_compile_options(nacar_tools_gates PRIVATE -UNDEBUG "-DTOML_ASSERT(expr)=((void)0)")
 
 add_executable(nacar-gate main.cc)
 target_link_libraries(nacar-gate PRIVATE nacar::tools-gates)
