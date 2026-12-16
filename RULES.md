@@ -199,6 +199,11 @@ Time uses `nacar::base` (`include/nacar/base/time/`):
   builds `nacar-probe-<name>`, and `cmake/nacar-check-probe.cmake` runs one
   scenario and accepts only the expected outcome (an abort, or identical stdout
   and stderr). A probe that cannot start, exits 0 or exits 1 fails.
+- Allocation tests (`tests/alloc/`) count `operator new` calls. They are not built
+  where that count does not measure nacar: under ThreadSanitizer, whose runtime
+  defines `operator new`, and with the MSVC STL at `_ITERATOR_DEBUG_LEVEL` other
+  than 0, where every container construction allocates a `_Container_proxy`. They
+  run in every other configuration, MSVC release included.
 
 ## Hardening
 

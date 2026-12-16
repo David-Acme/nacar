@@ -1,4 +1,18 @@
-if(NOT NACAR_SANITIZE STREQUAL "thread")
+include(CheckCXXSourceCompiles)
+set(CMAKE_TRY_COMPILE_CONFIGURATION "${CMAKE_BUILD_TYPE}")
+check_cxx_source_compiles("
+#include <vector>
+#if defined(_MSVC_STL_VERSION) && (!defined(_ITERATOR_DEBUG_LEVEL) || _ITERATOR_DEBUG_LEVEL != 0)
+#error container proxies
+#endif
+int main() { return 0; }
+" NACAR_STL_WITHOUT_CONTAINER_PROXIES)
+
+if(NACAR_SANITIZE STREQUAL "thread")
+  message(STATUS "The allocation tests are skipped under ThreadSanitizer: its runtime defines operator new and delete, which the counter also defines")
+elseif(NOT NACAR_STL_WITHOUT_CONTAINER_PROXIES)
+  message(STATUS "The allocation tests are skipped with the MSVC STL at _ITERATOR_DEBUG_LEVEL other than 0: every container construction allocates a _Container_proxy, so the counter does not measure nacar")
+else()
   add_library(nacar-test-allocation-counter STATIC allocation-counter.cc)
   target_include_directories(nacar-test-allocation-counter PUBLIC ${PROJECT_SOURCE_DIR}/tests/support)
   nacar_apply_platform(nacar-test-allocation-counter)
@@ -13,6 +27,4 @@ if(NOT NACAR_SANITIZE STREQUAL "thread")
   nacar_unit_test(NAME scene-alloc SOURCES scene-alloc-test.cc DEPENDS nacar::scene nacar-test-allocation-counter)
   nacar_unit_test(NAME layout-alloc SOURCES layout-alloc-test.cc DEPENDS nacar::layout nacar-test-allocation-counter)
   nacar_unit_test(NAME frame-alloc SOURCES frame-alloc-test.cc ../support/render-canvas.cc DEPENDS nacar::frame nacar::scene nacar::render nacar-test-allocation-counter)
-else()
-  message(STATUS "The allocation tests are skipped under ThreadSanitizer: its runtime defines operator new and delete, which the counter also defines")
 endif()

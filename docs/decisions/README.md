@@ -41,6 +41,7 @@ maps each Appendix C number to the record that covers it.
 | [0029](0029-plugins-by-flag.md) | Plugins selected by flag, registration generated, manifests merged | Accepted, 2026-12-15 (owner) | proposal §2.1, §17, §22, §23, §24.1, §24.3, §27; Appendix C 0021 |
 | [0030](0030-sqlite-plugin.md) | The `sqlite` plugin: one writer, readers, and `watch` | Accepted, 2026-12-15 (owner) | proposal §7.1, §7.2, §7.5, §17.3 to §17.5, §19.1, §23, Appendix A; Appendix C 0022 |
 | [0031](0031-recommended-solution-not-the-quick-route.md) | The recommended solution, never the quick route | Accepted, 2026-12-16 (owner) | owner decision; no proposal section |
+| [0032](0032-apple-testing-without-a-mac.md) | Testing macOS and iOS without a Mac | Accepted, 2026-12-16 (owner request) | proposal §18, §22; follows ADR 0004 |
 
 ## Appendix C of the proposal, mapped to the records
 
