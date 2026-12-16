@@ -1,0 +1,352 @@
+#include "scratch-directory.hxx"
+#include "text/font-face.hxx"
+#include "text/fonts/font-drawable.hxx"
+#include "text/fonts/font-file-faces.hxx"
+#include "text/fonts/fonts-errors.hxx"
+#include "textFileFaceFonts.hxx"
+
+#include <algorithm>
+#include <array>
+#include <catch2/catch_test_macros.hpp>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <freetype/freetype.h>
+#include <freetype/ftsnames.h>
+#include <freetype/fttypes.h>
+#include <freetype/ttnameid.h>
+#include <nacar/base/error/error-definition.hxx>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace
+{
+using nacar::is;
+using nacar::test_support::ScratchDirectory;
+using nacar::test_support::writeFile;
+using nacar::text::FontFace;
+using nacar::text::fonts::FaceDrawability;
+using nacar::text::fonts::FontFileFace;
+using nacar::text::fonts::readFontFileFaces;
+namespace text_errors = nacar::text_errors;
+
+using Bytes = std::vector<std::byte>;
+
+constexpr auto SFNT_HEADER_BYTES = std::size_t{12};
+constexpr auto TABLE_RECORD_BYTES = std::size_t{16};
+constexpr auto TABLE_COUNT_OFFSET = std::size_t{4};
+constexpr auto RECORD_OFFSET_FIELD = std::size_t{8};
+constexpr auto RECORD_LENGTH_FIELD = std::size_t{12};
+constexpr auto COLLECTION_HEADER_BYTES = std::size_t{12};
+constexpr auto COLLECTION_OFFSET_BYTES = std::size_t{4};
+constexpr auto FACE_ALIGNMENT = std::size_t{4};
+constexpr auto NAME_ID_POSTSCRIPT = std::uint16_t{6};
+constexpr auto SHORT_PREFIX_BYTES = std::size_t{64};
+
+std::uint32_t readBigEndian(const Bytes& bytes, std::size_t at,
+                            std::size_t width)
+{
+  auto value = std::uint32_t{0};
+  for (auto index = std::size_t{0}; index < width; ++index) {
+    value =
+        (value << 8U) | std::to_integer<std::uint32_t>(bytes.at(at + index));
+  }
+  return value;
+}
+
+void writeBigEndian(Bytes& bytes, std::size_t at, std::size_t width,
+                    std::uint32_t value)
+{
+  for (auto index = std::size_t{0}; index < width; ++index) {
+    const auto shift = static_cast<unsigned int>(8U * (width - 1U - index));
+    bytes.at(at + index) = static_cast<std::byte>((value >> shift) & 0xFFU);
+  }
+}
+
+std::string textOf(const Bytes& bytes)
+{
+  auto text = std::string{};
+  text.reserve(bytes.size());
+  for (const auto byte : bytes) {
+    text.push_back(static_cast<char>(std::to_integer<unsigned char>(byte)));
+  }
+  return text;
+}
+
+Bytes testFontBytes()
+{
+  for (const auto& file : nacar::test::textFileFaceFonts()) {
+    if (file.name == "nacar-test-sans.ttf") {
+      const auto bytes = std::as_bytes(file.bytes);
+      return Bytes{bytes.begin(), bytes.end()};
+    }
+  }
+  return {};
+}
+
+std::size_t recordOf(const Bytes& sfnt, std::string_view tag)
+{
+  const auto tables = readBigEndian(sfnt, TABLE_COUNT_OFFSET, 2);
+  for (auto table = std::size_t{0}; table < tables; ++table) {
+    const auto at = SFNT_HEADER_BYTES + table * TABLE_RECORD_BYTES;
+    if (textOf(Bytes{sfnt.begin() + static_cast<std::ptrdiff_t>(at),
+                     sfnt.begin() + static_cast<std::ptrdiff_t>(at + 4)}) ==
+        tag) {
+      return at;
+    }
+  }
+  return std::string::npos;
+}
+
+Bytes withRenamedTable(Bytes sfnt, std::string_view from, std::string_view to)
+{
+  const auto at = recordOf(sfnt, from);
+  REQUIRE(at != std::string::npos);
+  for (auto index = std::size_t{0}; index < 4; ++index) {
+    sfnt.at(at + index) = static_cast<std::byte>(to[index]);
+  }
+  return sfnt;
+}
+
+Bytes withRenamedPostScriptName(Bytes sfnt, const std::string& from,
+                                const std::string& to)
+{
+  REQUIRE(from.size() == to.size());
+  auto replaced = std::size_t{0};
+  const auto replaceAll = [&sfnt, &replaced](const Bytes& pattern,
+                                             const Bytes& value) {
+    for (auto at = std::size_t{0}; at + pattern.size() <= sfnt.size(); ++at) {
+      if (std::ranges::equal(pattern,
+                             std::span{sfnt}.subspan(at, pattern.size()))) {
+        std::ranges::copy(value,
+                          sfnt.begin() + static_cast<std::ptrdiff_t>(at));
+        ++replaced;
+      }
+    }
+  };
+  auto ascii = Bytes{};
+  auto asciiRenamed = Bytes{};
+  auto utf16 = Bytes{};
+  auto utf16Renamed = Bytes{};
+  for (auto index = std::size_t{0}; index < from.size(); ++index) {
+    ascii.push_back(static_cast<std::byte>(from[index]));
+    asciiRenamed.push_back(static_cast<std::byte>(to[index]));
+    utf16.push_back(std::byte{0});
+    utf16.push_back(static_cast<std::byte>(from[index]));
+    utf16Renamed.push_back(std::byte{0});
+    utf16Renamed.push_back(static_cast<std::byte>(to[index]));
+  }
+  replaceAll(utf16, utf16Renamed);
+  replaceAll(ascii, asciiRenamed);
+  REQUIRE(replaced > 0);
+  return sfnt;
+}
+
+Bytes collectionOf(const std::vector<Bytes>& faces)
+{
+  auto collection =
+      Bytes(COLLECTION_HEADER_BYTES + COLLECTION_OFFSET_BYTES * faces.size(),
+            std::byte{0});
+  const auto tag = std::array<std::byte, 4>{std::byte{'t'}, std::byte{'t'},
+                                            std::byte{'c'}, std::byte{'f'}};
+  std::ranges::copy(tag, collection.begin());
+  writeBigEndian(collection, 4, 4, 0x00010000U);
+  writeBigEndian(collection, 8, 4, static_cast<std::uint32_t>(faces.size()));
+  for (auto index = std::size_t{0}; index < faces.size(); ++index) {
+    const auto base = collection.size();
+    writeBigEndian(collection,
+                   COLLECTION_HEADER_BYTES + COLLECTION_OFFSET_BYTES * index, 4,
+                   static_cast<std::uint32_t>(base));
+    auto copy = faces[index];
+    const auto tables = readBigEndian(copy, TABLE_COUNT_OFFSET, 2);
+    for (auto table = std::size_t{0}; table < tables; ++table) {
+      const auto at = SFNT_HEADER_BYTES + table * TABLE_RECORD_BYTES;
+      const auto offset = readBigEndian(copy, at + RECORD_OFFSET_FIELD, 4);
+      writeBigEndian(copy, at + RECORD_OFFSET_FIELD, 4,
+                     offset + static_cast<std::uint32_t>(base));
+    }
+    collection.insert(collection.end(), copy.begin(), copy.end());
+    while (collection.size() % FACE_ALIGNMENT != 0) {
+      collection.push_back(std::byte{0});
+    }
+  }
+  return collection;
+}
+
+std::string freeTypePostScriptName(const std::filesystem::path& file)
+{
+  auto library = FT_Library{nullptr};
+  REQUIRE(FT_Init_FreeType(&library) == 0);
+  auto face = FT_Face{nullptr};
+  REQUIRE(FT_New_Face(library, file.string().c_str(), 0, &face) == 0);
+  auto name = std::string{};
+  const auto count = FT_Get_Sfnt_Name_Count(face);
+  for (auto index = FT_UInt{0}; index < count && name.empty(); ++index) {
+    auto entry = FT_SfntName{};
+    REQUIRE(FT_Get_Sfnt_Name(face, index, &entry) == 0);
+    if (entry.name_id != NAME_ID_POSTSCRIPT || entry.string == nullptr) {
+      continue;
+    }
+    const auto unit = entry.platform_id == TT_PLATFORM_MICROSOFT ? 2U : 1U;
+    for (auto at = FT_UInt{0}; at + unit <= entry.string_len; at += unit) {
+      name.push_back(static_cast<char>(entry.string[at + unit - 1]));
+    }
+  }
+  FT_Done_Face(face);
+  FT_Done_FreeType(library);
+  REQUIRE(!name.empty());
+  return name;
+}
+
+std::vector<FontFileFace> facesOfFile(const std::filesystem::path& file)
+{
+  const auto faces = readFontFileFaces(file.string());
+  REQUIRE(faces.has_value());
+  return *faces;
+}
+
+void requireNamesExactly(const std::vector<FontFileFace>& faces,
+                         std::size_t index, const std::string& name)
+{
+  REQUIRE(index < faces.size());
+  CHECK(faces[index].postScriptNames == std::vector<std::string>{name});
+}
+}
+
+TEST_CASE("the name ID 6 that the reader lists matches FreeType's name")
+{
+  auto scratch = ScratchDirectory{};
+  const auto file = scratch.path() / "single.ttf";
+  writeFile(file, textOf(testFontBytes()));
+  const auto faces = facesOfFile(file);
+  REQUIRE(faces.size() == 1);
+  requireNamesExactly(faces, 0, freeTypePostScriptName(file));
+}
+
+TEST_CASE("the test font file is drawable and a face past its last is not")
+{
+  auto scratch = ScratchDirectory{};
+  const auto file = scratch.path() / "single.ttf";
+  writeFile(file, textOf(testFontBytes()));
+  auto drawability = FaceDrawability{};
+  const auto first = drawability.drawable(file.string(), 0);
+  REQUIRE(first.has_value());
+  CHECK(*first);
+  const auto past = drawability.drawable(file.string(), 1);
+  REQUIRE(past.has_value());
+  CHECK_FALSE(*past);
+}
+
+TEST_CASE("each face of a collection lists its own name and index")
+{
+  const auto font = testFontBytes();
+  auto scratch = ScratchDirectory{};
+  const auto single = scratch.path() / "single.ttf";
+  writeFile(single, textOf(font));
+  const auto psName = freeTypePostScriptName(single);
+  const auto renamed = std::string{"Zoo"} + psName.substr(3);
+  REQUIRE(renamed.size() == psName.size());
+  const auto file = scratch.path() / "collection.ttc";
+  writeFile(file, textOf(collectionOf({
+                      font,
+                      withRenamedPostScriptName(font, psName, renamed),
+                      font,
+                  })));
+  const auto faces = facesOfFile(file);
+  REQUIRE(faces.size() == 3);
+  requireNamesExactly(faces, 0, psName);
+  requireNamesExactly(faces, 1, renamed);
+  requireNamesExactly(faces, 2, psName);
+}
+
+TEST_CASE("a face whose glyf table is renamed is not drawable")
+{
+  const auto font = testFontBytes();
+  auto scratch = ScratchDirectory{};
+  const auto file = scratch.path() / "collection.ttc";
+  writeFile(file, textOf(collectionOf({
+                      font,
+                      withRenamedTable(font, "glyf", "gxyf"),
+                  })));
+  auto drawability = FaceDrawability{};
+  const auto intact = drawability.drawable(file.string(), 0);
+  REQUIRE(intact.has_value());
+  CHECK(*intact);
+  const auto renamed = drawability.drawable(file.string(), 1);
+  REQUIRE(renamed.has_value());
+  CHECK_FALSE(*renamed);
+}
+
+TEST_CASE("an empty file is an error")
+{
+  auto scratch = ScratchDirectory{};
+  const auto file = scratch.path() / "empty.ttf";
+  writeFile(file, std::string_view{});
+  const auto faces = readFontFileFaces(file.string());
+  REQUIRE_FALSE(faces.has_value());
+  CHECK(is(faces.error(), text_errors::NO_FACES));
+}
+
+TEST_CASE("a file cut short of its table directory is an error")
+{
+  auto scratch = ScratchDirectory{};
+  const auto file = scratch.path() / "short.ttf";
+  const auto font = testFontBytes();
+  writeFile(file, textOf(Bytes{font.begin(),
+                               font.begin() + static_cast<std::ptrdiff_t>(
+                                                  SHORT_PREFIX_BYTES)}));
+  const auto faces = readFontFileFaces(file.string());
+  REQUIRE_FALSE(faces.has_value());
+  CHECK(is(faces.error(), text_errors::NO_FACES));
+}
+
+TEST_CASE("a file that is not a font is an error")
+{
+  auto scratch = ScratchDirectory{};
+  const auto file = scratch.path() / "text.ttf";
+  writeFile(file, std::string_view{"not a font, just some plain text"});
+  const auto faces = readFontFileFaces(file.string());
+  REQUIRE_FALSE(faces.has_value());
+  CHECK(is(faces.error(), text_errors::NO_FACES));
+}
+
+TEST_CASE("a file that does not exist is unreadable")
+{
+  auto scratch = ScratchDirectory{};
+  const auto file = scratch.path() / "missing.ttf";
+  const auto faces = readFontFileFaces(file.string());
+  REQUIRE_FALSE(faces.has_value());
+  CHECK(is(faces.error(), text_errors::FILE_UNREADABLE));
+}
+
+TEST_CASE("a font cut inside its last table is drawable exactly when FontFace "
+          "loads it")
+{
+  const auto font = testFontBytes();
+  auto lastEnd = std::size_t{0};
+  auto lastAt = std::size_t{0};
+  const auto tables = readBigEndian(font, TABLE_COUNT_OFFSET, 2);
+  for (auto table = std::size_t{0}; table < tables; ++table) {
+    const auto at = SFNT_HEADER_BYTES + table * TABLE_RECORD_BYTES;
+    const auto end = readBigEndian(font, at + RECORD_OFFSET_FIELD, 4) +
+                     readBigEndian(font, at + RECORD_LENGTH_FIELD, 4);
+    if (end > lastEnd) {
+      lastEnd = end;
+      lastAt = at;
+    }
+  }
+  const auto cut = readBigEndian(font, lastAt + RECORD_OFFSET_FIELD, 4) +
+                   readBigEndian(font, lastAt + RECORD_LENGTH_FIELD, 4) / 2;
+  auto truncated = font;
+  truncated.resize(cut);
+  auto scratch = ScratchDirectory{};
+  const auto file = scratch.path() / "truncated.ttf";
+  writeFile(file, textOf(truncated));
+  auto drawability = FaceDrawability{};
+  const auto drawable = drawability.drawable(file.string(), 0);
+  REQUIRE(drawable.has_value());
+  const auto face = FontFace::load(truncated, 0);
+  CHECK(*drawable == face.has_value());
+}
