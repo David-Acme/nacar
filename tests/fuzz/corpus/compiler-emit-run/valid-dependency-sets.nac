@@ -1,0 +1,6 @@
+export component Sums {
+    in property padding: length = 4dp
+    property extra: length = padding + 1dp
+    width: height + height + padding
+    height: extra + padding
+}

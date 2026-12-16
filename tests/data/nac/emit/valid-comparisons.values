@@ -1,0 +1,39 @@
+outcome program
+slots 13
+bindings 6
+before
+s0 length 0
+s1 length 0
+s2 length 0
+s3 length 0
+s4 length 0
+s5 length 0
+s6 bool false
+s7 bool true
+s8 bool true
+s9 bool false
+s10 bool false
+s11 bool false
+s12 bool false
+after
+write s0 length 2000000
+write s1 length 4000000
+write s2 length 6000000
+write s3 length 8000000
+write s4 length 10000000
+write s5 length 12000000
+write s6 bool true
+changed 0 1 2 3 4 5 6 7 10 12
+s0 length 2000000
+s1 length 4000000
+s2 length 6000000
+s3 length 8000000
+s4 length 10000000
+s5 length 12000000
+s6 bool true
+s7 bool false
+s8 bool true
+s9 bool false
+s10 bool true
+s11 bool false
+s12 bool true

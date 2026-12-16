@@ -1,0 +1,6 @@
+export component Gate {
+    callback notify(value: bool)
+    Toggle {
+        onToggled: notify(checked, checked)
+    }
+}

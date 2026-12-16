@@ -1,0 +1,6 @@
+export component Radius {
+    in property gap: length = 3dp
+    Rect {
+        radius: gap
+    }
+}

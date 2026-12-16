@@ -1,0 +1,564 @@
+#include "compiler/check/check.hxx"
+#include "compiler/emit/emit.hxx"
+#include "compiler/syntax/parser.hxx"
+#include "runtime/vm/program.hxx"
+
+#include <algorithm>
+#include <catch2/catch_message.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <cstddef>
+#include <nacar/base/error/result.hxx>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace
+{
+using nacar::Result;
+using nacar::vm::Instruction;
+using nacar::vm::Opcode;
+using nacar::vm::Program;
+using nacar::vm::ValueType;
+
+Result<Program> emitText(std::string_view source)
+{
+  const auto parsed = nacar::syntax::parse(source);
+  REQUIRE(parsed.has_value());
+  const auto checked = nacar::check::check(*parsed);
+  REQUIRE(checked.has_value());
+  return nacar::emit::emitProgram(*parsed, *checked);
+}
+
+std::string instructionText(const Program& program, const Instruction& item)
+{
+  switch (item.opcode) {
+    case Opcode::pushConstant: {
+      const auto& constant = program.constants[item.operand];
+      const auto value = constant.type == ValueType::string
+                             ? "\"" + constant.text + "\""
+                             : std::to_string(constant.number);
+      return "push " + std::string{nacar::vm::nameOf(constant.type)} + " " +
+             value;
+    }
+    case Opcode::load:
+      return "load s" + std::to_string(item.operand);
+    case Opcode::jump:
+    case Opcode::jumpIfFalse:
+      return std::string{nacar::vm::mnemonicOf(item.opcode)} + " @" +
+             std::to_string(item.operand / 8);
+    default:
+      return std::string{nacar::vm::mnemonicOf(item.opcode)} + "." +
+             std::string{nacar::vm::nameOf(item.type)};
+  }
+}
+
+std::string listing(const Program& program)
+{
+  auto text = std::string{};
+  for (auto index = std::size_t{0}; index < program.bindings.size(); ++index) {
+    const auto& binding = program.bindings[index];
+    text += "b" + std::to_string(index) + " s" +
+            std::to_string(binding.target) + ":";
+    for (auto code = binding.codeBegin;
+         code < binding.codeBegin + binding.codeCount; ++code) {
+      text += " [" + instructionText(program, program.code[code]) + "]";
+    }
+    text += '\n';
+  }
+  return text;
+}
+
+std::string errorCode(const Result<Program>& emitted)
+{
+  REQUIRE_FALSE(emitted.has_value());
+  return std::string{emitted.error().definition->code};
+}
+}
+
+TEST_CASE("a plain assignment lowers to one typed push and a store to its slot",
+          "[compiler-emit][lowering]")
+{
+  const auto emitted = emitText(R"(export component Card {
+    width: 10dp
+    height: 4dp
+}
+)");
+  REQUIRE(emitted.has_value());
+  CHECK(listing(*emitted) == "b0 s2: [push length 10000000]\n"
+                             "b1 s3: [push length 4000000]\n");
+  CHECK(emitted->slotTypes.size() == 5);
+  CHECK(emitted->groups.size() == 5);
+}
+
+TEST_CASE("a zero literal takes the unit of the slot it is stored in",
+          "[compiler-emit][lowering]")
+{
+  const auto emitted = emitText(R"(export component Zero {
+    width: 0
+    animate width with 1s
+    property delay: duration = 0
+}
+)");
+  REQUIRE(emitted.has_value());
+  CHECK(listing(*emitted) == "b0 s2: [push length 0]\n"
+                             "b1 s5: [push duration 0]\n");
+}
+
+TEST_CASE("the operators of the checker table lower to typed opcodes",
+          "[compiler-emit][lowering]")
+{
+  const auto emitted = emitText(R"(export component Ops {
+    in property wide: length
+    in property flag: bool
+    width: wide + 2dp
+    height: -wide * 0
+    property label: string = "a" + "b"
+    property known: bool = flag == true
+    property small: bool = wide < 3dp
+}
+)");
+  REQUIRE(emitted.has_value());
+  CHECK(listing(*emitted) ==
+        "b0 s2: [load s5] [push length 2000000] [add.length]\n"
+        "b1 s3: [load s5] [neg.length] [push length 0] [mul.length]\n"
+        "b2 s7: [push string \"a\"] [push string \"b\"] [concat.string]\n"
+        "b3 s8: [load s6] [push bool 1] [eq.bool]\n"
+        "b4 s9: [load s5] [push length 3000000] [lt.length]\n");
+}
+
+TEST_CASE("a conditional and a when block lower to a forward jump pair",
+          "[compiler-emit][lowering]")
+{
+  const auto emitted = emitText(R"(export component Gate {
+    in property enabled: bool
+    width: enabled ? 1dp : 0
+    when !enabled {
+        inset: 2dp
+    }
+}
+)");
+  REQUIRE(emitted.has_value());
+  CHECK(listing(*emitted) ==
+        "b0 s2: [load s5] [jumpfalse @4] [push length 1000000] [jump @5] "
+        "[push length 0]\n"
+        "b1 s4: [load s5] [not.bool] [jumpfalse @10] [push length 2000000] "
+        "[jump @11] [push length 0]\n");
+}
+
+TEST_CASE("equal constants share one pool entry", "[compiler-emit][lowering]")
+{
+  const auto emitted = emitText(R"(export component Shared {
+    width: 1dp
+    height: 1dp
+    inset: 1dp
+}
+)");
+  REQUIRE(emitted.has_value());
+  CHECK(emitted->constants.size() == 1);
+  CHECK(emitted->bindings.size() == 3);
+}
+
+TEST_CASE("a handler binding is refused until calls are built",
+          "[compiler-emit][errors]")
+{
+  const auto emitted = emitText(R"(export component Button {
+    callback pressed()
+    Toggle {
+        onToggled: root.pressed()
+    }
+}
+)");
+  CHECK(errorCode(emitted) == "emit.handler-binding");
+}
+
+TEST_CASE("a read of an imported value is refused as an opaque read",
+          "[compiler-emit][errors]")
+{
+  const auto emitted = emitText(R"(import nacar.ui { gap }
+export component Card {
+    width: gap
+}
+)");
+  CHECK(errorCode(emitted) == "emit.opaque-read");
+}
+
+TEST_CASE("a write to an imported element is refused",
+          "[compiler-emit][errors]")
+{
+  const auto emitted = emitText(R"(import nacar.ui { Chart }
+export component Card {
+    Chart {
+        width: 1dp
+    }
+}
+)");
+  CHECK(errorCode(emitted) == "emit.opaque-write");
+}
+
+TEST_CASE("a property of an unsupported type is refused",
+          "[compiler-emit][errors]")
+{
+  const auto emitted = emitText(R"(export component Clock {
+    property clock: instant
+}
+)");
+  CHECK(errorCode(emitted) == "emit.unsupported-type");
+}
+
+TEST_CASE("a source with checker errors is refused before lowering",
+          "[compiler-emit][errors]")
+{
+  const auto emitted = emitText(R"(export component Bad {
+    width: 1
+}
+)");
+  CHECK(errorCode(emitted) == "emit.checker-errors");
+}
+
+TEST_CASE("two initializers that bind one storage group are refused",
+          "[compiler-emit][errors]")
+{
+  const auto emitted = emitText(R"(export component Both {
+    property a: bool = true
+    property b: bool = false
+    a <=> b
+}
+)");
+  CHECK(errorCode(emitted) == "emit.duplicate-writer");
+}
+
+TEST_CASE("an initializer superseded by an assignment is not lowered",
+          "[compiler-emit][lowering]")
+{
+  const auto emitted = emitText(R"(export component Override {
+    property a: length = 1dp
+    a: 2dp
+}
+)");
+  REQUIRE(emitted.has_value());
+  CHECK(listing(*emitted) == "b0 s5: [push length 2000000]\n");
+}
+
+TEST_CASE("a dependency list names the slot of every property read",
+          "[compiler-emit][lowering]")
+{
+  const auto emitted = emitText(R"(export component Deps {
+    in property padding: length
+    property extra: length = padding + 1dp
+}
+)");
+  REQUIRE(emitted.has_value());
+  REQUIRE(emitted->bindings.size() == 1);
+  const auto& binding = emitted->bindings[0];
+  CHECK(binding.dependencyCount == 1);
+  CHECK(emitted->dependencies[binding.dependencyBegin] == 5);
+}
+
+TEST_CASE("the slot limit is accepted at MAX_SLOTS and refused one above",
+          "[compiler-emit][errors]")
+{
+  const auto wide = [](std::size_t count) {
+    auto source = std::string{"export component Wide {\n"};
+    for (std::size_t index = 0; index < count; ++index) {
+      source += "    in property p" + std::to_string(index) + ": length\n";
+    }
+    return source + "}\n";
+  };
+  const auto base = emitText(wide(0));
+  REQUIRE(base.has_value());
+  const auto room = nacar::vm::MAX_SLOTS - base->slotTypes.size();
+  const auto fits = emitText(wide(room));
+  REQUIRE(fits.has_value());
+  CHECK(fits->slotTypes.size() == nacar::vm::MAX_SLOTS);
+  CHECK(errorCode(emitText(wide(room + 1))) == "emit.too-large");
+}
+
+TEST_CASE("an opaque member read inside any operator is refused",
+          "[compiler-emit][errors]")
+{
+  const auto prelude = std::string{R"(import nacar.ui { Chart }
+export component Dash {
+    in property enabled: bool
+    Chart {
+        id: graph
+    }
+)"};
+  const auto bodies = std::vector<std::string>{
+      "    property value: length = graph.size + 1dp\n",
+      "    property value: length = 1dp + graph.size\n",
+      "    property value: length = graph.size - 1dp\n",
+      "    property value: length = 1dp - graph.size\n",
+      "    property value: length = graph.size * 0\n",
+      "    property value: length = 0 * graph.size\n",
+      "    property value: length = -graph.size\n",
+      "    property value: length = (graph.size)\n",
+      "    property value: length = enabled ? graph.size : 0\n",
+      "    property value: length = enabled ? 1dp : graph.size\n",
+      "    property flag: bool = graph.size < 1dp\n",
+      "    property flag: bool = graph.size <= 1dp\n",
+      "    property flag: bool = graph.size > 1dp\n",
+      "    property flag: bool = graph.size >= 1dp\n",
+      "    property flag: bool = graph.size == 1dp\n",
+      "    property flag: bool = graph.size != 1dp\n",
+      "    property flag: bool = !(graph.size < 1dp)\n",
+      "    property flag: bool = enabled && graph.size < 1dp\n",
+      "    property flag: bool = enabled || graph.size < 1dp\n",
+      "    when graph.size < 1dp {\n        width: 1dp\n    }\n"};
+  for (const auto& body : bodies) {
+    CAPTURE(body);
+    CHECK(errorCode(emitText(prelude + body + "}\n")) == "emit.opaque-read");
+  }
+}
+
+TEST_CASE("text with syntax errors is refused before lowering",
+          "[compiler-emit][errors]")
+{
+  const auto parsed =
+      nacar::syntax::parse("export component Broken {\n    width: \n}\n");
+  REQUIRE(parsed.has_value());
+  const auto checked = nacar::check::check(*parsed);
+  REQUIRE(checked.has_value());
+  CHECK(errorCode(nacar::emit::emitProgram(*parsed, *checked)) ==
+        "emit.parse-errors");
+}
+
+TEST_CASE("an opaque read under negation, a conditional or a boolean operator "
+          "is refused",
+          "[compiler-emit][errors]")
+{
+  const auto prelude = std::string{R"(import nacar.ui { Chart }
+export component Dash {
+    in property enabled: bool
+    Chart {
+        id: graph
+    }
+)"};
+  const auto bodies = std::vector<std::string>{
+      "    property value: length = -(enabled ? graph.size : 1dp)\n",
+      "    property value: length = -(enabled ? 1dp : graph.size)\n",
+      "    property value: length = -(graph.size + 1dp)\n",
+      "    property value: length = -(1dp + graph.size)\n",
+      "    property value: length = -graph.size\n",
+      "    property value: length = graph.size\n",
+      "    property value: length = (graph.size < 1dp) ? 1dp : 2dp\n",
+      "    property value: length = enabled ? 1dp : graph.size\n",
+      "    property flag: bool = enabled && !(graph.size < 1dp)\n",
+      "    property flag: bool = !(graph.size < 1dp) && enabled\n",
+      "    property flag: bool = enabled || !(graph.size < 1dp)\n",
+      "    property flag: bool = !(graph.size < 1dp) || enabled\n",
+      "    property flag: bool = enabled == !(graph.size < 1dp)\n",
+      "    property flag: bool = !(graph.size < 1dp) == enabled\n",
+      "    property flag: bool = enabled != !(graph.size < 1dp)\n",
+      "    property flag: bool = !(graph.size < 1dp) != enabled\n",
+      "    property flag: bool = enabled ? !(graph.size < 1dp) : true\n",
+      "    property flag: bool = enabled ? true : !(graph.size < 1dp)\n",
+      "    property flag: bool = (!enabled) && (graph.size < 1dp)\n"};
+  for (const auto& body : bodies) {
+    CAPTURE(body);
+    CHECK(errorCode(emitText(prelude + body + "}\n")) == "emit.opaque-read");
+  }
+}
+
+TEST_CASE("a call in a value is refused by the checker before lowering",
+          "[compiler-emit][errors]")
+{
+  const auto parsed = nacar::syntax::parse(R"(export component Card {
+    callback ping()
+    width: ping()
+}
+)");
+  REQUIRE(parsed.has_value());
+  const auto checked = nacar::check::check(*parsed);
+  REQUIRE(checked.has_value());
+  REQUIRE(checked->diagnostics.size() == 1);
+  CHECK(std::string{checked->diagnostics.front().code->code} ==
+        "check.not-callable");
+  CHECK(errorCode(nacar::emit::emitProgram(*parsed, *checked)) ==
+        "emit.checker-errors");
+}
+
+TEST_CASE(
+    "a backslash escape in a string literal is kept as the escaped character",
+    "[compiler-emit][lowering]")
+{
+  const auto emitted = emitText(R"(export component Quote {
+    property quoted: string = "a\"b"
+    property slash: string = "a\\"
+}
+)");
+  REQUIRE(emitted.has_value());
+  const auto holds = [&](std::string_view text) {
+    return std::any_of(emitted->constants.begin(), emitted->constants.end(),
+                       [&](const auto& constant) {
+                         return constant.text == text;
+                       });
+  };
+  CHECK(holds("a\"b"));
+  CHECK(holds("a\\"));
+}
+
+TEST_CASE("an imported value or an opaque member chain under negation is "
+          "refused as an opaque read",
+          "[compiler-emit][errors]")
+{
+  const auto prelude = std::string{R"(import nacar.ui { Chart, gap }
+export component Dash {
+    in property enabled: bool
+    Chart {
+        id: graph
+    }
+)"};
+  const auto bodies = std::vector<std::string>{
+      "    width: -gap\n",
+      "    width: gap.x\n",
+      "    width: graph.size.x\n",
+      "    width: graph.nosuch\n",
+      "    property value: length = -((graph.size < 1dp) ? 1dp : 2dp)\n",
+      "    property value: length = 1dp + ((graph.size < 1dp) ? 1dp : 2dp)\n",
+      "    property flag: bool = ((graph.size < 1dp) ? 1dp : 2dp) < 3dp\n",
+      "    property flag: bool = ((graph.size < 1dp) ? 1dp : 2dp) == 3dp\n",
+      R"(    property text: string = "a" + ((graph.size < 1dp) ? "x" : "y")
+)",
+      "    when enabled {\n        width: graph.size\n    }\n"};
+  for (const auto& body : bodies) {
+    CAPTURE(body);
+    CHECK(errorCode(emitText(prelude + body + "}\n")) == "emit.opaque-read");
+  }
+}
+
+TEST_CASE("a catalog property read inside its own element is emitted",
+          "[compiler-emit][lowering]")
+{
+  const auto emitted = emitText(R"(export component Card {
+    Rect {
+        width: 1dp
+        height: width
+    }
+}
+)");
+  REQUIRE(emitted.has_value());
+  CHECK(emitted->bindings.size() == 2);
+}
+
+TEST_CASE(
+    "the checker rejects the shapes that the emitter cannot resolve or type",
+    "[compiler-emit][errors]")
+{
+  const auto checkerCodes = [](std::string_view source) {
+    const auto parsed = nacar::syntax::parse(source);
+    REQUIRE(parsed.has_value());
+    const auto checked = nacar::check::check(*parsed);
+    REQUIRE(checked.has_value());
+    auto codes = std::vector<std::string>{};
+    for (const auto& diagnostic : checked->diagnostics) {
+      codes.emplace_back(diagnostic.code->code);
+    }
+    return codes;
+  };
+  CHECK(checkerCodes(R"(component Inner {
+    width: 1dp
+}
+export component Card {
+    width: Inner
+}
+)") == std::vector<std::string>{"check.not-a-value"});
+  CHECK(checkerCodes(R"(export component Card {
+    width: nope.x
+}
+)") == std::vector<std::string>{"check.unknown-name"});
+  CHECK(checkerCodes(R"(export component Card {
+    in property enabled: bool
+    property flag: bool = enabled ? true : "a"
+}
+)") == std::vector<std::string>{"check.type-mismatch"});
+}
+
+TEST_CASE("constants above MAX_CONSTANTS are refused after lowering",
+          "[compiler-emit][errors][limits]")
+{
+  auto source = std::string{"export component Many {\n"};
+  for (auto index = 0; index < 32769; ++index) {
+    source += "    property p" + std::to_string(index) +
+              ": length = " + std::to_string(2 * index) + "dp + " +
+              std::to_string(2 * index + 1) + "dp\n";
+  }
+  source += "}\n";
+  CHECK(errorCode(emitText(source)) == "emit.too-large");
+}
+
+TEST_CASE("instructions above MAX_CODE_INSTRUCTIONS are refused after lowering",
+          "[compiler-emit][errors][limits]")
+{
+  const auto terms = std::string{
+      "1dp+1dp+1dp+1dp+1dp+1dp+1dp+1dp+1dp+1dp+1dp+1dp+1dp+1dp+1dp+1dp"};
+  auto source = std::string{"export component Long {\n"};
+  for (auto index = 0; index < 34000; ++index) {
+    source +=
+        "    property p" + std::to_string(index) + ": length = " + terms + "\n";
+  }
+  source += "}\n";
+  CHECK(errorCode(emitText(source)) == "emit.too-large");
+}
+
+TEST_CASE(
+    "sums nested deeper than the parser allows are refused before lowering",
+    "[compiler-emit][errors][limits]")
+{
+  const auto nested = [](int depth) {
+    std::string text =
+        "export component Deep {\n    property value: length = 1dp";
+    for (int level = 0; level < depth; ++level) {
+      text += " + (1dp";
+    }
+    for (int level = 0; level < depth; ++level) {
+      text += ')';
+    }
+    return text + "\n}\n";
+  };
+  CHECK(emitText(nested(40)).has_value());
+  CHECK(errorCode(emitText(nested(64))) == "emit.parse-errors");
+}
+
+TEST_CASE("the checker rejects the bindings the emitter would refuse by type",
+          "[compiler-emit][errors]")
+{
+  const auto checkerCodes = [](std::string_view source) {
+    const auto parsed = nacar::syntax::parse(source);
+    REQUIRE(parsed.has_value());
+    const auto checked = nacar::check::check(*parsed);
+    REQUIRE(checked.has_value());
+    auto codes = std::vector<std::string>{};
+    for (const auto& diagnostic : checked->diagnostics) {
+      codes.emplace_back(diagnostic.code->code);
+    }
+    return codes;
+  };
+  CHECK(checkerCodes(R"(export component Card {
+    in property enabled: bool
+    width: enabled
+}
+)") == std::vector<std::string>{"check.type-mismatch"});
+  CHECK(checkerCodes(R"(export component Card {
+    property flag: bool = 0
+}
+)") == std::vector<std::string>{"check.type-mismatch"});
+  CHECK(checkerCodes(R"(export component Card {
+    property flag: bool = 1dp + 1dp
+}
+)") == std::vector<std::string>{"check.type-mismatch"});
+  CHECK(checkerCodes(R"(export component Card {
+    property text: string = -"a"
+}
+)") == std::vector<std::string>{"check.type-mismatch"});
+  CHECK(checkerCodes(R"(export component Card {
+    width: 5
+}
+)") == std::vector<std::string>{"check.missing-unit"});
+  CHECK(checkerCodes(R"(export component Card {
+    Rect {
+        id: r
+    }
+    width: r.nosuch
+}
+)") == std::vector<std::string>{"check.unknown-property"});
+}
