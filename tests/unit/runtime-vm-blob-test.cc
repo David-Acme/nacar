@@ -391,3 +391,27 @@ TEST_CASE("every opcode and value type has a readable name",
   CHECK(nacar::vm::nameOf(ValueType::duration) == "duration");
   CHECK(nacar::vm::nameOf(static_cast<ValueType>(0)) == "?");
 }
+
+TEST_CASE(
+    "encoding refuses a program whose group table does not cover every slot",
+    "[runtime-vm][blob]")
+{
+  auto program = sample();
+  program.groups.pop_back();
+  CHECK(nacar::is(encodeBlob(program).error(), vm_errors::BAD_INDEX));
+}
+
+TEST_CASE("the largest program the count limits allow stays below the blob "
+          "byte limit",
+          "[runtime-vm][blob]")
+{
+  const auto largest =
+      nacar::vm::BLOB_HEADER_BYTES +
+      nacar::vm::BLOB_SECTION_COUNT * nacar::vm::BLOB_SECTION_ENTRY_BYTES +
+      MAX_SLOTS * nacar::vm::BLOB_SLOT_BYTES +
+      MAX_CONSTANTS * nacar::vm::BLOB_CONSTANT_BYTES +
+      MAX_CODE_INSTRUCTIONS * nacar::vm::BLOB_INSTRUCTION_BYTES +
+      MAX_BINDINGS * nacar::vm::BLOB_BINDING_BYTES +
+      MAX_DEPENDENCIES * nacar::vm::BLOB_DEPENDENCY_BYTES + MAX_STRING_BYTES;
+  CHECK(largest < MAX_BLOB_BYTES);
+}

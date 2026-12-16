@@ -4,6 +4,7 @@
 #include "runtime/vm/verifier.hxx"
 #include "runtime/vm/vm-errors.hxx"
 
+#include <bit>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
@@ -40,6 +41,11 @@ constexpr auto BOOLEAN = ValueType::boolean;
 Instruction op(Opcode opcode, ValueType type, std::uint32_t operand = 0)
 {
   return Instruction{.opcode = opcode, .type = type, .operand = operand};
+}
+
+Opcode opcodeFromTag(std::uint8_t tag)
+{
+  return std::bit_cast<Opcode>(tag);
 }
 
 Program valid()
@@ -559,4 +565,27 @@ TEST_CASE("program tables are checked before any binding runs",
   auto dependencies = valid();
   dependencies.bindings[0].dependencyCount = 100;
   requireRejected(verifyProgram(dependencies), vm_errors::BAD_INDEX);
+}
+
+TEST_CASE("an opcode outside the instruction table is rejected",
+          "[runtime-vm][verifier][corruption]")
+{
+  requireRejected(verifyProgram(
+                      withCode({op(opcodeFromTag(0), LENGTH)}, LENGTH)),
+                  vm_errors::BAD_OPCODE);
+  requireRejected(verifyProgram(
+                      withCode({op(opcodeFromTag(200), LENGTH)}, LENGTH)),
+                  vm_errors::BAD_OPCODE);
+}
+
+TEST_CASE("an unconditional jump onto a path with another depth is rejected",
+          "[runtime-vm][verifier]")
+{
+  requireRejected(verifyProgram(
+                      withCode({pushed(BOOLEAN),
+                                op(Opcode::jumpIfFalse, BOOLEAN, 4 * 8),
+                                pushed(LENGTH), op(Opcode::jump, LENGTH, 4 * 8),
+                                pushed(LENGTH)},
+                               LENGTH)),
+                  vm_errors::STACK_RESIDUE);
 }
