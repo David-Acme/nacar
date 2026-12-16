@@ -6,10 +6,10 @@
 #include "runtime/vm/vm-errors.hxx"
 
 #include <catch2/catch_test_macros.hpp>
-#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <string>
 #include <utility>

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
+#include <utility>
 #include <vector>
 
 namespace
@@ -89,7 +90,7 @@ Result<VerifiedGraph> verifyThroughBlob(const Program& program)
 void requireRejected(const Result<VerifiedGraph>& verified,
                      const nacar::ErrorDefinition& definition)
 {
-  REQUIRE_FALSE(verified.has_value());
+  REQUIRE(!verified.has_value());
   REQUIRE(nacar::is(verified.error(), definition));
 }
 
@@ -422,19 +423,20 @@ TEST_CASE("an operator without enough operands underflows the stack",
           "[runtime-vm][verifier]")
 {
   const auto probes =
-      std::vector<Probe>{{Opcode::add, LENGTH},
-                         {Opcode::subtract, LENGTH},
-                         {Opcode::multiply, LENGTH},
-                         {Opcode::divide, LENGTH},
-                         {Opcode::equal, LENGTH},
-                         {Opcode::notEqual, LENGTH},
-                         {Opcode::less, LENGTH},
-                         {Opcode::lessEqual, LENGTH},
-                         {Opcode::greater, LENGTH},
-                         {Opcode::greaterEqual, LENGTH},
-                         {Opcode::logicalAnd, BOOLEAN},
-                         {Opcode::logicalOr, BOOLEAN},
-                         {Opcode::concatenate, ValueType::string}};
+      std::vector<Probe>{{.opcode = Opcode::add, .type = LENGTH},
+                         {.opcode = Opcode::subtract, .type = LENGTH},
+                         {.opcode = Opcode::multiply, .type = LENGTH},
+                         {.opcode = Opcode::divide, .type = LENGTH},
+                         {.opcode = Opcode::equal, .type = LENGTH},
+                         {.opcode = Opcode::notEqual, .type = LENGTH},
+                         {.opcode = Opcode::less, .type = LENGTH},
+                         {.opcode = Opcode::lessEqual, .type = LENGTH},
+                         {.opcode = Opcode::greater, .type = LENGTH},
+                         {.opcode = Opcode::greaterEqual, .type = LENGTH},
+                         {.opcode = Opcode::logicalAnd, .type = BOOLEAN},
+                         {.opcode = Opcode::logicalOr, .type = BOOLEAN},
+                         {.opcode = Opcode::concatenate,
+                          .type = ValueType::string}};
   for (const auto& probe : probes) {
     requireRejected(verifyProgram(
                         withCode({op(probe.opcode, probe.type)}, LENGTH)),
@@ -520,7 +522,7 @@ TEST_CASE("program tables are checked before any binding runs",
   requireRejected(verifyProgram(groups), vm_errors::BAD_INDEX);
 
   auto tag = valid();
-  tag.slotTypes[0] = static_cast<ValueType>(9);
+  tag.slotTypes[0] = static_cast<ValueType>(tag.slotTypes.size() + 6);
   requireRejected(verifyProgram(tag), vm_errors::BAD_TYPE_TAG);
 
   auto group = valid();
@@ -533,7 +535,8 @@ TEST_CASE("program tables are checked before any binding runs",
   requireRejected(verifyProgram(mixed), vm_errors::TYPE_MISMATCH);
 
   auto constant = valid();
-  constant.constants[0].type = static_cast<ValueType>(9);
+  constant.constants[0].type =
+      static_cast<ValueType>(constant.constants.size() + 6);
   requireRejected(verifyProgram(constant), vm_errors::BAD_CONSTANT);
 
   auto boolean = valid();

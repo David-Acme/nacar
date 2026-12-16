@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <string>
 #include <vector>
@@ -360,7 +361,7 @@ TEST_CASE("blob bytes that break one section or field are rejected",
       nacar::is(decodeBlob(constantLength).error(), vm_errors::BAD_CONSTANT));
 
   auto booleanPayload = bytes;
-  booleanPayload[offsetOfSection(booleanPayload, 2) + 2 * 16 + 8] = 2;
+  booleanPayload[offsetOfSection(booleanPayload, 2) + std::size_t{32} + 8] = 2;
   REQUIRE(
       nacar::is(decodeBlob(booleanPayload).error(), vm_errors::BAD_CONSTANT));
 

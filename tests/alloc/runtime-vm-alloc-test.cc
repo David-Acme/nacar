@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 #include <nacar/base/error/result.hxx>
+#include <utility>
 #include <vector>
 
 namespace

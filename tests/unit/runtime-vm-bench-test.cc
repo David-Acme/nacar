@@ -13,13 +13,13 @@
 #include <nacar/base/error/result.hxx>
 #include <nacar/test/seeded-random.hxx>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
 {
 using nacar::test::SeededRandom;
 using nacar::vm::BindingSpec;
-using nacar::vm::Constant;
 using nacar::vm::encodeBlob;
 using nacar::vm::Instruction;
 using nacar::vm::loadBlob;
