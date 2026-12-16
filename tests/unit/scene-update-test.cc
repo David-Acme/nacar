@@ -285,6 +285,31 @@ TEST_CASE("a clipping ancestor limits the damage of its children",
                Frame{.x = 0.0F, .y = 0.0F, .width = 10.0F, .height = 10.0F}));
 }
 
+TEST_CASE(
+    "a rounded child that moves inside a fully covered clip damages the clip",
+    "[scene][damage]")
+{
+  auto scene = makeScene();
+  const auto clip =
+      makeSized(scene,
+                Sized{.parent = scene.root(), .width = 10.0F, .height = 10.0F});
+  REQUIRE(scene.setClipsChildren(clip, true).has_value());
+  const auto child =
+      makeSized(scene, Sized{.parent = clip, .width = 50.0F, .height = 50.0F});
+  REQUIRE(scene.setFill(child, Color{.red = 1}).has_value());
+  REQUIRE(scene.setCorners(child, Corners{.topLeft = 6.0F}).has_value());
+  update(scene);
+
+  auto style = sizedStyle(50.0F, 50.0F);
+  style.positionType = PositionType::absolute;
+  style.inset.left = Length{.unit = LengthUnit::points, .value = -3.0F};
+  style.inset.top = Length{.unit = LengthUnit::points, .value = -3.0F};
+  REQUIRE(scene.setStyle(child, style).has_value());
+  const auto damage = update(scene);
+  CHECK(infoOf(scene, child).bounds.x == -3.0F);
+  CHECK(covers(damage, nacar::scene::Point{.x = 1.0F, .y = 1.0F}));
+}
+
 TEST_CASE("invalid viewports are rejected and the scene keeps working",
           "[scene][update][errors]")
 {
