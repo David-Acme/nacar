@@ -23,15 +23,33 @@ The options found:
 - **GitHub-hosted macOS runners.** They are free for public repositories:
   `macos-15` and `macos-26` (arm64, 3 M1 cores, 7 GB) and `macos-15-intel`
   and `macos-26-intel` (x86_64, 4 cores, 14 GB), each with Xcode 26 and the
-  iOS simulator runtimes. The arm64 runners are virtual machines under Apple's
-  Virtualization framework, which gives them a paravirtual GPU and no nested
-  virtualization. `.github/workflows/platforms.yml` already builds and tests
+  iOS simulator runtimes. The runners are virtual machines with a paravirtual
+  GPU and no nested virtualization. `.github/workflows/platforms.yml` already builds and tests
   `macos-debug` and `macos-release` on both architectures, runs the
   `ios-simulator-debug` tests in an iOS 26 simulator and builds the iOS device
   preset.
 - **A rented Mac** (Scaleway Mac mini M4 or AWS EC2 Mac, each billed for 24
   hours at least). It is the only route with a physical GPU and display, but
   it is not free.
+- **Firebase Test Lab**, which runs XCTest bundles on physical iPhones, five
+  runs a day at no cost. It needs a Firebase project and signed test bundles.
+
+The GPU of each hosted runner and of the iOS simulator was measured on
+2026-12-16 with `apple-probe.yml` (runs 49862862496 and 49862871475), by
+asking `MTLCreateSystemDefaultDevice()` which `MTLGPUFamily` values it
+supports:
+
+| Host | Metal device | Families reported |
+|---|---|---|
+| `macos-26` (arm64, macOS 26.7, Xcode 26.6) | Apple Paravirtual device | Apple3, Apple4, Mac1, Mac2, Common2, Common3; not Apple7 |
+| `macos-15-intel` (x86_64, macOS 15.8, Xcode 26.3) | Apple Paravirtual device | Mac1, Common2 |
+| iOS 26.5 and 26.2 simulators on both hosts | Apple iOS simulator GPU | none of the above |
+
+SDL_GPU's Metal backend (ADR 0009) creates a device on macOS only with
+`MTLGPUFamilyMac2`, unless the application opts in to Mac1, and on iOS only
+with `MTLGPUFamilyApple3` (`src/gpu/metal/SDL_gpu_metal.m`, SDL 3). SDL
+documents that the iOS simulator is not supported (libsdl-org/SDL #11692;
+the opt-in request is #16930).
 
 ## Decision
 
@@ -54,6 +72,14 @@ The options found:
 - `.github/workflows/rerun-unassigned.yml` re-runs a CI run whose only failed
   jobs were never acquired by a hosted runner, which happens on the arm64
   macOS runners when GitHub is short of capacity.
+- GPU tests run in CI on the arm64 macOS runners, where SDL_GPU creates a
+  Metal device, and they must fail there when no device is created. On
+  `macos-15-intel` and in the iOS simulator no SDL_GPU device exists, so those
+  jobs test the CPU renderer only. nacar does not opt in to Mac1 to make the
+  Intel runner pass.
+- The GPU path on iOS is verified on a physical iPhone, through Firebase Test
+  Lab, once nacar has an iOS renderer to ship. The owner creates the Firebase
+  project and the Apple signing identity.
 - Measurements that need a physical GPU or display, such as the F1 budgets in
   proposal §22, wait for a rented Mac. The owner opens that account and pays
   for it.
@@ -67,7 +93,10 @@ The options found:
   document may present them as such.
 - The tmate session goes through tmate's public relay. Nothing on the runner is
   secret, so the relay sees only the build.
-- The probe workflow can be dispatched only once it exists on the default
+- GitHub dispatches a workflow only once it is registered: from the default
+  branch, or after a push run on another branch. A push that edits
+  `apple-probe.yml` runs its self-check on `macos-15`, which registers it, and
+  `gh workflow run <workflow id> --ref <branch>` then dispatches it on that
   branch.
 
 ## Alternatives
@@ -89,5 +118,11 @@ The options found:
   https://docs.github.com/en/actions/reference/runners/github-hosted-runners
 - Runner images and their labels: https://github.com/actions/runner-images
 - action-tmate: https://github.com/mxschmitt/action-tmate
+- SDL 3 GPU requirements and the iOS simulator:
+  https://github.com/libsdl-org/SDL/issues/11692 and
+  https://github.com/libsdl-org/SDL/issues/16930
+- Firebase Test Lab for iOS:
+  https://firebase.google.com/docs/test-lab/ios/run-xctest and
+  https://firebase.google.com/docs/test-lab/usage-quotas-pricing
 - Darling: https://www.darlinghq.org/
 - OSX-KVM: https://github.com/kholia/OSX-KVM
