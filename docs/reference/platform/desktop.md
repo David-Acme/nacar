@@ -63,6 +63,7 @@ then drains the rest of the queue. A negative timeout fails with
 |---|---|---|
 | `QuitRequested` | `SDL_EVENT_QUIT` | none |
 | `WindowCloseRequested` | `SDL_EVENT_WINDOW_CLOSE_REQUESTED` | window |
+| `WindowShown` | `SDL_EVENT_WINDOW_SHOWN` | window |
 | `WindowResized` | `SDL_EVENT_WINDOW_RESIZED`, `SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED` | window, metrics |
 | `WindowScaleChanged` | `SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED` | window, metrics |
 | `PointerMoved` | `SDL_EVENT_MOUSE_MOTION` | window, x, y |
@@ -183,5 +184,5 @@ ctest `display-platform-window-smoke`) opens one 320 by 320 window with the
 empty driver and checks its logical and pixel size. It exits with code 77, which
 CTest reports as skipped, unless `NACAR_DISPLAY_TESTS` is `1`. The `display-smoke`
 CI job runs it under Xvfb with `SDL_VIDEODRIVER=x11`. Local runs must not set
-`NACAR_DISPLAY_TESTS`. `Platform` does not translate `SDL_EVENT_WINDOW_SHOWN`,
-so the test counts the first window event as "shown".
+`NACAR_DISPLAY_TESTS`. The test waits for the `WindowShown` event of its window
+and fails if none arrives within 5 seconds, then checks the window size.

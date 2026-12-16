@@ -20,6 +20,7 @@ using nacar::platform::PlatformDesc;
 using nacar::platform::WindowDesc;
 using nacar::platform::WindowId;
 using nacar::platform::WindowMetrics;
+using nacar::platform::WindowShown;
 
 constexpr auto SKIP_CODE = 77;
 constexpr auto FAILURE_CODE = 1;
@@ -33,20 +34,13 @@ bool isEnabled()
   return value != nullptr && std::string_view{value} == "1";
 }
 
-bool isWindowEvent(const Event& event, WindowId id)
+bool isShownOf(const Event& event, WindowId id)
 {
-  if (const auto* resized =
-          std::get_if<nacar::platform::WindowResized>(&event)) {
-    return resized->window == id;
-  }
-  if (const auto* scaled =
-          std::get_if<nacar::platform::WindowScaleChanged>(&event)) {
-    return scaled->window == id;
-  }
-  return false;
+  const auto* shown = std::get_if<WindowShown>(&event);
+  return shown != nullptr && shown->window == id;
 }
 
-bool pumpUntilWindowEvent(nacar::platform::Platform& platform, WindowId id)
+bool pumpUntilShown(nacar::platform::Platform& platform, WindowId id)
 {
   const auto deadline = std::chrono::steady_clock::now() + SHOW_TIMEOUT;
   auto events = std::vector<Event>{};
@@ -56,7 +50,7 @@ bool pumpUntilWindowEvent(nacar::platform::Platform& platform, WindowId id)
       return false;
     }
     for (const auto& event : events) {
-      if (isWindowEvent(event, id)) {
+      if (isShownOf(event, id)) {
         return true;
       }
     }
@@ -95,7 +89,12 @@ int main()
     return FAILURE_CODE;
   }
   const auto id = *created;
-  static_cast<void>(pumpUntilWindowEvent(platform, id));
+  if (!pumpUntilShown(platform, id)) {
+    fmt::print(stderr,
+               "display smoke: no shown event for the window before the "
+               "deadline\n");
+    return FAILURE_CODE;
+  }
   const auto metrics = platform.windowMetrics(id);
   if (!metrics.has_value()) {
     fmt::print(stderr, "display smoke: windowMetrics failed\n");
