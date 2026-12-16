@@ -179,10 +179,18 @@ thread rule is tested from a second thread, including the destructor path.
 `tests/unit/platform-no-display-test.cc` (Linux only; target
 `nacar-test-platform-no-display`, ctest `platform-no-display`) runs with
 `DISPLAY`, `WAYLAND_DISPLAY` and `SDL_VIDEODRIVER` unset. The CTest executor is
-a wrapper that unsets them, set by `nacar_unit_test(... NO_DISPLAY)`. It checks
-that a start with no driver name and no display fails with
-`platform.no-display`, and that the failed start leaves no SDL video or events
-subsystem running.
+a wrapper that unsets them, set by `nacar_unit_test(... NO_DISPLAY)`. The test
+environment also names `SDL_VIDEODRIVER=nacar-missing-driver`, so a run without
+the wrapper fails in every environment, CI included. The wrapper passes the
+test time zone on. The test checks that a start with no driver name and no
+display fails with `platform.no-display`, and that the failed start leaves no
+SDL video or events subsystem running.
+
+`platform-linkage-no-x11-wayland-glib` (Linux only; `tests/cmake`) runs
+`cmake/nacar-check-linkage.cmake` with the `readelf` that CMake finds. It reads
+the `DT_NEEDED` entries of the three platform binaries and fails on any X11,
+Wayland, decor, D-Bus, GLib, GObject or GIO library, because SDL loads them with
+`dlopen`.
 
 `tests/display/platform-window-smoke.cc` (target `nacar-test-platform-window`,
 ctest `display-platform-window-smoke`) opens one 320 by 320 window with the
