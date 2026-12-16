@@ -22,8 +22,10 @@ FTL, and the GPL option is not taken.
 
 ## Font faces
 
-`FontFace::load(std::span<const std::byte> bytes, std::uint32_t faceIndex)`
-returns `Result<FontFace>`.
+`FontFace::load(std::span<const std::byte> bytes, const fonts::FontFile& file)`
+returns `Result<FontFace>`. `file.faceIndex` selects the face, `file.namedInstance`
+the named instance and `file.axes` the axis values. `file.path` is not read here;
+the caller opened the bytes. The design is in [ADR 0036](../../decisions/0036-variable-system-fonts.md).
 
 - The bytes are not copied. The caller keeps them alive while the face lives.
   Pointer conversions from `std::byte` to the `char` and `FT_Byte` that
@@ -33,11 +35,23 @@ returns `Result<FontFace>`.
   There is no global state.
 - A `FontFace` is move-only. It is not thread-safe, because FreeType is not.
   Use it from one thread at a time.
-- `faceIndex` selects a face in a collection. A plain font has one face, index 0.
+- `file.faceIndex` selects a face in a collection. A plain font has one face, index 0.
+
+Variations. The named instance is applied first, with `FT_Set_Named_Instance`
+and `hb_font_set_var_named_instance`. Each axis value then sets its axis in the
+coordinates that FreeType and HarfBuzz share, through `FT_Set_Var_Design_Coordinates`
+and `hb_font_set_variations`. A value outside the axis range is clamped to it. Other
+axes keep the instance's values. The rules that reject a value are listed below.
 
 Load errors: `font.empty-data`, `font.data-too-large` (more than `INT32_MAX`
 bytes), `font.not-a-font` (HarfBuzz or FreeType cannot read the data),
-`font.face-index-out-of-range` and `font.library-init-failed`.
+`font.face-index-out-of-range`, `font.library-init-failed`,
+`font.named-instance-out-of-range` (the instance is above the font's named instance
+count, or the font has no `fvar` table and the instance is not 0),
+`font.too-many-axes` (more than 16 axis values), `font.invalid-axis-value` (NaN or
+infinity), `font.unknown-axis` (a tag that the `fvar` table does not declare, or an
+axis value on a font with no variations), `font.duplicate-axis` (a tag given twice)
+and `font.variation-failed` (FreeType rejects the instance or the coordinates).
 
 `metrics()` returns `FontMetrics{unitsPerEm, ascender, descender, lineGap,
 glyphCount}` in font units. `ascender` and `descender` are FreeType's values

@@ -15,8 +15,15 @@ is private for now.
 `FallbackQuery{primaryFamily, locale, codePoints}`: `codePoints` is 1 to 4096
 Unicode scalar values, none a surrogate, none above U+10FFFF.
 
-`FontFile{path, faceIndex}`: `path` is the font file as the platform names it.
-`faceIndex` selects a face inside a collection, `.ttc` or `.otc`.
+`FontFile{path, faceIndex, namedInstance, axisCount, axes}`: `path` is the font
+file as the platform names it. `faceIndex` selects a face inside a collection,
+`.ttc` or `.otc`, and is at most `0xFFFF`. `namedInstance` selects a named
+instance of a variable font, counted as FreeType and HarfBuzz count it: 0 is the
+default instance and `n` is the `n`th named instance in the `fvar` table, from 1.
+`axes` holds up to `MAX_FONT_AXES` (16) `FontAxisValue{tag, value}` pairs, where
+`tag` is the OpenType tag in big-endian order and `value` is the axis value;
+`axisCount` says how many are used. The design is in
+[ADR 0036](../../decisions/0036-variable-system-fonts.md).
 
 `FontDiscovery` owns one `FontBackend`:
 
@@ -59,6 +66,14 @@ substitution" below), `FcPatternCreate`, `FcPatternDestroy`,
 (`family`, `file`), `FcPatternGetInteger` (`index`), `FcCharSetCreate`,
 `FcCharSetAddChar`, `FcCharSetDestroy`, `FcFontMatch`, `FcFontSort` with
 `trim = 1`, `FcFontSetDestroy`, `FcWeightFromOpenType`.
+
+The index from `FcPatternGetInteger(index)` packs two numbers, as in Skia and
+FreeType: `((instance + 1) << 16) | face`. `fileOf` stores `index & 0xFFFF` in
+`faceIndex` and `index >> 16` in `namedInstance`, so a variable font's named
+instance is selected without a separate query. The backend does not read
+`FC_VARIABLE`: a variable pattern without instance bits has index 0, which is the
+default instance. fontconfig gives no axis values, so `axisCount` is 0 for every
+Linux result.
 
 The backend owns a private configuration and never uses the process's shared one.
 `open` calls `FcInitLoadConfigAndFonts`, which "Loads the default configuration
@@ -148,12 +163,20 @@ LOAD_LIBRARY_SEARCH_SYSTEM32)` and `DWriteCreateFactory`. It needs
   stretch is mapped to the nearest of the nine DirectWrite stretch values.
 - File and face: `GetFiles` (one file is required), the file's
   `IDWriteLocalFontFileLoader` path, and `GetIndex` for the face.
+- Axis values: `QueryInterface` to `IDWriteFontFace5`, then
+  `GetFontAxisValueCount` and `GetFontAxisValues` fill `axisCount` and `axes`.
+  DirectWrite stores each tag with its first character in the low byte
+  (`DWRITE_MAKE_OPENTYPE_TAG`), so each tag is byte-swapped into OpenType order.
+  A face with more than 16 axis values is `text.too-many-axes`. `IDWriteFontFace5`
+  needs Windows 10 version 1709, and the platform floor in
+  [ADR 0004](../../decisions/0004-platform-support.md) is 1903.
 - Fallback: `IDWriteFontFallback::MapCharacters` over the code points, with a
   `IDWriteTextAnalysisSource` that holds UTF-16. The locale is passed to
   `GetLocaleName`. The primary family is the base family.
 
-Reference: https://learn.microsoft.com/windows/win32/api/dwrite/nf-dwrite-dwritecreatefactory
-and https://learn.microsoft.com/windows/win32/api/dwrite_2/nn-dwrite_2-idwritefactory2
+Reference: https://learn.microsoft.com/windows/win32/api/dwrite/nf-dwrite-dwritecreatefactory,
+https://learn.microsoft.com/windows/win32/api/dwrite_2/nn-dwrite_2-idwritefactory2 and
+https://learn.microsoft.com/windows/win32/api/dwrite_3/nf-dwrite_3-idwritefontface5-getfontaxisvalues
 
 ### Android: ASystemFontIterator
 
@@ -163,6 +186,12 @@ and https://learn.microsoft.com/windows/win32/api/dwrite_2/nn-dwrite_2-idwritefa
 `AFont_getCollectionIndex`, `AFont_getWeight`, `AFont_isItalic` and
 `AFont_getLocale`, then calls `AFont_close`. The library links `android`
 (API 29). Ranking is shared with Linux (`font-ranking.cc`).
+
+Axis values: `AFont_getAxisCount`, `AFont_getAxisTag` and `AFont_getAxisValue`
+(API 29) give the font's variation settings, as OpenType tags and float values.
+The settings are sparse, so the list holds only the axes the font declares for
+that `AFont`. The first 16 are copied into `axes`. When a face has more than 16,
+selecting it returns `text.too-many-axes` (https://developer.android.com/ndk/reference/group/font).
 
 The NDK gives no family name for a font. The family is therefore the file name
 before the first `-`, `.` or `_`, lowercased, with spaces removed. Roboto is
@@ -418,8 +447,12 @@ fontconfig honours `FONTCONFIG_FILE`: the font count changes from 1003 to 0 with
 
 - mmap or read: the module returns paths. Whether `FontFace::load` maps the file
   or reads it is open.
-- Variable font instances: the module returns the file and face index. Named
-  instances and axis values are not selected.
+- Variable fonts and weight: a weight request selects the named instance that
+  fontconfig ranks best, but the `wght` axis is not set from the weight. A variable
+  font without a matching named instance therefore keeps its default weight. Mapping
+  the requested weight onto the `wght` axis is open (ADR 0036, "Open").
+- Apple: `fonts-apple.cc` still returns no axis values. Its mapping is the second
+  round of ADR 0036.
 - User font directories: only the platform's own font set is searched. Directories
   the user adds (for example fontconfig `<dir>` entries or a nacar font path)
   are not read.
