@@ -1,2 +1,5 @@
 nacar_platform_source(NACAR_FONTS_PLATFORM_SOURCE fonts)
-nacar_module(NAME text-fonts SOURCES font-discovery.cc ${NACAR_FONTS_PLATFORM_SOURCE} DEPENDS nacar::base-error nacar::base-text)
+nacar_module(NAME text-fonts SOURCES font-discovery.cc font-ranking.cc ${NACAR_FONTS_PLATFORM_SOURCE} DEPENDS nacar::base-error nacar::base-text)
+if(NACAR_PLATFORM STREQUAL "android")
+  target_link_libraries(nacar_text_fonts PRIVATE android)
+endif()

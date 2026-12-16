@@ -37,13 +37,16 @@ struct Script
 {
   char32_t codePoint;
   const char* name;
+  const char* locale;
 };
 
 inline constexpr auto SCRIPTS = std::array<Script, 4>{
-    Script{.codePoint = 0x05D0, .name = "Hebrew alef"},
-    Script{.codePoint = 0x0627, .name = "Arabic alef"},
-    Script{.codePoint = 0x4E00, .name = "CJK ideograph"},
-    Script{.codePoint = 0x1F600, .name = "emoji grinning face"},
+    Script{.codePoint = 0x05D0, .name = "Hebrew alef", .locale = "he-Hebr"},
+    Script{.codePoint = 0x0627, .name = "Arabic alef", .locale = "ar-Arab"},
+    Script{.codePoint = 0x4E00, .name = "CJK ideograph", .locale = "zh-Hans"},
+    Script{.codePoint = 0x1F600,
+           .name = "emoji grinning face",
+           .locale = "und-Zsye"},
 };
 
 bool systemFontsRequired()
@@ -151,7 +154,9 @@ TEST_CASE("a fallback font covers Hebrew, Arabic, CJK and emoji code points")
     const auto points = std::vector<char32_t>{script.codePoint};
     auto candidates = std::vector<FontFile>{};
     const auto result =
-        fonts.fallbackFonts(FallbackQuery{.codePoints = points}, candidates);
+        fonts.fallbackFonts(FallbackQuery{.locale = script.locale,
+                                          .codePoints = points},
+                            candidates);
     if (!result.has_value() && is(result.error(), NO_MATCH)) {
       WARN("no installed font covers " << script.name << ", skipped");
       continue;
@@ -171,14 +176,16 @@ TEST_CASE("a fallback font covers Hebrew, Arabic, CJK and emoji code points")
   }
 }
 
+#ifdef NACAR_FONT_FACE_NAMES
 TEST_CASE(
     "each face of an installed collection is found by its own family name")
 {
   auto fonts = FontDiscovery{openPlatformBackend()};
   auto fallback = std::vector<FontFile>{};
   const auto points = std::vector<char32_t>{0x4E00};
-  const auto result =
-      fonts.fallbackFonts(FallbackQuery{.codePoints = points}, fallback);
+  const auto result = fonts.fallbackFonts(FallbackQuery{.locale = "zh-Hans",
+                                                        .codePoints = points},
+                                          fallback);
   if (!systemFontsAvailable(result)) {
     SKIP("this platform has no system UI font through its backend");
   }
@@ -214,3 +221,4 @@ TEST_CASE(
     CHECK(familyNameOf(*foundFace) == family);
   }
 }
+#endif

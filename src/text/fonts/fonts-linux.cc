@@ -137,78 +137,30 @@ Result<void> loadSymbol(void* library, const char* name, Fn& target)
 
 Result<void> loadApi(void* library, Api& api)
 {
-  if (auto loaded =
-          loadSymbol(library, "FcConfigGetCurrent", api.configCurrent);
-      !loaded) {
-    return loaded;
-  }
-  if (auto loaded =
-          loadSymbol(library, "FcConfigSubstitute", api.configSubstitute);
-      !loaded) {
-    return loaded;
-  }
-  if (auto loaded =
-          loadSymbol(library, "FcDefaultSubstitute", api.defaultSubstitute);
-      !loaded) {
-    return loaded;
-  }
-  if (auto loaded = loadSymbol(library, "FcPatternCreate", api.patternCreate);
-      !loaded) {
-    return loaded;
-  }
-  if (auto loaded = loadSymbol(library, "FcPatternDestroy", api.patternDestroy);
-      !loaded) {
-    return loaded;
-  }
-  if (auto loaded =
-          loadSymbol(library, "FcPatternAddString", api.patternAddString);
-      !loaded) {
-    return loaded;
-  }
-  if (auto loaded =
-          loadSymbol(library, "FcPatternAddInteger", api.patternAddInteger);
-      !loaded) {
-    return loaded;
-  }
-  if (auto loaded =
-          loadSymbol(library, "FcPatternAddCharSet", api.patternAddCharSet);
-      !loaded) {
-    return loaded;
-  }
-  if (auto loaded =
-          loadSymbol(library, "FcPatternGetString", api.patternGetString);
-      !loaded) {
-    return loaded;
-  }
-  if (auto loaded =
-          loadSymbol(library, "FcPatternGetInteger", api.patternGetInteger);
-      !loaded) {
-    return loaded;
-  }
-  if (auto loaded = loadSymbol(library, "FcCharSetCreate", api.charSetCreate);
-      !loaded) {
-    return loaded;
-  }
-  if (auto loaded = loadSymbol(library, "FcCharSetAddChar", api.charSetAddChar);
-      !loaded) {
-    return loaded;
-  }
-  if (auto loaded = loadSymbol(library, "FcCharSetDestroy", api.charSetDestroy);
-      !loaded) {
-    return loaded;
-  }
-  if (auto loaded = loadSymbol(library, "FcFontMatch", api.fontMatch);
-      !loaded) {
-    return loaded;
-  }
-  if (auto loaded = loadSymbol(library, "FcFontSort", api.fontSort); !loaded) {
-    return loaded;
-  }
-  if (auto loaded = loadSymbol(library, "FcFontSetDestroy", api.fontSetDestroy);
-      !loaded) {
-    return loaded;
-  }
-  return loadSymbol(library, "FcWeightFromOpenType", api.weightFromOpenType);
+  auto loaded = Result<void>{};
+  const auto load = [&](const char* name, auto& target) {
+    if (loaded) {
+      loaded = loadSymbol(library, name, target);
+    }
+  };
+  load("FcConfigGetCurrent", api.configCurrent);
+  load("FcConfigSubstitute", api.configSubstitute);
+  load("FcDefaultSubstitute", api.defaultSubstitute);
+  load("FcPatternCreate", api.patternCreate);
+  load("FcPatternDestroy", api.patternDestroy);
+  load("FcPatternAddString", api.patternAddString);
+  load("FcPatternAddInteger", api.patternAddInteger);
+  load("FcPatternAddCharSet", api.patternAddCharSet);
+  load("FcPatternGetString", api.patternGetString);
+  load("FcPatternGetInteger", api.patternGetInteger);
+  load("FcCharSetCreate", api.charSetCreate);
+  load("FcCharSetAddChar", api.charSetAddChar);
+  load("FcCharSetDestroy", api.charSetDestroy);
+  load("FcFontMatch", api.fontMatch);
+  load("FcFontSort", api.fontSort);
+  load("FcFontSetDestroy", api.fontSetDestroy);
+  load("FcWeightFromOpenType", api.weightFromOpenType);
+  return loaded;
 }
 
 int slantValue(Slant slant)
