@@ -149,3 +149,39 @@ The tests port fixtures from Yoga 3.2.0. Where a fixture placed a child with an 
 | `YGAutoTest` fixture with an auto side on one edge | removed | In LTR the child sits on the right and in RTL it sits on the right too. No single alignment value gives both results. |
 | Auto sides on the top and bottom of a child in a column | removed | The free space is shared between two siblings, so a rewrite would need insets computed from it by hand. |
 | Fixture that checks spacing stays out of the max width | removed | It tests spacing alone. An inset moves the child in RTL, so the upstream RTL frame would not match. |
+
+## Allocation
+
+The `layout-alloc` test runs a `LayoutTree` of 2000 nodes through 300 passes, each a `setStyle` and a `compute`, and counts
+every `operator new` in the window (`tests/alloc/layout-alloc-test.cc`). A pass over a single leaf allocates nothing.
+The tree allocates 481 times over 300 passes, 1.6 per pass. The scene test measures the same 481 on the same tree
+(`tests/alloc/scene-alloc-test.cc`), so the scene adds no allocation of its own.
+
+All 481 come from one site in Yoga 3.2.0: `calculateFlexLine` (`algorithm/FlexLine.cpp`) reserves the list of items in
+one flex line, `itemsInFlow.reserve(node->getChildCount())`. It runs once per flex line of each container that has
+children. The call-stack capture of the window shows no other source, and nacar's own layout code allocates nothing on
+this path.
+
+Both tests assert the exact count, so a change in either direction fails. The leaf case asserts zero.
+
+## Not decided
+
+The zero-allocation layout pass that proposal §22 asks for is not met. The remaining allocation is Yoga's flex-line item
+list (above). Three options were weighed:
+
+- Through how nacar calls Yoga: none found. The allocation depends on each laid-out container having children, and Yoga
+  has no option that avoids it. Skipping the layout of those containers is not possible, because a size change has
+  to reach them.
+- A patch to Yoga 3.2.0 in a local recipe variant under `conan/recipes/`. The smallest candidate keeps the item list in
+  the container node and lends it to `calculateFlexLine` (`algorithm/FlexLine.h`, `algorithm/FlexLine.cpp`,
+  `node/Node.h`), which is about a dozen lines. It is not applied. No upstream pull request or issue for it was found to
+  cite (web searches for `calculateFlexLine` allocation and `itemsInFlow` found no matching issue or pull request), and a
+  recipe variant changes the Conan cache that other checkouts share.
+- Leaving it: the layout pass allocates one buffer per flex line, the count above.
+
+Upgrade path: when Yoga changes `calculateFlexLine` or moves to a release that does, re-run `layout-alloc` and
+`scene-alloc`. Both fail on any change of the exact count, which shows whether the buffer is gone, and the count
+constant moves with it.
+
+Owner decision: accept one allocation per flex line until the layout engine changes, or take the patch above as a local
+recipe and name its upstream pull request.
