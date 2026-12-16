@@ -606,7 +606,8 @@ TEST_CASE(
         std::array<std::uint8_t, 4>{255, 0, 0, 255});
 }
 
-TEST_CASE("a radius far larger than the box paints the same pill as the fitted radius")
+TEST_CASE("a radius far larger than the box paints the same pill as the fitted "
+          "radius")
 {
   auto pill = blankCanvas(48, 24);
   auto fitted = blankCanvas(48, 24);
@@ -638,9 +639,11 @@ TEST_CASE("overlapping corner radii on one side are scaled to fit that side")
   auto fitted = blankCanvas(100, 100);
   auto scaledList = render::DisplayList{};
   auto fittedList = render::DisplayList{};
-  auto rect =
-      support::solidRect(render::Box{.x = 0, .y = 0, .width = 100, .height = 100},
-                         opaque(0, 0, 255), support::everything());
+  auto rect = support::solidRect(render::Box{.x = 0,
+                                             .y = 0,
+                                             .width = 100,
+                                             .height = 100},
+                                 opaque(0, 0, 255), support::everything());
   rect.shape.radii = render::Radii{.topLeft = 90,
                                    .topRight = 30,
                                    .bottomRight = 0,
@@ -656,14 +659,16 @@ TEST_CASE("overlapping corner radii on one side are scaled to fit that side")
   CHECK(scaled.pixels == fitted.pixels);
 }
 
-TEST_CASE("a clip whose overlapping radii are scaled clips like the fitted radii")
+TEST_CASE(
+    "a clip whose overlapping radii are scaled clips like the fitted radii")
 {
   auto scaled = blankCanvas(40, 40);
   auto fitted = blankCanvas(40, 40);
   auto scaledList = render::DisplayList{};
   auto fittedList = render::DisplayList{};
   const auto box = render::Box{.x = 0, .y = 0, .width = 40, .height = 40};
-  auto rect = support::solidRect(box, opaque(255, 128, 0), support::everything());
+  auto rect =
+      support::solidRect(box, opaque(255, 128, 0), support::everything());
   rect.clip = render::RoundedRect{
       .box = box,
       .radii = render::Radii{.topLeft = 60,
@@ -687,9 +692,11 @@ TEST_CASE("corner radii that exactly fill a side are kept unchanged")
 {
   auto canvas = blankCanvas(100, 100);
   auto list = render::DisplayList{};
-  auto rect =
-      support::solidRect(render::Box{.x = 0, .y = 0, .width = 100, .height = 100},
-                         opaque(0, 0, 255), support::everything());
+  auto rect = support::solidRect(render::Box{.x = 0,
+                                             .y = 0,
+                                             .width = 100,
+                                             .height = 100},
+                                 opaque(0, 0, 255), support::everything());
   rect.shape.radii = render::Radii{.topLeft = 50,
                                    .topRight = 50,
                                    .bottomRight = 50,

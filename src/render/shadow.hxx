@@ -11,7 +11,7 @@ namespace nacar::render
 inline constexpr std::size_t SHADOW_STRIP_COLUMNS = 128;
 inline constexpr std::size_t SHADOW_SAMPLES = 4;
 
-enum class ShadowRegime
+enum class ShadowRegime : std::uint8_t
 {
   straight,
   band,
@@ -62,13 +62,13 @@ public:
 private:
   double integralAt(double x, double curved) const;
 
-  double halfWidth = 0;
-  double halfHeight = 0;
-  double corner = 0;
-  double sigma = 0;
-  double scale = 0;
-  double centerX = 0;
-  double centerY = 0;
-  std::array<double, SHADOW_STRIP_COLUMNS> straight{};
+  double halfWidth_ = 0;
+  double halfHeight_ = 0;
+  double corner_ = 0;
+  double sigma_ = 0;
+  double scale_ = 0;
+  double centerX_ = 0;
+  double centerY_ = 0;
+  std::array<double, SHADOW_STRIP_COLUMNS> straight_{};
 };
 }

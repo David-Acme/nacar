@@ -142,33 +142,38 @@ TEST_CASE("the strip coverage equals the per-pixel reference bit for bit")
   auto regimes = std::array<std::size_t, REGIME_COUNT>{};
   for (auto index = 0; index < SHADOW_COUNT; ++index) {
     const auto shadow = randomShadow(random);
-    const auto strip = render::ShadowStrip(
-        shadow, render::ShadowColumns{.first = FIRST_COLUMN,
-                                      .count = COLUMN_COUNT});
+    const auto strip =
+        render::ShadowStrip(shadow,
+                            render::ShadowColumns{.first = FIRST_COLUMN,
+                                                  .count = COLUMN_COUNT});
     for (auto y = FIRST_ROW; y < LAST_ROW; y += ROW_STEP) {
       const auto row = strip.rowAt(y);
       for (const auto& sample : row.samples) {
         if (row.step != 0.0) {
-          ++regimes[static_cast<std::size_t>(sample.regime)];
+          ++regimes.at(static_cast<std::size_t>(sample.regime));
         }
       }
       for (auto column = std::size_t{0}; column < COLUMN_COUNT; ++column) {
-        const auto point = render::pixelCentre(
-            FIRST_COLUMN + static_cast<std::int64_t>(column), y);
+        const auto point =
+            render::pixelCentre(FIRST_COLUMN +
+                                    static_cast<std::int64_t>(column),
+                                y);
         const auto expected = legacyCoverage(shadow, point);
         if (row.step == 0.0) {
           mismatches += expected == 0.0 ? 0U : 1U;
           continue;
         }
-        const auto actual = strip.coverage(
-            row, render::ShadowPixel{.column = column, .point = point});
+        const auto actual =
+            strip.coverage(row, render::ShadowPixel{.column = column,
+                                                    .point = point});
         mismatches += actual == expected ? 0U : 1U;
       }
     }
   }
   CHECK(mismatches == 0);
-  CHECK(regimes[static_cast<std::size_t>(render::ShadowRegime::straight)] > 0);
-  CHECK(regimes[static_cast<std::size_t>(render::ShadowRegime::band)] > 0);
+  CHECK(regimes.at(static_cast<std::size_t>(render::ShadowRegime::straight)) >
+        0);
+  CHECK(regimes.at(static_cast<std::size_t>(render::ShadowRegime::band)) > 0);
 }
 
 TEST_CASE("a shadow with no area has no reach and no coverage rows")
@@ -182,8 +187,9 @@ TEST_CASE("a shadow with no area has no reach and no coverage rows")
       .color = render::Color{.red = 0, .green = 0, .blue = 0, .alpha = 255},
       .clip = render::RoundedRect{},
   };
-  const auto strip = render::ShadowStrip(
-      shadow, render::ShadowColumns{.first = 0, .count = COLUMN_COUNT});
+  const auto strip =
+      render::ShadowStrip(shadow, render::ShadowColumns{.first = 0,
+                                                        .count = COLUMN_COUNT});
   CHECK(strip.rowAt(6).step == 0.0);
   CHECK(render::shadowReach(shadow).left > render::shadowReach(shadow).right);
 }

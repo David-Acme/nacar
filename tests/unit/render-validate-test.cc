@@ -218,7 +218,8 @@ TEST_CASE("a rect with a negative radius is rejected")
   expectError(paintList(list), errors::NEGATIVE_RADIUS);
 }
 
-TEST_CASE("a rect radius larger than half the shorter side is scaled, not rejected")
+TEST_CASE(
+    "a rect radius larger than half the shorter side is scaled, not rejected")
 {
   auto list = render::DisplayList{};
   auto rect = validRect();
@@ -284,7 +285,8 @@ TEST_CASE("a clip with a negative size is rejected")
   expectError(paintList(list), errors::NEGATIVE_SIZE);
 }
 
-TEST_CASE("a clip radius larger than half the shorter side is scaled, not rejected")
+TEST_CASE(
+    "a clip radius larger than half the shorter side is scaled, not rejected")
 {
   auto list = render::DisplayList{};
   auto rect = validRect();
@@ -479,7 +481,8 @@ TEST_CASE("a shadow with a negative size is rejected")
   expectError(paintList(list), errors::NEGATIVE_SIZE);
 }
 
-TEST_CASE("a shadow radius larger than half the shorter side is scaled, not rejected")
+TEST_CASE(
+    "a shadow radius larger than half the shorter side is scaled, not rejected")
 {
   auto list = render::DisplayList{};
   support::addShadow(list, render::ShadowRecord{

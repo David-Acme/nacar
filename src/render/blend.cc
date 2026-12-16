@@ -3,7 +3,6 @@
 #include "render/display-list.hxx"
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 
@@ -13,6 +12,7 @@ namespace
 {
 constexpr unsigned MAX_LEVEL = 255;
 constexpr unsigned ROUNDING_BIAS = 127;
+constexpr double ROUNDING_OFFSET = 0.5;
 
 std::uint8_t mul255(unsigned first, unsigned second)
 {
@@ -71,6 +71,6 @@ std::uint8_t byteFromUnit(double unit)
 std::uint8_t byteFromLevel(double level)
 {
   const auto clamped = level > 0.0 ? std::min(level, 255.0) : 0.0;
-  return static_cast<std::uint8_t>(clamped + 0.5);
+  return static_cast<std::uint8_t>(clamped + ROUNDING_OFFSET);
 }
 }

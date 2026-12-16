@@ -4,7 +4,6 @@
 #include "render/paint.hxx"
 #include "render/render-errors.hxx"
 
-#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <nacar/base/error/result.hxx>
