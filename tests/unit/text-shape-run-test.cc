@@ -255,3 +255,87 @@ TEST_CASE("text longer than 2147483647 bytes is rejected before it is read")
   REQUIRE_FALSE(glyphs.has_value());
   CHECK(nacar::is(glyphs.error(), nacar::font_errors::TEXT_TOO_LONG));
 }
+
+namespace
+{
+bool sameGlyph(const nacar::text::ShapedGlyph& left,
+               const nacar::text::ShapedGlyph& right)
+{
+  return left.glyphId == right.glyphId && left.cluster == right.cluster &&
+         left.xAdvance == right.xAdvance && left.yAdvance == right.yAdvance &&
+         left.xOffset == right.xOffset && left.yOffset == right.yOffset;
+}
+}
+
+TEST_CASE("shapeRunInto gives the same glyphs as shapeRun")
+{
+  auto face = loadTestFace();
+  const auto params = latinParams(face, "AV fi");
+  const auto expected = nacar::text::shapeRun(params);
+  REQUIRE(expected.has_value());
+
+  auto scratch = nacar::text::ShapeScratch{};
+  auto glyphs = std::vector<nacar::text::ShapedGlyph>{};
+  const auto shaped =
+      nacar::text::shapeRunInto(params,
+                                nacar::text::ShapeRunOutput{.scratch = scratch,
+                                                            .glyphs = glyphs});
+  REQUIRE(shaped.has_value());
+  REQUIRE(glyphs.size() == expected->size());
+  for (auto index = std::size_t{0}; index < glyphs.size(); ++index) {
+    CHECK(sameGlyph(glyphs[index], (*expected)[index]));
+  }
+}
+
+TEST_CASE("shapeRunInto keeps the glyph vector's storage for a shorter run")
+{
+  auto face = loadTestFace();
+  auto scratch = nacar::text::ShapeScratch{};
+  auto glyphs = std::vector<nacar::text::ShapedGlyph>{};
+  const auto output =
+      nacar::text::ShapeRunOutput{.scratch = scratch, .glyphs = glyphs};
+  REQUIRE(nacar::text::shapeRunInto(latinParams(face, "AVAVAVAV"), output)
+              .has_value());
+  const auto* storage = glyphs.data();
+  const auto capacity = glyphs.capacity();
+
+  const auto expected = nacar::text::shapeRun(latinParams(face, "AV"));
+  REQUIRE(expected.has_value());
+  REQUIRE(
+      nacar::text::shapeRunInto(latinParams(face, "AV"), output).has_value());
+  CHECK(glyphs.size() == expected->size());
+  CHECK(glyphs.data() == storage);
+  CHECK(glyphs.capacity() == capacity);
+}
+
+TEST_CASE("a rejected run leaves no glyphs in the output vector")
+{
+  auto face = loadTestFace();
+  auto scratch = nacar::text::ShapeScratch{};
+  auto glyphs = std::vector<nacar::text::ShapedGlyph>{};
+  const auto output =
+      nacar::text::ShapeRunOutput{.scratch = scratch, .glyphs = glyphs};
+  REQUIRE(
+      nacar::text::shapeRunInto(latinParams(face, "AV"), output).has_value());
+  REQUIRE_FALSE(glyphs.empty());
+
+  auto params = latinParams(face, "AV");
+  params.script = "latn";
+  const auto rejected = nacar::text::shapeRunInto(params, output);
+  REQUIRE_FALSE(rejected.has_value());
+  CHECK(nacar::is(rejected.error(), nacar::font_errors::INVALID_SCRIPT));
+  CHECK(glyphs.empty());
+}
+
+TEST_CASE("an empty run through shapeRunInto clears the output")
+{
+  auto face = loadTestFace();
+  auto scratch = nacar::text::ShapeScratch{};
+  auto glyphs = std::vector<nacar::text::ShapedGlyph>{};
+  const auto output =
+      nacar::text::ShapeRunOutput{.scratch = scratch, .glyphs = glyphs};
+  REQUIRE(
+      nacar::text::shapeRunInto(latinParams(face, "AV"), output).has_value());
+  REQUIRE(nacar::text::shapeRunInto(latinParams(face, ""), output).has_value());
+  CHECK(glyphs.empty());
+}
