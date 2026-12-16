@@ -1,0 +1,7 @@
+macro(nacar_find_conan_package)
+  find_package(${ARGV} REQUIRED CONFIG
+    NO_SYSTEM_ENVIRONMENT_PATH
+    NO_CMAKE_SYSTEM_PATH
+    NO_CMAKE_PACKAGE_REGISTRY
+    NO_CMAKE_SYSTEM_PACKAGE_REGISTRY)
+endmacro()
