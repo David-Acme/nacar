@@ -7,7 +7,9 @@
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
+#include <cstdint>
 #include <nacar/base/error/result.hxx>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -576,4 +578,47 @@ TEST_CASE("colour literals push packed colours and equality compares colours",
   CHECK(listing(*emitted) == "b0 s6: [push color 488447999]\n"
                              "b1 s7: [load s5] [load s6] [eq.color]\n");
   CHECK(emitted->constants[0].number == 0x1D1D1FFF);
+}
+
+TEST_CASE(
+    "the element table lists a root and its catalog children in pre-order",
+    "[compiler-emit][lowering]")
+{
+  const auto emitted = emitText(R"(export component Card {
+    property title: string = "x"
+    Rect {
+        width: 1dp
+    }
+    Text {
+        text: "Hola"
+    }
+}
+)");
+  REQUIRE(emitted.has_value());
+  REQUIRE(emitted->elements.size() == 3);
+  CHECK(emitted->elements[0].catalogIndex == std::nullopt);
+  CHECK(emitted->elements[0].parent == nacar::vm::NO_PARENT);
+  CHECK(emitted->elements[0].firstSlot == 0);
+  CHECK(emitted->elements[1].catalogIndex == std::optional<std::uint32_t>{1});
+  CHECK(emitted->elements[1].parent == 0);
+  CHECK(emitted->elements[1].firstSlot == 6);
+  CHECK(emitted->elements[2].catalogIndex == std::optional<std::uint32_t>{3});
+  CHECK(emitted->elements[2].parent == 0);
+  CHECK(emitted->elements[2].firstSlot == 13);
+}
+
+TEST_CASE("a nested component instance is refused until instances are lowered",
+          "[compiler-emit][lowering]")
+{
+  const auto emitted = emitText(R"(export component Badge {
+    in property label: string
+}
+
+export component Host {
+    Badge {
+        label: "new"
+    }
+}
+)");
+  CHECK(errorCode(emitted) == "emit.component-instance");
 }

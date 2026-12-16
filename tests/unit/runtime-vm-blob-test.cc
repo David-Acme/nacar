@@ -16,6 +16,7 @@ using nacar::Result;
 using nacar::vm::BindingSpec;
 using nacar::vm::Constant;
 using nacar::vm::decodeBlob;
+using nacar::vm::Element;
 using nacar::vm::encodeBlob;
 using nacar::vm::Instruction;
 using nacar::vm::MAX_BINDINGS;
@@ -23,6 +24,7 @@ using nacar::vm::MAX_BLOB_BYTES;
 using nacar::vm::MAX_CODE_INSTRUCTIONS;
 using nacar::vm::MAX_CONSTANTS;
 using nacar::vm::MAX_DEPENDENCIES;
+using nacar::vm::MAX_ELEMENTS;
 using nacar::vm::MAX_SLOTS;
 using nacar::vm::MAX_STRING_BYTES;
 using nacar::vm::Opcode;
@@ -33,6 +35,7 @@ namespace vm_errors = nacar::vm_errors;
 Program sample()
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.slotTypes = {ValueType::length, ValueType::string,
                        ValueType::boolean};
   program.groups = {0, 1, 2};
@@ -84,6 +87,7 @@ void putU32(std::vector<std::uint8_t>& bytes, std::size_t at,
 Program withSlots(std::size_t count)
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.slotTypes.assign(count, ValueType::length);
   program.groups.resize(count);
   for (auto index = std::size_t{0}; index < count; ++index) {
@@ -95,6 +99,7 @@ Program withSlots(std::size_t count)
 Program withConstants(std::size_t count)
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.constants.assign(count, Constant{.type = ValueType::length,
                                            .number = 1,
                                            .text = {}});
@@ -104,6 +109,7 @@ Program withConstants(std::size_t count)
 Program withInstructions(std::size_t count)
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.code.assign(count, Instruction{.opcode = Opcode::negate,
                                          .type = ValueType::length,
                                          .operand = 0});
@@ -113,6 +119,7 @@ Program withInstructions(std::size_t count)
 Program withBindings(std::size_t count)
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.bindings.assign(count, BindingSpec{});
   return program;
 }
@@ -120,6 +127,7 @@ Program withBindings(std::size_t count)
 Program withDependencies(std::size_t count)
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.dependencies.assign(count, 0);
   return program;
 }
@@ -145,9 +153,9 @@ TEST_CASE("blob header carries magic, version and section count",
   CHECK(bytes[1] == '3');
   CHECK(bytes[2] == 'B');
   CHECK(bytes[3] == 'C');
-  CHECK(bytes[4] == 1);
+  CHECK(bytes[4] == 2);
   CHECK(bytes[5] == 0);
-  CHECK(bytes[6] == 6);
+  CHECK(bytes[6] == 7);
   CHECK(bytes[7] == 0);
 }
 
@@ -165,7 +173,7 @@ TEST_CASE("decode rejects a short, misnamed, or wrong-version blob",
   REQUIRE(nacar::is(decodeBlob(magic).error(), vm_errors::BAD_MAGIC));
 
   auto version = bytes;
-  version[4] = 2;
+  version[4] = 3;
   REQUIRE(nacar::is(decodeBlob(version).error(), vm_errors::BAD_VERSION));
 
   auto trailing = bytes;
@@ -212,6 +220,7 @@ TEST_CASE("string bytes are accepted at MAX_STRING_BYTES and rejected above",
           "[runtime-vm][blob][limits]")
 {
   auto atLimit = Program{};
+  atLimit.elements = {Element{}};
   atLimit.constants.push_back(
       Constant{.type = ValueType::string,
                .number = 0,
@@ -219,6 +228,8 @@ TEST_CASE("string bytes are accepted at MAX_STRING_BYTES and rejected above",
   REQUIRE(encodeBlob(atLimit).has_value());
 
   auto over = Program{};
+
+  over.elements = {Element{}};
   over.constants.push_back(
       Constant{.type = ValueType::string,
                .number = 0,
@@ -275,9 +286,11 @@ void appendU32(std::vector<std::uint8_t>& bytes, std::uint32_t value)
 std::vector<std::uint8_t>
 assemble(const std::vector<std::vector<std::uint8_t>>& sections)
 {
-  auto bytes = std::vector<std::uint8_t>{'S', '3', 'B', 'C', 1, 0, 6, 0,
+  auto bytes = std::vector<std::uint8_t>{'S', '3', 'B', 'C', 2, 0, 7, 0,
                                          0,   0,   0,   0,   0, 0, 0, 0};
-  auto offset = std::uint32_t{88};
+  auto offset = static_cast<std::uint32_t>(
+      nacar::vm::BLOB_HEADER_BYTES +
+      nacar::vm::BLOB_SECTION_COUNT * nacar::vm::BLOB_SECTION_ENTRY_BYTES);
   for (auto index = std::size_t{0}; index < sections.size(); ++index) {
     const auto size = static_cast<std::uint32_t>(sections[index].size());
     appendU32(bytes, static_cast<std::uint32_t>(index + 1));
@@ -304,7 +317,8 @@ std::size_t offsetOfSection(const std::vector<std::uint8_t>& bytes,
 TEST_CASE("decode rejects section counts above each limit",
           "[runtime-vm][blob]")
 {
-  auto sections = std::vector<std::vector<std::uint8_t>>(6);
+  auto sections =
+      std::vector<std::vector<std::uint8_t>>(nacar::vm::BLOB_SECTION_COUNT);
   sections[0].assign(8 * (std::size_t{MAX_SLOTS} + 1), 0);
   REQUIRE(nacar::is(decodeBlob(assemble(sections)).error(),
                     vm_errors::TOO_MANY_SLOTS));
@@ -328,6 +342,10 @@ TEST_CASE("decode rejects section counts above each limit",
   sections[5].assign(4 * (std::size_t{MAX_DEPENDENCIES} + 1), 0);
   REQUIRE(nacar::is(decodeBlob(assemble(sections)).error(),
                     vm_errors::TOO_MANY_DEPENDENCIES));
+  sections[5].clear();
+  sections[6].assign(12 * (std::size_t{MAX_ELEMENTS} + 1), 0);
+  REQUIRE(nacar::is(decodeBlob(assemble(sections)).error(),
+                    vm_errors::TOO_MANY_ELEMENTS));
 }
 
 TEST_CASE("blob bytes that break one section or field are rejected",
@@ -340,7 +358,7 @@ TEST_CASE("blob bytes that break one section or field are rejected",
   REQUIRE(nacar::is(decodeBlob(kind).error(), vm_errors::BAD_SECTION_TABLE));
 
   auto count = bytes;
-  count[6] = 7;
+  count[6] = 8;
   REQUIRE(nacar::is(decodeBlob(count).error(), vm_errors::BAD_SECTION_TABLE));
 
   auto total = bytes;
@@ -413,7 +431,8 @@ TEST_CASE("the largest program the count limits allow stays below the blob "
       MAX_CONSTANTS * nacar::vm::BLOB_CONSTANT_BYTES +
       MAX_CODE_INSTRUCTIONS * nacar::vm::BLOB_INSTRUCTION_BYTES +
       MAX_BINDINGS * nacar::vm::BLOB_BINDING_BYTES +
-      MAX_DEPENDENCIES * nacar::vm::BLOB_DEPENDENCY_BYTES + MAX_STRING_BYTES;
+      MAX_DEPENDENCIES * nacar::vm::BLOB_DEPENDENCY_BYTES +
+      MAX_ELEMENTS * nacar::vm::BLOB_ELEMENT_BYTES + MAX_STRING_BYTES;
   CHECK(largest < MAX_BLOB_BYTES);
 }
 
@@ -421,6 +440,7 @@ TEST_CASE("a colour constant round trips through the blob",
           "[runtime-vm][blob]")
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.slotTypes = {ValueType::color};
   program.groups = {0};
   program.constants = {
@@ -439,4 +459,42 @@ TEST_CASE("a colour constant round trips through the blob",
   CHECK(decoded->constants[0].type == ValueType::color);
   CHECK(decoded->constants[0].number == 0x1D1D1FFF);
   REQUIRE(blobOf(*decoded) == bytes);
+}
+
+TEST_CASE("the element table round trips through the blob",
+          "[runtime-vm][blob]")
+{
+  auto program = sample();
+  program.elements =
+      {Element{.catalogIndex = std::nullopt,
+               .parent = nacar::vm::NO_PARENT,
+               .firstSlot = 0},
+       Element{.catalogIndex = std::uint32_t{0}, .parent = 0, .firstSlot = 1},
+       Element{.catalogIndex = std::uint32_t{2}, .parent = 0, .firstSlot = 2}};
+  const auto bytes = blobOf(program);
+  const auto decoded = decodeBlob(bytes);
+  REQUIRE(decoded.has_value());
+  CHECK(decoded->elements == program.elements);
+  REQUIRE(blobOf(*decoded) == bytes);
+}
+
+TEST_CASE("an element with an unknown kind or reserved bytes is rejected",
+          "[runtime-vm][blob]")
+{
+  auto program = sample();
+  program.elements = {Element{}};
+  const auto bytes = blobOf(program);
+  const auto offset = offsetOfSection(bytes, 7);
+
+  auto kind = bytes;
+  kind[offset] = 9;
+  REQUIRE(nacar::is(decodeBlob(kind).error(), vm_errors::BAD_ELEMENT_KIND));
+
+  auto reserved = bytes;
+  reserved[offset + 2] = 1;
+  REQUIRE(nacar::is(decodeBlob(reserved).error(), vm_errors::BAD_ELEMENT_KIND));
+
+  auto unknown = program;
+  unknown.elements[0].catalogIndex = std::uint32_t{9};
+  REQUIRE(nacar::is(encodeBlob(unknown).error(), vm_errors::BAD_ELEMENT_KIND));
 }

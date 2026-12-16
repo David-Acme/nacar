@@ -77,6 +77,16 @@ inline constexpr ErrorDefinition
                               "emitter expects"};
 
 inline constexpr ErrorDefinition
+    COMPONENT_INSTANCE{.code = "emit.component-instance",
+                       .message = "Component instances are not lowered yet, "
+                                  "only root components are"};
+
+inline constexpr ErrorDefinition
+    OPAQUE_ELEMENT{.code = "emit.opaque-element",
+                   .message = "Imported elements have no catalog kind, so "
+                              "they cannot be lowered yet"};
+
+inline constexpr ErrorDefinition
     TOO_DEEP{.code = "emit.too-deep",
              .message = "An expression nests deeper than the parser allows"};
 }

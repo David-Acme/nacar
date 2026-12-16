@@ -19,6 +19,7 @@ namespace
 {
 using nacar::vm::BindingSpec;
 using nacar::vm::Constant;
+using nacar::vm::Element;
 using nacar::vm::encodeBlob;
 using nacar::vm::Instruction;
 using nacar::vm::loadBlob;
@@ -64,6 +65,7 @@ Program oneBinding(ValueType resultType, std::vector<Constant> constants,
                    std::vector<Instruction> code)
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.slotTypes = {resultType};
   program.groups = {0};
   const auto count = static_cast<std::uint32_t>(code.size());
@@ -110,6 +112,7 @@ std::int64_t negateLength(std::int64_t value)
 Program sumProgram()
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.slotTypes = {LENGTH, LENGTH, LENGTH};
   program.groups = {0, 1, 2};
   program.constants = {number(LENGTH, 4), number(LENGTH, 2)};
@@ -278,6 +281,7 @@ TEST_CASE("an alias reads and writes through its group",
           "[runtime-vm][machine]")
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.slotTypes = {LENGTH, LENGTH};
   program.groups = {0, 0};
   auto machine = loadOrFail(program);
@@ -296,6 +300,7 @@ TEST_CASE("string bindings concatenate and report text",
           "[runtime-vm][machine]")
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.slotTypes = {STRING, STRING};
   program.groups = {0, 1};
   program.constants = {text("!")};
@@ -321,6 +326,7 @@ TEST_CASE("conditional bindings take the branch chosen at evaluation",
           "[runtime-vm][machine]")
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.slotTypes = {BOOLEAN, LENGTH, LENGTH};
   program.groups = {0, 1, 2};
   program.constants = {number(LENGTH, 0)};
@@ -382,6 +388,8 @@ TEST_CASE("typed getters refuse unknown slots and the wrong type",
   CHECK(nacar::is(machine->text(1).error(), vm_errors::TYPE_MISMATCH));
 
   auto strings = Program{};
+
+  strings.elements = {Element{}};
   strings.slotTypes = {ValueType::string};
   strings.groups = {0};
   auto words = loadOrFail(strings);
@@ -398,6 +406,7 @@ namespace
 Program colorProgram()
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.slotTypes = {COLOR, COLOR, BOOLEAN};
   program.groups = {0, 1, 2};
   program.code = {op(Opcode::load, COLOR, 0), op(Opcode::load, COLOR, 1),

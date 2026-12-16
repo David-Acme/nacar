@@ -10,15 +10,16 @@
 
 namespace nacar::vm
 {
-inline constexpr std::uint16_t BLOB_VERSION = 1;
+inline constexpr std::uint16_t BLOB_VERSION = 2;
 inline constexpr std::size_t BLOB_HEADER_BYTES = 16;
-inline constexpr std::size_t BLOB_SECTION_COUNT = 6;
+inline constexpr std::size_t BLOB_SECTION_COUNT = 7;
 inline constexpr std::size_t BLOB_SECTION_ENTRY_BYTES = 12;
 inline constexpr std::size_t BLOB_SLOT_BYTES = 8;
 inline constexpr std::size_t BLOB_CONSTANT_BYTES = 16;
 inline constexpr std::size_t BLOB_INSTRUCTION_BYTES = 8;
 inline constexpr std::size_t BLOB_BINDING_BYTES = 20;
 inline constexpr std::size_t BLOB_DEPENDENCY_BYTES = 4;
+inline constexpr std::size_t BLOB_ELEMENT_BYTES = 12;
 
 Result<std::vector<std::uint8_t>> encodeBlob(const Program& program);
 Result<Program> decodeBlob(std::span<const std::uint8_t> bytes);

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -15,6 +17,9 @@ inline constexpr std::uint32_t MAX_CODE_INSTRUCTIONS = 1U << 20U;
 inline constexpr std::uint32_t MAX_BINDINGS = 1U << 16U;
 inline constexpr std::uint32_t MAX_DEPENDENCIES = 1U << 20U;
 inline constexpr std::uint32_t MAX_STACK_DEPTH = 64;
+inline constexpr std::uint32_t MAX_ELEMENTS = 1U << 14U;
+inline constexpr std::uint32_t NO_PARENT =
+    std::numeric_limits<std::uint32_t>::max();
 
 enum class ValueType : std::uint8_t
 {
@@ -77,6 +82,15 @@ struct BindingSpec
   friend bool operator==(const BindingSpec&, const BindingSpec&) = default;
 };
 
+struct Element
+{
+  std::optional<std::uint32_t> catalogIndex;
+  std::uint32_t parent = NO_PARENT;
+  std::uint32_t firstSlot = 0;
+
+  friend bool operator==(const Element&, const Element&) = default;
+};
+
 struct Program
 {
   std::vector<ValueType> slotTypes;
@@ -85,6 +99,7 @@ struct Program
   std::vector<Instruction> code;
   std::vector<BindingSpec> bindings;
   std::vector<std::uint32_t> dependencies;
+  std::vector<Element> elements;
 };
 
 std::string_view mnemonicOf(Opcode opcode);

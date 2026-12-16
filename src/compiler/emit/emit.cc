@@ -62,6 +62,9 @@ Result<vm::Program> Emitter::run()
   if (auto emitted = emitBindings(); !emitted) {
     return tl::unexpected(emitted.error());
   }
+  if (auto built = buildElements(); !built) {
+    return tl::unexpected(built.error());
+  }
   if (auto limits = checkLimits(); !limits) {
     return tl::unexpected(limits.error());
   }
@@ -461,6 +464,38 @@ void Emitter::emitDefault(vm::ValueType type)
 {
   auto constant = vm::Constant{.type = type, .number = 0, .text = {}};
   push(vm::Opcode::pushConstant, type, constantIndex(std::move(constant)), 1);
+}
+
+Result<void> Emitter::buildElements()
+{
+  if (model_.elements.size() > vm::MAX_ELEMENTS) {
+    return fail(emit_errors::TOO_LARGE, "more than elements allowed");
+  }
+  program_.elements.clear();
+  program_.elements.reserve(model_.elements.size());
+  for (const auto& element : model_.elements) {
+    auto entry = vm::Element{.catalogIndex = std::nullopt,
+                             .parent = element.parent == check::NO_INDEX
+                                           ? vm::NO_PARENT
+                                           : element.parent,
+                             .firstSlot = element.firstSlot};
+    switch (element.type.kind) {
+      case check::ElementKind::catalog:
+        entry.catalogIndex = element.type.index;
+        break;
+      case check::ElementKind::component:
+        if (!element.root) {
+          return fail(emit_errors::COMPONENT_INSTANCE);
+        }
+        break;
+      case check::ElementKind::opaque:
+        return fail(emit_errors::OPAQUE_ELEMENT);
+      case check::ElementKind::unknown:
+        return fail(emit_errors::MALFORMED_TREE);
+    }
+    program_.elements.push_back(entry);
+  }
+  return {};
 }
 
 Result<void> Emitter::checkLimits() const

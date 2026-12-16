@@ -58,6 +58,7 @@ private:
   Result<void> buildSlotTypes();
   Result<void> markWriters();
   Result<void> emitBindings();
+  Result<void> buildElements();
   Result<void> emitBinding(std::uint32_t binding);
   void emitDefault(vm::ValueType type);
   Result<void> checkLimits() const;

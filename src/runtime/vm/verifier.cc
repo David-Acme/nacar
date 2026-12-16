@@ -1,5 +1,6 @@
 #include "runtime/vm/verifier.hxx"
 
+#include "runtime/catalog/element-catalog.hxx"
 #include "runtime/reactive/cell.hxx"
 #include "runtime/reactive/frozen-graph.hxx"
 #include "runtime/reactive/graph-builder.hxx"
@@ -25,6 +26,21 @@ constexpr auto INSTRUCTION_BYTES = std::uint32_t{8};
 constexpr auto MAX_COLOR_VALUE = std::int64_t{0xFFFFFFFF};
 
 using Stack = std::vector<ValueType>;
+
+ValueType valueTypeOf(catalog::PropertyType type)
+{
+  switch (type) {
+    case catalog::PropertyType::boolean:
+      return ValueType::boolean;
+    case catalog::PropertyType::string:
+      return ValueType::string;
+    case catalog::PropertyType::length:
+      return ValueType::length;
+    case catalog::PropertyType::color:
+      return ValueType::color;
+  }
+  return ValueType::boolean;
+}
 
 bool isValueType(ValueType type)
 {
@@ -69,8 +85,13 @@ Result<void> verifyCounts(const Program& program)
       !checked) {
     return checked;
   }
-  return checkCount(program.dependencies.size(), MAX_DEPENDENCIES,
-                    vm_errors::TOO_MANY_DEPENDENCIES);
+  if (auto checked = checkCount(program.dependencies.size(), MAX_DEPENDENCIES,
+                                vm_errors::TOO_MANY_DEPENDENCIES);
+      !checked) {
+    return checked;
+  }
+  return checkCount(program.elements.size(), MAX_ELEMENTS,
+                    vm_errors::TOO_MANY_ELEMENTS);
 }
 
 Result<void> verifySlots(const Program& program)
@@ -91,6 +112,71 @@ Result<void> verifySlots(const Program& program)
     if (program.slotTypes[group] != program.slotTypes[slot]) {
       return fail(vm_errors::TYPE_MISMATCH,
                   "slot " + std::to_string(slot) + " and its group");
+    }
+  }
+  return {};
+}
+
+Result<void> verifyElements(const Program& program)
+{
+  const auto slots = program.slotTypes.size();
+  if (program.elements.empty()) {
+    if (slots != 0) {
+      return fail(vm_errors::BAD_ELEMENT_TREE, "slots without elements");
+    }
+    return {};
+  }
+  if (program.elements.front().firstSlot != 0) {
+    return fail(vm_errors::BAD_ELEMENT_SLOTS, "element 0 does not start at 0");
+  }
+  const auto catalogs = catalog::catalogElements();
+  auto chain = std::vector<std::uint32_t>{};
+  for (auto index = std::uint32_t{0}; index < program.elements.size();
+       ++index) {
+    const auto& element = program.elements[index];
+    const auto end = index + 1 < program.elements.size()
+                         ? program.elements[index + 1].firstSlot
+                         : slots;
+    const auto where = "element " + std::to_string(index);
+    if (end < element.firstSlot || end > slots) {
+      return fail(vm_errors::BAD_ELEMENT_SLOTS, where);
+    }
+    if (element.parent == NO_PARENT) {
+      chain.clear();
+    }
+    else {
+      if (element.parent >= index) {
+        return fail(vm_errors::BAD_ELEMENT_TREE,
+                    where + " is before its parent");
+      }
+      while (!chain.empty() && chain.back() != element.parent) {
+        chain.pop_back();
+      }
+      if (chain.empty()) {
+        return fail(vm_errors::BAD_ELEMENT_TREE,
+                    where + " is not in pre-order");
+      }
+    }
+    chain.push_back(index);
+    if (!element.catalogIndex) {
+      continue;
+    }
+    if (element.parent == NO_PARENT) {
+      return fail(vm_errors::BAD_ELEMENT_TREE,
+                  where + " is a root but not a component");
+    }
+    if (*element.catalogIndex >= catalogs.size()) {
+      return fail(vm_errors::BAD_ELEMENT_KIND, where);
+    }
+    const auto& properties = catalogs[*element.catalogIndex].properties;
+    if (end - element.firstSlot != properties.size()) {
+      return fail(vm_errors::BAD_ELEMENT_SLOTS, where);
+    }
+    for (auto local = std::size_t{0}; local < properties.size(); ++local) {
+      const auto slot = element.firstSlot + local;
+      if (program.slotTypes[slot] != valueTypeOf(properties[local].type)) {
+        return fail(vm_errors::TYPE_MISMATCH, where);
+      }
     }
   }
   return {};
@@ -433,6 +519,9 @@ Result<VerifiedGraph> verifyProgram(const Program& program)
   }
   if (auto slots = verifySlots(program); !slots) {
     return tl::unexpected(slots.error());
+  }
+  if (auto elements = verifyElements(program); !elements) {
+    return tl::unexpected(elements.error());
   }
   if (auto constants = verifyConstants(program); !constants) {
     return tl::unexpected(constants.error());

@@ -1,5 +1,6 @@
 #include "runtime/vm/blob.hxx"
 
+#include "runtime/catalog/element-catalog.hxx"
 #include "runtime/vm/program.hxx"
 #include "runtime/vm/vm-errors.hxx"
 
@@ -28,7 +29,8 @@ static_assert(TABLE_END + MAX_SLOTS * BLOB_SLOT_BYTES +
                       MAX_CONSTANTS * BLOB_CONSTANT_BYTES + MAX_STRING_BYTES +
                       MAX_CODE_INSTRUCTIONS * BLOB_INSTRUCTION_BYTES +
                       MAX_BINDINGS * BLOB_BINDING_BYTES +
-                      MAX_DEPENDENCIES * BLOB_DEPENDENCY_BYTES <=
+                      MAX_DEPENDENCIES * BLOB_DEPENDENCY_BYTES +
+                      MAX_ELEMENTS * BLOB_ELEMENT_BYTES <=
                   MAX_BLOB_BYTES,
               "every count at its limit fits the blob byte limit");
 
@@ -39,7 +41,8 @@ enum class SectionKind : std::uint8_t
   strings = 3,
   code = 4,
   bindings = 5,
-  dependencies = 6
+  dependencies = 6,
+  elements = 7
 };
 
 struct Section
@@ -148,7 +151,8 @@ Result<void> checkSectionSizes(const Sections& sections)
                                                   1,
                                                   BLOB_INSTRUCTION_BYTES,
                                                   BLOB_BINDING_BYTES,
-                                                  BLOB_DEPENDENCY_BYTES};
+                                                  BLOB_DEPENDENCY_BYTES,
+                                                  BLOB_ELEMENT_BYTES};
   for (auto index = std::size_t{0}; index < BLOB_SECTION_COUNT; ++index) {
     if (sections.at(index).size % entry.at(index) != 0) {
       return fail(vm_errors::BAD_SECTION_SIZE,
@@ -181,8 +185,38 @@ Result<void> checkSectionSizes(const Sections& sections)
       !checked) {
     return checked;
   }
-  return checkCount(sections[5].size / BLOB_DEPENDENCY_BYTES, MAX_DEPENDENCIES,
-                    vm_errors::TOO_MANY_DEPENDENCIES);
+  if (auto checked =
+          checkCount(sections[5].size / BLOB_DEPENDENCY_BYTES, MAX_DEPENDENCIES,
+                     vm_errors::TOO_MANY_DEPENDENCIES);
+      !checked) {
+    return checked;
+  }
+  return checkCount(sections[6].size / BLOB_ELEMENT_BYTES, MAX_ELEMENTS,
+                    vm_errors::TOO_MANY_ELEMENTS);
+}
+
+Result<void> decodeElements(std::span<const std::uint8_t> bytes,
+                            const Section& section, Program& program)
+{
+  const auto count = section.size / BLOB_ELEMENT_BYTES;
+  const auto kinds = catalog::catalogElements().size();
+  for (auto index = std::size_t{0}; index < count; ++index) {
+    const auto at = section.offset + index * BLOB_ELEMENT_BYTES;
+    const auto kind = std::size_t{bytes[at]};
+    if (kind > kinds || bytes[at + 1] != 0 || bytes[at + 2] != 0 ||
+        bytes[at + 3] != 0) {
+      return fail(vm_errors::BAD_ELEMENT_KIND,
+                  "element " + std::to_string(index));
+    }
+    auto element = Element{.catalogIndex = std::nullopt,
+                           .parent = getU32(bytes, at + 4),
+                           .firstSlot = getU32(bytes, at + 8)};
+    if (kind != 0) {
+      element.catalogIndex = static_cast<std::uint32_t>(kind - 1);
+    }
+    program.elements.push_back(element);
+  }
+  return {};
 }
 
 Result<void> decodeSlots(std::span<const std::uint8_t> bytes,
@@ -319,6 +353,11 @@ Result<std::vector<std::uint8_t>> encodeBlob(const Program& program)
       !checked) {
     return tl::unexpected(checked.error());
   }
+  if (auto checked = checkCount(program.elements.size(), MAX_ELEMENTS,
+                                vm_errors::TOO_MANY_ELEMENTS);
+      !checked) {
+    return tl::unexpected(checked.error());
+  }
   auto strings = std::vector<std::uint8_t>{};
   auto constants = std::vector<std::uint8_t>{};
   for (const auto& constant : program.constants) {
@@ -365,8 +404,25 @@ Result<std::vector<std::uint8_t>> encodeBlob(const Program& program)
   for (const auto slot : program.dependencies) {
     putU32(dependencies, slot);
   }
+  auto elements = std::vector<std::uint8_t>{};
+  for (const auto& element : program.elements) {
+    auto kind = std::uint8_t{0};
+    if (element.catalogIndex) {
+      if (*element.catalogIndex >= catalog::catalogElements().size()) {
+        return fail(vm_errors::BAD_ELEMENT_KIND,
+                    std::to_string(*element.catalogIndex));
+      }
+      kind = static_cast<std::uint8_t>(*element.catalogIndex + 1);
+    }
+    putU8(elements, kind);
+    putU8(elements, 0);
+    putU16(elements, 0);
+    putU32(elements, element.parent);
+    putU32(elements, element.firstSlot);
+  }
   const std::array<const std::vector<std::uint8_t>*, BLOB_SECTION_COUNT>
-      payloads{&slots, &constants, &strings, &code, &bindings, &dependencies};
+      payloads{&slots,    &constants,    &strings, &code,
+               &bindings, &dependencies, &elements};
   auto total = TABLE_END;
   for (const auto* payload : payloads) {
     total += payload->size();
@@ -437,6 +493,9 @@ Result<Program> decodeBlob(std::span<const std::uint8_t> bytes)
   }
   decodeBindings(bytes, (*sections)[4], program);
   decodeDependencies(bytes, (*sections)[5], program);
+  if (auto decoded = decodeElements(bytes, (*sections)[6], program); !decoded) {
+    return tl::unexpected(decoded.error());
+  }
   return program;
 }
 }
