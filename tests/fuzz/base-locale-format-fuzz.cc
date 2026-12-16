@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <nacar/base/error/error-definition.hxx>
+#include <nacar/base/error/result.hxx>
 #include <nacar/base/locale/locale-errors.hxx>
 #include <nacar/base/locale/locale.hxx>
 #include <nacar/base/time/civil-time.hxx>
@@ -87,7 +88,8 @@ void runAll(const nacar::LocaleFormatter& formatter, const Input& input)
     case 2:
       checkOutcome(formatter.formatNumber(
           nacar::NumberRequest{.locale = input.locale,
-                               .value = {input.mantissa, input.scale},
+                               .value = {.mantissa = input.mantissa,
+                                         .scale = input.scale},
                                .minFractionDigits = digits,
                                .maxFractionDigits = digits + 1}));
       break;
