@@ -7,7 +7,6 @@
 #include <memory>
 #include <nacar/layout/layout-tree.hxx>
 #include <nacar/layout/style.hxx>
-#include <optional>
 #include <vector>
 
 namespace
