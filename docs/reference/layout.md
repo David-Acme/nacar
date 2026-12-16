@@ -208,7 +208,14 @@ Options weighed:
 - Through how nacar calls Yoga: none found. Yoga has no option that avoids the allocation, and skipping the layout of
   containers is not possible, because a size change has to reach them.
 - An upstream fix: none found. A scan of Yoga's issues (all states) for the allocation terms matched nothing, and the main
-  branch at `b38f93241e` (checked 2026-12-10) still has the reserve.
+  branch at `b38f93241e` (checked 2026-12-10) still has the reserve. The allocation is reported upstream as
+  [react/yoga#2232](https://github.com/react/yoga/issues/2232), with a reproducer and two measured variants.
+- A flex line as an iterator range over the container's children, without a per-node list. On Yoga's main branch it
+  allocates nothing and keeps `sizeof(Node)`, but Cachegrind counts about 4.5 % more instructions per pass on flat trees
+  of 2000 children (0.8 % on the six-level tree), where the per-node list costs 0.2 %. On 3.2.0 it would also allocate
+  in trees with `display: contents` children, read from the source and not measured: 3.2.0's `LayoutableChildren`
+  iterator keeps a `std::forward_list` backtrack stack, and copying a line's iterators copies that stack. Not chosen
+  for 3.2.0.
 - The local patch, chosen. It keeps a fork of Yoga's source in this repository, and it relies on the item list being
   reused, which Yoga does not promise.
 - Leaving it: the layout pass allocates one buffer per flex line, the counts above.
