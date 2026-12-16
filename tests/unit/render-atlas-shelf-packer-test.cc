@@ -25,6 +25,20 @@ TEST_CASE("rectangles on one shelf are separated by the padding")
   CHECK(second->y == first->y);
 }
 
+TEST_CASE("the padding is kept between every pair of rectangles on one shelf")
+{
+  auto packer = ShelfPacker{64, 3};
+  const auto first = packer.allocate(10, 5);
+  const auto second = packer.allocate(10, 5);
+  const auto third = packer.allocate(10, 5);
+  REQUIRE(first.has_value());
+  REQUIRE(second.has_value());
+  REQUIRE(third.has_value());
+  CHECK(first->x == 0);
+  CHECK(second->x == 13);
+  CHECK(third->x == 26);
+}
+
 TEST_CASE("heights in the same four-pixel bucket share a shelf")
 {
   auto packer = ShelfPacker{64, 0};

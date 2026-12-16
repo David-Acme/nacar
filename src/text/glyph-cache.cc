@@ -86,7 +86,8 @@ Result<GlyphCache> GlyphCache::create(const render::AtlasConfig& config)
 
 GlyphCache::GlyphCache(render::Atlas&& atlas, std::size_t slotCount)
     : atlas_{std::move(atlas)}, slots_(slotCount), count_{0},
-      mask_{slotCount - 1}, frame_{1}, pageFrame_{}, pageEntries_{}
+      mask_{slotCount - 1}, frame_{1}, pageFrame_{}, pageEntries_{},
+      evictions_{0}
 {
 }
 
@@ -184,6 +185,11 @@ std::size_t GlyphCache::slotCount() const noexcept
   return slots_.size();
 }
 
+std::uint64_t GlyphCache::pageEvictions() const noexcept
+{
+  return evictions_;
+}
+
 std::size_t GlyphCache::findSlot(const GlyphKey& key) const
 {
   auto index = static_cast<std::size_t>(hashKey(key)) & mask_;
@@ -266,6 +272,7 @@ bool GlyphCache::evictLeastRecentlyUsedPage()
   }
   dropPage(chosen);
   pageFrame_[chosen] = 0;
+  ++evictions_;
   return true;
 }
 

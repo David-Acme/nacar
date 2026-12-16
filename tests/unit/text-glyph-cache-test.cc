@@ -263,6 +263,7 @@ TEST_CASE("the least recently used page is evicted and its glyphs are dropped")
   REQUIRE(kept.has_value());
   CHECK(kept->location.page == 1);
   CHECK(cache.entryCount() == 2);
+  CHECK(cache.pageEvictions() == 1);
 }
 
 TEST_CASE("a page used in the current frame is never evicted")
@@ -372,4 +373,53 @@ TEST_CASE(
   CHECK(kept->location.page == 1);
   CHECK(cache.lookup(bigC).has_value());
   CHECK(cache.entryCount() == 2);
+}
+
+TEST_CASE(
+    "a lookup never returns an entry that differs only in its subpixel bucket")
+{
+  auto face = loadTestFace();
+  auto cache =
+      makeCache(AtlasConfig{.pageSize = 512, .maxPages = 1, .padding = 0});
+  cache.beginFrame();
+  for (auto index = std::uint32_t{0}; index < 700; ++index) {
+    static_cast<void>(
+        rasterized(cache, face, keyOf(GLYPH_SPACE, SIZE_16_PX, 0, index)));
+  }
+  for (auto index = std::uint32_t{0}; index < 700; ++index) {
+    CHECK_FALSE(
+        cache.lookup(keyOf(GLYPH_SPACE, SIZE_16_PX, 1, index)).has_value());
+  }
+}
+
+TEST_CASE("entries that stay in a crowded table are found after a page's "
+          "entries are removed")
+{
+  auto face = loadTestFace();
+  auto cache =
+      makeCache(AtlasConfig{.pageSize = 256, .maxPages = 1, .padding = 0});
+  const auto bigA = keyOf(GLYPH_A, SIZE_300_PX, 0);
+  const auto bigB = keyOf(GLYPH_A, SIZE_300_PX, 1);
+  cache.beginFrame();
+  REQUIRE(rasterized(cache, face, bigA).location.page == 0);
+  for (auto glyph = std::uint32_t{2}; glyph < 32; ++glyph) {
+    REQUIRE(rasterized(cache, face, keyOf(glyph, SIZE_12_PX)).location.page ==
+            0);
+  }
+  for (auto index = std::uint32_t{0}; index < 100; ++index) {
+    static_cast<void>(
+        rasterized(cache, face, keyOf(GLYPH_SPACE, SIZE_16_PX, 0, index)));
+  }
+  cache.beginFrame();
+  REQUIRE(rasterized(cache, face, bigB).location.page == 0);
+  CHECK_FALSE(cache.lookup(bigA).has_value());
+  for (auto glyph = std::uint32_t{2}; glyph < 32; ++glyph) {
+    CHECK_FALSE(cache.lookup(keyOf(glyph, SIZE_12_PX)).has_value());
+  }
+  for (auto index = std::uint32_t{0}; index < 100; ++index) {
+    const auto space = cache.lookup(keyOf(GLYPH_SPACE, SIZE_16_PX, 0, index));
+    REQUIRE(space.has_value());
+    CHECK(space->location.width == 0);
+  }
+  CHECK(cache.entryCount() == 101);
 }

@@ -59,6 +59,7 @@ public:
   const render::Atlas& atlas() const noexcept;
   std::size_t entryCount() const noexcept;
   std::size_t slotCount() const noexcept;
+  std::uint64_t pageEvictions() const noexcept;
 
 private:
   GlyphCache(render::Atlas&& atlas, std::size_t slotCount);
@@ -79,5 +80,6 @@ private:
   std::uint64_t frame_;
   std::array<std::uint64_t, render::MAX_ATLAS_PAGES> pageFrame_;
   std::array<std::uint32_t, render::MAX_ATLAS_PAGES> pageEntries_;
+  std::uint64_t evictions_;
 };
 }
