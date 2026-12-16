@@ -1,3 +1,4 @@
+#include "text/fonts/font-query.hxx"
 #include "text/fonts/font-ranking.hxx"
 
 #include <catch2/catch_test_macros.hpp>

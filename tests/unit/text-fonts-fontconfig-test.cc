@@ -13,6 +13,7 @@
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <string>
+#include <utility>
 #include <vector>
 
 extern "C" void nacar_fake_fontconfig_fail(const char* mode);
@@ -300,10 +301,10 @@ TEST_CASE("a fontconfig without FcConfigSetDefaultSubstitute falls back to "
   using ResetFn = void (*)();
   auto* library = dlopen(NACAR_FAKE_FONTCONFIG_LEGACY, RTLD_NOW | RTLD_LOCAL);
   REQUIRE(library != nullptr);
-  const auto count =
-      std::bit_cast<CountFn>(dlsym(library, "nacar_fake_fontconfig_count"));
-  const auto reset =
-      std::bit_cast<ResetFn>(dlsym(library, "nacar_fake_fontconfig_reset"));
+  const auto count = std::bit_cast<CountFn>(std::bit_cast<std::uintptr_t>(
+      dlsym(library, "nacar_fake_fontconfig_count")));
+  const auto reset = std::bit_cast<ResetFn>(std::bit_cast<std::uintptr_t>(
+      dlsym(library, "nacar_fake_fontconfig_reset")));
   REQUIRE(count != nullptr);
   REQUIRE(reset != nullptr);
   CHECK(dlsym(library, "FcConfigSetDefaultSubstitute") == nullptr);

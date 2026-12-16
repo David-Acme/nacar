@@ -238,9 +238,9 @@ void fcConfigDestroy(FcConfig* config)
   }
 }
 
-int fcConfigSubstitute(FcConfig* config, FcPattern*,
+int fcConfigSubstitute(const FcConfig* config, FcPattern*,
                        int) __asm__("FcConfigSubstitute");
-int fcConfigSubstitute(FcConfig* config, FcPattern*, int)
+int fcConfigSubstitute(const FcConfig* config, FcPattern*, int)
 {
   if (!usable(config)) {
     return 0;
@@ -281,9 +281,9 @@ void fcInitBringUptoDate()
 }
 
 #ifndef NACAR_FAKE_LEGACY
-void fcConfigSetDefaultSubstitute(FcConfig* config, FcPattern*) __asm__(
+void fcConfigSetDefaultSubstitute(const FcConfig* config, FcPattern*) __asm__(
     "FcConfigSetDefaultSubstitute");
-void fcConfigSetDefaultSubstitute(FcConfig* config, FcPattern*)
+void fcConfigSetDefaultSubstitute(const FcConfig* config, FcPattern*)
 {
   ++calls().setDefaultSubstitute;
   if (config == nullptr) {
@@ -398,9 +398,10 @@ void fcCharSetDestroy(FcCharSet* set)
   deallocate(set);
 }
 
-FcPattern* fcFontMatch(FcConfig* config, const FcPattern* request,
+FcPattern* fcFontMatch(const FcConfig* config, const FcPattern* request,
                        int* result) __asm__("FcFontMatch");
-FcPattern* fcFontMatch(FcConfig* config, const FcPattern* request, int* result)
+FcPattern* fcFontMatch(const FcConfig* config, const FcPattern* request,
+                       int* result)
 {
   if (!usable(config) || failing("FcFontMatch")) {
     return nullptr;
@@ -414,9 +415,9 @@ FcPattern* fcFontMatch(FcConfig* config, const FcPattern* request, int* result)
   return patternFor(FACES.at(0));
 }
 
-FcFontSet* fcFontSort(FcConfig* config, FcPattern*, int, FcCharSet**,
+FcFontSet* fcFontSort(const FcConfig* config, FcPattern*, int, FcCharSet**,
                       int* result) __asm__("FcFontSort");
-FcFontSet* fcFontSort(FcConfig* config, FcPattern*, int, FcCharSet**,
+FcFontSet* fcFontSort(const FcConfig* config, FcPattern*, int, FcCharSet**,
                       int* result)
 {
   if (!usable(config) || failing("FcFontSort")) {
