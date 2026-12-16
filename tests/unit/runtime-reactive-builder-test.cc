@@ -201,16 +201,16 @@ TEST_CASE("The error catalog gives each build rule its own code")
 TEST_CASE(
     "A frozen graph reports more live bytes when it has more cells and edges")
 {
-  auto small = GraphBuilder{};
-  small.addSource();
-  const auto smallGraph = small.freeze();
+  auto smallBuilder = GraphBuilder{};
+  smallBuilder.addSource();
+  const auto smallGraph = smallBuilder.freeze();
 
-  auto large = GraphBuilder{};
-  const auto root = large.addSource();
+  auto largeBuilder = GraphBuilder{};
+  const auto root = largeBuilder.addSource();
   for (auto index = 0U; index < 100U; ++index) {
-    large.addEdge(root, large.addDerived(index));
+    largeBuilder.addEdge(root, largeBuilder.addDerived(index));
   }
-  const auto largeGraph = large.freeze();
+  const auto largeGraph = largeBuilder.freeze();
 
   REQUIRE(smallGraph.has_value());
   REQUIRE(largeGraph.has_value());
