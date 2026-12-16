@@ -121,14 +121,15 @@ nacar_embed_files(TARGET nacar-test-compiler-syntax NAME compilerSyntaxSwitchFil
 nacar_unit_test(NAME runtime-catalog SOURCES runtime-catalog-test.cc DEPENDS nacar::runtime-catalog)
 nacar_unit_test(NAME compiler-emit SOURCES compiler-emit-lowering-test.cc compiler-emit-hello-test.cc DEPENDS nacar::compiler-emit nacar::compiler-check nacar::compiler-syntax nacar::runtime-vm)
 nacar_unit_test(NAME compiler-emit-input SOURCES compiler-emit-input-test.cc DEPENDS nacar::compiler-emit nacar::compiler-check nacar::compiler-syntax nacar::runtime-vm)
-nacar_unit_test(NAME runtime-vm SOURCES runtime-vm-blob-test.cc runtime-vm-verifier-test.cc runtime-vm-machine-test.cc runtime-vm-bench-test.cc DEPENDS nacar::runtime-vm nacar::runtime-reactive)
+nacar_unit_test(NAME runtime-vm SOURCES runtime-vm-blob-test.cc runtime-vm-verifier-test.cc runtime-vm-machine-test.cc runtime-vm-bench-test.cc runtime-vm-element-property-test.cc ../support/property.cc DEPENDS nacar::runtime-vm nacar::runtime-reactive)
+target_include_directories(nacar-test-runtime-vm PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 file(GLOB NACAR_EMIT_GOLDEN_NAC CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-*.nac)
 file(GLOB NACAR_EMIT_GOLDEN_VALUES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/tests/data/nac/emit/valid-*.values)
 nacar_unit_test(NAME compiler-emit-golden SOURCES compiler-emit-golden-test.cc DEPENDS nacar::compiler-emit nacar::compiler-check nacar::compiler-syntax nacar::runtime-vm)
 nacar_embed_files(TARGET nacar-test-compiler-emit-golden NAME compilerEmitGoldenFiles FILES ${NACAR_EMIT_GOLDEN_NAC} ${NACAR_EMIT_GOLDEN_VALUES})
 nacar_unit_test(NAME compiler-emit-property SOURCES compiler-emit-property-test.cc ../support/property.cc DEPENDS nacar::compiler-emit nacar::compiler-check nacar::compiler-syntax nacar::runtime-vm)
 target_include_directories(nacar-test-compiler-emit-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
-nacar_unit_test(NAME compiler-check SOURCES compiler-check-golden-test.cc compiler-check-color-test.cc compiler-check-literal-test.cc compiler-check-limits-test.cc compiler-check-property-test.cc compiler-check-model-test.cc compiler-check-scope-test.cc compiler-check-access-test.cc compiler-check-duplicate-id-test.cc compiler-check-recovery-test.cc compiler-check-cycle-test.cc ../support/property.cc DEPENDS nacar::compiler-check nacar::compiler-syntax)
+nacar_unit_test(NAME compiler-check SOURCES compiler-check-golden-test.cc compiler-check-color-test.cc compiler-check-color-property-test.cc ../support/property.cc compiler-check-literal-test.cc compiler-check-limits-test.cc compiler-check-property-test.cc compiler-check-model-test.cc compiler-check-scope-test.cc compiler-check-access-test.cc compiler-check-duplicate-id-test.cc compiler-check-recovery-test.cc compiler-check-cycle-test.cc ../support/property.cc DEPENDS nacar::compiler-check nacar::compiler-syntax)
 target_include_directories(nacar-test-compiler-check PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_embed_files(TARGET nacar-test-compiler-check NAME compilerCheckGoldenFiles FILES
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-argument-count.expected
