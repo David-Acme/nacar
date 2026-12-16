@@ -34,14 +34,16 @@ class NacarConan(ConanFile):
         if self.settings.os not in ("Linux", "Windows", "Macos"):
             return
         sdl = self.options["sdl"]
-        for name in ("audio", "camera", "gpu", "render", "joystick", "haptic",
+        for name in ("audio", "camera", "render", "joystick", "haptic",
                      "hidapi", "power", "sensor", "dialog", "tray", "opengl",
-                     "opengles", "vulkan"):
+                     "opengles"):
             setattr(sdl, name, False)
+        sdl.gpu = True
+        sdl.vulkan = self.settings.os != "Macos"
         if self.settings.os == "Linux":
             for name in ("x11", "wayland", "dbus", "libudev"):
                 setattr(sdl, name, False)
         if self.settings.os == "Windows":
             sdl.directx = False
         if self.settings.os == "Macos":
-            sdl.metal = False
+            sdl.metal = True
