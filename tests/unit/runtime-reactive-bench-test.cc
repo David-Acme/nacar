@@ -1,3 +1,4 @@
+#include "bench-metrics.hxx"
 #include "runtime/reactive/cell.hxx"
 #include "runtime/reactive/graph-builder.hxx"
 #include "runtime/reactive/graph.hxx"
@@ -21,6 +22,8 @@ using nacar::reactive::Evaluator;
 using nacar::reactive::Graph;
 using nacar::reactive::GraphBuilder;
 using nacar::test::SeededRandom;
+using nacar::test_support::BenchMetric;
+using nacar::test_support::writeBenchMetrics;
 
 constexpr auto BENCH_SEED = std::uint64_t{20261611};
 constexpr auto MODULUS = std::int64_t{1009};
@@ -288,14 +291,14 @@ TEST_CASE(
                                              .random = random,
                                              .sourceCount = RANDOM_SOURCES,
                                              .commitsPerRun = RANDOM_COMMITS});
-  WARN("random: evaluations per commit: " +
-       std::to_string(static_cast<double>(evaluator.evaluations()) /
-                      static_cast<double>(RUNS * RANDOM_COMMITS)));
+  const auto randomEvaluations = static_cast<double>(evaluator.evaluations()) /
+                                 static_cast<double>(RUNS * RANDOM_COMMITS);
+  const auto randomLiveBytes = static_cast<double>(graph.liveBytes()) /
+                               static_cast<double>(fixture.values.size());
+  WARN("random: evaluations per commit: " + std::to_string(randomEvaluations));
   WARN("random: median ns per write and commit, graph and evaluator: " +
        std::to_string(withEvaluator));
-  WARN("random: live bytes per cell: " +
-       std::to_string(static_cast<double>(graph.liveBytes()) /
-                      static_cast<double>(fixture.values.size())));
+  WARN("random: live bytes per cell: " + std::to_string(randomLiveBytes));
 
   auto log = std::vector<std::uint8_t>{};
   const auto recordFixture = randomDag();
@@ -324,6 +327,20 @@ TEST_CASE(
   CHECK(replay.cursor() == log.size());
   WARN("random: median ns per write and commit, graph only: " +
        std::to_string(graphOnly));
+  CHECK(writeBenchMetrics({
+      BenchMetric{.name = "random-write-commit-ns",
+                  .value = withEvaluator,
+                  .unit = "ns"},
+      BenchMetric{.name = "random-graph-only-write-commit-ns",
+                  .value = graphOnly,
+                  .unit = "ns"},
+      BenchMetric{.name = "random-evaluations-per-commit",
+                  .value = randomEvaluations,
+                  .unit = "count"},
+      BenchMetric{.name = "random-live-bytes-per-cell",
+                  .value = randomLiveBytes,
+                  .unit = "bytes"},
+  }));
 }
 
 TEST_CASE(
@@ -342,13 +359,24 @@ TEST_CASE(
                                              .random = random,
                                              .sourceCount = LOCAL_SOURCES,
                                              .commitsPerRun = LOCAL_COMMITS});
-  WARN("local: evaluations per commit: " +
-       std::to_string(static_cast<double>(evaluator.evaluations()) /
-                      static_cast<double>(RUNS * LOCAL_COMMITS)));
+  const auto localEvaluations = static_cast<double>(evaluator.evaluations()) /
+                                static_cast<double>(RUNS * LOCAL_COMMITS);
+  const auto localLiveBytes = static_cast<double>(graph.liveBytes()) /
+                              static_cast<double>(fixture.values.size());
+  WARN("local: evaluations per commit: " + std::to_string(localEvaluations));
   WARN("local: median ns per write and commit: " + std::to_string(median));
-  WARN("local: live bytes per cell: " +
-       std::to_string(static_cast<double>(graph.liveBytes()) /
-                      static_cast<double>(fixture.values.size())));
+  WARN("local: live bytes per cell: " + std::to_string(localLiveBytes));
+  CHECK(writeBenchMetrics({
+      BenchMetric{.name = "local-write-commit-ns",
+                  .value = median,
+                  .unit = "ns"},
+      BenchMetric{.name = "local-evaluations-per-commit",
+                  .value = localEvaluations,
+                  .unit = "count"},
+      BenchMetric{.name = "local-live-bytes-per-cell",
+                  .value = localLiveBytes,
+                  .unit = "bytes"},
+  }));
 }
 
 TEST_CASE("Benchmark: a commit with no writes on the local fan-out graph",
@@ -358,7 +386,10 @@ TEST_CASE("Benchmark: a commit with no writes on the local fan-out graph",
   auto evaluator = BenchEvaluator{fixture.inputs, fixture.salts, fixture.cells,
                                   fixture.values};
   auto graph = observedGraph(fixture, evaluator);
-  WARN("empty: median ns per begin and commit: " +
-       std::to_string(medianEmptyCommitNs(graph)));
+  const auto emptyNs = medianEmptyCommitNs(graph);
+  WARN("empty: median ns per begin and commit: " + std::to_string(emptyNs));
   CHECK(evaluator.evaluations() == 0);
+  CHECK(writeBenchMetrics({BenchMetric{.name = "empty-begin-commit-ns",
+                                       .value = emptyNs,
+                                       .unit = "ns"}}));
 }

@@ -1,3 +1,4 @@
+#include "bench-metrics.hxx"
 #include "scene/geometry.hxx"
 #include "scene/scene.hxx"
 
@@ -24,6 +25,8 @@ using nacar::scene::NodeKind;
 using nacar::scene::Point;
 using nacar::scene::Scene;
 using nacar::scene::Viewport;
+using nacar::test_support::BenchMetric;
+using nacar::test_support::writeBenchMetrics;
 
 constexpr auto NODE_COUNT = std::size_t{10000};
 constexpr auto REPEATS = std::size_t{5};
@@ -116,15 +119,34 @@ int main()
     }));
   }
   const auto footprint = Scene::footprint();
+  const auto metrics = std::vector<BenchMetric>{
+      BenchMetric{.name = "colour-update-ns",
+                  .value = median(colour),
+                  .unit = "ns"},
+      BenchMetric{.name = "move-subtree-update-ns",
+                  .value = median(move),
+                  .unit = "ns"},
+      BenchMetric{.name = "hit-tests-10k-ns",
+                  .value = median(hits),
+                  .unit = "ns"},
+      BenchMetric{.name = "hot-bytes-per-node",
+                  .value = static_cast<double>(footprint.hotBytesPerNode),
+                  .unit = "bytes"},
+      BenchMetric{.name = "cold-fill-row-bytes",
+                  .value = static_cast<double>(footprint.fillRowBytes),
+                  .unit = "bytes"},
+      BenchMetric{.name = "cold-sparse-index-bytes-per-slot",
+                  .value =
+                      static_cast<double>(footprint.sparseIndexBytesPerSlot),
+                  .unit = "bytes"},
+      BenchMetric{.name = "yoga-node-bytes",
+                  .value = static_cast<double>(sizeof(facebook::yoga::Node)),
+                  .unit = "bytes"},
+  };
   auto out = std::ostringstream{};
-  out << "colour-update-ns " << median(colour) << "\n";
-  out << "move-subtree-update-ns " << median(move) << "\n";
-  out << "hit-tests-10k-ns " << median(hits) << "\n";
-  out << "hot-bytes-per-node " << footprint.hotBytesPerNode << "\n";
-  out << "cold-fill-row-bytes " << footprint.fillRowBytes << "\n";
-  out << "cold-sparse-index-bytes-per-slot "
-      << footprint.sparseIndexBytesPerSlot << "\n";
-  out << "yoga-node-bytes " << sizeof(facebook::yoga::Node) << "\n";
+  for (const auto& metric : metrics) {
+    out << metric.name << " " << metric.value << "\n";
+  }
   static_cast<void>(std::fputs(out.str().c_str(), stdout));
-  return 0;
+  return writeBenchMetrics(metrics) ? 0 : 1;
 }
