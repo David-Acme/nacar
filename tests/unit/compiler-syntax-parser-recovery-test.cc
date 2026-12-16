@@ -544,3 +544,66 @@ TEST_CASE("an empty source keeps no diagnostic and a lossless empty file")
   CHECK(output.tree.root().text().empty());
   CHECK(output.tree.root().kind() == NodeKind::file);
 }
+
+TEST_CASE(
+    "a block skipped after the nesting limit ends at its own closing brace")
+{
+  auto source = std::string{"component A {\n"};
+  for (auto level = std::size_t{0}; level < 96; ++level) {
+    source += " Rect {\n";
+  }
+  source += "  Inner {\n   Deep {\n   }\n  }\n";
+  for (auto level = std::size_t{0}; level < 97; ++level) {
+    source += "}\n";
+  }
+  source += "component B {\n  property y: int\n}\n";
+  const auto output = parsed(source);
+  CHECK(output.tree.root().text() == source);
+  REQUIRE(output.diagnostics.size() == 1);
+  CHECK(output.diagnostics[0].code == &nacar::syntax_errors::NESTING_TOO_DEEP);
+  CHECK(output.diagnostics[0].position.line == 98);
+  CHECK(output.diagnostics[0].position.column == 3);
+  const auto rootChildren = output.tree.root().children();
+  auto components = std::size_t{0};
+  for (const auto& child : rootChildren) {
+    if (std::holds_alternative<SyntaxNode>(child) &&
+        std::get<SyntaxNode>(child).kind() == NodeKind::componentDecl) {
+      ++components;
+    }
+  }
+  CHECK(components == 2);
+}
+
+TEST_CASE("a long binary chain releases its nesting levels for later members")
+{
+  auto chain = std::string{"1"};
+  for (auto operand = 0; operand < 90; ++operand) {
+    chain += " + 1";
+  }
+  const auto parens = std::string(90, '(') + "1" + std::string(90, ')');
+  const auto source = "component A {\n  property x: int = " + chain +
+                      "\n  property y: bool = " + parens +
+                      "\n}\ncomponent B {\n  property z: bool = " + parens +
+                      "\n}\n";
+  const auto output = parsed(source);
+  CHECK(output.tree.root().text() == source);
+  CHECK(output.diagnostics.empty());
+}
+
+TEST_CASE("an expression error before a comma stops at the comma so the next "
+          "argument parses")
+{
+  const auto source = std::string{"component A {\n  x: f(a + , c)\n}\n"};
+  const auto output = parsed(source);
+  CHECK(output.tree.root().text() == source);
+  REQUIRE(output.diagnostics.size() == 1);
+  CHECK(output.diagnostics[0].code ==
+        &nacar::syntax_errors::EXPECTED_EXPRESSION);
+  CHECK(std::size_t{output.diagnostics[0].begin} == source.find(','));
+  CHECK(output.diagnostics[0].length == 1);
+  CHECK(output.diagnostics[0].position.line == 2);
+  CHECK(output.diagnostics[0].position.column == 12);
+  CHECK(shapeOf(output.tree.root()) ==
+        "file(componentDecl(propertyAssignment(callExpr(nameExpr,"
+        "binaryExpr(nameExpr,ERROR),nameExpr))))");
+}

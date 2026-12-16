@@ -3,7 +3,9 @@
 #include "compiler/syntax/token-kind.hxx"
 #include "compilerSyntaxSwitchFiles.hxx"
 
+#include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <cstddef>
 #include <span>
 #include <string>
 #include <string_view>
@@ -366,4 +368,43 @@ TEST_CASE("a binding that names a keyword is a diagnostic, not a name")
   const auto output = parsed("component A {\n  x: if\n}\n");
   REQUIRE_FALSE(output.diagnostics.empty());
   CHECK(output.tree.root().text() == "component A {\n  x: if\n}\n");
+}
+
+TEST_CASE(
+    "every pair of binary operators at different levels nests by precedence")
+{
+  struct Operator
+  {
+    std::string_view text;
+    std::size_t level;
+  };
+  constexpr auto OPERATORS = std::to_array<Operator>({
+      {.text = "||", .level = 0},
+      {.text = "&&", .level = 1},
+      {.text = "==", .level = 2},
+      {.text = "!=", .level = 2},
+      {.text = "<", .level = 3},
+      {.text = "<=", .level = 3},
+      {.text = ">", .level = 3},
+      {.text = ">=", .level = 3},
+      {.text = "+", .level = 4},
+      {.text = "-", .level = 4},
+      {.text = "*", .level = 5},
+      {.text = "/", .level = 5},
+  });
+  for (const auto& low : OPERATORS) {
+    for (const auto& high : OPERATORS) {
+      if (low.level >= high.level) {
+        continue;
+      }
+      CHECK(expressionShape("a " + std::string{low.text} + " b " +
+                            std::string{high.text} + " c") ==
+            "componentDecl(propertyAssignment(binaryExpr(nameExpr,"
+            "binaryExpr(nameExpr,nameExpr))))");
+      CHECK(expressionShape("a " + std::string{high.text} + " b " +
+                            std::string{low.text} + " c") ==
+            "componentDecl(propertyAssignment(binaryExpr(binaryExpr(nameExpr,"
+            "nameExpr),nameExpr)))");
+    }
+  }
 }
