@@ -187,6 +187,20 @@ TEST_CASE("An edge to an unknown cell is rejected with runtime.unknown-cell")
   CHECK(nacar::is(frozen.error(), UNKNOWN_CELL));
 }
 
+TEST_CASE("An edge from the cell just past the last one is rejected with "
+          "runtime.unknown-cell")
+{
+  auto builder = GraphBuilder{};
+  const auto source = builder.addSource();
+  const auto cell = builder.addDerived(0);
+  builder.addEdge(source, cell);
+  builder.addEdge(CellId{2}, cell);
+
+  const auto frozen = builder.freeze();
+  REQUIRE_FALSE(frozen.has_value());
+  CHECK(nacar::is(frozen.error(), UNKNOWN_CELL));
+}
+
 TEST_CASE("An edge into a source is rejected with runtime.edge-into-source")
 {
   auto builder = GraphBuilder{};
