@@ -40,3 +40,4 @@ CLDR windowsZones | release-49 | Unicode-3.0 | data | src/base/time/tzdata/windo
 DejaVu Sans subset (NacarTestSans) | 2.37 | Bitstream-Vera | data | tests/data/fonts | https://raw.githubusercontent.com/dejavu-fonts/dejavu-fonts/version_2_37/LICENSE
 nacar | 0.1.0 | MIT | data | tests/data/embed-fixture | https://raw.githubusercontent.com/David-Acme/nacar/main/LICENSE
 nacar | 0.1.0 | MIT | data | tests/data/nac | https://raw.githubusercontent.com/David-Acme/nacar/main/LICENSE
+nacar | 0.1.0 | MIT | data | tests/data/render | https://raw.githubusercontent.com/David-Acme/nacar/main/LICENSE
