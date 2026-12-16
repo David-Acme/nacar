@@ -1,6 +1,5 @@
 #include "frame/repaint-rects.hxx"
 #include "render/paint.hxx"
-#include "scene/geometry.hxx"
 
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>

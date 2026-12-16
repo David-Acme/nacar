@@ -4,7 +4,6 @@
 #include "frame/repaint-rects.hxx"
 #include "render-canvas.hxx"
 #include "render/paint.hxx"
-#include "scene/geometry.hxx"
 #include "scene/scene.hxx"
 
 #include <catch2/catch_message.hpp>
@@ -43,14 +42,14 @@ nacar::Length points(float value)
   return nacar::Length{.unit = nacar::LengthUnit::points, .value = value};
 }
 
-nacar::Style boxStyle(float x, float y, float width, float height)
+nacar::Style boxStyle(nacar::Frame box)
 {
   auto style = nacar::Style{};
   style.positionType = nacar::PositionType::absolute;
-  style.inset.left = points(x);
-  style.inset.top = points(y);
-  style.width = points(width);
-  style.height = points(height);
+  style.inset.left = points(box.x);
+  style.inset.top = points(box.y);
+  style.width = points(box.width);
+  style.height = points(box.height);
   return style;
 }
 
@@ -63,9 +62,12 @@ std::vector<NodeHandle> buildTree(Scene& scene)
     REQUIRE(node.has_value());
     const auto column = static_cast<float>(index % 40);
     const auto row = static_cast<float>((index / 40) % 40);
-    REQUIRE(
-        scene.setStyle(*node, boxStyle(column * 6.0F, row * 4.0F, 8.0F, 6.0F))
-            .has_value());
+    REQUIRE(scene
+                .setStyle(*node, boxStyle(nacar::Frame{.x = column * 6.0F,
+                                                       .y = row * 4.0F,
+                                                       .width = 8.0F,
+                                                       .height = 6.0F}))
+                .has_value());
     const auto parent = handles.empty() || index % 5 == 0
                             ? scene.root()
                             : handles[(index * 7) % handles.size()];
@@ -108,7 +110,8 @@ TEST_CASE("steady-state colour changes through the frame pipeline allocate "
   };
   const auto frame = [&](std::uint8_t red) {
     REQUIRE(scene
-                .setFill(handles[(red * 13U) % handles.size()],
+                .setFill(handles[(static_cast<std::size_t>(red) * 13U) %
+                                 handles.size()],
                          Color{.red = red, .alpha = 255})
                 .has_value());
     const auto damage = scene.update(VIEWPORT);

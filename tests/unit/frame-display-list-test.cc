@@ -44,19 +44,20 @@ Scene makeScene()
   return std::move(*created);
 }
 
-NodeHandle place(Scene& scene, NodeHandle parent, NodeKind kind,
-                 nacar::Frame box)
+struct Placement
 {
-  auto created = scene.createNode(kind);
-  REQUIRE(created.has_value());
-  REQUIRE(scene.setStyle(*created, boxStyle(box)).has_value());
-  REQUIRE(scene.appendChild(parent, *created).has_value());
-  return *created;
-}
+  NodeHandle parent{};
+  NodeKind kind = NodeKind::rect;
+  nacar::Frame box{};
+};
 
-void fill(Scene& scene, NodeHandle node, Color colour)
+NodeHandle place(Scene& scene, const Placement& placement)
 {
-  REQUIRE(scene.setFill(node, colour).has_value());
+  auto created = scene.createNode(placement.kind);
+  REQUIRE(created.has_value());
+  REQUIRE(scene.setStyle(*created, boxStyle(placement.box)).has_value());
+  REQUIRE(scene.appendChild(placement.parent, *created).has_value());
+  return *created;
 }
 
 Color opaque(std::uint8_t red)
@@ -88,24 +89,42 @@ TEST_CASE("paint order is pre-order: a parent precedes its children and a "
 {
   auto scene = makeScene();
   const auto root = scene.root();
-  const auto parent = place(scene, root, NodeKind::rect, {0, 0, 40, 40});
-  const auto child = place(scene, parent, NodeKind::rect, {2, 2, 8, 8});
-  const auto grandchild = place(scene, child, NodeKind::rect, {3, 3, 2, 2});
-  const auto later = place(scene, root, NodeKind::rect, {30, 30, 10, 10});
-  fill(scene, parent, opaque(1));
-  fill(scene, child, opaque(2));
-  fill(scene, grandchild, opaque(3));
-  fill(scene, later, opaque(4));
+  const auto parent =
+      place(scene,
+            Placement{.parent = root,
+                      .kind = NodeKind::rect,
+                      .box = {.x = 0, .y = 0, .width = 40, .height = 40}});
+  const auto child =
+      place(scene, Placement{.parent = parent,
+                             .kind = NodeKind::rect,
+                             .box = {.x = 2, .y = 2, .width = 8, .height = 8}});
+  const auto grandchild =
+      place(scene, Placement{.parent = child,
+                             .kind = NodeKind::rect,
+                             .box = {.x = 3, .y = 3, .width = 2, .height = 2}});
+  const auto later =
+      place(scene,
+            Placement{.parent = root,
+                      .kind = NodeKind::rect,
+                      .box = {.x = 30, .y = 30, .width = 10, .height = 10}});
+  REQUIRE(scene.setFill(parent, opaque(1)).has_value());
+  REQUIRE(scene.setFill(child, opaque(2)).has_value());
+  REQUIRE(scene.setFill(grandchild, opaque(3)).has_value());
+  REQUIRE(scene.setFill(later, opaque(4)).has_value());
   REQUIRE(scene.update(VIEWPORT).has_value());
 
   auto builder = DisplayListBuilder{};
   REQUIRE(builder.build(scene, VIEWPORT).has_value());
 
   REQUIRE(builder.list().order.size() == 4U);
-  CHECK(sameBox(boxOfRect(builder, 0), {0, 0, 40, 40}));
-  CHECK(sameBox(boxOfRect(builder, 1), {2, 2, 8, 8}));
-  CHECK(sameBox(boxOfRect(builder, 2), {5, 5, 2, 2}));
-  CHECK(sameBox(boxOfRect(builder, 3), {30, 30, 10, 10}));
+  CHECK(sameBox(boxOfRect(builder, 0),
+                {.x = 0, .y = 0, .width = 40, .height = 40}));
+  CHECK(sameBox(boxOfRect(builder, 1),
+                {.x = 2, .y = 2, .width = 8, .height = 8}));
+  CHECK(sameBox(boxOfRect(builder, 2),
+                {.x = 5, .y = 5, .width = 2, .height = 2}));
+  CHECK(sameBox(boxOfRect(builder, 3),
+                {.x = 30, .y = 30, .width = 10, .height = 10}));
   CHECK(builder.counters().rects == 4U);
   CHECK(builder.counters().visited == 5U);
 }
@@ -116,15 +135,32 @@ TEST_CASE("a node outside the viewport, empty, or fully outside its clipping "
 {
   auto scene = makeScene();
   const auto root = scene.root();
-  const auto outside = place(scene, root, NodeKind::rect, {150, 10, 20, 20});
-  const auto clipper = place(scene, root, NodeKind::rect, {10, 10, 20, 20});
+  const auto outside =
+      place(scene,
+            Placement{.parent = root,
+                      .kind = NodeKind::rect,
+                      .box = {.x = 150, .y = 10, .width = 20, .height = 20}});
+  const auto clipper =
+      place(scene,
+            Placement{.parent = root,
+                      .kind = NodeKind::rect,
+                      .box = {.x = 10, .y = 10, .width = 20, .height = 20}});
   const auto beyondClip =
-      place(scene, clipper, NodeKind::rect, {30, 30, 10, 10});
-  const auto inClip = place(scene, clipper, NodeKind::rect, {15, 15, 10, 10});
-  place(scene, root, NodeKind::rect, {0, 0, 0, 0});
-  fill(scene, outside, opaque(1));
-  fill(scene, beyondClip, opaque(2));
-  fill(scene, inClip, opaque(3));
+      place(scene,
+            Placement{.parent = clipper,
+                      .kind = NodeKind::rect,
+                      .box = {.x = 30, .y = 30, .width = 10, .height = 10}});
+  const auto inClip =
+      place(scene,
+            Placement{.parent = clipper,
+                      .kind = NodeKind::rect,
+                      .box = {.x = 15, .y = 15, .width = 10, .height = 10}});
+  place(scene, Placement{.parent = root,
+                         .kind = NodeKind::rect,
+                         .box = {.x = 0, .y = 0, .width = 0, .height = 0}});
+  REQUIRE(scene.setFill(outside, opaque(1)).has_value());
+  REQUIRE(scene.setFill(beyondClip, opaque(2)).has_value());
+  REQUIRE(scene.setFill(inClip, opaque(3)).has_value());
   REQUIRE(scene.setClipsChildren(clipper, true).has_value());
   REQUIRE(scene.update(VIEWPORT).has_value());
 
@@ -134,8 +170,10 @@ TEST_CASE("a node outside the viewport, empty, or fully outside its clipping "
   CHECK(builder.counters().rects == 2U);
   CHECK(builder.counters().culled == 3U);
   REQUIRE(builder.list().order.size() == 2U);
-  CHECK(sameBox(boxOfRect(builder, 0), {10, 10, 20, 20}));
-  CHECK(sameBox(boxOfRect(builder, 1), {25, 25, 10, 10}));
+  CHECK(sameBox(boxOfRect(builder, 0),
+                {.x = 10, .y = 10, .width = 20, .height = 20}));
+  CHECK(sameBox(boxOfRect(builder, 1),
+                {.x = 25, .y = 25, .width = 10, .height = 10}));
   const auto& inClipClip = builder.list().rects[1].clip.box;
   CHECK(inClipClip.x == 10.0F);
   CHECK(inClipClip.y == 10.0F);
@@ -149,8 +187,11 @@ TEST_CASE("the viewport is the root clip of every record, so a node half "
 {
   auto scene = makeScene();
   const auto node =
-      place(scene, scene.root(), NodeKind::rect, {90, 70, 20, 20});
-  fill(scene, node, opaque(9));
+      place(scene,
+            Placement{.parent = scene.root(),
+                      .kind = NodeKind::rect,
+                      .box = {.x = 90, .y = 70, .width = 20, .height = 20}});
+  REQUIRE(scene.setFill(node, opaque(9)).has_value());
   REQUIRE(scene.update(VIEWPORT).has_value());
 
   auto builder = DisplayListBuilder{};
@@ -171,12 +212,23 @@ TEST_CASE("nested clipping parents intersect their clips, so a child is "
 {
   auto scene = makeScene();
   const auto outer =
-      place(scene, scene.root(), NodeKind::group, {0, 0, 40, 40});
+      place(scene,
+            Placement{.parent = scene.root(),
+                      .kind = NodeKind::group,
+                      .box = {.x = 0, .y = 0, .width = 40, .height = 40}});
   REQUIRE(scene.setClipsChildren(outer, true).has_value());
-  const auto inner = place(scene, outer, NodeKind::group, {0, 0, 60, 60});
+  const auto inner =
+      place(scene,
+            Placement{.parent = outer,
+                      .kind = NodeKind::group,
+                      .box = {.x = 0, .y = 0, .width = 60, .height = 60}});
   REQUIRE(scene.setClipsChildren(inner, true).has_value());
-  const auto child = place(scene, inner, NodeKind::rect, {10, 10, 50, 50});
-  fill(scene, child, opaque(7));
+  const auto child =
+      place(scene,
+            Placement{.parent = inner,
+                      .kind = NodeKind::rect,
+                      .box = {.x = 10, .y = 10, .width = 50, .height = 50}});
+  REQUIRE(scene.setFill(child, opaque(7)).has_value());
   REQUIRE(scene.update(VIEWPORT).has_value());
 
   auto builder = DisplayListBuilder{};
@@ -195,13 +247,30 @@ TEST_CASE("opacity multiplies down the tree and scales the colour alpha",
 {
   auto scene = makeScene();
   const auto root = scene.root();
-  const auto outer = place(scene, root, NodeKind::group, {0, 0, 50, 50});
-  const auto inner = place(scene, outer, NodeKind::rect, {0, 0, 20, 20});
-  const auto deeper = place(scene, inner, NodeKind::rect, {0, 0, 10, 10});
+  const auto outer =
+      place(scene,
+            Placement{.parent = root,
+                      .kind = NodeKind::group,
+                      .box = {.x = 0, .y = 0, .width = 50, .height = 50}});
+  const auto inner =
+      place(scene,
+            Placement{.parent = outer,
+                      .kind = NodeKind::rect,
+                      .box = {.x = 0, .y = 0, .width = 20, .height = 20}});
+  const auto deeper =
+      place(scene,
+            Placement{.parent = inner,
+                      .kind = NodeKind::rect,
+                      .box = {.x = 0, .y = 0, .width = 10, .height = 10}});
   REQUIRE(scene.setOpacity(outer, 0.5F).has_value());
   REQUIRE(scene.setOpacity(inner, 0.5F).has_value());
-  fill(scene, inner, Color{.red = 1, .green = 2, .blue = 3, .alpha = 255});
-  fill(scene, deeper, Color{.red = 1, .green = 2, .blue = 3, .alpha = 200});
+  REQUIRE(
+      scene.setFill(inner, Color{.red = 1, .green = 2, .blue = 3, .alpha = 255})
+          .has_value());
+  REQUIRE(
+      scene
+          .setFill(deeper, Color{.red = 1, .green = 2, .blue = 3, .alpha = 200})
+          .has_value());
   REQUIRE(scene.update(VIEWPORT).has_value());
 
   auto builder = DisplayListBuilder{};
@@ -220,14 +289,29 @@ TEST_CASE("a node with effective opacity zero is skipped with its subtree",
 {
   auto scene = makeScene();
   const auto root = scene.root();
-  const auto hidden = place(scene, root, NodeKind::rect, {0, 0, 20, 20});
-  const auto first = place(scene, hidden, NodeKind::rect, {0, 0, 5, 5});
-  place(scene, first, NodeKind::text, {0, 0, 2, 2});
-  place(scene, hidden, NodeKind::rect, {5, 5, 5, 5});
-  const auto shown = place(scene, root, NodeKind::rect, {40, 40, 10, 10});
-  fill(scene, hidden, opaque(1));
-  fill(scene, first, opaque(2));
-  fill(scene, shown, opaque(3));
+  const auto hidden =
+      place(scene,
+            Placement{.parent = root,
+                      .kind = NodeKind::rect,
+                      .box = {.x = 0, .y = 0, .width = 20, .height = 20}});
+  const auto first =
+      place(scene, Placement{.parent = hidden,
+                             .kind = NodeKind::rect,
+                             .box = {.x = 0, .y = 0, .width = 5, .height = 5}});
+  place(scene, Placement{.parent = first,
+                         .kind = NodeKind::text,
+                         .box = {.x = 0, .y = 0, .width = 2, .height = 2}});
+  place(scene, Placement{.parent = hidden,
+                         .kind = NodeKind::rect,
+                         .box = {.x = 5, .y = 5, .width = 5, .height = 5}});
+  const auto shown =
+      place(scene,
+            Placement{.parent = root,
+                      .kind = NodeKind::rect,
+                      .box = {.x = 40, .y = 40, .width = 10, .height = 10}});
+  REQUIRE(scene.setFill(hidden, opaque(1)).has_value());
+  REQUIRE(scene.setFill(first, opaque(2)).has_value());
+  REQUIRE(scene.setFill(shown, opaque(3)).has_value());
   REQUIRE(scene.setOpacity(hidden, 0.0F).has_value());
   REQUIRE(scene.update(VIEWPORT).has_value());
 
@@ -238,7 +322,8 @@ TEST_CASE("a node with effective opacity zero is skipped with its subtree",
   CHECK(builder.counters().textSkipped == 0U);
   CHECK(builder.counters().visited == 3U);
   REQUIRE(builder.list().order.size() == 1U);
-  CHECK(sameBox(boxOfRect(builder, 0), {40, 40, 10, 10}));
+  CHECK(sameBox(boxOfRect(builder, 0),
+                {.x = 40, .y = 40, .width = 10, .height = 10}));
 }
 
 TEST_CASE("an invisible node hides its whole subtree from the display list",
@@ -246,10 +331,17 @@ TEST_CASE("an invisible node hides its whole subtree from the display list",
 {
   auto scene = makeScene();
   const auto root = scene.root();
-  const auto hidden = place(scene, root, NodeKind::rect, {0, 0, 20, 20});
-  const auto child = place(scene, hidden, NodeKind::rect, {2, 2, 5, 5});
-  fill(scene, hidden, opaque(1));
-  fill(scene, child, opaque(2));
+  const auto hidden =
+      place(scene,
+            Placement{.parent = root,
+                      .kind = NodeKind::rect,
+                      .box = {.x = 0, .y = 0, .width = 20, .height = 20}});
+  const auto child =
+      place(scene, Placement{.parent = hidden,
+                             .kind = NodeKind::rect,
+                             .box = {.x = 2, .y = 2, .width = 5, .height = 5}});
+  REQUIRE(scene.setFill(hidden, opaque(1)).has_value());
+  REQUIRE(scene.setFill(child, opaque(2)).has_value());
   REQUIRE(scene.setVisible(hidden, false).has_value());
   REQUIRE(scene.update(VIEWPORT).has_value());
 
@@ -267,13 +359,25 @@ TEST_CASE("text and image nodes are skipped and counted, not built",
 {
   auto scene = makeScene();
   const auto root = scene.root();
-  const auto text = place(scene, root, NodeKind::text, {1, 1, 10, 10});
-  const auto image = place(scene, root, NodeKind::image, {20, 1, 10, 10});
-  const auto offscreen = place(scene, root, NodeKind::text, {200, 1, 5, 5});
+  const auto text =
+      place(scene,
+            Placement{.parent = root,
+                      .kind = NodeKind::text,
+                      .box = {.x = 1, .y = 1, .width = 10, .height = 10}});
+  const auto image =
+      place(scene,
+            Placement{.parent = root,
+                      .kind = NodeKind::image,
+                      .box = {.x = 20, .y = 1, .width = 10, .height = 10}});
+  const auto offscreen =
+      place(scene,
+            Placement{.parent = root,
+                      .kind = NodeKind::text,
+                      .box = {.x = 200, .y = 1, .width = 5, .height = 5}});
   REQUIRE(scene.setResource(text, 7U).has_value());
   REQUIRE(scene.setResource(image, 8U).has_value());
   REQUIRE(scene.setResource(offscreen, 9U).has_value());
-  fill(scene, text, opaque(1));
+  REQUIRE(scene.setFill(text, opaque(1)).has_value());
   REQUIRE(scene.update(VIEWPORT).has_value());
 
   auto builder = DisplayListBuilder{};
@@ -292,10 +396,22 @@ TEST_CASE("groups without paint emit nothing, groups with a corner or border "
 {
   auto scene = makeScene();
   const auto root = scene.root();
-  place(scene, root, NodeKind::group, {0, 0, 10, 10});
-  const auto cornered = place(scene, root, NodeKind::group, {10, 0, 10, 10});
-  const auto bordered = place(scene, root, NodeKind::group, {20, 0, 10, 10});
-  place(scene, root, NodeKind::rect, {30, 0, 10, 10});
+  place(scene, Placement{.parent = root,
+                         .kind = NodeKind::group,
+                         .box = {.x = 0, .y = 0, .width = 10, .height = 10}});
+  const auto cornered =
+      place(scene,
+            Placement{.parent = root,
+                      .kind = NodeKind::group,
+                      .box = {.x = 10, .y = 0, .width = 10, .height = 10}});
+  const auto bordered =
+      place(scene,
+            Placement{.parent = root,
+                      .kind = NodeKind::group,
+                      .box = {.x = 20, .y = 0, .width = 10, .height = 10}});
+  place(scene, Placement{.parent = root,
+                         .kind = NodeKind::rect,
+                         .box = {.x = 30, .y = 0, .width = 10, .height = 10}});
   REQUIRE(scene.setCorners(cornered, Corners{.topLeft = 3.0F}).has_value());
   REQUIRE(
       scene
@@ -322,8 +438,12 @@ TEST_CASE("the builder resets its counters and list on every build",
           "[frame][display-list]")
 {
   auto scene = makeScene();
-  const auto node = place(scene, scene.root(), NodeKind::rect, {0, 0, 10, 10});
-  fill(scene, node, opaque(1));
+  const auto node =
+      place(scene,
+            Placement{.parent = scene.root(),
+                      .kind = NodeKind::rect,
+                      .box = {.x = 0, .y = 0, .width = 10, .height = 10}});
+  REQUIRE(scene.setFill(node, opaque(1)).has_value());
   REQUIRE(scene.update(VIEWPORT).has_value());
 
   auto builder = DisplayListBuilder{};

@@ -3,9 +3,7 @@
 #include "frame/repaint-rects.hxx"
 #include "frameGoldenFiles.hxx"
 #include "render-canvas.hxx"
-#include "render/display-list.hxx"
 #include "render/paint.hxx"
-#include "scene/geometry.hxx"
 #include "scene/scene.hxx"
 
 #include <algorithm>
@@ -20,7 +18,6 @@
 #include <ios>
 #include <nacar/layout/layout-tree.hxx>
 #include <nacar/layout/style.hxx>
-#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -79,30 +76,53 @@ nacar::Style sizeStyle(float width, float height)
   return style;
 }
 
-NodeHandle add(Scene& scene, NodeHandle parent, NodeKind kind,
-               const nacar::Style& style)
+struct NodeSpec
 {
-  auto created = scene.createNode(kind);
+  NodeHandle parent{};
+  NodeKind kind = NodeKind::rect;
+  nacar::Style style{};
+};
+
+struct Rgb
+{
+  std::uint8_t red = 0;
+  std::uint8_t green = 0;
+  std::uint8_t blue = 0;
+};
+
+NodeHandle add(Scene& scene, const NodeSpec& spec)
+{
+  auto created = scene.createNode(spec.kind);
   REQUIRE(created.has_value());
-  REQUIRE(scene.setStyle(*created, style).has_value());
-  REQUIRE(scene.appendChild(parent, *created).has_value());
+  REQUIRE(scene.setStyle(*created, spec.style).has_value());
+  REQUIRE(scene.appendChild(spec.parent, *created).has_value());
   return *created;
 }
 
-Color opaque(std::uint8_t red, std::uint8_t green, std::uint8_t blue)
+Color opaque(Rgb rgb)
 {
-  return Color{.red = red, .green = green, .blue = blue, .alpha = 255};
+  return Color{.red = rgb.red,
+               .green = rgb.green,
+               .blue = rgb.blue,
+               .alpha = 255};
 }
 
 Stage colourStage()
 {
   auto stage = Stage{.scene = std::move(*Scene::create()), .nodes = {}};
   auto& scene = stage.scene;
-  const auto a = add(scene, scene.root(), NodeKind::rect,
-                     boxStyle({.x = 4, .y = 4, .width = 20, .height = 12}));
-  const auto b = add(scene, scene.root(), NodeKind::rect,
-                     boxStyle({.x = 12, .y = 8, .width = 20, .height = 12}));
-  REQUIRE(scene.setFill(a, opaque(200, 60, 30)).has_value());
+  const auto a =
+      add(scene, NodeSpec{.parent = scene.root(),
+                          .kind = NodeKind::rect,
+                          .style = boxStyle(
+                              {.x = 4, .y = 4, .width = 20, .height = 12})});
+  const auto b =
+      add(scene, NodeSpec{.parent = scene.root(),
+                          .kind = NodeKind::rect,
+                          .style = boxStyle(
+                              {.x = 12, .y = 8, .width = 20, .height = 12})});
+  REQUIRE(scene.setFill(a, opaque(Rgb{.red = 200, .green = 60, .blue = 30}))
+              .has_value());
   REQUIRE(
       scene.setFill(b, Color{.red = 20, .green = 40, .blue = 200, .alpha = 160})
           .has_value());
@@ -144,15 +164,23 @@ Stage resizeStage()
       nacar::Length{.unit = nacar::LengthUnit::points, .value = 3.0F};
   row.width = nacar::Length{.unit = nacar::LengthUnit::points, .value = 44.0F};
   row.height = nacar::Length{.unit = nacar::LengthUnit::points, .value = 20.0F};
-  const auto container = add(scene, scene.root(), NodeKind::group, row);
-  const auto first =
-      add(scene, container, NodeKind::rect, sizeStyle(8.0F, 10.0F));
-  const auto second =
-      add(scene, container, NodeKind::rect, sizeStyle(8.0F, 10.0F));
-  const auto third =
-      add(scene, container, NodeKind::rect, sizeStyle(8.0F, 10.0F));
-  REQUIRE(scene.setFill(first, opaque(220, 40, 40)).has_value());
-  REQUIRE(scene.setFill(second, opaque(40, 220, 40)).has_value());
+  const auto container = add(scene, NodeSpec{.parent = scene.root(),
+                                             .kind = NodeKind::group,
+                                             .style = row});
+  const auto first = add(scene, NodeSpec{.parent = container,
+                                         .kind = NodeKind::rect,
+                                         .style = sizeStyle(8.0F, 10.0F)});
+  const auto second = add(scene, NodeSpec{.parent = container,
+                                          .kind = NodeKind::rect,
+                                          .style = sizeStyle(8.0F, 10.0F)});
+  const auto third = add(scene, NodeSpec{.parent = container,
+                                         .kind = NodeKind::rect,
+                                         .style = sizeStyle(8.0F, 10.0F)});
+  REQUIRE(scene.setFill(first, opaque(Rgb{.red = 220, .green = 40, .blue = 40}))
+              .has_value());
+  REQUIRE(
+      scene.setFill(second, opaque(Rgb{.red = 40, .green = 220, .blue = 40}))
+          .has_value());
   REQUIRE(scene
               .setFill(third,
                        Color{.red = 40, .green = 40, .blue = 220, .alpha = 200})
@@ -171,12 +199,18 @@ Stage removalStage()
 {
   auto stage = Stage{.scene = std::move(*Scene::create()), .nodes = {}};
   auto& scene = stage.scene;
-  const auto under = add(scene, scene.root(), NodeKind::rect,
-                         boxStyle({.x = 4, .y = 4, .width = 24, .height = 16}));
+  const auto under =
+      add(scene, NodeSpec{.parent = scene.root(),
+                          .kind = NodeKind::rect,
+                          .style = boxStyle(
+                              {.x = 4, .y = 4, .width = 24, .height = 16})});
   const auto over =
-      add(scene, scene.root(), NodeKind::rect,
-          boxStyle({.x = 14, .y = 10, .width = 24, .height = 16}));
-  REQUIRE(scene.setFill(under, opaque(250, 200, 0)).has_value());
+      add(scene, NodeSpec{.parent = scene.root(),
+                          .kind = NodeKind::rect,
+                          .style = boxStyle(
+                              {.x = 14, .y = 10, .width = 24, .height = 16})});
+  REQUIRE(scene.setFill(under, opaque(Rgb{.red = 250, .green = 200, .blue = 0}))
+              .has_value());
   REQUIRE(scene
               .setFill(over,
                        Color{.red = 0, .green = 60, .blue = 160, .alpha = 190})
@@ -195,12 +229,18 @@ Stage clipStage()
   auto stage = Stage{.scene = std::move(*Scene::create()), .nodes = {}};
   auto& scene = stage.scene;
   const auto parent =
-      add(scene, scene.root(), NodeKind::group,
-          boxStyle({.x = 6, .y = 6, .width = 20, .height = 14}));
+      add(scene, NodeSpec{.parent = scene.root(),
+                          .kind = NodeKind::group,
+                          .style = boxStyle(
+                              {.x = 6, .y = 6, .width = 20, .height = 14})});
   REQUIRE(scene.setClipsChildren(parent, true).has_value());
-  const auto child = add(scene, parent, NodeKind::rect,
-                         boxStyle({.x = 2, .y = 2, .width = 30, .height = 20}));
-  REQUIRE(scene.setFill(child, opaque(200, 30, 30)).has_value());
+  const auto child =
+      add(scene, NodeSpec{.parent = parent,
+                          .kind = NodeKind::rect,
+                          .style = boxStyle(
+                              {.x = 2, .y = 2, .width = 30, .height = 20})});
+  REQUIRE(scene.setFill(child, opaque(Rgb{.red = 200, .green = 30, .blue = 30}))
+              .has_value());
   stage.nodes = {parent, child};
   return stage;
 }
@@ -317,10 +357,9 @@ void writeImage(const std::filesystem::path& file,
   auto stream = std::ofstream{file, std::ios::binary | std::ios::trunc};
   stream.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
 }
-}
 
 TEST_CASE("a partial repaint after each change matches the full repaint byte "
-          "for byte, in five scenarios",
+          "for byte, in six scenarios",
           "[frame][golden]")
 {
   for (const auto& scenario : SCENARIOS) {
@@ -377,4 +416,5 @@ TEST_CASE("every frame scenario's full repaint matches its embedded golden",
       FAIL("golden " << scenario.name << " differs from the full repaint");
     }
   }
+}
 }

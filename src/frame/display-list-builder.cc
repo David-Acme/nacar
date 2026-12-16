@@ -4,7 +4,6 @@
 #include "scene/geometry.hxx"
 #include "scene/scene.hxx"
 
-#include <cstddef>
 #include <cstdint>
 #include <nacar/base/error/result.hxx>
 #include <nacar/layout/layout-tree.hxx>
@@ -87,7 +86,7 @@ Result<void> DisplayListBuilder::build(const scene::Scene& scene,
     const auto opacity =
         inherited.opacity * info->opacity.value_or(FULL_OPACITY);
     if (info->visible && opacity > 0.0F) {
-      emit(*info, opacity, inherited.clip);
+      emit(*info, Inherited{.opacity = opacity, .clip = inherited.clip});
       if (info->firstChild.has_value()) {
         ancestors_.push_back(Inherited{
             .opacity = opacity,
@@ -125,10 +124,10 @@ const BuildCounters& DisplayListBuilder::counters() const
   return counters_;
 }
 
-void DisplayListBuilder::emit(const scene::NodeInfo& info, float opacity,
-                              const Frame& clip)
+void DisplayListBuilder::emit(const scene::NodeInfo& info,
+                              const Inherited& context)
 {
-  if (scene::isEmpty(scene::intersect(info.bounds, clip))) {
+  if (scene::isEmpty(scene::intersect(info.bounds, context.clip))) {
     counters_.culled += 1;
     return;
   }
@@ -150,15 +149,15 @@ void DisplayListBuilder::emit(const scene::NodeInfo& info, float opacity,
       .radii = radiiOf(info.corners),
   };
   rect.fill = render::Fill{
-      .color = colorOf(info.fill.value_or(scene::Color{}), opacity),
+      .color = colorOf(info.fill.value_or(scene::Color{}), context.opacity),
       .gradient = std::nullopt,
   };
   if (info.border.has_value()) {
     rect.borderWidth = info.border->width;
-    rect.borderColor = colorOf(info.border->colour, opacity);
+    rect.borderColor = colorOf(info.border->colour, context.opacity);
   }
   rect.clip = render::RoundedRect{
-      .box = boxOf(clip),
+      .box = boxOf(context.clip),
       .radii = render::Radii{},
   };
   list_.rects.push_back(rect);

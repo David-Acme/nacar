@@ -3,10 +3,10 @@
 #include "render/display-list.hxx"
 #include "render/paint.hxx"
 
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
-#include <span>
 #include <vector>
 
 namespace
@@ -36,11 +36,6 @@ std::vector<std::byte> bytesOf(const support::Canvas& canvas)
   return canvas.pixels;
 }
 
-bool sameAt(const support::Canvas& first, const support::Canvas& second,
-            std::uint32_t x, std::uint32_t y)
-{
-  return support::pixelAt(first, x, y) == support::pixelAt(second, x, y);
-}
 }
 
 TEST_CASE("a region is cleared before it is painted, and bytes outside the "
@@ -64,7 +59,8 @@ TEST_CASE("a region is cleared before it is painted, and bytes outside the "
     for (std::uint32_t x = 0; x < SIZE; ++x) {
       const auto inside = x >= 2 && x < 5 && y >= 2 && y < 5;
       if (inside) {
-        CHECK(sameAt(canvas, reference, x, y));
+        CHECK(support::pixelAt(canvas, x, y) ==
+              support::pixelAt(reference, x, y));
       }
       else {
         const auto offset = (static_cast<std::size_t>(y) * SIZE + x) * 4U;

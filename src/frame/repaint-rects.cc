@@ -5,20 +5,14 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstddef>
 #include <cstdint>
-#include <span>
+#include <nacar/layout/layout-tree.hxx>
 #include <vector>
 
 namespace nacar::frame
 {
 namespace
 {
-double clampTo(double value, double low, double high)
-{
-  return std::min(std::max(value, low), high);
-}
-
 bool isFinite(const Frame& frame)
 {
   return std::isfinite(frame.x) && std::isfinite(frame.y) &&
@@ -35,10 +29,10 @@ render::PixelRect pixelsOf(const Frame& frame, const render::PixelRect& surface)
   const auto y0 = static_cast<double>(frame.y);
   const auto x1 = x0 + static_cast<double>(frame.width);
   const auto y1 = y0 + static_cast<double>(frame.height);
-  const auto pixelLeft = clampTo(std::floor(x0), left, right);
-  const auto pixelTop = clampTo(std::floor(y0), top, bottom);
-  const auto pixelRight = clampTo(std::ceil(x1), left, right);
-  const auto pixelBottom = clampTo(std::ceil(y1), top, bottom);
+  const auto pixelLeft = std::clamp(std::floor(x0), left, right);
+  const auto pixelTop = std::clamp(std::floor(y0), top, bottom);
+  const auto pixelRight = std::clamp(std::ceil(x1), left, right);
+  const auto pixelBottom = std::clamp(std::ceil(y1), top, bottom);
   return render::PixelRect{
       .x = static_cast<std::int32_t>(pixelLeft),
       .y = static_cast<std::int32_t>(pixelTop),
@@ -47,19 +41,24 @@ render::PixelRect pixelsOf(const Frame& frame, const render::PixelRect& surface)
   };
 }
 
-void addRect(const Frame& frame, const render::PixelRect& surface,
-             std::vector<render::PixelRect>& rects)
+struct RectSink
+{
+  render::PixelRect surface;
+  std::vector<render::PixelRect>& rects;
+};
+
+void addRect(const Frame& frame, const RectSink& sink)
 {
   if (!isFinite(frame)) {
-    rects.push_back(surface);
+    sink.rects.push_back(sink.surface);
     return;
   }
   if (scene::isEmpty(frame)) {
     return;
   }
-  const auto pixels = pixelsOf(frame, surface);
+  const auto pixels = pixelsOf(frame, sink.surface);
   if (pixels.width > 0 && pixels.height > 0) {
-    rects.push_back(pixels);
+    sink.rects.push_back(pixels);
   }
 }
 
@@ -85,7 +84,7 @@ void repaintRects(const RepaintInput& input,
 {
   rects.clear();
   for (const auto& frame : input.damage) {
-    addRect(frame, input.surface, rects);
+    addRect(frame, RectSink{.surface = input.surface, .rects = rects});
   }
   if (rects.size() > MAX_REPAINT_RECTS) {
     auto bound = rects.front();

@@ -35,7 +35,7 @@ public:
   const BuildCounters& counters() const;
 
 private:
-  void emit(const scene::NodeInfo& info, float opacity, const Frame& clip);
+  void emit(const scene::NodeInfo& info, const Inherited& context);
 
   render::DisplayList list_;
   BuildCounters counters_;

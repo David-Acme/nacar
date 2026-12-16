@@ -3,7 +3,6 @@
 #include "frame/repaint-rects.hxx"
 #include "render/display-list.hxx"
 #include "render/paint.hxx"
-#include "scene/geometry.hxx"
 #include "scene/scene.hxx"
 
 #include <algorithm>
