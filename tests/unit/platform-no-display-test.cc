@@ -2,6 +2,7 @@
 #include "platform/platform.hxx"
 
 #include <SDL3/SDL_init.h>
+#include <SDL3/SDL_stdinc.h>
 #include <catch2/catch_test_macros.hpp>
 #include <nacar/base/error/error-definition.hxx>
 
@@ -19,6 +20,18 @@ TEST_CASE(
 
   REQUIRE_FALSE(started.has_value());
   CHECK(nacar::is(started.error(), platform_errors::NO_DISPLAY));
+}
+
+TEST_CASE("a video driver named by the environment that cannot start fails "
+          "with init-failed")
+{
+  static_cast<void>(
+      SDL_setenv_unsafe("SDL_VIDEODRIVER", "nacar-missing-driver", 1));
+  const auto started = Platform::start(PlatformDesc{});
+  static_cast<void>(SDL_unsetenv_unsafe("SDL_VIDEODRIVER"));
+
+  REQUIRE_FALSE(started.has_value());
+  CHECK(nacar::is(started.error(), platform_errors::INIT_FAILED));
 }
 
 TEST_CASE("a failed start without a display leaves no subsystem running")
