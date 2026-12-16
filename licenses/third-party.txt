@@ -5,7 +5,7 @@ fast_float | 8.4.0 | MIT | link | conan | https://raw.githubusercontent.com/fast
 yyjson | 0.12.0 | MIT | link | conan | https://raw.githubusercontent.com/ibireme/yyjson/0.12.0/LICENSE
 tomlplusplus | 3.5.1 | MIT | link | conan | https://raw.githubusercontent.com/marzer/tomlplusplus/v3.5.1/LICENSE
 catch2 | 3.16.1 | BSL-1.0 | test | conan | https://raw.githubusercontent.com/catchorg/Catch2/v3.16.1/LICENSE.txt
-yoga | 3.2.0 | MIT | link | conan | https://raw.githubusercontent.com/facebook/yoga/v3.2.0/LICENSE
+yoga | 3.2.0-nacar.1 | MIT | link | conan | https://raw.githubusercontent.com/facebook/yoga/v3.2.0/LICENSE
 harfbuzz | 15.0.0 | MIT-Modern-Variant | link | conan | https://raw.githubusercontent.com/harfbuzz/harfbuzz/15.0.0/COPYING
 freetype | 2.15.0 | FTL | link | conan | https://raw.githubusercontent.com/freetype/freetype/VER-2-15-0/docs/FTL.TXT
 sdl | 3.4.16 | Zlib | link | conan | https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.16/LICENSE.txt
