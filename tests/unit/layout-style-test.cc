@@ -410,3 +410,76 @@ TEST_CASE("layout error catalog exposes stable codes", "[layout][errors]")
   CHECK(std::string_view{UNSUPPORTED_VALUE.code} == "layout.unsupported-value");
   CHECK(std::string_view{UNKNOWN_VALUE.code} == "layout.unknown-value");
 }
+
+TEST_CASE("style rejects an infinite flex grow", "[layout][errors]")
+{
+  const auto error =
+      rejectedStyle(Style{.flexGrow = std::numeric_limits<float>::infinity()});
+
+  CHECK(reports(error, FieldRule{.field = "flexGrow",
+                                 .rule = &nacar::layout_errors::NOT_FINITE}));
+}
+
+TEST_CASE("style rejects an infinite aspect ratio", "[layout][errors]")
+{
+  const auto error = rejectedStyle(
+      Style{.aspectRatio = std::numeric_limits<float>::infinity()});
+
+  CHECK(reports(error, FieldRule{.field = "aspectRatio",
+                                 .rule = &nacar::layout_errors::NOT_FINITE}));
+}
+
+TEST_CASE("style rejects a negative flex grow", "[layout][errors]")
+{
+  const auto error = rejectedStyle(Style{.flexGrow = -1.0F});
+
+  CHECK(reports(error, FieldRule{.field = "flexGrow",
+                                 .rule = &nacar::layout_errors::NEGATIVE}));
+}
+
+TEST_CASE("style rejects a negative left border width", "[layout][errors]")
+{
+  const auto error =
+      rejectedStyle(Style{.border = Edges<float>{.left = -1.0F}});
+
+  CHECK(reports(error, FieldRule{.field = "border.left",
+                                 .rule = &nacar::layout_errors::NEGATIVE}));
+}
+
+TEST_CASE("style rejects a non-finite border width at the end edge",
+          "[layout][errors]")
+{
+  const auto error =
+      rejectedStyle(Style{.border = Edges<float>{.end = NOT_A_NUMBER}});
+
+  CHECK(reports(error, FieldRule{.field = "border.end",
+                                 .rule = &nacar::layout_errors::NOT_FINITE}));
+}
+
+TEST_CASE("style rejects a negative padding end", "[layout][errors]")
+{
+  const auto error = rejectedStyle(
+      Style{.padding = Edges<Length>{.end = Length{.value = -1.0F}}});
+
+  CHECK(reports(error, FieldRule{.field = "padding.end",
+                                 .rule = &nacar::layout_errors::NEGATIVE}));
+}
+
+TEST_CASE("style rejects an automatic gap column", "[layout][errors]")
+{
+  const auto error =
+      rejectedStyle(Style{.gap = Gap{.column = AUTOMATIC_LENGTH}});
+
+  CHECK(reports(error,
+                FieldRule{.field = "gap.column",
+                          .rule = &nacar::layout_errors::UNSUPPORTED_UNIT}));
+}
+
+TEST_CASE("style names minHeight when minHeight is negative",
+          "[layout][errors]")
+{
+  const auto error = rejectedStyle(Style{.minHeight = Length{.value = -1.0F}});
+
+  CHECK(reports(error, FieldRule{.field = "minHeight",
+                                 .rule = &nacar::layout_errors::NEGATIVE}));
+}
