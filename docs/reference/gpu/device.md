@@ -101,6 +101,16 @@ configure time (`info,warn,error,perf`, logging to stdout), and `FAIL_REGULAR_EX
 `Validation (Error|Warning|Performance)`. A validation message fails the test even when every Catch2
 assertion passes.
 
+Leaks under AddressSanitizer: the first `vkCreateInstance` and the first physical-device query in a process
+make the Vulkan loader and lavapipe allocate state that lives for the whole process (a `pthread_once` in the
+driver). LeakSanitizer reports that state as direct leaks. It is one allocation pair per process whatever the
+number of devices: measured, 256 bytes in 2 allocations with one device and with two. The three GPU test
+binaries compile `tests/support/gpu-lsan-suppressions.cc`, which defines LeakSanitizer's
+`__lsan_default_suppressions` hook. The symbol name is reserved, so the function has a camelCase name and an
+`asm` label. The hook suppresses the two SDL frames that make those calls and the driver's worker threads
+(`asan_thread_start`). A planted leak without those frames is still reported, so leaks in nacar code are not
+hidden. An environment variable was not used: `nacar_unit_test` forwards one `ENVIRONMENT` value per test.
+
 Coverage: the three GPU test binaries on the clang coverage build cover 87.4% of `src/gpu/device.cc` lines
 (415 of 475) and 75.4% of its branches (101 of 134). The repository-wide gate passes (97.3% lines). The brief's
 90% target for this module is not met; the floor the auditor accepted is 85% lines and 75% branches (the measured
