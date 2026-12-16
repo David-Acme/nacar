@@ -1,0 +1,24 @@
+name: Install packages from the Ubuntu archive only
+description: >-
+  Runs apt-get update and install against the runner's Ubuntu sources only, so a
+  third-party source of the runner image (packages.microsoft.com answers 403 on
+  some runners) cannot fail the job.
+inputs:
+  packages:
+    description: Space-separated Ubuntu package names.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Install ${{ inputs.packages }} from the Ubuntu sources
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        dir="$RUNNER_TEMP/ubuntu-apt-sources"
+        mkdir -p "$dir"
+        cp /etc/apt/sources.list.d/ubuntu.sources "$dir/"
+        options=(-o Dir::Etc::SourceList=/dev/null -o "Dir::Etc::SourceParts=$dir")
+        read -r -a names <<< "$PACKAGES"
+        sudo apt-get "${options[@]}" update
+        sudo apt-get "${options[@]}" install -y --no-install-recommends "${names[@]}"
