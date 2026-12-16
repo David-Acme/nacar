@@ -17,6 +17,7 @@ GraphemeBreakTest | 18.0.0 | Unicode-3.0 | data | tests/data/unicode | https://w
 IANA tzdata | 2026f | LicenseRef-Public-Domain | data | src/base/time/tzdata/bundle.bin | https://data.iana.org/time-zones/releases/tzdata2026f.tar.gz
 CLDR windowsZones | release-49 | Unicode-3.0 | data | src/base/time/tzdata/windows-zones.hxx | https://raw.githubusercontent.com/unicode-org/cldr/release-49/LICENSE
 DejaVu Sans subset (NacarTestSans) | 2.37 | Bitstream-Vera | data | tests/data/fonts | https://raw.githubusercontent.com/dejavu-fonts/dejavu-fonts/version_2_37/LICENSE
+DejaVu Sans subset, variable derivative (NacarTestVariable, generated from NacarTestSans) | 2.37 | Bitstream-Vera | data | tests/data/fonts | https://raw.githubusercontent.com/dejavu-fonts/dejavu-fonts/version_2_37/LICENSE
 Noto Sans subset (test font nacar-test-bidi.ttf) | 2.015, 2.013, 3.001 | OFL-1.1 | data | tests/data/text/fonts | https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/OFL.txt
 nacar | 0.1.0 | MIT | data | tests/data/text/corpus | https://raw.githubusercontent.com/David-Acme/nacar/main/LICENSE
 nacar | 0.1.0 | MIT | data | tests/data/embed-fixture | https://raw.githubusercontent.com/David-Acme/nacar/main/LICENSE
