@@ -622,3 +622,38 @@ export component Host {
 )");
   CHECK(errorCode(emitted) == "emit.component-instance");
 }
+
+TEST_CASE(
+    "catalog colours that share a two-way binding must agree on a default",
+    "[compiler-emit][lowering]")
+{
+  const auto emitted = emitText(R"(export component Paint {
+    Rect {
+        id: box
+    }
+    Text {
+        id: label
+        color <=> box.color
+    }
+}
+)");
+  CHECK(errorCode(emitted) == "emit.conflicting-defaults");
+}
+
+TEST_CASE(
+    "catalog colours that share a two-way binding and a default are emitted",
+    "[compiler-emit][lowering]")
+{
+  const auto emitted = emitText(R"(export component Paint {
+    Rect {
+        id: box
+    }
+    Rect {
+        id: other
+        color <=> box.color
+    }
+}
+)");
+  REQUIRE(emitted.has_value());
+  CHECK(emitted->elements.size() == 3);
+}

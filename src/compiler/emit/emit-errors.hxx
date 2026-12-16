@@ -87,6 +87,11 @@ inline constexpr ErrorDefinition
                               "they cannot be lowered yet"};
 
 inline constexpr ErrorDefinition
+    CONFLICTING_DEFAULTS{.code = "emit.conflicting-defaults",
+                         .message = "Catalog properties that share a value "
+                                    "have different defaults"};
+
+inline constexpr ErrorDefinition
     TOO_DEEP{.code = "emit.too-deep",
              .message = "An expression nests deeper than the parser allows"};
 }

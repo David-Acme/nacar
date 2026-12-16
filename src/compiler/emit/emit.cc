@@ -495,6 +495,10 @@ Result<void> Emitter::buildElements()
     }
     program_.elements.push_back(entry);
   }
+  if (const auto conflict = vm::findDefaultConflict(program_); conflict) {
+    return fail(emit_errors::CONFLICTING_DEFAULTS,
+                "slot " + std::to_string(*conflict));
+  }
   return {};
 }
 

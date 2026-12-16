@@ -1,5 +1,7 @@
 #pragma once
 
+#include "runtime/catalog/element-catalog.hxx"
+
 #include <cstdint>
 #include <limits>
 #include <optional>
@@ -103,5 +105,7 @@ struct Program
 };
 
 std::string_view mnemonicOf(Opcode opcode);
+ValueType catalogValueType(catalog::PropertyType type);
+std::optional<std::uint32_t> findDefaultConflict(const Program& program);
 std::string_view nameOf(ValueType type);
 }

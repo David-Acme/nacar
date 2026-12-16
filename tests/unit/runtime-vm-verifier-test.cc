@@ -40,6 +40,7 @@ namespace reactive = nacar::reactive;
 constexpr auto LENGTH = ValueType::length;
 constexpr auto BOOLEAN = ValueType::boolean;
 constexpr auto COLOR = ValueType::color;
+constexpr auto STRING = ValueType::string;
 
 Instruction op(Opcode opcode, ValueType type, std::uint32_t operand = 0)
 {
@@ -712,4 +713,53 @@ TEST_CASE("element slot ranges cover the slots in order and match their kind",
   auto typed = elementTree();
   typed.slotTypes[11] = LENGTH;
   requireRejected(verifyProgram(typed), vm_errors::TYPE_MISMATCH);
+}
+
+namespace
+{
+Program textTree()
+{
+  auto program = Program{};
+  program.slotTypes = {LENGTH, LENGTH, LENGTH, LENGTH, LENGTH, LENGTH, LENGTH,
+                       LENGTH, LENGTH, LENGTH, LENGTH, COLOR,  LENGTH, LENGTH,
+                       LENGTH, LENGTH, LENGTH, STRING, COLOR,  LENGTH};
+  program.groups = {0,  1,  2,  3,  4,  5,  6,  7,  8,  9,
+                    10, 11, 12, 13, 14, 15, 16, 17, 18, 19};
+  program.elements =
+      {Element{},
+       Element{.catalogIndex = std::uint32_t{1}, .parent = 0, .firstSlot = 5},
+       Element{.catalogIndex = std::uint32_t{3}, .parent = 0, .firstSlot = 12}};
+  return program;
+}
+}
+
+TEST_CASE("catalog defaults that disagree on a shared value are rejected",
+          "[runtime-vm][verifier]")
+{
+  auto shared = textTree();
+  shared.groups[18] = 11;
+  requireRejected(verifyProgram(shared), vm_errors::DEFAULT_CONFLICT);
+}
+
+TEST_CASE("catalog defaults that agree on a shared value are accepted",
+          "[runtime-vm][verifier]")
+{
+  auto agreeing = textTree();
+  agreeing.groups[6] = 5;
+  CHECK(verifyProgram(agreeing).has_value());
+}
+
+TEST_CASE("a derived group takes its value from its binding, not a default",
+          "[runtime-vm][verifier]")
+{
+  auto derived = textTree();
+  derived.groups[18] = 11;
+  derived.constants = {Constant{.type = COLOR, .number = 1, .text = {}}};
+  derived.code = {op(Opcode::pushConstant, COLOR, 0)};
+  derived.bindings = {BindingSpec{.target = 11,
+                                  .codeBegin = 0,
+                                  .codeCount = 1,
+                                  .dependencyBegin = 0,
+                                  .dependencyCount = 0}};
+  CHECK(verifyProgram(derived).has_value());
 }

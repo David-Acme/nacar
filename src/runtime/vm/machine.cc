@@ -1,5 +1,6 @@
 #include "runtime/vm/machine.hxx"
 
+#include "runtime/catalog/element-catalog.hxx"
 #include "runtime/reactive/cell.hxx"
 #include "runtime/reactive/graph.hxx"
 #include "runtime/vm/interpreter.hxx"
@@ -32,6 +33,26 @@ Machine::Machine(Program program, VerifiedGraph verified)
         verified.graph.kind(cellOfSlot_[slot]) == reactive::CellKind::source;
     if (representative_[slot] == slot) {
       slotOfCell_[cellOfSlot_[slot]] = static_cast<std::uint32_t>(slot);
+    }
+  }
+  const auto catalogs = catalog::catalogElements();
+  for (const auto& element : program_.elements) {
+    if (!element.catalogIndex || *element.catalogIndex >= catalogs.size()) {
+      continue;
+    }
+    const auto& properties = catalogs[*element.catalogIndex].properties;
+    for (auto local = std::size_t{0}; local < properties.size(); ++local) {
+      const auto slot = element.firstSlot + local;
+      if (!writable_[slot]) {
+        continue;
+      }
+      const auto& property = properties[local];
+      if (property.type == catalog::PropertyType::string) {
+        slots_.setText(representative_[slot], property.defaultText);
+      }
+      else {
+        slots_.setNumber(representative_[slot], property.defaultNumber);
+      }
     }
   }
   for (auto position = static_cast<std::uint32_t>(verified.graph.sourceCount());

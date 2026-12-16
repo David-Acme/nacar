@@ -27,21 +27,6 @@ constexpr auto MAX_COLOR_VALUE = std::int64_t{0xFFFFFFFF};
 
 using Stack = std::vector<ValueType>;
 
-ValueType valueTypeOf(catalog::PropertyType type)
-{
-  switch (type) {
-    case catalog::PropertyType::boolean:
-      return ValueType::boolean;
-    case catalog::PropertyType::string:
-      return ValueType::string;
-    case catalog::PropertyType::length:
-      return ValueType::length;
-    case catalog::PropertyType::color:
-      return ValueType::color;
-  }
-  return ValueType::boolean;
-}
-
 bool isValueType(ValueType type)
 {
   return type == ValueType::boolean || type == ValueType::string ||
@@ -174,7 +159,7 @@ Result<void> verifyElements(const Program& program)
     }
     for (auto local = std::size_t{0}; local < properties.size(); ++local) {
       const auto slot = element.firstSlot + local;
-      if (program.slotTypes[slot] != valueTypeOf(properties[local].type)) {
+      if (program.slotTypes[slot] != catalogValueType(properties[local].type)) {
         return fail(vm_errors::TYPE_MISMATCH, where);
       }
     }
@@ -530,6 +515,9 @@ Result<VerifiedGraph> verifyProgram(const Program& program)
       std::vector<std::optional<std::uint32_t>>(program.slotTypes.size());
   if (auto tables = verifyBindingTables(program, writers); !tables) {
     return tl::unexpected(tables.error());
+  }
+  if (findDefaultConflict(program)) {
+    return fail(vm_errors::DEFAULT_CONFLICT);
   }
   for (const auto& binding : program.bindings) {
     auto code = CodeVerifier{program, binding};

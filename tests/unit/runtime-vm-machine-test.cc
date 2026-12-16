@@ -460,3 +460,50 @@ TEST_CASE("colour equality compares the packed values after a commit",
   REQUIRE(differ.has_value());
   CHECK(*differ == 0);
 }
+
+namespace
+{
+Program textProgram()
+{
+  auto program = Program{};
+  program.slotTypes = {LENGTH, LENGTH, LENGTH, LENGTH, LENGTH, LENGTH, LENGTH,
+                       LENGTH, LENGTH, LENGTH, LENGTH, COLOR,  LENGTH, LENGTH,
+                       LENGTH, LENGTH, LENGTH, STRING, COLOR,  LENGTH};
+  program.groups = {0,  1,  2,  3,  4,  5,  6,  7,  8,  9,
+                    10, 11, 12, 13, 14, 15, 16, 17, 18, 19};
+  program.elements =
+      {Element{},
+       Element{.catalogIndex = std::uint32_t{1}, .parent = 0, .firstSlot = 5},
+       Element{.catalogIndex = std::uint32_t{3}, .parent = 0, .firstSlot = 12}};
+  return program;
+}
+}
+
+TEST_CASE("catalog defaults fill the source slots when the blob loads",
+          "[runtime-vm][machine]")
+{
+  auto machine = loadOrFail(textProgram());
+  const auto color = machine->color(18);
+  REQUIRE(color.has_value());
+  CHECK(*color == 0x000000FF);
+  const auto rectColor = machine->color(11);
+  REQUIRE(rectColor.has_value());
+  CHECK(*rectColor == 0);
+  const auto fontSize = machine->number(19);
+  REQUIRE(fontSize.has_value());
+  CHECK(*fontSize == 14000000);
+  const auto text = machine->text(17);
+  REQUIRE(text.has_value());
+  CHECK(*text == "");
+}
+
+TEST_CASE("a host write replaces a catalog default", "[runtime-vm][machine]")
+{
+  auto machine = loadOrFail(textProgram());
+  REQUIRE(machine->begin().has_value());
+  REQUIRE(machine->writeColor(18, 0x1D1D1FFF).has_value());
+  REQUIRE(machine->commit().has_value());
+  const auto color = machine->color(18);
+  REQUIRE(color.has_value());
+  CHECK(*color == 0x1D1D1FFF);
+}
