@@ -149,8 +149,8 @@ A call to `layoutParagraph` that returns an error leaves the layout empty: every
 is empty, `textSize()` and the metrics are zero, and the vectors keep their capacity.
 After a `text.paragraph.too-wide` failure, the layout keeps the SheenBidi objects of the
 failed analysis until the next call releases them (`paragraph-bidi.cc:34` and `:38`). The
-failure itself takes four blocks from the system for its 8000-character input (8 KB, 8 KB,
-64 KB and 128 B in the sample run). Those blocks are cached once released, so they are
+failure itself takes four blocks from the system for its 8000-character input: two of 8 KB,
+one of 64 KB, and one small block (32 B or 128 B, depending on the warm-up before it). Those blocks are cached once released, so they are
 reused and not leaked. The alloc test warms the layout before the failure and then requires
 that the next relayout allocates nothing. Without that warm-up, the next relayout misses once
 (see "Pool limit, misses and cached memory" below).
