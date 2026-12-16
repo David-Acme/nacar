@@ -180,10 +180,11 @@ Windows without a hardware GPU (read from the SDL 3.4.16 source, not run on a Wi
 
 ## Mutation self-check
 
-Eleven mutants were applied to `src/gpu` at 8c9ba15, one at a time. The clang debug build rebuilt, the three GPU
-test binaries ran, and each mutant was restored afterwards (`git status` was clean after the last one). The
-driver reads the Catch2 JUnit reports, so a CTest validation-regex kill appears as "survived" in its output and is
-checked against the log by hand, as noted below.
+Eleven mutants were applied to `src/gpu` one at a time. For each one the clang debug build rebuilt and the three
+GPU test binaries ran, and each mutant was restored afterwards. The first run was at 8c9ba15. The rerun on the final
+HEAD (c3856ed) gives the same kills except M5, which is now killed by Catch2 (see its row). The driver reads the
+Catch2 JUnit reports, so a CTest validation-regex kill appears as "survived" in its output and is checked against the
+log by hand, as noted below.
 
 | Mutant | Killed by |
 | --- | --- |
@@ -191,7 +192,7 @@ checked against the log by hand, as noted below.
 | M2 top-right corner radius takes the bottom-right radius (`rect.slang`, the `(1, -1)` call) | render: `per-corner radii match the CPU reference and clip the corners`, `two corner arcs that cross the centre line form a lens like the CPU reference` |
 | M3 clip ignored (`clipCoverage = 1`) | render: `a rounded clip cuts fills and borders like the CPU reference` |
 | M4 premultiplication dropped (fill) | render: `translucent rects over each other composite like the CPU reference` |
-| M5 fence wait skipped (`waitForSlot`) | CTest validation regex: `VUID-vkResetFences-pFences-01123` in the device log. The Catch2 cases pass. |
+| M5 fence wait skipped (`waitForSlot`) | device: `frames in flight keep each uploaded instance until its draw runs`, failing in two runs at c3856ed (28 and 40 validation messages; the count varies). At 8c9ba15 the Catch2 cases passed and only the CTest validation regex `VUID-vkResetFences-pFences-01123` killed it (1 message). The outcome varies with timing under load; the cause was not isolated. |
 | M6 readback row pitch wrong (`pixels_per_row + 1`) | device: `headless device clears a target and reads back every pixel`; render and alloc crash (SIGSEGV) |
 | M7 transfer buffer recreated per frame | alloc: `steady-state GPU frames allocate nothing from the C++ or SDL heap`; device and render pass |
 | M8 `SV_VulkanVertexID` changed back to `SV_VertexID` | build: spirv-val rejects `OpCapability DrawParameters` at `--target-env vulkan1.0` (`Invalid SPIR-V binary version 1.3`) before any test runs |
