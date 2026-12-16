@@ -647,3 +647,21 @@ TEST_CASE("a quoted name must be closed and hold only the allowed characters")
   checkRejected("<5");
   checkRejected("<5<EST>5");
 }
+
+TEST_CASE("a transition of the year before still decides the state at the "
+          "first instant of a year")
+{
+  const auto rule = ruleOf("AAA0BBB,J365/25,J365/27");
+  const auto at = secondsOf("2100-01-01T00:00:00Z");
+  CHECK(sameOffset(offsetAt(rule, at), ZoneOffset{0, false}));
+  CHECK(nextTransition(rule, at) == secondsOf("2100-01-01T01:00:00Z"));
+}
+
+TEST_CASE("a transition of the year after still decides the state at the last "
+          "instant of a year")
+{
+  const auto rule = ruleOf("AAA0BBB,J1/-1,J300/2");
+  const auto at = secondsOf("2099-12-31T23:30:00Z");
+  CHECK(sameOffset(offsetAt(rule, at), ZoneOffset{3600, true}));
+  CHECK(nextTransition(rule, at) == secondsOf("2100-10-27T01:00:00Z"));
+}
