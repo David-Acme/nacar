@@ -209,6 +209,13 @@ jobs:
           { grep '^FAILED: ' "$RUNNER_TEMP/build.log" || true; } | sed -E 's/^FAILED: (\[code=[0-9]+\] )?//; s/ +$//; s/^/build /' | sort > "$RUNNER_TEMP/actual-build.txt"
           { grep '^build ' ".github/expected-failures/$PRESET.txt" || true; } | sort > "$RUNNER_TEMP/expected-build.txt"
           diff "$RUNNER_TEMP/expected-build.txt" "$RUNNER_TEMP/actual-build.txt"
+      - name: Start one persistent Wine server and its services with their output detached
+        id: wine-session
+        run: |
+          bin="$RUNNER_TEMP/wine/wine-11.23-amd64-wow64/bin"
+          "$bin/wineserver" -w
+          "$bin/wineserver" -p </dev/null >/dev/null 2>&1
+          "$NACAR_WINE" cmd /c exit </dev/null >/dev/null 2>&1
       - name: Run the tests under Wine
         timeout-minutes: 120
         env:
@@ -220,6 +227,9 @@ jobs:
           { if test -f "$failed"; then sed -E 's/^[0-9]+://' "$failed"; fi; } | sort | sed 's/^/test /' > "$RUNNER_TEMP/actual-test.txt"
           { grep '^test ' ".github/expected-failures/$PRESET.txt" || true; } | sort > "$RUNNER_TEMP/expected-test.txt"
           diff "$RUNNER_TEMP/expected-test.txt" "$RUNNER_TEMP/actual-test.txt"
+      - name: Stop the Wine server
+        if: always() && steps.wine-session.outcome == 'success'
+        run: '"$RUNNER_TEMP/wine/wine-11.23-amd64-wow64/bin/wineserver" -k'
 
   windows:
     name: ${{ matrix.preset }} on ${{ matrix.runner }}
