@@ -1,6 +1,6 @@
 # 0006. Environment reads and the concurrency-mt-unsafe function set
 
-Status: accepted, 2026-12-14. Tunes the baseline of ADR 0001.
+Status: Accepted, 2026-12-14. Tunes the baseline of ADR 0001.
 
 ## Context
 

@@ -1,8 +1,8 @@
 # 0026. Damage tracking and partial presentation
 
-Status: Proposed, 2026-12-15. Draft from proposal §2.2, §11.3, §22 and §28, and from spike S1 (`docs/spikes/s1-render.md`). The owner accepts or changes it. Numbering: proposal Appendix C calls this topic 0015; this repository numbers it 0026 in writing order.
+Status: Accepted, 2026-12-15 (owner). Draft from proposal §2.2, §11.3, §22 and §28, and from spike S1 (`docs/spikes/s1-render.md`). Numbering: proposal Appendix C calls this topic 0015; this repository numbers it 0026 in writing order.
 
-Part of this topic is already left open by a Proposed record. ADR [0009](0009-gpu-backend.md) says: "Partial presentation and the idle requirement are not decided here. SDL_GPU does not provide them. A separate ADR, with its own spike, must decide whether nacar presents through SDL_GPU's swapchain (full frames) or through per-platform surface code outside SDL_GPU." This ADR is that separate ADR. It decides what it can and leaves the presentation route open, as Open says.
+Part of this topic is already left open by ADR [0009](0009-gpu-backend.md), which says: "Partial presentation and the idle requirement are not decided here. SDL_GPU does not provide them. A separate ADR, with its own spike, must decide whether nacar presents through SDL_GPU's swapchain (full frames) or through per-platform surface code outside SDL_GPU." This ADR is that separate ADR. It decides what it can and leaves the presentation route open, as Open says.
 
 ## Context
 
@@ -35,7 +35,7 @@ Constraint from §28, decision 3: "Gana la capa propia si es la única forma de 
 1. Damage. Each frame records the rectangles that changed, from the scene. Only those rectangles are rendered (§11.3).
 2. Presentation where supported. Where the platform offers partial presentation (§11.3 table), only damaged rectangles are presented.
 3. Presentation where not supported. On macOS and iOS, damage limits the render with a scissor, and the saving is in pixels drawn (§11.3). This row is unverified (S1, Apple rows).
-4. Full redraw. When the damage passes a threshold, the whole frame is redrawn (§11.3). The threshold is not set. See Open.
+4. Full redraw. When the damage passes a threshold, the whole frame is redrawn (§11.3). The owner accepted this approach on 2026-12-15. The threshold is not set and is measured later. See Open.
 5. Buffer age. On EGL, the buffer age is read on every frame. The damage that must be redrawn depends on it (§11.3, S1 EGL row).
 6. Idle. With nothing to change, nacar makes no frame and no wakeup (§2.2, §22). A changing element damages only its own rectangle, as the blinking cursor example in §11.3 does.
 7. Pacing. An animation sets its own `maxFps`. The platform receives frame-rate hints (§11.3: `CADisplayLink.preferredFrameRateRange` and `Surface.setFrameRate`).

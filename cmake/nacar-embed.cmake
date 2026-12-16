@@ -21,7 +21,10 @@ function(nacar_embed_files)
       -P ${PROJECT_SOURCE_DIR}/cmake/nacar-embed-generate.cmake
     DEPENDS ${ARG_FILES} ${LIST_FILE} ${PROJECT_SOURCE_DIR}/cmake/nacar-embed-generate.cmake
     VERBATIM)
+  add_custom_target(nacar-embed-${ARG_NAME} DEPENDS ${OUTPUTS})
+  set_property(GLOBAL APPEND PROPERTY NACAR_EMBED_TARGETS nacar-embed-${ARG_NAME})
   set_source_files_properties(${OUTPUTS} PROPERTIES GENERATED TRUE)
   target_sources(${ARG_TARGET} PRIVATE ${OUTPUTS})
+  add_dependencies(${ARG_TARGET} nacar-embed-${ARG_NAME})
   target_include_directories(${ARG_TARGET} PRIVATE ${NACAR_EMBED_DIR})
 endfunction()

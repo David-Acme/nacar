@@ -1,10 +1,11 @@
+#include "gates/gate-errors.hxx"
+#include "gates/tree-gate.hxx"
+#include "gates/violation.hxx"
+
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
-#include <gates/gate-errors.hxx>
-#include <gates/tree-gate.hxx>
-#include <gates/violation.hxx>
 #include <ios>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
@@ -52,8 +53,10 @@ TEST_CASE("only the known gate names are accepted")
   CHECK(nacar::gates::isKnownGate("banned"));
   CHECK(nacar::gates::isKnownGate("layout"));
   CHECK(nacar::gates::isKnownGate("log-content"));
+  CHECK(nacar::gates::isKnownGate("licenses"));
   CHECK(nacar::gates::isKnownGate("abi"));
   CHECK(nacar::gates::isKnownGate("deps"));
+  CHECK(nacar::gates::isKnownGate("includes"));
   CHECK(!nacar::gates::isKnownGate("Banned"));
   CHECK(!nacar::gates::isKnownGate("log_content"));
   CHECK(!nacar::gates::isKnownGate(""));
@@ -64,8 +67,8 @@ TEST_CASE("the unknown gate message names every gate the tree accepts")
   const auto message =
       std::string_view{nacar::gate_errors::UNKNOWN_GATE.message};
 
-  for (const auto gate :
-       {"comments", "banned", "layout", "log-content", "abi", "deps"}) {
+  for (const auto gate : {"comments", "banned", "layout", "log-content",
+                          "licenses", "abi", "deps", "includes"}) {
     CAPTURE(gate);
     CHECK(nacar::gates::isKnownGate(gate));
     CHECK(message.find(gate) != std::string_view::npos);

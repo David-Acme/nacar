@@ -14,7 +14,7 @@ A folder belongs to the layer of the longest table row that it starts with, so
 
 | Layer | Folders | Level |
 |---|---|---|
-| base | `base/async`, `base/error`, `base/id`, `base/json`, `base/locale`, `base/log`, `base/money`, `base/text`, `base/time`, `base/validate` | foundation |
+| base | `base/async`, `base/error`, `base/id`, `base/json`, `base/locale`, `base/log`, `base/memory`, `base/money`, `base/text`, `base/time`, `base/validate` | foundation |
 | platform | `platform` | L0 |
 | gpu | `gpu` | L1 |
 | render | `render` | L2 |

@@ -1,6 +1,7 @@
+#include "gates/gate-errors.hxx"
+#include "gates/source-scanner.hxx"
+
 #include <catch2/catch_test_macros.hpp>
-#include <gates/gate-errors.hxx>
-#include <gates/source-scanner.hxx>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <string>

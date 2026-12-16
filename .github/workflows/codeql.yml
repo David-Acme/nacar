@@ -51,7 +51,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-gcc-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-gcc-${{ hashFiles('conanfile.py', 'conan/profiles/*') }}
       - name: Install ccache and Conan 2.30.0 in a venv
         if: matrix.build-mode == 'manual'
         run: |

@@ -101,9 +101,4 @@ Result<std::optional<std::string>> environmentText(const char* name)
     capacity = copied;
   }
 }
-
-std::optional<std::string> environmentValue(const char* name)
-{
-  return environmentText(name).value_or(std::nullopt);
-}
 }

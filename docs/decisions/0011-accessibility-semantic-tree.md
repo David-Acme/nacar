@@ -1,6 +1,6 @@
 # 0011. Accessibility: one semantic tree, thin platform adapters, AT-SPI2 over D-Bus
 
-Status: Proposed, 2026-12-15. Result of spike S5 (`docs/spikes/s5-a11y.md`). Not accepted until the open items below are closed.
+Status: Accepted, 2026-12-15 (owner). Result of spike S5 (`docs/spikes/s5-a11y.md`). The open items below stay open.
 
 ## Context
 
@@ -21,7 +21,7 @@ Spike S5 tested that plan on Linux and on the mapping, and measured the cost of 
 4. Each platform gets a thin adapter that holds no state beyond what the platform requires: a UIA provider, an NSAccessibility bridge, UIAccessibilityElement objects, an AccessibilityNodeInfo provider through AccessibilityNodeProvider, and the AT-SPI2 adapter.
 5. On Linux, AT-SPI2 is implemented directly over D-Bus, with no GTK and no link against libatspi (LGPL-2.1-or-later). The D-Bus library is libdbus or sd-bus; the choice waits for the licensing review. The adapter starts on the shared accessibility bus, which is libatspi's default and needs no extra listening socket. A peer D-Bus server is an optional mode behind a switch, not a requirement.
 6. Adapters stay inactive while no assistive technology is listening. On AT-SPI2 the gate is `org.a11y.Status.IsEnabled` and `ScreenReaderEnabled`, as Qt does.
-7. AccessKit is the evaluated alternative. It provides adapters for UIA, NSAccessibility, AT-SPI, Android and UIKit under Apache-2.0 or MIT. This ADR does not adopt it. The choice between depending on AccessKit and writing our own adapters is an open item.
+7. AccessKit is the evaluated alternative. It provides adapters for UIA, NSAccessibility, AT-SPI, Android and UIKit under Apache-2.0 or MIT. This ADR does not adopt it. Decided by the owner on 2026-12-15: nacar writes its own adapters, not AccessKit.
 
 ## Consequences
 
@@ -41,13 +41,12 @@ Costs and risks:
 - Licensing: libdbus is AFL-2.1 or GPL-2.0-or-later; sd-bus is LGPL-2.1-or-later; at-spi2-core is LGPL-2.1-or-later. Each needs review before the choice is final.
 - Nothing has run on Windows, macOS, iOS or Android. Those mappings rest on documentation.
 
-Open items before this ADR can be accepted:
+Open items (the owner's acceptance of 2026-12-15 leaves them open):
 
 - Measure the adapter's wire cost at 10,000 nodes (cache payload size and latency; eager vs lazy registration). Decide the registration strategy from that measurement.
 - Run a real screen reader (Orca) on a real Linux session. The spike used a libatspi test client on a headless private bus.
 - Re-read the current Apple (NSAccessibility, UIAccessibilityTraits) and Microsoft (UIA) pages. The spike could only read titles and search snippets for the Apple pages.
 - Review the libdbus and sd-bus licence choice and the LGPL position of at-spi2-core for the adapter.
-- Decide between AccessKit and our own adapters, with a short prototype of one shared tree in AccessKit if AccessKit is still a candidate.
 - Implement the activation gate (AT-SPI `org.a11y.Status`) in the adapter; the spike does not check it yet.
 - Register every connection's watches in the adapter's event loop and dispatch until the queue is empty. The spike polls only the peer server's listening socket and dispatches one message per connection per 50 ms pump, in both modes.
 - Measure shared-bus against peer-server load and latency before deciding whether the peer server is worth keeping.

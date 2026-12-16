@@ -1,0 +1,3 @@
+MIT
+BSL-1.0
+Zlib

@@ -1,9 +1,10 @@
+#include "gates/log-content-gate.hxx"
+#include "gates/violation.hxx"
+
 #include <array>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
-#include <gates/log-content-gate.hxx>
-#include <gates/violation.hxx>
 #include <string>
 #include <string_view>
 #include <vector>

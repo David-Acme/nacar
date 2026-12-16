@@ -1,6 +1,6 @@
 # 0019. nacar::base standards: one standard per problem
 
-Status: Proposed, 2026-12-15.
+Status: Accepted, 2026-12-15 (owner).
 
 ## Context
 
@@ -15,7 +15,7 @@ This record states what the base layer is today, against that table. It does not
 redesign any module. Three related records hold the detail of some standards:
 [ADR 0005](0005-time-zones-per-platform.md) (time-zone sources),
 [ADR 0006](0006-environment-reads.md) (environment reads) and
-[ADR 0007](0007-locale-ports-per-platform.md) (the locale port, which is proposed
+[ADR 0007](0007-locale-ports-per-platform.md) (the locale port, which is accepted
 and has no code).
 
 ### Modules and public folders
@@ -78,7 +78,7 @@ Details, with the files that show them:
   `nacar::text::nfc()`, `nacar::text::graphemes()`, `words()` and `lines()`. The
   repository has no `words()` or `lines()`, and no `nacar::text` namespace.
   §7.3 names libunibreak for line and word breaks. [ADR 0010](0010-paragraph-layout.md)
-  (proposed) uses ICU's line-break iterator instead.
+  uses libunibreak for line breaks (owner decision, 2026-12-15).
 - **Money.** `struct Money { std::int64_t minor; Currency currency; }`
   (`money/money.hxx`, lines 13 to 16) matches §7.4. `parseMoney` is in the same
   header. The repository has no `RoundingMode` and no `halfEven` default. §7.4
@@ -86,7 +86,7 @@ Details, with the files that show them:
 - **Format and locale.** The logger uses `fmt::format_string` (`log/log.hxx`), and
   `base-log` links `fmt::fmt`. `std::format` does not appear in `include/` or
   `src/`. There is no `tr()` and no locale module. [ADR 0007](0007-locale-ports-per-platform.md)
-  is proposed and has no code.
+  is accepted and has no code.
 - **IDs.** `Uuid7` has `generate(const Clock&)`, `parse` and `fromBytes`
   (`id/uuid7.hxx`). The random bytes come from `secure-random.hxx` and the
   platform files `secure-random-linux.cc`, `secure-random-apple.cc` and
@@ -108,7 +108,7 @@ Details, with the files that show them:
   name first. §7.9 writes `field(&LoginDto::email, ...)` without a name.
 - **JSON.** `nacar::json` (`json/convert.hxx`) has `toJson` overloads that write
   to a `Writer`, and `fromJson` overloads that return `Result<T>`. The parser is
-  yyjson 0.12.0, from `conanfile.txt`.
+  yyjson 0.12.0, from `conanfile.py`.
 
 Reference pages exist for `async`, `json`, `text`, `time` and `validate`
 (`docs/reference/base/`). The error, id, log and money modules have none.
@@ -138,8 +138,8 @@ gate does not check them (`tools/gates/banned-gate.cc`). See
 - The names differ from the proposal in several places (listed above). Code written
   from the proposal's examples will not compile against the repository.
 - Line and word breaks are not implemented. §7.3 names libunibreak, and
-  [ADR 0010](0010-paragraph-layout.md) (proposed) names ICU. The owner must choose
-  one before the text module needs them.
+  [ADR 0010](0010-paragraph-layout.md) uses libunibreak for line breaks, decided by
+  the owner on 2026-12-15. Word breaks are not decided there.
 
 ## Alternatives
 
@@ -153,4 +153,4 @@ gate does not check them (`tools/gates/banned-gate.cc`). See
 - Proposal §3.2, §5.3, §7, §7.1 to §7.11, §28 (no item on the base), Appendix C
   0006.
 - Repository files as cited in the text, `RULES.md` (Time, Errors, Logging),
-  `docs/reference/base/`, `conanfile.txt`, `src/base/*/CMakeLists.txt`.
+  `docs/reference/base/`, `conanfile.py`, `src/base/*/CMakeLists.txt`.
