@@ -367,6 +367,20 @@ TEST_CASE("gradient stops whose offsets decrease are rejected")
   expectError(paintList(list), errors::UNSORTED_STOPS);
 }
 
+TEST_CASE("a second gradient stop whose offset is below the first is rejected")
+{
+  auto list = render::DisplayList{};
+  auto stops = std::array<render::GradientStop, 2>{
+      render::GradientStop{.offset = 0.8F,
+                           .color = support::color(0, 0, 0, 255)},
+      render::GradientStop{.offset = 0.2F,
+                           .color = support::color(255, 255, 255, 255)},
+  };
+  list.stops.assign(stops.begin(), stops.end());
+  support::addRect(list, gradientRect(linearGradient(0, 2)));
+  expectError(paintList(list), errors::UNSORTED_STOPS);
+}
+
 TEST_CASE("gradient stops with equal offsets are accepted as a hard stop")
 {
   auto list = render::DisplayList{};
@@ -491,6 +505,27 @@ TEST_CASE("a shadow with a negative size is rejected")
   expectError(paintList(list), errors::NEGATIVE_SIZE);
 }
 
+TEST_CASE("a shadow whose clip has a negative size is rejected")
+{
+  auto list = render::DisplayList{};
+  support::addShadow(
+      list,
+      render::ShadowRecord{
+          .box = render::Box{.x = 2, .y = 2, .width = 4, .height = 4},
+          .radius = 0,
+          .offset = render::Point{},
+          .blur = 2,
+          .spread = 0,
+          .color = support::color(0, 0, 0, 128),
+          .clip =
+              render::RoundedRect{
+                  .box = render::Box{.x = 0, .y = 0, .width = -4, .height = 4},
+                  .radii = render::Radii{},
+              },
+      });
+  expectError(paintList(list), errors::NEGATIVE_SIZE);
+}
+
 TEST_CASE(
     "a shadow radius larger than half the shorter side is scaled, not rejected")
 {
@@ -525,6 +560,30 @@ TEST_CASE("a mask whose stride is smaller than its width is rejected")
                              .clip = support::everything(),
                          });
   expectError(paintList(list), errors::INVALID_MASK);
+}
+
+TEST_CASE("a mask whose clip has a negative size is rejected")
+{
+  auto alpha = std::array<std::uint8_t, 64>{};
+  auto list = render::DisplayList{};
+  support::addMask(list, render::MaskRecord{
+                             .x = 0,
+                             .y = 0,
+                             .width = 8,
+                             .height = 8,
+                             .stride = 8,
+                             .alpha = alpha,
+                             .color = support::color(0, 0, 0, 255),
+                             .clip =
+                                 render::RoundedRect{
+                                     .box = render::Box{.x = 0,
+                                                        .y = 0,
+                                                        .width = -4,
+                                                        .height = 8},
+                                     .radii = render::Radii{},
+                                 },
+                         });
+  expectError(paintList(list), errors::NEGATIVE_SIZE);
 }
 
 TEST_CASE("a mask whose alpha span cannot hold every row is rejected")
