@@ -232,6 +232,14 @@ TEST_CASE("char16_t and u16string are banned outside Windows sources")
   CHECK(countOf("src/base/io-windows.cc", "char16_t c;\n") == 0);
 }
 
+TEST_CASE("UTF-16 is allowed in ICU sources but not in their headers")
+{
+  CHECK(countOf("src/base/locale/foo-icu.cc", "std::u16string s;\n") == 0);
+  CHECK(countOf("src/base/locale/foo-icu.cc", "auto s = u\"x\";\n") == 0);
+  CHECK(countOf("src/base/locale/foo-icu.hxx", "std::u16string s;\n") == 1);
+  CHECK(countOf("src/a.cc", "std::u16string s;\n") == 1);
+}
+
 TEST_CASE("a C array declaration is banned")
 {
   CHECK(countOf("src/a.cc", "int values[3];\n") == 1);

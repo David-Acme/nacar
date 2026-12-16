@@ -121,7 +121,8 @@ Checked by review and by clang-tidy where a check exists.
   initialisation, or `std::atomic` for a value read without the lock), and are
   never exposed as mutable globals.
 - `char8_t` and `u8` literals in the API. Strings are UTF-8 in `std::string` and
-  `std::string_view`. UTF-16 appears only inside Windows `.cc` files.
+  `std::string_view`. UTF-16 appears only inside `-windows.cc` and `-icu.cc`
+  files.
 - Identifiers that a supported platform defines as macros, such as `OVERFLOW`,
   `ERROR`, `far` and `near`. The list is `PLATFORM_MACRO_NAMES` in
   `tools/gates/banned-gate.cc`. `min` and `max` are allowed only with a scope
