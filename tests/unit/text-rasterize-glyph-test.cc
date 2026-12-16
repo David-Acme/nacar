@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <freetype/freetype.h>
+#include <freetype/ftoutln.h>
 #include <freetype/fttypes.h>
 #include <limits>
 #include <nacar/base/error/error-definition.hxx>
@@ -209,6 +210,19 @@ std::vector<std::byte> testFontWithCorruptGlyph(std::uint32_t glyphId)
   return bytes;
 }
 
+std::vector<std::uint8_t> packedRows(const FT_Bitmap& bitmap)
+{
+  auto bytes = std::vector<std::uint8_t>{};
+  const auto width = static_cast<std::size_t>(bitmap.width);
+  bytes.reserve(width * bitmap.rows);
+  for (auto row = 0U; row < bitmap.rows; ++row) {
+    const auto* from =
+        bitmap.buffer + static_cast<std::ptrdiff_t>(row) * bitmap.pitch;
+    bytes.insert(bytes.end(), from, from + width);
+  }
+  return bytes;
+}
+
 FT_Error ftRender(FT_Face face, std::uint32_t glyphId, double sizePx)
 {
   const auto scale = static_cast<FT_F26Dot6>(std::lround(sizePx * 64.0));
@@ -322,4 +336,70 @@ TEST_CASE("a glyph whose outline data is corrupt is an error")
                                                        .sizePx = 16.0});
   REQUIRE_FALSE(bitmap.has_value());
   CHECK(nacar::is(bitmap.error(), nacar::font_errors::RASTERIZE_FAILED));
+}
+
+TEST_CASE("a subpixel offset renders the outline shifted by that quarter pixel")
+{
+  auto face = loadTestFace();
+  auto reference = loadTestFace();
+  const auto subpixel =
+      GENERATE(std::uint32_t{1}, std::uint32_t{2}, std::uint32_t{3});
+  const auto glyph =
+      GENERATE(GLYPH_A, GLYPH_V, GLYPH_E_ACUTE, GLYPH_ACUTE_COMB);
+  INFO(subpixel);
+  INFO(glyph);
+  const auto bitmap =
+      nacar::text::rasterizeGlyph(RasterizeGlyphParams{.face = face,
+                                                       .glyphId = glyph,
+                                                       .sizePx = 16.0,
+                                                       .subpixelX = subpixel});
+  REQUIRE(bitmap.has_value());
+  const auto freeType = reference.freeTypeFace();
+  REQUIRE(FT_Set_Char_Size(freeType, 16 * 64, 16 * 64, 72, 72) == 0);
+  REQUIRE(FT_Load_Glyph(freeType, glyph, FT_LOAD_DEFAULT | FT_LOAD_NO_BITMAP) ==
+          0);
+  FT_Outline_Translate(&freeType->glyph->outline,
+                       static_cast<FT_Pos>(subpixel) * 16, 0);
+  REQUIRE(FT_Render_Glyph(freeType->glyph, FT_RENDER_MODE_NORMAL) == 0);
+  const auto& slot = *freeType->glyph;
+  CHECK(bitmap.value().width == slot.bitmap.width);
+  CHECK(bitmap.value().height == slot.bitmap.rows);
+  CHECK(bitmap.value().bearingX == slot.bitmap_left);
+  CHECK(bitmap.value().bearingY == slot.bitmap_top);
+  CHECK(fnv1a(bitmap.value().bytes) == fnv1a(packedRows(slot.bitmap)));
+}
+
+TEST_CASE(
+    "the four subpixel buckets of a diagonal glyph give four different bitmaps")
+{
+  auto face = loadTestFace();
+  auto checksums = std::vector<std::uint64_t>{};
+  for (auto subpixel = std::uint32_t{0}; subpixel < 4; ++subpixel) {
+    const auto bitmap = nacar::text::rasterizeGlyph(
+        RasterizeGlyphParams{.face = face,
+                             .glyphId = GLYPH_V,
+                             .sizePx = 16.0,
+                             .subpixelX = subpixel});
+    REQUIRE(bitmap.has_value());
+    checksums.push_back(fnv1a(bitmap.value().bytes));
+  }
+  for (auto left = std::size_t{0}; left < checksums.size(); ++left) {
+    for (auto right = left + 1; right < checksums.size(); ++right) {
+      CHECK(checksums[left] != checksums[right]);
+    }
+  }
+}
+
+TEST_CASE("a subpixel offset past three quarter pixels is an error")
+{
+  auto face = loadTestFace();
+  const auto subpixel = GENERATE(std::uint32_t{4}, std::uint32_t{5},
+                                 std::numeric_limits<std::uint32_t>::max());
+  const auto bitmap =
+      nacar::text::rasterizeGlyph(RasterizeGlyphParams{.face = face,
+                                                       .glyphId = GLYPH_A,
+                                                       .sizePx = 16.0,
+                                                       .subpixelX = subpixel});
+  REQUIRE_FALSE(bitmap.has_value());
+  CHECK(nacar::is(bitmap.error(), nacar::font_errors::INVALID_SUBPIXEL));
 }

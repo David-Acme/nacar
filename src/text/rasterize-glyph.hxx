@@ -13,6 +13,7 @@ struct RasterizeGlyphParams
   FontFace& face;
   std::uint32_t glyphId;
   double sizePx;
+  std::uint32_t subpixelX = 0;
 };
 
 struct GlyphBitmap

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <freetype/freetype.h>
+#include <freetype/ftoutln.h>
 #include <freetype/fttypes.h>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
@@ -17,6 +18,8 @@ namespace nacar::text
 namespace
 {
 constexpr FT_UInt SCREEN_DPI = 72;
+constexpr std::uint32_t MAX_SUBPIXEL_X = 3;
+constexpr FT_Pos QUARTER_PIXEL_26_6 = 16;
 }
 
 Result<GlyphBitmap> rasterizeGlyph(const RasterizeGlyphParams& params)
@@ -28,15 +31,23 @@ Result<GlyphBitmap> rasterizeGlyph(const RasterizeGlyphParams& params)
   if (params.glyphId >= params.face.metrics().glyphCount) {
     return fail(font_errors::UNKNOWN_GLYPH);
   }
+  if (params.subpixelX > MAX_SUBPIXEL_X) {
+    return fail(font_errors::INVALID_SUBPIXEL);
+  }
 
   const auto face = params.face.freeTypeFace();
   if (FT_Set_Char_Size(face, scale.value(), scale.value(), SCREEN_DPI,
                        SCREEN_DPI) != 0) {
     return fail(font_errors::RASTERIZE_FAILED);
   }
-  if (FT_Load_Glyph(face, params.glyphId, FT_LOAD_DEFAULT) != 0) {
+  if (FT_Load_Glyph(face, params.glyphId,
+                    FT_LOAD_DEFAULT | FT_LOAD_NO_BITMAP) != 0) {
     return fail(font_errors::RASTERIZE_FAILED);
   }
+  FT_Outline_Translate(&face->glyph->outline,
+                       static_cast<FT_Pos>(params.subpixelX) *
+                           QUARTER_PIXEL_26_6,
+                       0);
   if (FT_Render_Glyph(face->glyph, FT_RENDER_MODE_NORMAL) != 0) {
     return fail(font_errors::RASTERIZE_FAILED);
   }
