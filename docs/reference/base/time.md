@@ -130,6 +130,59 @@ returns -296 minutes for instants in that period.
 zones have) with `time.invalid-tzif`. Such a file counts leap seconds in its transition times, but
 `Instant` counts POSIX seconds, so every result would be up to 27 seconds off without any error.
 
+## POSIX TZ rules
+
+The offset of an instant under a POSIX TZ rule (the zone itself, or the footer of a TZif file)
+is decided by the transitions of the candidate years [y - 2, y + 1], where y is the UTC calendar
+year of the instant. The window is exact: a window that drops either outer year gives different
+answers (the witness tests named below).
+
+Why the window holds. The parser limits give |L| <= 604799 seconds for the local time of a
+transition (167:59:59) and |Off| <= 93599 seconds for a standard or daylight offset (the default
+daylight offset is one hour above the largest standard offset), so |L - Off| <= K = 698398 seconds.
+The day D(Y) of the transition in year Y is in [J(Y), J(Y + 1)], where J(Y) is the day number of
+1 January of Y, so the transition instant lies within K of 86400 * D(Y). For an instant t in year
+y, which is taken from the truncated division of the seconds by 86400, 86400 * (J(y) - 1) < t and
+t < 86400 * J(y + 1). Every transition of year y + 2 or later is after t, because
+86400 * (J(y + 2) - J(y + 1)) > K. Both transitions of year y - 2 are at or before t, because
+86400 * J(y - 1) + K < 86400 * (J(y) - 1). The latest transition at or before t therefore lies in
+[y - 2, y + 1], and the same bounds show that a transition equal to t lies there too.
+
+Minimality. Dropping year y - 2 changes the offset at 2100-01-01T00:00:00Z for the rule
+`AAA0BBB,J365/25,J365/27`, and dropping year y + 1 changes it at 2099-12-31T23:30:00Z for the rule
+`AAA0BBB,J1/-1,J300/2`. The tests are "a transition of the year before still decides the state at
+the first instant of a year" and "a transition of the year after still decides the state at the
+last instant of a year" in `tests/unit/base-time-posix-tz-test.cc`.
+
+State at a transition. `nextTransition` reports only changes of offset. The state just after a
+daylight start is always daylight time. The state just after a daylight end is daylight time only
+when the end instant is also a start instant of some year, which happens only for degenerate rules
+such as `EST5EDT,0/0,J365/25`, where daylight time never ends; otherwise it is standard time. The
+equality check uses the same window.
+
+Calendar arithmetic. The day numbers are computed with the integer algorithms `days_from_civil`
+and `civil_from_days` from Howard Hinnant, "chrono-Compatible Low-Level Date Algorithms"
+(public domain, https://howardhinnant.github.io/date_algorithms.html).
+
+Measured cost. Instruction counts from callgrind for a slice of the oracle test that converts 25,264
+instants and local times of America/New_York, with zero mismatches in every run. The counts include
+the std::chrono oracle, which costs the same in both builds.
+
+| Build | Before (839fcc0) | After | Change |
+|---|---|---|---|
+| clang Debug | 2,777,565,009 | 1,156,823,531 | -58.4% |
+| gcc -O2 with LTO | 340,307,659 | 248,669,042 (second run 249,781,367) | -26.9% |
+
+Wall time of the oracle test, which compares every zone listed in tzdata.zi (1384 assertions). Before and after
+ran alternately on a shared machine (load average 17 to 21):
+
+| Build | Before | After |
+|---|---|---|
+| clang Debug | 146.4 s, 132.6 s | 60.4 s, 57.2 s |
+| gcc Release | 8.63 s, 8.91 s | 7.06 s, 7.39 s |
+
+The clang ASan and UBSan build of the oracle test takes 190.8 s after the change.
+
 ## Errors
 
 | Code | When |
