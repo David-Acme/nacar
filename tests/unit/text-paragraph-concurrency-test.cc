@@ -3,7 +3,6 @@
 #include "text/paragraph/paragraph-layout.hxx"
 #include "text/paragraph/paragraph-types.hxx"
 
-#include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
@@ -62,14 +61,14 @@ std::size_t relayoutAll(const LineStarts& expected)
   auto mismatches = std::size_t{0};
   for (auto step = std::size_t{0}; step < RELAYOUTS; ++step) {
     const auto index = step % WIDTHS_PX.size();
-    if (!layoutAt(face.value(), WIDTHS_PX[index], layout)) {
+    if (!layoutAt(face.value(), WIDTHS_PX.at(index), layout)) {
       ++mismatches;
       continue;
     }
     const auto lines = layout.lines();
-    auto matches = lines.size() == expected[index].size();
+    auto matches = lines.size() == expected.at(index).size();
     for (auto line = std::size_t{0}; matches && line < lines.size(); ++line) {
-      matches = lines[line].textBegin == expected[index][line];
+      matches = lines[line].textBegin == expected.at(index).at(line);
     }
     if (!matches) {
       ++mismatches;
@@ -94,7 +93,7 @@ TEST_CASE("two threads relayout the same paragraph and agree with the "
   auto workers = std::vector<std::thread>{};
   for (auto worker = std::size_t{0}; worker < mismatches.size(); ++worker) {
     workers.emplace_back([&mismatches, &expected, worker] {
-      mismatches[worker] = relayoutAll(expected);
+      mismatches.at(worker) = relayoutAll(expected);
     });
   }
   for (auto& thread : workers) {
