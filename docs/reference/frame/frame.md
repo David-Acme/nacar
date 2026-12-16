@@ -123,45 +123,55 @@ program measured stage (b) on the old builder: p50 3.3 to 3.5 ms, and `Scene::in
 2.8 to 3.0 ms. So about 85 to 90% of the old stage (b) was one `info` call per node, which is why the warm path judges
 only the journaled nodes.
 
-Benchmark (`nacar-bench-frame`, g++ Release build in `build/release`, 10,000 absolutely placed nodes, canvas 1920 x 1080 = 8,294,400
-bytes, 101 frames per scenario). Each stage is timed within the same frame, and p50 and p95 are over the frames of one
-run. The baseline binary was built from `a34204f` and run interleaved with the new one, three runs each. Its compiler and flags were not recorded in this session, so the comparison assumes the same toolchain. The machine was
-shared. During the final series the one-minute load was 24 to 26 and the five-minute load 32 to 34. The baseline binary
-printed a median for each stage and p95 only for the budget and total, so per-stage p95 has no baseline figure.
+Benchmark (`nacar-bench-frame`, g++ Release build in `build/release`, 10,000 absolutely placed nodes, canvas 1920 x 1080
+= 8,294,400 bytes, 101 frames per scenario). The table is the final series. The incremental binary is `build/final-
+release`, built from `aa7c277`, the code commit that this series measures. Each stage is timed within the same frame,
+and p50 and p95 are over the 101 frames of one run. The baseline binary was built from `a34204f`; its compiler and flags
+were not recorded in this session, so the comparison assumes the same toolchain. Baseline and incremental runs were
+interleaved, three runs each. The machine was shared: during this series the one-minute load was 25.0 to 27.7 and the
+five-minute load 24.9 to 25.5. The baseline binary prints a median for each stage and p95 only for the budget and total,
+so per-stage p95 has no baseline figure.
 
 Values are per run, in the order run 1, run 2, run 3.
 
 | Scenario, stage | Baseline (median) | Incremental p50 | Incremental p95 |
 | --- | --- | --- | --- |
-| One-node colour, (b) build | 3.41 / 3.55 / 3.51 ms | 5.21 / 4.69 / 4.42 us | 8.18 / 6.38 / 6.02 us |
-| One-node colour, (a)+(b)+(c) budget | 3.41 / 3.55 / 3.51 ms (p95 8.10 / 4.33 / 3.83 ms) | 7.07 / 6.42 / 5.99 us | 10.71 / 8.58 / 8.19 us |
-| 100 changed nodes, (b) build | not measured, see below | 121.3 / 122.3 / 121.0 us | 161.1 / 146.0 / 164.4 us |
-| 100 changed nodes, (a)+(b)+(c) budget | not measured, see below | 135.9 / 137.3 / 136.6 us | 175.3 / 173.8 / 184.8 us |
-| All 10,000 nodes changed, (b) build | 3.58 / 3.56 / 3.64 ms | 4.40 / 4.48 / 4.22 ms | 7.85 / 9.74 / 10.76 ms |
-| All 10,000 nodes changed, (a)+(b)+(c) budget | 4.33 / 4.28 / 4.37 ms (p95 10.50 / 7.81 / 7.75 ms) | 5.11 / 5.19 / 4.93 ms | 8.50 / 12.72 / 11.59 ms |
-| One-node resize, (b) build | 3.46 / 3.50 / 3.61 ms | 5.71 / 6.00 / 6.05 us | 7.44 / 7.49 / 8.38 us |
-| One-node resize, (a)+(b)+(c) budget | 13.07 / 13.86 / 14.08 ms (p95 22.73 / 18.95 / 30.01 ms) | 10.79 / 9.94 / 10.43 ms | 22.44 / 19.06 / 18.24 ms |
+| One-node colour, (b) build | 3.64 / 3.51 / 3.49 ms | 3.86 / 4.37 / 4.29 us | 5.63 / 6.04 / 7.13 us |
+| One-node colour, (a)+(b)+(c) budget | 3.65 / 3.51 / 3.49 ms (p95 10.74 / 6.71 / 6.02 ms) | 5.42 / 5.96 / 6.06 us | 8.34 / 8.38 / 9.30 us |
+| 100 changed nodes, (b) build | not measured, see below | 113.8 / 113.4 / 113.9 us | 138.2 / 163.4 / 153.9 us |
+| 100 changed nodes, (a)+(b)+(c) budget | not measured, see below | 128.1 / 128.5 / 128.4 us | 157.3 / 178.7 / 174.2 us |
+| All 10,000 nodes changed, (b) build | 3.52 / 3.74 / 3.77 ms | 4.22 / 4.94 / 6.45 ms | 8.44 / 14.40 / 17.10 ms |
+| All 10,000 nodes changed, (a)+(b)+(c) budget | 4.24 / 4.50 / 4.52 ms (p95 8.81 / 10.92 / 10.02 ms) | 4.89 / 6.52 / 8.02 ms | 10.37 / 16.34 / 20.50 ms |
+| One-node resize, (b) build | 3.67 / 3.61 / 3.59 ms | 5.98 / 5.31 / 5.33 us | 7.60 / 7.52 / 7.19 us |
+| One-node resize, (a)+(b)+(c) budget | 13.76 / 13.53 / 13.22 ms (p95 28.33 / 23.14 / 16.64 ms) | 10.05 / 10.21 / 9.94 ms | 20.43 / 21.91 / 17.24 ms |
 
-For the one-node resize, the (a)+(b)+(c) median of 9.9 to 10.8 ms is almost all stage (a), the layout pass, because (b) is about 6 us. That is outside this change
-and is reported only. Stage (d), the CPU raster, is not part of the budget and is about 1.8 to 1.9 ms for the colour scenario
-and 50 to 55 ms for the full frame in both builds; it is not compared here.
+Stage (d), the CPU raster, is not part of the budget and is not in the table. For the one-node colour change it is 1.73
+to 1.78 ms in both builds. For the full frame it is 47.8 to 49.9 ms in the baseline and 51.1 to 85.9 ms in the
+incremental build. No raster or paint source changed between `a34204f` and HEAD, and the display list is the same
+1,240,000 bytes in both builds, so the full-frame raster spread comes from load on the shared machine. For the one-node
+resize, the budget of about 10 ms p50 is almost all stage (a), the layout pass. That is outside this change and is
+reported only.
 
 What the numbers say:
 
-- One changed node: the builder cost falls from about 3.4 ms to 4 to 5 us. The (a)+(b)+(c) budget of 6 to 7 us p50 is
-  well inside the 1 ms budget, and p95 is 10.71 us at most.
-- 100 changed nodes: the budget is 136 to 137 us p50 and 174 to 185 us p95, inside the 1 ms budget. The baseline has no
+- One changed node: the builder falls from about 3.5 ms to 4 to 4.5 us p50. The (a)+(b)+(c) budget is 5.4 to 6.1 us p50,
+  and its p95 is 9.3 us at most, well inside the 1 ms budget.
+- 100 changed nodes: the budget is 128 to 129 us p50 and 157 to 179 us p95, inside the 1 ms budget. The baseline has no
   100-node scenario, but it rebuilds every node on every frame, so its builder cost does not depend on the count. Its
-  full-frame figure of 3.6 ms is the comparable number. This is an inference from the baseline code, not a measurement.
+  full-frame build of 3.5 to 3.8 ms is the comparable figure. This is an inference from the baseline code, not a
+  measurement.
+- One-node resize: the builder is 5 to 6 us. Stage (a) dominates the budget, as described above.
 - All nodes changed: the warm path would cost about 2.2 times the full walk, so the builder takes the full walk instead
-  when the journal covers more than half of the live nodes. What remains is about 20 to 25% over the old full walk
-  (4.2 to 4.5 ms against 3.6 ms). That is the cost of journaling and slot bookkeeping on the cold path. It is not
-  optimised. A full-change frame still misses the 1 ms budget, as it did before this change.
+  when the journal covers more than half of the live nodes. In this series the builder took 4.2 to 6.5 ms p50 against a
+  baseline of 3.5 to 3.8 ms, a ratio of about 1.2 to 1.7, and the budget took 4.9 to 8.0 ms p50. The spread across runs
+  is not explained by the code. The cold path reuses the list buffers, so no per-frame allocation is expected, and the
+  alloc test covers only colour frames. The raster spread above points to the shared machine. This case is not
+  optimised, and it still misses the 1 ms budget, as it did before this change.
 
 The first series, run before the journal-size fallback, showed the cost that the fallback removes. There the all-nodes
-builder took 8.0 to 9.1 ms p50 under a one-minute load of 33 to 41. The baseline in that series gave 3.6 ms for the full
-walk in runs 2 and 3, and 8.0 ms in run 1, which had the highest load (41). The baseline one-node colour build in that
-series was 3.3 to 3.6 ms, in line with the table.
+builder took 8.0 to 9.1 ms p50 under a one-minute load of 33 to 41, against a baseline full walk of 3.6 ms in two runs
+and 8.0 ms in the run with load 41. An earlier series on the binary built before `aa7c277`, which is not in the table,
+gave one-node colour builder p50 of 4.4 to 5.2 us, the same order as the final series.
 
 Coverage (`coverage` preset, `nacar-test-frame`, `nacar-test-frame-property` and `nacar-test-frame-alloc`, `llvm-cov
 report` on the three files of `src/frame`): lines 97.25% (13 of 473 missed), branches 92.40% (13 of 171 missed),
@@ -184,7 +194,7 @@ evaluated false.
 - Partial repaint across a surface size change. A changed viewport needs a full repaint, because the partial path
   assumes a fixed-size surface.
 - A frame budget for a full-change frame. When every node changes, the builder takes the full walk and still misses the
-  1 ms budget, at 4.9 to 5.2 ms p50 for (a)+(b)+(c). The one-node colour change is inside the budget (see Measured). The
+  1 ms budget, at 4.9 to 8.0 ms p50 for (a)+(b)+(c) in the final series. The one-node colour change is inside the budget (see Measured). The
   one-node resize misses it because of the layout pass (a), which is out of scope.
 
 ## Not decided
