@@ -2,6 +2,7 @@ name: perf
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   schedule:
     - cron: '17 4 * * *'
   workflow_dispatch:
@@ -78,14 +79,31 @@ jobs:
           for tree in head base; do
             (cd "$tree" && conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index && conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20)
           done
-      - name: Build the head and base benchmarks and the gate (release preset)
+      - name: Build the head gate and benchmark, and the base benchmark when base registers it (release preset)
         run: |
-          for tree in head base; do
-            (cd "$tree" && cmake --preset release && cmake --build --preset release --target nacar-gate nacar-bench-scene --parallel 4)
-          done
+          (cd head && cmake --preset release && cmake --build --preset release --target nacar-gate nacar-bench-scene --parallel 4)
+          (cd base && cmake --preset release)
+          if grep -Eq '/nacar-bench-scene(\||$)' base/build/release/nacar-benchmarks.txt; then
+            (cd base && cmake --build --preset release --target nacar-bench-scene --parallel 4)
+          else
+            echo "::notice::base does not register nacar-bench-scene, so the gate reports it as pending"
+          fi
       - name: Run the instructions gate (head against base, Valgrind cachegrind)
         working-directory: head
-        run: build/release/tools/gates/nacar-gate instructions . ../base
+        env:
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          status=0
+          build/release/tools/gates/nacar-gate instructions . ../base || status=$?
+          if [ "$status" -eq 1 ]; then
+            case "$PR_LABELS" in
+              *'"perf-regression-accepted"'*)
+                echo "::notice::regression accepted by label perf-regression-accepted"
+                exit 0
+                ;;
+            esac
+          fi
+          exit "$status"
 
   wall-clock:
     name: wall-clock gate (nightly, newest commit against the commit at least 25 hours older)
@@ -125,11 +143,15 @@ jobs:
           for tree in head base; do
             (cd "$tree" && conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index && conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20)
           done
-      - name: Build the head and base benchmarks and the gate (release preset)
+      - name: Build the head gate and benchmark, and the base benchmark when base registers it (release preset)
         run: |
-          for tree in head base; do
-            (cd "$tree" && cmake --preset release && cmake --build --preset release --target nacar-gate nacar-bench-scene --parallel 4)
-          done
+          (cd head && cmake --preset release && cmake --build --preset release --target nacar-gate nacar-bench-scene --parallel 4)
+          (cd base && cmake --preset release)
+          if grep -Eq '/nacar-bench-scene(\||$)' base/build/release/nacar-benchmarks.txt; then
+            (cd base && cmake --build --preset release --target nacar-bench-scene --parallel 4)
+          else
+            echo "::notice::base does not register nacar-bench-scene, so the gate reports it as pending"
+          fi
       - name: Run the wall-clock gate (head against base, 30 interleaved runs per side)
         working-directory: head
         run: build/release/tools/gates/nacar-gate wall-clock . ../base
