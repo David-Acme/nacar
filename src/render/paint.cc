@@ -159,9 +159,9 @@ Span intersectSpan(const Span& first, const Span& second)
   };
 }
 
-double sideExtent(const PreparedRect& shape, double magnitudeY, double radius)
+double sideExtent(const PreparedRect& shape, double towardCorner, double radius)
 {
-  const auto corner = magnitudeY - (shape.halfHeight - radius);
+  const auto corner = towardCorner - (shape.halfHeight - radius);
   if (corner <= 0.0) {
     return shape.halfWidth - SPAN_MARGIN;
   }
@@ -177,11 +177,10 @@ Span deepSpan(const PreparedRect& shape, std::int64_t y)
   if (shape.degenerate || magnitudeY > shape.halfHeight - SPAN_MARGIN) {
     return Span{};
   }
-  const auto bottom = offsetY >= 0.0;
-  const auto left =
-      sideExtent(shape, magnitudeY, bottom ? shape.bottomLeft : shape.topLeft);
-  const auto right = sideExtent(shape, magnitudeY,
-                                bottom ? shape.bottomRight : shape.topRight);
+  const auto left = std::min(sideExtent(shape, -offsetY, shape.topLeft),
+                             sideExtent(shape, offsetY, shape.bottomLeft));
+  const auto right = std::min(sideExtent(shape, -offsetY, shape.topRight),
+                              sideExtent(shape, offsetY, shape.bottomRight));
   return Span{
       .first =
           static_cast<std::int64_t>(std::ceil(shape.centerX - left - HALF)),

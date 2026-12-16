@@ -3,6 +3,7 @@
 #include "render/display-list.hxx"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 
@@ -11,17 +12,13 @@ namespace nacar::render
 namespace
 {
 constexpr double HALF = 0.5;
-constexpr double DEEP_INSIDE = -1.0;
 
-double selectRadius(const PreparedRect& shape, double offsetX, double offsetY)
+struct Corner
 {
-  const auto right = offsetX >= 0.0;
-  const auto bottom = offsetY >= 0.0;
-  if (right) {
-    return bottom ? shape.bottomRight : shape.topRight;
-  }
-  return bottom ? shape.bottomLeft : shape.topLeft;
-}
+  double signX;
+  double signY;
+  double radius;
+};
 
 float scaledRadius(float radius, double fraction)
 {
@@ -58,18 +55,30 @@ double coverageAt(const PreparedRect& shape, Point point)
   }
   const auto offsetX = static_cast<double>(point.x) - shape.centerX;
   const auto offsetY = static_cast<double>(point.y) - shape.centerY;
-  const auto radius = selectRadius(shape, offsetX, offsetY);
-  const auto sideX = std::fabs(offsetX) - (shape.halfWidth - radius);
-  const auto sideY = std::fabs(offsetY) - (shape.halfHeight - radius);
-  if (std::max(sideX, sideY) <= DEEP_INSIDE) {
-    return 1.0;
+  const auto boxX = std::fabs(offsetX) - shape.halfWidth;
+  const auto boxY = std::fabs(offsetY) - shape.halfHeight;
+  const auto outsideX = std::max(boxX, 0.0);
+  const auto outsideY = std::max(boxY, 0.0);
+  auto distance = std::sqrt(outsideX * outsideX + outsideY * outsideY) +
+                  std::min(std::max(boxX, boxY), 0.0);
+  const auto corners = std::array<Corner, 4>{
+      Corner{.signX = -1.0, .signY = -1.0, .radius = shape.topLeft},
+      Corner{.signX = 1.0, .signY = -1.0, .radius = shape.topRight},
+      Corner{.signX = 1.0, .signY = 1.0, .radius = shape.bottomRight},
+      Corner{.signX = -1.0, .signY = 1.0, .radius = shape.bottomLeft},
+  };
+  for (const auto& corner : corners) {
+    if (corner.radius <= 0.0) {
+      continue;
+    }
+    const auto dx = corner.signX * offsetX - (shape.halfWidth - corner.radius);
+    const auto dy = corner.signY * offsetY - (shape.halfHeight - corner.radius);
+    if (dx > 0.0 && dy > 0.0) {
+      distance =
+          std::max(distance, std::sqrt(dx * dx + dy * dy) - corner.radius);
+    }
   }
-  const auto cornerX = std::max(sideX, 0.0);
-  const auto cornerY = std::max(sideY, 0.0);
-  const auto outside = std::sqrt(cornerX * cornerX + cornerY * cornerY);
-  const auto distance =
-      outside + std::min(std::max(sideX, sideY), 0.0) - radius;
-  return std::min(std::max(0.5 - distance, 0.0), 1.0);
+  return std::min(std::max(HALF - distance, 0.0), 1.0);
 }
 
 RoundedRect insetRoundedRect(const RoundedRect& shape, float inset)

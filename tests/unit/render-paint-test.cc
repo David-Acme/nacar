@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <nacar/base/error/result.hxx>
@@ -34,6 +35,17 @@ render::RoundedRect clipBox(float x, float y, float width, float height)
       .radii = render::Radii{},
   };
 }
+
+double arcCoverage(double centreX, double centreY, double radius, double pixelX,
+                   double pixelY)
+{
+  const auto distance = std::hypot(pixelX - centreX, pixelY - centreY) - radius;
+  return std::clamp(0.5 - distance, 0.0, 1.0);
+}
+
+constexpr auto FNV_OFFSET_BASIS = std::uint64_t{14695981039346656037ULL};
+constexpr auto FNV_PRIME = std::uint64_t{1099511628211ULL};
+constexpr auto ORDINARY_CORNERS_HASH = std::uint64_t{142226439084944945ULL};
 
 }
 
@@ -706,4 +718,316 @@ TEST_CASE("corner radii that exactly fill a side are kept unchanged")
   CHECK(support::pixelAt(canvas, 50, 50)[3] == 255);
   CHECK(support::pixelAt(canvas, 1, 1)[3] == 0);
   CHECK(support::pixelAt(canvas, 50, 0)[3] >= 240);
+}
+
+TEST_CASE("a corner radius longer than half the side does not paint past its "
+          "arc at the centre line")
+{
+  auto canvas = blankCanvas(16, 16);
+  auto list = render::DisplayList{};
+  auto rect =
+      support::solidRect(render::Box{.x = 0, .y = 0, .width = 9, .height = 9},
+                         opaque(255, 0, 0), support::everything());
+  rect.shape.radii = render::Radii{.topLeft = 9,
+                                   .topRight = 0,
+                                   .bottomRight = 0,
+                                   .bottomLeft = 0};
+  support::addRect(list, rect);
+  REQUIRE(support::paintWhole(list, canvas).has_value());
+  CHECK(support::pixelAt(canvas, 4, 0)[3] == 0);
+}
+
+TEST_CASE("a rect with zero width paints nothing even on a pixel centre")
+{
+  auto canvas = blankCanvas(16, 16);
+  auto list = render::DisplayList{};
+  support::addRect(list, support::solidRect(render::Box{.x = 4.5F,
+                                                        .y = 0,
+                                                        .width = 0,
+                                                        .height = 16},
+                                            opaque(255, 0, 0),
+                                            support::everything()));
+  REQUIRE(support::paintWhole(list, canvas).has_value());
+  CHECK(support::pixelAt(canvas, 4, 8)[3] == 0);
+  CHECK(support::pixelAt(canvas, 5, 8)[3] == 0);
+}
+
+TEST_CASE("a left side whose radii overlap the height is fitted to that height")
+{
+  const auto paintWithLeftRadius = [](float radius) {
+    auto canvas = blankCanvas(32, 32);
+    auto list = render::DisplayList{};
+    auto rect = support::solidRect(render::Box{.x = 4,
+                                               .y = 4,
+                                               .width = 20,
+                                               .height = 10},
+                                   opaque(255, 0, 0), support::everything());
+    rect.shape.radii = render::Radii{.topLeft = radius,
+                                     .topRight = 0,
+                                     .bottomRight = 0,
+                                     .bottomLeft = radius};
+    support::addRect(list, rect);
+    REQUIRE(support::paintWhole(list, canvas).has_value());
+    return canvas;
+  };
+  CHECK(paintWithLeftRadius(8).pixels == paintWithLeftRadius(5).pixels);
+}
+
+TEST_CASE("a hard stop at the start keeps the first colour at the start edge")
+{
+  auto canvas = blankCanvas(16, 16);
+  auto list = render::DisplayList{};
+  list.stops = std::vector<render::GradientStop>{
+      render::GradientStop{.offset = 0, .color = opaque(255, 0, 0)},
+      render::GradientStop{.offset = 0, .color = opaque(0, 0, 255)},
+  };
+  auto rect =
+      support::solidRect(render::Box{.x = 0, .y = 0, .width = 16, .height = 16},
+                         opaque(0, 0, 0), support::everything());
+  rect.fill.gradient = render::Gradient{
+      .kind = render::GradientKind::linear,
+      .start = render::Point{.x = 0.5F, .y = 0.5F},
+      .end = render::Point{.x = 8.5F, .y = 0.5F},
+      .radius = 0,
+      .startTurn = 0,
+      .firstStop = 0,
+      .stopCount = 2,
+  };
+  support::addRect(list, rect);
+  REQUIRE(support::paintWhole(list, canvas).has_value());
+  CHECK(support::pixelAt(canvas, 0, 0) ==
+        std::array<std::uint8_t, 4>{255, 0, 0, 255});
+  CHECK(support::pixelAt(canvas, 1, 0) ==
+        std::array<std::uint8_t, 4>{0, 0, 255, 255});
+}
+
+TEST_CASE("a hard middle stop shows the stop after it exactly at its offset")
+{
+  auto canvas = blankCanvas(16, 16);
+  auto list = render::DisplayList{};
+  list.stops = std::vector<render::GradientStop>{
+      render::GradientStop{.offset = 0, .color = opaque(255, 0, 0)},
+      render::GradientStop{.offset = 0.5F, .color = opaque(0, 0, 255)},
+      render::GradientStop{.offset = 0.5F, .color = opaque(0, 255, 0)},
+      render::GradientStop{.offset = 1, .color = opaque(255, 255, 255)},
+  };
+  auto rect =
+      support::solidRect(render::Box{.x = 0, .y = 0, .width = 16, .height = 16},
+                         opaque(0, 0, 0), support::everything());
+  rect.fill.gradient = render::Gradient{
+      .kind = render::GradientKind::linear,
+      .start = render::Point{.x = 0.5F, .y = 0.5F},
+      .end = render::Point{.x = 8.5F, .y = 0.5F},
+      .radius = 0,
+      .startTurn = 0,
+      .firstStop = 0,
+      .stopCount = 4,
+  };
+  support::addRect(list, rect);
+  REQUIRE(support::paintWhole(list, canvas).has_value());
+  CHECK(support::pixelAt(canvas, 4, 0) ==
+        std::array<std::uint8_t, 4>{0, 255, 0, 255});
+}
+
+TEST_CASE("a clip edge through a border ring covers that ring pixel by half")
+{
+  auto canvas = blankCanvas(32, 32);
+  auto list = render::DisplayList{};
+  auto rect =
+      support::solidRect(render::Box{.x = 4, .y = 4, .width = 16, .height = 16},
+                         support::color(0, 0, 0, 0), clipBox(0, 0, 18.5F, 32));
+  rect.borderWidth = 2.0F;
+  rect.borderColor = opaque(0, 0, 255);
+  support::addRect(list, rect);
+  REQUIRE(support::paintWhole(list, canvas).has_value());
+  CHECK(support::pixelAt(canvas, 5, 10) ==
+        std::array<std::uint8_t, 4>{0, 0, 255, 255});
+  CHECK(support::pixelAt(canvas, 18, 10)[3] >= 126);
+  CHECK(support::pixelAt(canvas, 18, 10)[3] <= 130);
+}
+
+TEST_CASE("a clip edge through a pixel centre covers that pixel by half")
+{
+  auto canvas = blankCanvas(16, 16);
+  auto list = render::DisplayList{};
+  support::addRect(list, support::solidRect(render::Box{.x = 0,
+                                                        .y = 0,
+                                                        .width = 16,
+                                                        .height = 16},
+                                            opaque(255, 255, 255),
+                                            clipBox(0, 0, 4.5F, 16)));
+  REQUIRE(support::paintWhole(list, canvas).has_value());
+  CHECK(support::pixelAt(canvas, 4, 8)[3] >= 126);
+  CHECK(support::pixelAt(canvas, 4, 8)[3] <= 130);
+  CHECK(support::pixelAt(canvas, 3, 8)[3] == 255);
+}
+
+TEST_CASE("a mask reads each row from its stride rather than its width")
+{
+  auto canvas = blankCanvas(32, 32);
+  const auto alpha = std::array<std::uint8_t, 12>{255, 255, 255, 255, 9, 9,
+                                                  255, 255, 255, 255, 0, 0};
+  auto list = render::DisplayList{};
+  support::addMask(list, render::MaskRecord{
+                             .x = 10,
+                             .y = 10,
+                             .width = 4,
+                             .height = 2,
+                             .stride = 6,
+                             .alpha = alpha,
+                             .color = opaque(255, 255, 255),
+                             .clip = support::everything(),
+                         });
+  REQUIRE(support::paintWhole(list, canvas).has_value());
+  CHECK(support::pixelAt(canvas, 10, 11) ==
+        std::array<std::uint8_t, 4>{255, 255, 255, 255});
+  CHECK(support::pixelAt(canvas, 13, 11) ==
+        std::array<std::uint8_t, 4>{255, 255, 255, 255});
+  CHECK(support::pixelAt(canvas, 14, 10)[3] == 0);
+}
+
+TEST_CASE("a shadow wider than one strip paints every column of its body")
+{
+  auto canvas = blankCanvas(256, 16);
+  auto list = render::DisplayList{};
+  support::addShadow(list, render::ShadowRecord{
+                               .box = render::Box{.x = 28,
+                                                  .y = 4,
+                                                  .width = 200,
+                                                  .height = 8},
+                               .radius = 0,
+                               .offset = render::Point{},
+                               .blur = 2,
+                               .spread = 0,
+                               .color = support::color(0, 0, 0, 128),
+                               .clip = support::everything(),
+                           });
+  REQUIRE(support::paintWhole(list, canvas).has_value());
+  const auto body = support::pixelAt(canvas, 40, 8)[3];
+  REQUIRE(body > 0);
+  for (auto x = std::uint32_t{40}; x < 200; ++x) {
+    CHECK(support::pixelAt(canvas, x, 8)[3] == body);
+  }
+}
+
+TEST_CASE(
+    "a corner radius longer than half the side follows its arc at every pixel")
+{
+  struct Case
+  {
+    render::Radii radii;
+    double centreX = 0.0;
+    double centreY = 0.0;
+  };
+  const auto cases = std::array<Case, 4>{
+      Case{.radii = render::Radii{.topLeft = 9,
+                                  .topRight = 0,
+                                  .bottomRight = 0,
+                                  .bottomLeft = 0},
+           .centreX = 9,
+           .centreY = 9},
+      Case{.radii = render::Radii{.topLeft = 0,
+                                  .topRight = 9,
+                                  .bottomRight = 0,
+                                  .bottomLeft = 0},
+           .centreX = 0,
+           .centreY = 9},
+      Case{.radii = render::Radii{.topLeft = 0,
+                                  .topRight = 0,
+                                  .bottomRight = 9,
+                                  .bottomLeft = 0},
+           .centreX = 0,
+           .centreY = 0},
+      Case{.radii = render::Radii{.topLeft = 0,
+                                  .topRight = 0,
+                                  .bottomRight = 0,
+                                  .bottomLeft = 9},
+           .centreX = 9,
+           .centreY = 0},
+  };
+  for (const auto& corner : cases) {
+    auto canvas = blankCanvas(16, 16);
+    auto list = render::DisplayList{};
+    auto rect =
+        support::solidRect(render::Box{.x = 0, .y = 0, .width = 9, .height = 9},
+                           opaque(255, 0, 0), support::everything());
+    rect.shape.radii = corner.radii;
+    support::addRect(list, rect);
+    REQUIRE(support::paintWhole(list, canvas).has_value());
+    for (auto y = std::uint32_t{0}; y < 9; ++y) {
+      for (auto x = std::uint32_t{0}; x < 9; ++x) {
+        const auto expected =
+            255.0 * arcCoverage(corner.centreX, corner.centreY, 9.0,
+                                static_cast<double>(x) + 0.5,
+                                static_cast<double>(y) + 0.5);
+        CHECK(std::fabs(static_cast<double>(support::pixelAt(canvas, x, y)[3]) -
+                        expected) <= 1.5);
+      }
+    }
+  }
+}
+
+TEST_CASE("two opposite corner radii longer than half the side form a lens")
+{
+  auto canvas = blankCanvas(16, 16);
+  auto list = render::DisplayList{};
+  auto rect =
+      support::solidRect(render::Box{.x = 0, .y = 0, .width = 9, .height = 9},
+                         opaque(255, 0, 0), support::everything());
+  rect.shape.radii = render::Radii{.topLeft = 9,
+                                   .topRight = 0,
+                                   .bottomRight = 9,
+                                   .bottomLeft = 0};
+  support::addRect(list, rect);
+  REQUIRE(support::paintWhole(list, canvas).has_value());
+  for (auto y = std::uint32_t{0}; y < 9; ++y) {
+    for (auto x = std::uint32_t{0}; x < 9; ++x) {
+      const auto px = static_cast<double>(x) + 0.5;
+      const auto py = static_cast<double>(y) + 0.5;
+      const auto expected =
+          255.0 * std::min(arcCoverage(9.0, 9.0, 9.0, px, py),
+                           arcCoverage(0.0, 0.0, 9.0, px, py));
+      CHECK(std::fabs(static_cast<double>(support::pixelAt(canvas, x, y)[3]) -
+                      expected) <= 1.5);
+    }
+  }
+}
+
+TEST_CASE("ordinary rounded corners keep their pixels unchanged")
+{
+  auto canvas = blankCanvas(32, 32);
+  auto list = render::DisplayList{};
+  auto rect =
+      support::solidRect(render::Box{.x = 4, .y = 4, .width = 20, .height = 12},
+                         opaque(200, 30, 40), support::everything());
+  rect.shape.radii = render::Radii{.topLeft = 6,
+                                   .topRight = 3,
+                                   .bottomRight = 0,
+                                   .bottomLeft = 5};
+  support::addRect(list, rect);
+  REQUIRE(support::paintWhole(list, canvas).has_value());
+  auto hash = FNV_OFFSET_BASIS;
+  for (const auto byte : canvas.pixels) {
+    hash ^= static_cast<std::uint64_t>(std::to_integer<std::uint8_t>(byte));
+    hash *= FNV_PRIME;
+  }
+  CHECK(hash == ORDINARY_CORNERS_HASH);
+}
+
+TEST_CASE("a box corner between pixel centres is antialiased by the Euclidean "
+          "distance to it")
+{
+  auto canvas = blankCanvas(16, 16);
+  auto list = render::DisplayList{};
+  support::addRect(list, support::solidRect(render::Box{.x = 0.75F,
+                                                        .y = 0.75F,
+                                                        .width = 8,
+                                                        .height = 8},
+                                            opaque(255, 0, 0),
+                                            support::everything()));
+  REQUIRE(support::paintWhole(list, canvas).has_value());
+  const auto expected =
+      255.0 * std::clamp(0.5 - std::hypot(0.25, 0.25), 0.0, 1.0);
+  CHECK(std::fabs(static_cast<double>(support::pixelAt(canvas, 0, 0)[3]) -
+                  expected) <= 1.5);
 }

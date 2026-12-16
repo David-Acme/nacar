@@ -69,6 +69,11 @@ TEST_CASE("the exponential is zero past its cutoff instead of overflowing")
         EXP_TOLERANCE * std::exp(-60.0));
 }
 
+TEST_CASE("the exponential is exactly zero just past its cutoff")
+{
+  CHECK(render::expNegative(61.0) == 0.0);
+}
+
 TEST_CASE("the Gaussian weight integrates to one over three sigmas")
 {
   const auto sigma = 2.5;
@@ -120,4 +125,12 @@ TEST_CASE("the deterministic angle handles extreme ratios")
         Catch::Approx(0.5 * PI_VALUE).margin(1.0e-9));
   CHECK(render::atan2Deterministic(-1.0e300, -1.0) ==
         Catch::Approx(-0.5 * PI_VALUE).margin(1.0e-9));
+}
+
+TEST_CASE(
+    "the deterministic angle keeps its series accuracy at the octant edge")
+{
+  const auto edge = std::tan(PI_VALUE / 8.0);
+  CHECK(std::fabs(render::atan2Deterministic(edge, 1.0) - std::atan(edge)) <=
+        5.0e-12);
 }
