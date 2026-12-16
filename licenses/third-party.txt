@@ -3,7 +3,7 @@ fmt | 12.2.1 | MIT | link | conan | https://raw.githubusercontent.com/fmtlib/fmt
 utf8proc | 2.12.0 | MIT AND LicenseRef-utf8proc-unicode-data-1991-2007 | link | conan | https://raw.githubusercontent.com/JuliaStrings/utf8proc/v2.12.0/LICENSE.md
 fast_float | 8.4.0 | MIT | link | conan | https://raw.githubusercontent.com/fastfloat/fast_float/v8.4.0/LICENSE-MIT
 yyjson | 0.12.0 | MIT | link | conan | https://raw.githubusercontent.com/ibireme/yyjson/0.12.0/LICENSE
-tomlplusplus | 3.5.1 | MIT | build | conan | https://raw.githubusercontent.com/marzer/tomlplusplus/v3.5.1/LICENSE
+tomlplusplus | 3.5.1 | MIT | link | conan | https://raw.githubusercontent.com/marzer/tomlplusplus/v3.5.1/LICENSE
 catch2 | 3.16.1 | BSL-1.0 | test | conan | https://raw.githubusercontent.com/catchorg/Catch2/v3.16.1/LICENSE.txt
 yoga | 3.2.0 | MIT | link | conan | https://raw.githubusercontent.com/facebook/yoga/v3.2.0/LICENSE
 harfbuzz | 15.0.0 | MIT-Modern-Variant | link | conan | https://raw.githubusercontent.com/harfbuzz/harfbuzz/15.0.0/COPYING

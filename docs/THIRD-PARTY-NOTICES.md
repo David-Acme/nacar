@@ -818,3 +818,33 @@ express Statement of Purpose.
     party to this document and has no duty or obligation with respect to
     this CC0 or use of the Work.
 ```
+
+## tomlplusplus
+
+- Files: none in this repository. tomlplusplus 3.5.1 comes through Conan
+  (`tomlplusplus/3.5.1`, from the local recipe in `conan/recipes`) from
+  https://github.com/marzer/tomlplusplus. It is header-only, and it is compiled
+  into the `nacar` CLI binary (`nacar::tools-cli`) only. libnacar does not use it.
+- Shipped: yes, in the `nacar` CLI binary, which ships to developers. It is not
+  shipped in libnacar.
+- Licence: MIT. The text is `LICENSE` at tag `v3.5.1` of the same repository,
+  reproduced verbatim:
+
+```text
+MIT License
+
+Copyright (c) Mark Gillard <mark.gillard@outlook.com.au>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
