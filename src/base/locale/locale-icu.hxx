@@ -9,6 +9,11 @@
 
 namespace nacar::icu
 {
+struct DateFormatOpaque;
+struct PatternGeneratorOpaque;
+struct NumberFormatOpaque;
+struct ListFormatterOpaque;
+
 using SymbolResolver = std::function<void*(std::string_view)>;
 
 class LibraryHandles

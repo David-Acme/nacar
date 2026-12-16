@@ -25,10 +25,10 @@ namespace
 using Char = char16_t;
 using ErrorCode = std::int32_t;
 using Date = double;
-using DateFormat = struct DateFormatOpaque;
-using PatternGenerator = struct PatternGeneratorOpaque;
-using NumberFormat = struct NumberFormatOpaque;
-using ListFormatter = struct ListFormatterOpaque;
+using DateFormat = DateFormatOpaque;
+using PatternGenerator = PatternGeneratorOpaque;
+using NumberFormat = NumberFormatOpaque;
+using ListFormatter = ListFormatterOpaque;
 
 inline constexpr ErrorCode OK_STATUS = 0;
 inline constexpr ErrorCode BUFFER_OVERFLOW_STATUS = 15;

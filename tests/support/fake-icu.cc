@@ -60,10 +60,11 @@ bool failed(std::string_view symbol, ErrorCode* status)
   return true;
 }
 
-void* handle()
+template <typename Opaque>
+Opaque* handle()
 {
   static int value = 0;
-  return &value;
+  return static_cast<Opaque*>(static_cast<void*>(&value));
 }
 
 struct Output
@@ -136,13 +137,15 @@ char* fakeToUtf8(char* destination, std::int32_t capacity, std::int32_t* length,
   return destination;
 }
 
-void* fakeDateOpen(std::int32_t, std::int32_t, const char*, const Char*,
-                   std::int32_t, const Char*, std::int32_t, ErrorCode* status)
+icu::DateFormatOpaque* fakeDateOpen(std::int32_t, std::int32_t, const char*,
+                                    const Char*, std::int32_t, const Char*,
+                                    std::int32_t, ErrorCode* status)
 {
-  return failed("udat_open", status) ? nullptr : handle();
+  return failed("udat_open", status) ? nullptr
+                                     : handle<icu::DateFormatOpaque>();
 }
 
-std::int32_t fakeDateFormat(const void*, double, Char* buffer,
+std::int32_t fakeDateFormat(const icu::DateFormatOpaque*, double, Char* buffer,
                             std::int32_t capacity, void*, ErrorCode* status)
 {
   return emit(Output{.symbol = "udat_format",
@@ -152,17 +155,18 @@ std::int32_t fakeDateFormat(const void*, double, Char* buffer,
               buffer);
 }
 
-void fakeDateClose(void*) {}
+void fakeDateClose(icu::DateFormatOpaque*) {}
 
-void* fakeGeneratorOpen(const char*, ErrorCode* status)
+icu::PatternGeneratorOpaque* fakeGeneratorOpen(const char*, ErrorCode* status)
 {
-  return failed("udatpg_open", status) ? nullptr : handle();
+  return failed("udatpg_open", status) ? nullptr
+                                       : handle<icu::PatternGeneratorOpaque>();
 }
 
-void fakeGeneratorClose(void*) {}
+void fakeGeneratorClose(icu::PatternGeneratorOpaque*) {}
 
-std::int32_t fakeGeneratorBestPattern(void*, const Char*, std::int32_t,
-                                      std::int32_t, Char* buffer,
+std::int32_t fakeGeneratorBestPattern(icu::PatternGeneratorOpaque*, const Char*,
+                                      std::int32_t, std::int32_t, Char* buffer,
                                       std::int32_t capacity, ErrorCode* status)
 {
   return emit(Output{.symbol = "udatpg_getBestPatternWithOptions",
@@ -172,16 +176,18 @@ std::int32_t fakeGeneratorBestPattern(void*, const Char*, std::int32_t,
               buffer);
 }
 
-void* fakeNumberOpen(std::int32_t, const Char*, std::int32_t, const char*,
-                     void*, ErrorCode* status)
+icu::NumberFormatOpaque* fakeNumberOpen(std::int32_t, const Char*, std::int32_t,
+                                        const char*, void*, ErrorCode* status)
 {
-  return failed("unum_open", status) ? nullptr : handle();
+  return failed("unum_open", status) ? nullptr
+                                     : handle<icu::NumberFormatOpaque>();
 }
 
-void fakeNumberClose(void*) {}
+void fakeNumberClose(icu::NumberFormatOpaque*) {}
 
-std::int32_t fakeNumberFormatDecimal(const void*, const char*, std::int32_t,
-                                     Char* buffer, std::int32_t capacity, void*,
+std::int32_t fakeNumberFormatDecimal(const icu::NumberFormatOpaque*,
+                                     const char*, std::int32_t, Char* buffer,
+                                     std::int32_t capacity, void*,
                                      ErrorCode* status)
 {
   return emit(Output{.symbol = "unum_formatDecimal",
@@ -191,22 +197,28 @@ std::int32_t fakeNumberFormatDecimal(const void*, const char*, std::int32_t,
               buffer);
 }
 
-void fakeNumberSetAttribute(void*, std::int32_t, std::int32_t) {}
+void fakeNumberSetAttribute(icu::NumberFormatOpaque*, std::int32_t,
+                            std::int32_t)
+{
+}
 
-void fakeNumberSetTextAttribute(void*, std::int32_t, const Char*, std::int32_t,
-                                ErrorCode* status)
+void fakeNumberSetTextAttribute(icu::NumberFormatOpaque*, std::int32_t,
+                                const Char*, std::int32_t, ErrorCode* status)
 {
   failed("unum_setTextAttribute", status);
 }
 
-void* fakeListOpen(const char*, std::int32_t, std::int32_t, ErrorCode* status)
+icu::ListFormatterOpaque* fakeListOpen(const char*, std::int32_t, std::int32_t,
+                                       ErrorCode* status)
 {
-  return failed("ulistfmt_openForType", status) ? nullptr : handle();
+  return failed("ulistfmt_openForType", status)
+             ? nullptr
+             : handle<icu::ListFormatterOpaque>();
 }
 
-void fakeListClose(void*) {}
+void fakeListClose(icu::ListFormatterOpaque*) {}
 
-std::int32_t fakeListFormat(const void*, const Char* const*,
+std::int32_t fakeListFormat(const icu::ListFormatterOpaque*, const Char* const*,
                             const std::int32_t*, std::int32_t, Char* buffer,
                             std::int32_t capacity, ErrorCode* status)
 {
