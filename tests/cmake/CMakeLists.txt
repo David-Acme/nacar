@@ -59,3 +59,11 @@ foreach(TZPACK_CASE IN ITEMS usage missing-tree invalid-version unwritable-outpu
     -DEMULATOR=$<TARGET_PROPERTY:nacar-tzpack,CROSSCOMPILING_EMULATOR>
     -P ${CMAKE_CURRENT_SOURCE_DIR}/tzpack-check.cmake)
 endforeach()
+
+foreach(FIND_CASE IN ITEMS stray-control stray-blocked nested-system-search)
+  add_test(NAME cmake-find-conan-package-${FIND_CASE} COMMAND ${CMAKE_COMMAND}
+    -DCASE=${FIND_CASE}
+    -DMODULE=${PROJECT_SOURCE_DIR}/cmake/nacar-find-conan-package.cmake
+    -DWORK=${CMAKE_CURRENT_BINARY_DIR}/find-conan-package/${FIND_CASE}
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/find-conan-package-check.cmake)
+endforeach()
