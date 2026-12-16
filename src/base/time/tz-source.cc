@@ -12,7 +12,6 @@
 #include <filesystem>
 #include <fstream>
 #include <ios>
-#include <iterator>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <nacar/base/time/time-errors.hxx>
@@ -328,8 +327,8 @@ readZoneFile(const std::filesystem::path& file)
   while (contents.size() <= MAX_TZIF_FILE_SIZE) {
     stream.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
     const auto count = static_cast<std::size_t>(stream.gcount());
-    for (auto index = std::size_t{0}; index < count; ++index) {
-      contents.push_back(static_cast<std::uint8_t>(chunk[index]));
+    for (const auto byte : std::span{chunk}.first(count)) {
+      contents.push_back(static_cast<std::uint8_t>(byte));
     }
     if (stream.eof()) {
       break;
