@@ -3,11 +3,18 @@
 #include <windows.h>
 
 #include <cstdio>
+#include <handleapi.h>
+#include <libloaderapi.h>
+#include <minwindef.h>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/time/time-errors.hxx>
 #include <nacar/base/time/time-zone.hxx>
+#include <processenv.h>
+#include <processthreadsapi.h>
 #include <string>
 #include <string_view>
+#include <synchapi.h>
+#include <winbase.h>
 
 namespace
 {
@@ -23,6 +30,7 @@ constexpr int CHILD_SUCCEEDED = 1;
 constexpr int CHILD_OTHER_ERROR = 2;
 constexpr int CHILD_NOT_RUN = -1;
 constexpr int CHILD_TIMED_OUT = -2;
+constexpr int PROBE_THREW = 3;
 
 void report(std::string_view line)
 {
@@ -107,7 +115,9 @@ int systemCode()
 }
 }
 
-int main(int argc, char* const* argv)
+namespace
+{
+int runProbe(int argc, char* const* argv)
 {
   if (argc != 2) {
     return 2;
@@ -137,4 +147,15 @@ int main(int argc, char* const* argv)
     return 0;
   }
   return 2;
+}
+}
+
+int main(int argc, char* const* argv)
+{
+  try {
+    return runProbe(argc, argv);
+  }
+  catch (...) {
+    return PROBE_THREW;
+  }
 }
