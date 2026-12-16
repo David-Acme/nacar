@@ -37,9 +37,14 @@ jobs:
           key: bindgen-cli-0.73.2-${{ runner.os }}-${{ runner.arch }}
       - name: Create the bindgen-cli directory for the container
         run: mkdir -p "$RUNNER_TEMP/bindgen-cli"
+      - name: Pull public.ecr.aws/docker/library/ubuntu:24.04
+        uses: ./.github/actions/pull-image
+        with:
+          image: public.ecr.aws/docker/library/ubuntu:24.04
+          mirror: mirror.gcr.io/library/ubuntu:24.04
       - name: Build nacar_capi, run cargo test and the hello world, then the ABI checks in ubuntu:24.04
         run: |
-          docker run --rm --name nacar-rust-linux \
+          docker run --rm --pull never --name nacar-rust-linux \
             -e CONAN_HOME=/conan-home \
             -v "$GITHUB_WORKSPACE:/work" \
             -v "$RUNNER_TEMP/conan-home:/conan-home" \
