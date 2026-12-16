@@ -1,0 +1,21 @@
+include(${PROJECT_SOURCE_DIR}/cmake/nacar-tidy.cmake)
+
+nacar_tidy_version(NACAR_TIDY_VERSION "${NACAR_CLANG_TIDY}")
+get_filename_component(NACAR_TIDY_PREFIX "${NACAR_CLANG_TIDY}" DIRECTORY)
+get_filename_component(NACAR_TIDY_PREFIX "${NACAR_TIDY_PREFIX}" DIRECTORY)
+find_package(Clang CONFIG REQUIRED PATHS "${NACAR_TIDY_PREFIX}/lib/cmake/clang" NO_DEFAULT_PATH)
+
+string(REGEX MATCH "^[0-9]+" NACAR_CLANG_MAJOR "${Clang_VERSION}")
+string(REGEX MATCH "^[0-9]+" NACAR_TIDY_MAJOR "${NACAR_TIDY_VERSION}")
+message(STATUS "nacar parameter-struct plugin: Clang ${Clang_VERSION} (${Clang_DIR}), clang-tidy ${NACAR_TIDY_VERSION} (${NACAR_CLANG_TIDY})")
+if(NOT NACAR_CLANG_MAJOR STREQUAL NACAR_TIDY_MAJOR)
+  message(FATAL_ERROR "nacar parameter-struct plugin links Clang ${Clang_VERSION} but clang-tidy ${NACAR_TIDY_VERSION} at ${NACAR_CLANG_TIDY} runs it: use one LLVM major for both")
+endif()
+
+add_library(nacar-tidy-parameter-struct MODULE parameter-struct-check.cc parameter-struct-module.cc)
+set_target_properties(nacar-tidy-parameter-struct PROPERTIES PREFIX "")
+target_include_directories(nacar-tidy-parameter-struct PRIVATE ${PROJECT_SOURCE_DIR}/tools)
+target_include_directories(nacar-tidy-parameter-struct SYSTEM PRIVATE ${CLANG_INCLUDE_DIRS})
+target_link_libraries(nacar-tidy-parameter-struct PRIVATE clang-cpp)
+nacar_apply_no_exceptions(nacar-tidy-parameter-struct)
+nacar_apply_warnings(nacar-tidy-parameter-struct)

@@ -1,0 +1,116 @@
+# 0034. Parameter structs enforced by a clang-tidy plugin
+
+Status: Accepted, 2026-12-16 (owner decision: the rule is machine-enforced, and
+the enforcement is a clang-tidy plugin, not a text search).
+
+## Context
+
+RULES.md ("Parameters and dependencies") says that a function with three or
+more parameters takes one parameter struct, and that every field is named with
+a designated initializer at the call site. Nothing enforced it, so the rule
+held only where a reviewer noticed.
+
+The built-in `readability-function-size` check has a `ParameterThreshold`
+option, but it cannot express the rule. Measured with clang-tidy 23.1.5:
+
+- it does not match lambdas at the top level, and nested lambdas are not
+  counted as functions;
+- it does not match declarations that have no body, so a header declaration
+  that nothing defines is never reported;
+- it has no way to exempt a signature that another party fixes, such as an
+  override of a third-party virtual, a function whose address is passed to a
+  third-party API, or a replaceable `operator new`.
+
+The phase-1 measurement of the tree (threshold above two, 163 unique findings)
+split into 138 findings in nacar code, 19 in signatures that a third party
+fixes (18 in the fontconfig and ICU fakes, and the Yoga measure callback in
+`src/layout/layout-tree.cc`), and 6 replaceable global `operator new` and
+`operator delete` overloads in `tests/alloc`.
+
+Checking the rule with text patterns cannot see overrides, the type of an
+address that is passed, or which declaration is canonical, so it would need
+the same exemptions written as fragile patterns.
+
+## Decision
+
+The rule is enforced by a clang-tidy plugin, `nacar-parameter-struct`, built
+from `tools/tidy/` and loaded by the tidy target with `-load`. The check reads
+facts from the AST:
+
+- It reports every function, lambda and declaration with three or more
+  parameters. Implicit functions and template instantiations are skipped, so a
+  template is reported once at its pattern.
+- It reports each function once, at its canonical declaration. A lambda is
+  reported at its call operator.
+- It exempts four facts, and nothing else:
+  1. a method that overrides a virtual declared in a system header;
+  2. a function whose address, or a lambda converted to a function pointer,
+     is an argument of a function declared in a system header;
+  3. a replaceable global allocation function, as
+     `FunctionDecl::isReplaceableGlobalAllocationFunction` defines it;
+  4. a redeclaration whose canonical declaration is in a system header.
+
+"System header" is the compiler's own notion: a header reached through an
+`-isystem` directory or the system include path. Conan packages are passed with
+`-isystem` (checked in `build/clang-debug/compile_commands.json`), so their
+headers are system headers. Repository headers are never system headers, so a
+repository declaration cannot use an exemption.
+
+The plugin is built with `find_package(Clang CONFIG)` from the directory of the
+clang-tidy binary that runs it (`<prefix>/lib/cmake/clang`). Configure fails when
+the Clang major and the clang-tidy major differ, and prints both versions:
+
+```
+-- nacar parameter-struct plugin: Clang 23.1.5 (...), clang-tidy 23.1.5 (...)
+```
+
+The tidy target fails when the plugin does not build, when `-load` fails, or
+when a canary does not produce the expected finding. The canary runs the red
+free-function fixture through the same plugin first, so a check that is not
+registered cannot pass silently.
+
+Fixtures are in `tests/tidy/parameter-struct/`, and the ctest entries
+`tidy-parameter-struct-*` run them through `cmake/nacar-check-parameter-struct.cmake`:
+
+- seven red fixtures, one per kind: free function, member, constructor,
+  template, lambda, declaration without a body, and an `extern "C"` function;
+- five green fixtures, one per exemption, with the third-party header in a
+  directory passed with `-isystem`: override, function address, lambda
+  converted to a function pointer, replaceable `operator new`, and
+  redeclaration of a system-header function;
+- five negative controls with the same shapes, where the declaration is in the
+  repository and the check must report it.
+
+The tidy target runs the same check with `-load` over the repository. The
+check is an error in the tidy target only after the existing findings are
+converted (batch F); until then the tidy target lists them as warnings.
+
+## Consequences
+
+- The tidy target needs the Clang CMake package of the same LLVM major as
+  clang-tidy. The CI gates job installs the LLVM 23.1.5 tarball, which contains
+  `lib/cmake/clang/ClangConfig.cmake` and `include/clang-tidy`, so the job
+  gets both from one source.
+- The plugin is a host tool. The tidy target is not created when cross-compiling
+  (Android, MinGW), because a plugin built for the target would not load into
+  the host clang-tidy. No CI job runs the tidy target outside the gates job.
+- Exemptions follow the compiler's system-header rule. A fake library header
+  that a test passes with `-isystem` is exempt; the same header included with
+  quotes is not. The fakes in `tests/support/` are not vendored, so they include
+  the library's own header from the system development package (see the gate
+  reference for the package list).
+- A repository function cannot be exempted by name. Only the four facts above
+  exempt a function, and the fixtures test each of them.
+
+## Alternatives
+
+- `readability-function-size` with `ParameterThreshold: 2`. Rejected: no
+  exemption can be expressed, and the lambda and declaration gaps above leave
+  part of the rule unchecked.
+- A text gate in `tools/gates`. Rejected: it cannot see overrides, address-of
+  arguments or canonical declarations.
+- Vendoring the fake headers so they are local. Rejected: the fontconfig
+  licence (HPND-sell-variant) is not on the licence allowlist of the
+  repository, so the fakes include the system headers instead.
+- Listing exempt function names. Rejected: a list is not a compiler fact, and it
+  rots when the function is renamed.

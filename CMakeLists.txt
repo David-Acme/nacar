@@ -90,14 +90,30 @@ nacar_test_time_zone_defaults("${PROJECT_SOURCE_DIR}")
 nacar_write_benchmark_manifest("${PROJECT_BINARY_DIR}/nacar-benchmarks.txt")
 find_program(NACAR_RUN_CLANG_TIDY NAMES run-clang-tidy run-clang-tidy-23)
 if(NACAR_RUN_CLANG_TIDY)
+  get_filename_component(NACAR_CLANG_TIDY_DIR "${NACAR_RUN_CLANG_TIDY}" DIRECTORY)
+  find_program(NACAR_CLANG_TIDY NAMES clang-tidy clang-tidy-23 HINTS "${NACAR_CLANG_TIDY_DIR}")
+endif()
+if(NACAR_RUN_CLANG_TIDY AND NACAR_CLANG_TIDY AND NOT CMAKE_CROSSCOMPILING)
+  add_subdirectory(tools/tidy)
+  if(NACAR_BUILD_TESTS)
+    add_subdirectory(tests/tidy)
+  endif()
   set(NACAR_TIDY_SOURCE "${PROJECT_SOURCE_DIR}")
   foreach(NACAR_TIDY_CHAR IN ITEMS "\\" "." "^" "$" "*" "+" "?" "{" "}" "[" "]" "|" "(" ")")
     string(REPLACE "${NACAR_TIDY_CHAR}" "\\${NACAR_TIDY_CHAR}" NACAR_TIDY_SOURCE "${NACAR_TIDY_SOURCE}")
   endforeach()
   add_custom_target(tidy
-    COMMAND ${NACAR_RUN_CLANG_TIDY} -p ${CMAKE_BINARY_DIR} -quiet "^${NACAR_TIDY_SOURCE}/(src|tools|tests|examples)/"
+    COMMAND ${CMAKE_COMMAND} -DNACAR_CLANG_TIDY=${NACAR_CLANG_TIDY}
+      "-DNACAR_TIDY_PLUGIN=$<TARGET_FILE:nacar-tidy-parameter-struct>"
+      -DFIXTURE=${PROJECT_SOURCE_DIR}/tests/tidy/parameter-struct/red/free-function.cc
+      -DEXPECTED_COUNT=1 -DFUNCTION=freeFunction
+      -P ${PROJECT_SOURCE_DIR}/cmake/nacar-check-parameter-struct.cmake
+    COMMAND ${NACAR_RUN_CLANG_TIDY} -clang-tidy-binary=${NACAR_CLANG_TIDY} -p ${CMAKE_BINARY_DIR} -quiet
+      "-load=$<TARGET_FILE:nacar-tidy-parameter-struct>" "-warnings-as-errors=*,-nacar-parameter-struct"
+      "^${NACAR_TIDY_SOURCE}/(src|tools|tests|examples)/"
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
     VERBATIM)
+  add_dependencies(tidy nacar-tidy-parameter-struct)
   get_property(NACAR_EMBED_TARGETS GLOBAL PROPERTY NACAR_EMBED_TARGETS)
   if(NACAR_EMBED_TARGETS)
     add_dependencies(tidy ${NACAR_EMBED_TARGETS})
