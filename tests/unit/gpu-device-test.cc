@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <nacar/base/error/error-definition.hxx>
@@ -359,6 +360,18 @@ TEST_CASE("sizes that do not fit SDL's 32-bit fields are rejected before SDL "
       gpu::DeviceParameters{.validation = false, .uploadCapacity = TOO_LARGE});
   CHECK(!oversized);
   CHECK(nacar::is(oversized.error(), gpu_errors::INVALID_SIZE));
+}
+
+TEST_CASE("without a Vulkan driver device creation reports gpu.device-unavailable",
+          "[no-driver]")
+{
+  if (std::getenv("NACAR_GPU_NO_DRIVER") == nullptr) {
+    SKIP("only the gpu-device-no-driver test points the Vulkan loader at no driver");
+  }
+  const auto device =
+      gpu::Device::create(gpu::DeviceParameters{.validation = false});
+  REQUIRE(!device);
+  CHECK(nacar::is(device.error(), gpu_errors::DEVICE_UNAVAILABLE));
 }
 
 TEST_CASE("destroying a device mid-frame cancels the frame")
