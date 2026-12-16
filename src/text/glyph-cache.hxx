@@ -3,7 +3,6 @@
 #include "render/atlas/atlas.hxx"
 #include "text/font-face.hxx"
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <nacar/base/error/result.hxx>
@@ -75,11 +74,11 @@ private:
 
   render::Atlas atlas_;
   std::vector<GlyphCacheEntry> slots_;
-  std::size_t count_;
+  std::size_t count_{0};
   std::size_t mask_;
-  std::uint64_t frame_;
-  std::array<std::uint64_t, render::MAX_ATLAS_PAGES> pageFrame_;
-  std::array<std::uint32_t, render::MAX_ATLAS_PAGES> pageEntries_;
-  std::uint64_t evictions_;
+  std::uint64_t frame_{1};
+  std::vector<std::uint64_t> pageFrame_;
+  std::vector<std::uint32_t> pageEntries_;
+  std::uint64_t evictions_{0};
 };
 }

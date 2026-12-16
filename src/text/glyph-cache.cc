@@ -2,6 +2,7 @@
 
 #include "render/atlas/atlas-errors.hxx"
 #include "render/atlas/atlas.hxx"
+#include "text/font-face.hxx"
 #include "text/glyph-cache-errors.hxx"
 #include "text/rasterize-glyph.hxx"
 
@@ -11,6 +12,7 @@
 #include <nacar/base/error/result.hxx>
 #include <optional>
 #include <span>
+#include <tl/expected.hpp>
 #include <utility>
 #include <vector>
 
@@ -85,9 +87,8 @@ Result<GlyphCache> GlyphCache::create(const render::AtlasConfig& config)
 }
 
 GlyphCache::GlyphCache(render::Atlas&& atlas, std::size_t slotCount)
-    : atlas_{std::move(atlas)}, slots_(slotCount), count_{0},
-      mask_{slotCount - 1}, frame_{1}, pageFrame_{}, pageEntries_{},
-      evictions_{0}
+    : atlas_{std::move(atlas)}, slots_(slotCount), mask_{slotCount - 1},
+      pageFrame_(render::MAX_ATLAS_PAGES), pageEntries_(render::MAX_ATLAS_PAGES)
 {
 }
 

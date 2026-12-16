@@ -1,11 +1,8 @@
 #include "render/atlas/atlas-errors.hxx"
 #include "render/atlas/atlas.hxx"
 
-#include <algorithm>
-#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
-#include <cstddef>
 #include <cstdint>
 #include <nacar/base/error/error-definition.hxx>
 #include <span>
@@ -16,7 +13,6 @@ using nacar::render::Atlas;
 using nacar::render::AtlasBitmap;
 using nacar::render::AtlasConfig;
 using nacar::render::AtlasLocation;
-using nacar::render::AtlasUpload;
 using nacar::render::DESKTOP_ATLAS_CONFIG;
 using nacar::render::MOBILE_ATLAS_CONFIG;
 using nacar::render::NO_PAGE;
@@ -98,7 +94,7 @@ TEST_CASE("a zero-size request takes no space and creates no page")
   CHECK(atlas.allocate(200, 0).value().height == 0);
   CHECK(atlas.pageCount() == 0);
   CHECK(atlas.takeUploads().empty());
-  const auto first = allocateOk(atlas, {1, 1});
+  const auto first = allocateOk(atlas, {.width = 1, .height = 1});
   CHECK(first.page == 0);
   CHECK(first.x == 0);
   CHECK(first.y == 0);
@@ -107,7 +103,7 @@ TEST_CASE("a zero-size request takes no space and creates no page")
 TEST_CASE("a rectangle exactly as large as a page fills it")
 {
   auto atlas = makeAtlas({.pageSize = 2048, .maxPages = 1});
-  const auto whole = allocateOk(atlas, {2048, 2048});
+  const auto whole = allocateOk(atlas, {.width = 2048, .height = 2048});
   CHECK(whole.page == 0);
   CHECK(whole.x == 0);
   CHECK(whole.y == 0);
@@ -135,10 +131,10 @@ TEST_CASE("a page is created only when the pages in use have no room")
 {
   auto atlas = makeAtlas({.pageSize = 256, .maxPages = 2});
   CHECK(atlas.pageCount() == 0);
-  const auto first = allocateOk(atlas, {256, 256});
+  const auto first = allocateOk(atlas, {.width = 256, .height = 256});
   CHECK(first.page == 0);
   CHECK(atlas.pageCount() == 1);
-  const auto second = allocateOk(atlas, {1, 1});
+  const auto second = allocateOk(atlas, {.width = 1, .height = 1});
   CHECK(second.page == 1);
   CHECK(second.x == 0);
   CHECK(second.y == 0);
@@ -162,7 +158,7 @@ TEST_CASE("a cleared page is free again from its origin")
   REQUIRE(atlas.allocate(256, 256).has_value());
   REQUIRE_FALSE(atlas.allocate(1, 1).has_value());
   REQUIRE(atlas.clearPage(0).has_value());
-  const auto reused = allocateOk(atlas, {256, 256});
+  const auto reused = allocateOk(atlas, {.width = 256, .height = 256});
   CHECK(reused.page == 0);
   CHECK(reused.x == 0);
   CHECK(reused.y == 0);
@@ -183,7 +179,7 @@ TEST_CASE("clearing a page that is not in use is rejected")
 TEST_CASE("write copies the rows of the bitmap into the page")
 {
   auto atlas = makeAtlas({.pageSize = 256, .maxPages = 1});
-  const auto location = allocateOk(atlas, {3, 2});
+  const auto location = allocateOk(atlas, {.width = 3, .height = 2});
   const auto pixels = std::vector<std::uint8_t>{1, 2, 3, 9, 9, 4, 5, 6, 9, 9};
   REQUIRE(atlas.write(location, AtlasBitmap{.pitch = 5, .pixels = pixels})
               .has_value());
@@ -202,7 +198,7 @@ TEST_CASE("write copies the rows of the bitmap into the page")
 TEST_CASE("a bitmap of exactly the required length is accepted")
 {
   auto atlas = makeAtlas({.pageSize = 256, .maxPages = 1});
-  const auto location = allocateOk(atlas, {4, 3});
+  const auto location = allocateOk(atlas, {.width = 4, .height = 3});
   const auto pixels = std::vector<std::uint8_t>(2 * 7 + 4, 7);
   CHECK(atlas.write(location, AtlasBitmap{.pitch = 7, .pixels = pixels})
             .has_value());
@@ -299,7 +295,7 @@ TEST_CASE("the dirty rectangle of a page is the union of its writes")
 TEST_CASE("takeUploads resets the dirty state of every page")
 {
   auto atlas = makeAtlas({.pageSize = 256, .maxPages = 1});
-  const auto location = allocateOk(atlas, {4, 4});
+  const auto location = allocateOk(atlas, {.width = 4, .height = 4});
   REQUIRE(atlas
               .write(location,
                      AtlasBitmap{.pitch = 4,
@@ -323,7 +319,7 @@ TEST_CASE(
   auto atlas = makeAtlas({.pageSize = 256, .maxPages = 1});
   const auto pixels = std::vector<std::uint8_t>(16, 2);
   for (auto index = 0U; index < 100U; ++index) {
-    const auto location = allocateOk(atlas, {4, 4});
+    const auto location = allocateOk(atlas, {.width = 4, .height = 4});
     REQUIRE(atlas.write(location, AtlasBitmap{.pitch = 4, .pixels = pixels})
                 .has_value());
   }
@@ -358,7 +354,7 @@ TEST_CASE("every page with writes reports its own upload in page order")
 TEST_CASE("clearing a page drops its pending upload")
 {
   auto atlas = makeAtlas({.pageSize = 256, .maxPages = 1});
-  const auto location = allocateOk(atlas, {4, 4});
+  const auto location = allocateOk(atlas, {.width = 4, .height = 4});
   REQUIRE(atlas
               .write(location,
                      AtlasBitmap{.pitch = 4,
@@ -371,14 +367,14 @@ TEST_CASE("clearing a page drops its pending upload")
 TEST_CASE("a cleared page reports only the writes made after the clear")
 {
   auto atlas = makeAtlas({.pageSize = 256, .maxPages = 1});
-  const auto first = allocateOk(atlas, {4, 4});
+  const auto first = allocateOk(atlas, {.width = 4, .height = 4});
   REQUIRE(
       atlas
           .write(first, AtlasBitmap{.pitch = 4,
                                     .pixels = std::vector<std::uint8_t>(16, 1)})
           .has_value());
   REQUIRE(atlas.clearPage(0).has_value());
-  const auto second = allocateOk(atlas, {1, 1});
+  const auto second = allocateOk(atlas, {.width = 1, .height = 1});
   REQUIRE(
       atlas
           .write(second, AtlasBitmap{.pitch = 1,

@@ -7,12 +7,10 @@
 #include "text/glyph-cache.hxx"
 #include "text/rasterize-glyph.hxx"
 
-#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <nacar/base/error/error-definition.hxx>
 #include <optional>
 #include <span>
@@ -70,6 +68,12 @@ CachedGlyph rasterized(GlyphCache& cache, FontFace& face, const GlyphKey& key)
   return glyph.value();
 }
 
+CachedGlyph hitAt(const std::optional<CachedGlyph>& hit)
+{
+  REQUIRE(hit.has_value());
+  return hit.value_or(CachedGlyph{});
+}
+
 std::vector<std::uint8_t> readLocation(std::span<const AtlasUpload> uploads,
                                        const AtlasLocation& location)
 {
@@ -111,15 +115,14 @@ TEST_CASE(
   const auto key = keyOf(GLYPH_A, SIZE_16_PX);
   CHECK_FALSE(cache.lookup(key).has_value());
   const auto first = rasterized(cache, face, key);
-  const auto hit = cache.lookup(key);
-  REQUIRE(hit.has_value());
-  CHECK(hit->location.page == first.location.page);
-  CHECK(hit->location.x == first.location.x);
-  CHECK(hit->location.y == first.location.y);
-  CHECK(hit->location.width == first.location.width);
-  CHECK(hit->location.height == first.location.height);
-  CHECK(hit->bearingX == first.bearingX);
-  CHECK(hit->bearingY == first.bearingY);
+  const auto hit = hitAt(cache.lookup(key));
+  CHECK(hit.location.page == first.location.page);
+  CHECK(hit.location.x == first.location.x);
+  CHECK(hit.location.y == first.location.y);
+  CHECK(hit.location.width == first.location.width);
+  CHECK(hit.location.height == first.location.height);
+  CHECK(hit.bearingX == first.bearingX);
+  CHECK(hit.bearingY == first.bearingY);
   CHECK(cache.entryCount() == 1);
 }
 
@@ -188,9 +191,8 @@ TEST_CASE("the space glyph is cached as a zero-size entry that never touches "
   CHECK(space.location.height == 0);
   CHECK(cache.atlas().pageCount() == 0);
   CHECK(cache.takeUploads().empty());
-  const auto hit = cache.lookup(keyOf(GLYPH_SPACE, SIZE_16_PX));
-  REQUIRE(hit.has_value());
-  CHECK(hit->location.width == 0);
+  const auto hit = hitAt(cache.lookup(keyOf(GLYPH_SPACE, SIZE_16_PX)));
+  CHECK(hit.location.width == 0);
 }
 
 TEST_CASE("the uploaded bytes are the rasterized bitmap")
@@ -259,9 +261,8 @@ TEST_CASE("the least recently used page is evicted and its glyphs are dropped")
   const auto fresh = rasterized(cache, face, needsSpace);
   CHECK(fresh.location.page == 0);
   CHECK_FALSE(cache.lookup(onPageZero).has_value());
-  const auto kept = cache.lookup(onPageOne);
-  REQUIRE(kept.has_value());
-  CHECK(kept->location.page == 1);
+  const auto kept = hitAt(cache.lookup(onPageOne));
+  CHECK(kept.location.page == 1);
   CHECK(cache.entryCount() == 2);
   CHECK(cache.pageEvictions() == 1);
 }
@@ -368,9 +369,8 @@ TEST_CASE(
   for (const auto& key : smallKeys) {
     CHECK_FALSE(cache.lookup(key).has_value());
   }
-  const auto kept = cache.lookup(bigB);
-  REQUIRE(kept.has_value());
-  CHECK(kept->location.page == 1);
+  const auto kept = hitAt(cache.lookup(bigB));
+  CHECK(kept.location.page == 1);
   CHECK(cache.lookup(bigC).has_value());
   CHECK(cache.entryCount() == 2);
 }
@@ -417,9 +417,9 @@ TEST_CASE("entries that stay in a crowded table are found after a page's "
     CHECK_FALSE(cache.lookup(keyOf(glyph, SIZE_12_PX)).has_value());
   }
   for (auto index = std::uint32_t{0}; index < 100; ++index) {
-    const auto space = cache.lookup(keyOf(GLYPH_SPACE, SIZE_16_PX, 0, index));
-    REQUIRE(space.has_value());
-    CHECK(space->location.width == 0);
+    const auto space =
+        hitAt(cache.lookup(keyOf(GLYPH_SPACE, SIZE_16_PX, 0, index)));
+    CHECK(space.location.width == 0);
   }
   CHECK(cache.entryCount() == 101);
 }

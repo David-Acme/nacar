@@ -8,7 +8,6 @@
 #include <cstdint>
 #include <nacar/base/error/result.hxx>
 #include <span>
-#include <utility>
 #include <vector>
 
 namespace nacar::render
@@ -31,7 +30,7 @@ Result<Atlas> Atlas::create(const AtlasConfig& config)
   return Atlas{config};
 }
 
-Atlas::Atlas(const AtlasConfig& config) : config_{config}, pages_{}, uploads_{}
+Atlas::Atlas(const AtlasConfig& config) : config_{config}, uploads_{}
 {
   pages_.reserve(config.maxPages);
 }
@@ -67,10 +66,13 @@ Result<AtlasLocation> Atlas::allocate(std::uint32_t width, std::uint32_t height)
            .pixels = std::vector<std::uint8_t>(pixelCount),
            .dirty = AtlasRect{},
            .isDirty = false});
-  const auto placed = pages_.back().packer.allocate(width, height).value();
+  const auto placed = pages_.back().packer.allocate(width, height);
+  if (!placed.has_value()) {
+    return fail(render_errors::ATLAS_TOO_LARGE);
+  }
   return AtlasLocation{.page = static_cast<std::uint32_t>(pages_.size() - 1),
-                       .x = placed.x,
-                       .y = placed.y,
+                       .x = placed->x,
+                       .y = placed->y,
                        .width = width,
                        .height = height};
 }
@@ -135,14 +137,15 @@ Result<void> Atlas::clearPage(std::uint32_t page)
 
 std::span<const AtlasUpload> Atlas::takeUploads()
 {
+  const auto slots = std::span<AtlasUpload>{uploads_};
   auto count = std::size_t{0};
   for (auto index = std::uint32_t{0}; index < pages_.size(); ++index) {
     auto& page = pages_[index];
     if (page.isDirty) {
-      uploads_[count] = AtlasUpload{.page = index,
-                                    .dirty = page.dirty,
-                                    .pitch = config_.pageSize,
-                                    .pixels = page.pixels};
+      slots[count] = AtlasUpload{.page = index,
+                                 .dirty = page.dirty,
+                                 .pitch = config_.pageSize,
+                                 .pixels = page.pixels};
       ++count;
       page.isDirty = false;
     }

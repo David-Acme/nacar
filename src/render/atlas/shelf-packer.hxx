@@ -31,7 +31,7 @@ private:
 
   std::uint32_t size_;
   std::uint32_t padding_;
-  std::uint32_t nextY_;
+  std::uint32_t nextY_{0};
   std::vector<Shelf> shelves_;
 };
 }

@@ -11,8 +11,8 @@ namespace nacar::text
 struct RasterizeGlyphParams
 {
   FontFace& face;
-  std::uint32_t glyphId;
-  double sizePx;
+  std::uint32_t glyphId = 0;
+  double sizePx = 0.0;
   std::uint32_t subpixelX = 0;
 };
 

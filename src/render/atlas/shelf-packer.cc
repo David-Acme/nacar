@@ -17,7 +17,7 @@ std::uint32_t bucketOf(std::uint32_t height)
 }
 
 ShelfPacker::ShelfPacker(std::uint32_t size, std::uint32_t padding)
-    : size_{size}, padding_{padding}, nextY_{0}, shelves_{}
+    : size_{size}, padding_{padding}
 {
   shelves_.reserve(size / BUCKET_STEP);
 }

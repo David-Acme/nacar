@@ -7,7 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
-#include <nacar/base/error/result.hxx>
+#include <nacar/base/error/error-definition.hxx>
 #include <optional>
 #include <string>
 #include <vector>
