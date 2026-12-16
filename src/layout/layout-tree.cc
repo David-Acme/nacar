@@ -1,6 +1,7 @@
 #include "layout/input-check.hxx"
 #include "layout/yoga-style.hxx"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -12,7 +13,6 @@
 #include <nacar/layout/measure.hxx>
 #include <nacar/layout/style.hxx>
 #include <optional>
-#include <utility>
 #include <vector>
 #include <yoga/YGConfig.h>
 #include <yoga/YGEnums.h>
@@ -47,19 +47,13 @@ bool isValidSize(Size size)
 
 struct LayoutTree::Impl
 {
-  struct Record
-  {
-    NodeId id{};
-    YGNodeRef yoga = nullptr;
-    Style style{};
-    MeasureFunction measure;
-    Impl* owner = nullptr;
-  };
-
   struct Slot
   {
+    YGNodeRef yoga = nullptr;
+    MeasureFunction measure{};
     std::uint32_t generation = 1;
-    std::unique_ptr<Record> record;
+    layout_detail::GapUnits gapUnits{};
+    bool invalidMeasure = false;
   };
 
   Impl() : config{YGConfigNew()} {}
@@ -73,8 +67,8 @@ struct LayoutTree::Impl
   {
     auto roots = std::vector<YGNodeRef>{};
     for (const auto& slot : slots) {
-      if (slot.record && YGNodeGetParent(slot.record->yoga) == nullptr) {
-        roots.push_back(slot.record->yoga);
+      if (slot.yoga != nullptr && YGNodeGetParent(slot.yoga) == nullptr) {
+        roots.push_back(slot.yoga);
       }
     }
     for (const auto root : roots) {
@@ -83,96 +77,106 @@ struct LayoutTree::Impl
     YGConfigFree(config);
   }
 
-  static Record* recordOf(YGNodeConstRef node)
+  static Slot* slotOf(YGNodeConstRef node)
   {
-    return static_cast<Record*>(YGNodeGetContext(node));
+    return static_cast<Slot*>(YGNodeGetContext(node));
   }
 
   static YGSize measureNode(YGNodeConstRef node, float width,
                             YGMeasureMode widthMode, float height,
                             YGMeasureMode heightMode)
   {
-    const auto* record = recordOf(node);
-    const auto size = record->measure(
+    auto* slot = slotOf(node);
+    const auto request =
         MeasureRequest{.width = constraintOf(widthMode, width),
-                       .height = constraintOf(heightMode, height)});
+                       .height = constraintOf(heightMode, height)};
+    const auto size = slot->measure.callback(slot->measure.context, request);
     if (!isValidSize(size)) {
-      record->owner->invalidMeasure = true;
+      slot->invalidMeasure = true;
       return YGSize{.width = 0.0F, .height = 0.0F};
     }
     return YGSize{.width = size.width, .height = size.height};
   }
 
-  Record* find(NodeId id) const
+  Slot* find(NodeId id)
   {
     if (id.slot >= slots.size()) {
       return nullptr;
     }
-    const auto& slot = slots[id.slot];
-    if (!slot.record || slot.generation != id.generation) {
+    auto& slot = slots[id.slot];
+    if (slot.yoga == nullptr || slot.generation != id.generation) {
       return nullptr;
     }
-    return slot.record.get();
+    return &slot;
+  }
+
+  void relink()
+  {
+    for (auto& slot : slots) {
+      if (slot.yoga != nullptr) {
+        YGNodeSetContext(slot.yoga, &slot);
+      }
+    }
   }
 
   NodeId createNode()
   {
     auto index = std::uint32_t{0};
     if (freeSlots.empty()) {
-      index = static_cast<std::uint32_t>(slots.size());
+      const auto capacity = slots.capacity();
       slots.emplace_back();
+      index = static_cast<std::uint32_t>(slots.size() - 1);
+      if (slots.capacity() != capacity) {
+        relink();
+      }
     }
     else {
       index = freeSlots.back();
       freeSlots.pop_back();
     }
     auto& slot = slots[index];
-    auto record = std::make_unique<Record>();
-    record->id = NodeId{.slot = index, .generation = slot.generation};
-    record->yoga = YGNodeNewWithConfig(config);
-    record->owner = this;
-    YGNodeSetContext(record->yoga, record.get());
-    slot.record = std::move(record);
+    slot.yoga = YGNodeNewWithConfig(config);
+    layout_detail::applyStyle(slot.yoga, Style{});
+    YGNodeSetContext(slot.yoga, &slot);
     live += 1;
-    return slot.record->id;
+    return NodeId{.slot = index, .generation = slot.generation};
   }
 
-  void release(NodeId id)
+  void release(Slot& slot)
   {
-    auto& slot = slots[id.slot];
-    slot.record.reset();
-    slot.generation += 1;
-    freeSlots.push_back(id.slot);
+    const auto index = static_cast<std::uint32_t>(&slot - slots.data());
+    slot = Slot{.generation = slot.generation + 1U};
+    freeSlots.push_back(index);
     live -= 1;
   }
 
-  std::vector<NodeId> subtree(YGNodeRef root) const
+  std::vector<Slot*> subtree(YGNodeRef root) const
   {
-    auto ids = std::vector<NodeId>{};
+    auto nodes = std::vector<Slot*>{};
     auto pending = std::vector<YGNodeRef>{root};
     while (!pending.empty()) {
       const auto node = pending.back();
       pending.pop_back();
-      ids.push_back(recordOf(node)->id);
+      nodes.push_back(slotOf(node));
       for (auto index = std::size_t{0}; index < YGNodeGetChildCount(node);
            ++index) {
         pending.push_back(YGNodeGetChild(node, index));
       }
     }
-    return ids;
+    return nodes;
   }
 
-  void destroy(NodeId root)
+  void destroy(Slot& root)
   {
-    const auto yoga = find(root)->yoga;
-    const auto ids = subtree(yoga);
+    const auto yoga = root.yoga;
+    const auto nodes = subtree(yoga);
     YGNodeFreeRecursive(yoga);
-    for (const auto id : ids) {
-      release(id);
+    for (auto* node : nodes) {
+      release(*node);
     }
   }
 
-  Result<void> insertChild(const ChildPlacement& placement) const
+  Result<void> insertChild(const ChildPlacement& placement)
   {
     const auto* parent = find(placement.parent);
     const auto* child = find(placement.child);
@@ -200,20 +204,20 @@ struct LayoutTree::Impl
 
   Result<void> removeChild(NodeId parent, NodeId child)
   {
-    const auto* parentRecord = find(parent);
-    const auto* childRecord = find(child);
-    if (parentRecord == nullptr || childRecord == nullptr) {
+    const auto* parentSlot = find(parent);
+    auto* childSlot = find(child);
+    if (parentSlot == nullptr || childSlot == nullptr) {
       return fail(layout_errors::INVALID_NODE);
     }
-    if (YGNodeGetParent(childRecord->yoga) != parentRecord->yoga) {
+    if (YGNodeGetParent(childSlot->yoga) != parentSlot->yoga) {
       return fail(layout_errors::NOT_CHILD);
     }
-    YGNodeRemoveChild(parentRecord->yoga, childRecord->yoga);
-    destroy(child);
+    YGNodeRemoveChild(parentSlot->yoga, childSlot->yoga);
+    destroy(*childSlot);
     return {};
   }
 
-  Result<void> setStyle(NodeId id, const Style& style) const
+  Result<void> setStyle(NodeId id, const Style& style)
   {
     auto* node = find(id);
     if (node == nullptr) {
@@ -224,39 +228,39 @@ struct LayoutTree::Impl
       return checked;
     }
     layout_detail::applyStyle(node->yoga, style);
-    node->style = style;
+    node->gapUnits = layout_detail::gapUnitsOf(style);
     return {};
   }
 
-  Result<Style> styleOf(NodeId id) const
+  Result<Style> styleOf(NodeId id)
   {
     const auto* node = find(id);
     if (node == nullptr) {
       return fail(layout_errors::INVALID_NODE);
     }
-    return node->style;
+    return layout_detail::readStyle(node->yoga, node->gapUnits);
   }
 
-  Result<void> setMeasure(NodeId id, MeasureFunction measure) const
+  Result<void> setMeasure(NodeId id, MeasureFunction measure)
   {
     auto* node = find(id);
     if (node == nullptr) {
       return fail(layout_errors::INVALID_NODE);
     }
-    if (!measure) {
+    if (measure.callback == nullptr) {
       return fail(layout_errors::INVALID_MEASURE,
                   "the measure function is empty");
     }
     if (YGNodeGetChildCount(node->yoga) > 0) {
       return fail(layout_errors::MEASURED_HAS_CHILDREN);
     }
-    node->measure = std::move(measure);
+    node->measure = measure;
     YGNodeSetMeasureFunc(node->yoga, &measureNode);
     YGNodeMarkDirty(node->yoga);
     return {};
   }
 
-  Result<void> markNodeDirty(NodeId id) const
+  Result<void> markNodeDirty(NodeId id)
   {
     const auto* node = find(id);
     if (node == nullptr) {
@@ -269,7 +273,7 @@ struct LayoutTree::Impl
     return {};
   }
 
-  Result<bool> isDirty(NodeId id) const
+  Result<bool> isDirty(NodeId id)
   {
     const auto* node = find(id);
     if (node == nullptr) {
@@ -283,8 +287,8 @@ struct LayoutTree::Impl
     const auto next = YGConfigNew();
     YGConfigSetPointScaleFactor(next, scale);
     for (const auto& slot : slots) {
-      if (slot.record) {
-        YGNodeSetConfig(slot.record->yoga, next);
+      if (slot.yoga != nullptr) {
+        YGNodeSetConfig(slot.yoga, next);
       }
     }
     YGConfigFree(config);
@@ -308,24 +312,26 @@ struct LayoutTree::Impl
     if (options.pointScale != pointScale) {
       rescale(options.pointScale);
     }
-    for (const auto& slot : slots) {
-      if (slot.record) {
-        YGNodeSetHasNewLayout(slot.record->yoga, false);
+    for (auto& slot : slots) {
+      if (slot.yoga != nullptr) {
+        YGNodeSetHasNewLayout(slot.yoga, false);
       }
+      slot.invalidMeasure = false;
     }
-    invalidMeasure = false;
     YGNodeCalculateLayout(root->yoga,
                           options.availableWidth.value_or(UNDEFINED_VALUE),
                           options.availableHeight.value_or(UNDEFINED_VALUE),
                           layout_detail::yogaDirection(options.direction));
-    if (invalidMeasure) {
+    if (std::ranges::any_of(slots, [](const Slot& slot) {
+          return slot.invalidMeasure;
+        })) {
       return fail(layout_errors::INVALID_MEASURE,
                   "a measure function returned a negative or non-finite size");
     }
     return {};
   }
 
-  Result<NodeLayout> nodeLayout(NodeId id) const
+  Result<NodeLayout> nodeLayout(NodeId id)
   {
     const auto* node = find(id);
     if (node == nullptr) {
@@ -353,7 +359,6 @@ struct LayoutTree::Impl
   std::vector<Slot> slots;
   std::vector<std::uint32_t> freeSlots;
   std::size_t live = 0;
-  bool invalidMeasure = false;
 };
 
 LayoutTree::LayoutTree() : impl_{std::make_unique<Impl>()} {}
@@ -387,7 +392,7 @@ Result<Style> LayoutTree::style(NodeId node) const
 
 Result<void> LayoutTree::setMeasure(NodeId node, MeasureFunction measure)
 {
-  return impl_->setMeasure(node, std::move(measure));
+  return impl_->setMeasure(node, measure);
 }
 
 Result<void> LayoutTree::markDirty(NodeId node)

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <functional>
 
 namespace nacar
 {
@@ -30,5 +29,11 @@ struct Size
   float height = 0.0F;
 };
 
-using MeasureFunction = std::function<Size(const MeasureRequest&)>;
+using MeasureCallback = Size (*)(void* context, const MeasureRequest& request);
+
+struct MeasureFunction
+{
+  MeasureCallback callback = nullptr;
+  void* context = nullptr;
+};
 }
