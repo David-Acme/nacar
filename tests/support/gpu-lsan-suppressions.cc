@@ -1,7 +1,7 @@
 #include "gpu-lsan-suppressions.hxx"
 
 #include <cstddef>
-#if defined(__linux__)
+#if defined(NACAR_PIN_LOADED_MODULES)
 #include <dlfcn.h>
 #include <link.h>
 #endif
@@ -10,7 +10,7 @@ namespace nacar::test
 {
 namespace
 {
-#if defined(__linux__)
+#if defined(NACAR_PIN_LOADED_MODULES)
 int pinObject(dl_phdr_info* info, std::size_t, void*)
 {
   if (info->dlpi_name != nullptr && info->dlpi_name[0] != '\0') {
@@ -29,7 +29,7 @@ const char* defaultLeakSuppressions()
 
 void pinLoadedObjects()
 {
-#if defined(__linux__)
+#if defined(NACAR_PIN_LOADED_MODULES)
   dl_iterate_phdr(pinObject, nullptr);
 #endif
 }
