@@ -1,15 +1,20 @@
 #include "text/paragraph/paragraph-bidi.hxx"
 
 #include "text/paragraph/paragraph-errors.hxx"
+#include "text/paragraph/paragraph-types.hxx"
 
-#include <SheenBidi/SheenBidi.h>
+#include <SheenBidi/SBAlgorithm.h>
+#include <SheenBidi/SBBase.h>
+#include <SheenBidi/SBCodepointSequence.h>
+#include <SheenBidi/SBLine.h>
+#include <SheenBidi/SBParagraph.h>
+#include <SheenBidi/SBRun.h>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <nacar/base/error/result.hxx>
 #include <span>
 #include <string_view>
-#include <tl/expected.hpp>
 #include <vector>
 
 namespace nacar::text
@@ -91,9 +96,7 @@ std::span<const std::uint8_t> BidiParagraph::levels() const noexcept
   if (impl_->paragraph == nullptr) {
     return {};
   }
-  return std::span<const std::uint8_t>(SBParagraphGetLevelsPtr(
-                                           impl_->paragraph),
-                                       impl_->length);
+  return {SBParagraphGetLevelsPtr(impl_->paragraph), impl_->length};
 }
 
 Result<void> BidiParagraph::visualRuns(LineSpan span,

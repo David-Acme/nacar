@@ -2,8 +2,10 @@
 #include "text/font-face.hxx"
 #include "text/paragraph/paragraph-layout.hxx"
 #include "text/paragraph/paragraph-query.hxx"
+#include "text/paragraph/paragraph-types.hxx"
 
 #include <algorithm>
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <cstddef>
@@ -110,14 +112,22 @@ TEST_CASE("corpus paragraphs break at the golden line starts")
     std::vector<std::uint32_t> lineStarts;
   };
   const auto golden = std::vector<GoldenBreaks>{
-      {"01-en.txt", 240.0, {0, 31, 62, 86, 119, 151}},
-      {"01-en.txt", 480.0, {0, 62, 122}},
-      {"02-ar-numbers.txt", 240.0, {0, 62, 118, 189}},
-      {"02-ar-numbers.txt", 480.0, {0, 118}},
-      {"03-he.txt", 240.0, {0, 45, 88, 139}},
-      {"03-he.txt", 480.0, {0, 101}},
-      {"09-mixed-bidi.txt", 240.0, {0, 35, 67, 96, 122}},
-      {"09-mixed-bidi.txt", 480.0, {0, 74, 128}},
+      {.file = "01-en.txt",
+       .widthPx = 240.0,
+       .lineStarts = {0, 31, 62, 86, 119, 151}},
+      {.file = "01-en.txt", .widthPx = 480.0, .lineStarts = {0, 62, 122}},
+      {.file = "02-ar-numbers.txt",
+       .widthPx = 240.0,
+       .lineStarts = {0, 62, 118, 189}},
+      {.file = "02-ar-numbers.txt", .widthPx = 480.0, .lineStarts = {0, 118}},
+      {.file = "03-he.txt", .widthPx = 240.0, .lineStarts = {0, 45, 88, 139}},
+      {.file = "03-he.txt", .widthPx = 480.0, .lineStarts = {0, 101}},
+      {.file = "09-mixed-bidi.txt",
+       .widthPx = 240.0,
+       .lineStarts = {0, 35, 67, 96, 122}},
+      {.file = "09-mixed-bidi.txt",
+       .widthPx = 480.0,
+       .lineStarts = {0, 74, 128}},
   };
   for (const auto& entry : golden) {
     INFO(entry.file << " at " << entry.widthPx << " px");

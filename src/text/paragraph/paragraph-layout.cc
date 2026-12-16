@@ -1,12 +1,18 @@
 #include "text/paragraph/paragraph-layout.hxx"
 
+#include "text/font-face.hxx"
 #include "text/paragraph/paragraph-errors.hxx"
+#include "text/paragraph/paragraph-state.hxx"
+#include "text/paragraph/paragraph-types.hxx"
 
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <nacar/base/error/error-definition.hxx>
+#include <nacar/base/error/result.hxx>
 #include <nacar/base/text/utf8.hxx>
+#include <span>
 #include <string_view>
 #include <tl/expected.hpp>
 

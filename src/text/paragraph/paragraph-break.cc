@@ -1,13 +1,15 @@
-#include "text/paragraph/paragraph-errors.hxx"
 #include "text/paragraph/paragraph-state.hxx"
+#include "text/paragraph/paragraph-types.hxx"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <harfbuzz/hb.h>
 #include <limits>
 #include <linebreak.h>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <nacar/base/text/grapheme.hxx>
 #include <nacar/base/text/utf8.hxx>
@@ -84,7 +86,7 @@ Result<void> breakParagraph(const ParagraphParams& params,
   };
 
   state.lineBreaks.resize(text.size());
-  set_linebreaks_utf8(reinterpret_cast<const unsigned char*>(text.data()),
+  set_linebreaks_utf8(std::bit_cast<const unsigned char*>(text.data()),
                       text.size(), nullptr, state.lineBreaks.data());
   state.breakAfter.resize(cellCount);
   state.contentEnd.resize(cellCount);

@@ -1,11 +1,13 @@
 #include "text/paragraph/paragraph-errors.hxx"
 #include "text/paragraph/paragraph-state.hxx"
+#include "text/paragraph/paragraph-types.hxx"
 #include "text/shape-run.hxx"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <harfbuzz/hb.h>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <nacar/base/text/utf8.hxx>
 #include <string_view>

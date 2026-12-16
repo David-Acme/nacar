@@ -1,11 +1,15 @@
+#include "text/font-face.hxx"
+#include "text/paragraph/paragraph-bidi.hxx"
 #include "text/paragraph/paragraph-errors.hxx"
 #include "text/paragraph/paragraph-state.hxx"
+#include "text/paragraph/paragraph-types.hxx"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
+#include <functional>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <tl/expected.hpp>
 
@@ -13,7 +17,7 @@ namespace nacar::text
 {
 namespace
 {
-constexpr std::int64_t POSITION_LIMIT = std::int64_t{1} << 30;
+constexpr std::int64_t POSITION_LIMIT = 1'073'741'824;
 
 std::int64_t scaledUnits(std::int64_t units, std::int64_t scale,
                          std::int64_t unitsPerEm)
@@ -27,10 +31,8 @@ std::int64_t scaledUnits(std::int64_t units, std::int64_t scale,
 std::size_t cellIndexOf(const ParagraphState& state, std::uint32_t offset)
 {
   const auto upper =
-      std::upper_bound(state.cells.begin(), state.cells.end(), offset,
-                       [](std::uint32_t value, const GraphemeCell& cell) {
-                         return value < cell.textBegin;
-                       });
+      std::ranges::upper_bound(state.cells, offset, std::ranges::less{},
+                               &GraphemeCell::textBegin);
   return static_cast<std::size_t>(upper - state.cells.begin()) - 1;
 }
 
@@ -116,19 +118,13 @@ Result<void> placeParagraph(const ParagraphParams& params,
         }
       };
       for (const auto& run : state.runs) {
-        const auto first =
-            std::upper_bound(state.items.begin(), state.items.end(), run.begin,
-                             [](std::uint32_t value,
-                                const ParagraphItem& item) {
-                               return value < item.textEnd;
-                             });
+        const auto first = std::ranges::upper_bound(state.items, run.begin,
+                                                    std::ranges::less{},
+                                                    &ParagraphItem::textEnd);
         const auto last =
-            std::lower_bound(state.items.begin(), state.items.end(),
-                             run.begin + run.length,
-                             [](const ParagraphItem& item,
-                                std::uint32_t value) {
-                               return item.textBegin < value;
-                             });
+            std::ranges::lower_bound(state.items, run.begin + run.length,
+                                     std::ranges::less{},
+                                     &ParagraphItem::textBegin);
         if ((run.level & 1U) != 0) {
           for (auto item = last; item != first;) {
             --item;

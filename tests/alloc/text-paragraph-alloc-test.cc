@@ -2,13 +2,12 @@
 #include "paragraphAllocFiles.hxx"
 #include "text/font-face.hxx"
 #include "text/paragraph/paragraph-layout.hxx"
+#include "text/paragraph/paragraph-types.hxx"
 
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
-#include <cstdint>
 #include <span>
 #include <string_view>
-#include <utility>
 
 namespace
 {

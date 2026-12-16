@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace nacar::test
@@ -18,15 +19,16 @@ inline std::span<const std::byte> paragraphTestFontBytes()
   return {};
 }
 
-inline std::string_view paragraphCorpusText(std::string_view name)
+inline std::string paragraphCorpusText(std::string_view name)
 {
   for (const auto& file : paragraphTestFiles()) {
     if (file.name == name) {
-      auto text =
-          std::string_view{reinterpret_cast<const char*>(file.bytes.data()),
-                           file.bytes.size()};
+      auto text = std::string{};
+      for (const auto byte : file.bytes) {
+        text.push_back(static_cast<char>(byte));
+      }
       if (text.ends_with('\n')) {
-        text.remove_suffix(1);
+        text.pop_back();
       }
       return text;
     }

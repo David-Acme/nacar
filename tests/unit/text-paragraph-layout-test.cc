@@ -3,7 +3,7 @@
 #include "text/font-face.hxx"
 #include "text/paragraph/paragraph-errors.hxx"
 #include "text/paragraph/paragraph-layout.hxx"
-#include "text/paragraph/paragraph-query.hxx"
+#include "text/paragraph/paragraph-types.hxx"
 
 #include <array>
 #include <catch2/catch_test_macros.hpp>

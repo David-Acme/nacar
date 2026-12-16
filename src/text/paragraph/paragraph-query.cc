@@ -1,11 +1,15 @@
 #include "text/paragraph/paragraph-query.hxx"
 
 #include "text/paragraph/paragraph-errors.hxx"
+#include "text/paragraph/paragraph-layout.hxx"
+#include "text/paragraph/paragraph-types.hxx"
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
+#include <nacar/base/error/result.hxx>
 #include <span>
 #include <vector>
 
@@ -27,10 +31,8 @@ std::size_t cellStartingAt(std::span<const GraphemeCell> cells,
                            std::uint32_t offset)
 {
   const auto found =
-      std::lower_bound(cells.begin(), cells.end(), offset,
-                       [](const GraphemeCell& cell, std::uint32_t value) {
-                         return cell.textBegin < value;
-                       });
+      std::ranges::lower_bound(cells, offset, std::ranges::less{},
+                               &GraphemeCell::textBegin);
   if (found == cells.end() || found->textBegin != offset) {
     return cells.size();
   }
@@ -124,16 +126,15 @@ Result<std::vector<LayoutRect>> selectionRects(const ParagraphLayout& layout,
       selected.push_back(cell);
     }
   }
-  std::sort(selected.begin(), selected.end(),
-            [](const GraphemeCell& a, const GraphemeCell& b) {
-              if (a.line != b.line) {
-                return a.line < b.line;
-              }
-              if (a.left != b.left) {
-                return a.left < b.left;
-              }
-              return a.textBegin < b.textBegin;
-            });
+  std::ranges::sort(selected, [](const GraphemeCell& a, const GraphemeCell& b) {
+    if (a.line != b.line) {
+      return a.line < b.line;
+    }
+    if (a.left != b.left) {
+      return a.left < b.left;
+    }
+    return a.textBegin < b.textBegin;
+  });
 
   const auto lineHeight = layout.lineHeight();
   auto currentLine = std::uint32_t{0};
