@@ -403,3 +403,15 @@ TEST_CASE("the text error catalog pins the grapheme codes")
   CHECK(nacar::text_errors::OFFSET_OUT_OF_RANGE.code ==
         "text.offset-out-of-range");
 }
+
+TEST_CASE(
+    "grapheme iterator postfix increment returns the cluster before advancing")
+{
+  const auto range = nacar::graphemes("ab");
+  REQUIRE(range.has_value());
+  auto iterator = range->begin();
+  const auto previous = iterator++;
+
+  CHECK(*previous == "a");
+  CHECK(*iterator == "b");
+}
