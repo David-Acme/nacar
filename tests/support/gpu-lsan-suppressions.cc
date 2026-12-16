@@ -1,6 +1,7 @@
+#include "gpu-lsan-suppressions.hxx"
+
 namespace nacar::test
 {
-const char* defaultLeakSuppressions() asm("__lsan_default_suppressions");
 const char* defaultLeakSuppressions()
 {
   return "leak:VULKAN_INTERNAL_CreateInstance\n"
