@@ -88,14 +88,14 @@ Result<void> Scene::refreshNode(std::uint32_t index)
     ownerShown = owner->shown;
     inheritedClip = childClipOf(*owner);
   }
-  const auto previous = paintedArea(node->shown, node->bounds, node->clip);
+  const auto previous = paintedArea(node->presentation());
   node->bounds = Frame{.x = origin.x + layout->frame.x,
                        .y = origin.y + layout->frame.y,
                        .width = layout->frame.width,
                        .height = layout->frame.height};
   node->clip = inheritedClip;
   node->shown = ownerShown && node->visible;
-  const auto painted = paintedArea(node->shown, node->bounds, node->clip);
+  const auto painted = paintedArea(node->presentation());
   if (node->paintDirty || !sameFrame(previous, painted)) {
     addDamage(damage_, previous);
     addDamage(damage_, painted);
@@ -124,12 +124,14 @@ void Scene::refreshPaintDirty()
       }
     }
     shown = shown && top == rootIndex();
-    const auto previous = paintedArea(node->shown, node->bounds, node->clip);
+    const auto previous = paintedArea(node->presentation());
     node->paintDirty = false;
     node->shown = shown;
     node->clip = clip;
     addDamage(damage_, previous);
-    addDamage(damage_, paintedArea(shown, node->bounds, clip));
+    addDamage(damage_, paintedArea(Presentation{.shown = shown,
+                                                .bounds = node->bounds,
+                                                .clip = clip}));
   }
 }
 }

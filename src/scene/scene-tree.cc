@@ -108,8 +108,7 @@ Result<void> Scene::removeSubtree(NodeHandle handle)
   collectSubtree(*index, order);
   for (const auto node : order) {
     const auto* removed = nodeAt(node);
-    addDamage(pending_,
-              paintedArea(removed->shown, removed->bounds, removed->clip));
+    addDamage(pending_, paintedArea(removed->presentation()));
   }
   const auto parent = nodeAt(*index)->parent;
   const auto layout = nodeAt(*index)->layout;
@@ -157,7 +156,7 @@ Result<void> Scene::attach(const Attachment& attachment)
     linkLast(attachment.parent, attachment.child);
   }
   else {
-    linkBefore(attachment.parent, attachment.before, attachment.child);
+    linkBefore(attachment);
   }
   markLayoutSubtree(attachment.child);
   markLayout(attachment.parent);
@@ -180,8 +179,7 @@ Result<void> Scene::moveSubtree(std::uint32_t child, std::uint32_t parent)
   if (!isAttached(parent)) {
     for (const auto node : order) {
       auto* moved = nodeAt(node);
-      addDamage(pending_,
-                paintedArea(moved->shown, moved->bounds, moved->clip));
+      addDamage(pending_, paintedArea(moved->presentation()));
       moved->shown = false;
     }
   }
@@ -311,22 +309,21 @@ void Scene::linkLast(std::uint32_t parent, std::uint32_t child)
   owner->childCount += 1;
 }
 
-void Scene::linkBefore(std::uint32_t parent, std::uint32_t sibling,
-                       std::uint32_t child)
+void Scene::linkBefore(const Attachment& attachment)
 {
-  auto* owner = nodeAt(parent);
-  auto* after = nodeAt(sibling);
-  auto* added = nodeAt(child);
-  added->parent = parent;
-  added->next = sibling;
+  auto* owner = nodeAt(attachment.parent);
+  auto* after = nodeAt(attachment.before);
+  auto* added = nodeAt(attachment.child);
+  added->parent = attachment.parent;
+  added->next = attachment.before;
   added->previous = after->previous;
   if (after->previous != memory::NULL_INDEX) {
-    nodeAt(after->previous)->next = child;
+    nodeAt(after->previous)->next = attachment.child;
   }
   else {
-    owner->firstChild = child;
+    owner->firstChild = attachment.child;
   }
-  after->previous = child;
+  after->previous = attachment.child;
   owner->childCount += 1;
 }
 

@@ -63,10 +63,17 @@ inline Frame clipped(const Frame& bounds, const std::optional<Frame>& clip)
   return isEmpty(bounds) ? EMPTY_FRAME : bounds;
 }
 
-inline Frame paintedArea(bool shown, const Frame& bounds,
-                         const std::optional<Frame>& clip)
+struct Presentation
 {
-  return shown ? clipped(bounds, clip) : EMPTY_FRAME;
+  bool shown = false;
+  Frame bounds{};
+  std::optional<Frame> clip{};
+};
+
+inline Frame paintedArea(const Presentation& presentation)
+{
+  return presentation.shown ? clipped(presentation.bounds, presentation.clip)
+                            : EMPTY_FRAME;
 }
 
 inline bool contains(const Frame& frame, Point point)

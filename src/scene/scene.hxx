@@ -174,6 +174,11 @@ private:
     bool paintDirty = false;
     bool layoutDirty = false;
     bool shown = false;
+
+    Presentation presentation() const
+    {
+      return Presentation{.shown = shown, .bounds = bounds, .clip = clip};
+    }
   };
 
   static_assert(sizeof(Node) + memory::SlotMap<Node>::overheadPerSlot() <=
@@ -212,8 +217,7 @@ private:
   bool isAncestorOrSelf(std::uint32_t ancestor, std::uint32_t index) const;
   std::uint32_t positionOf(std::uint32_t parent, std::uint32_t sibling) const;
   void linkLast(std::uint32_t parent, std::uint32_t child);
-  void linkBefore(std::uint32_t parent, std::uint32_t sibling,
-                  std::uint32_t child);
+  void linkBefore(const Attachment& attachment);
   void unlink(std::uint32_t index);
   Result<void> attach(const Attachment& attachment);
   Result<void> moveSubtree(std::uint32_t child, std::uint32_t parent);
