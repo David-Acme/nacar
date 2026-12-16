@@ -97,6 +97,51 @@ const std::vector<std::byte>& cachedFontFile(FontBytesByPath& cache,
   return cache.emplace(path, readFontFile(path)).first->second;
 }
 
+std::string tagAt(std::span<const std::byte> bytes, std::size_t offset)
+{
+  auto tag = std::string{};
+  for (auto index = offset; index < offset + 4 && index < bytes.size();
+       ++index) {
+    tag.push_back(static_cast<char>(bytes[index]));
+  }
+  return tag;
+}
+
+std::uint32_t bigEndianAt(std::span<const std::byte> bytes, std::size_t offset)
+{
+  auto value = std::uint32_t{0};
+  for (auto index = offset; index < offset + 4 && index < bytes.size();
+       ++index) {
+    value = (value << 8U) | std::to_integer<std::uint32_t>(bytes[index]);
+  }
+  return value;
+}
+
+std::string describeLoad(const std::string& path,
+                         std::span<const std::byte> bytes,
+                         const Result<FontFace>& face)
+{
+  constexpr auto TABLE_COUNT_OFFSET = std::size_t{4};
+  constexpr auto TABLE_DIRECTORY_OFFSET = std::size_t{12};
+  constexpr auto TABLE_RECORD_BYTES = std::size_t{16};
+  auto text = path + " bytes " + std::to_string(bytes.size()) + " magic " +
+              tagAt(bytes, 0);
+  auto font = std::size_t{0};
+  if (tagAt(bytes, 0) == "ttcf") {
+    font = bigEndianAt(bytes, TABLE_DIRECTORY_OFFSET);
+  }
+  const auto tables = bigEndianAt(bytes, font + TABLE_COUNT_OFFSET) >> 16U;
+  text += " tables";
+  for (auto table = std::size_t{0}; table < tables; ++table) {
+    text += " " + tagAt(bytes, font + TABLE_DIRECTORY_OFFSET +
+                                   table * TABLE_RECORD_BYTES);
+  }
+  if (!face && face.error().definition != nullptr) {
+    text += " error " + std::string{face.error().definition->code};
+  }
+  return text;
+}
+
 std::string familyNameOf(const FontFace& face)
 {
   const auto* name = face.freeTypeFace()->family_name;
@@ -122,7 +167,9 @@ TEST_CASE("the system UI font is a file that the font loader accepts")
 
   REQUIRE(std::filesystem::exists(file.path));
   const auto bytes = readFontFile(file.path);
-  CHECK(FontFace::load(bytes, file.faceIndex).has_value());
+  const auto face = FontFace::load(bytes, file.faceIndex);
+  INFO(describeLoad(file.path, bytes, face));
+  CHECK(face.has_value());
 }
 
 TEST_CASE(
@@ -136,6 +183,7 @@ TEST_CASE(
   }
   const auto systemBytes = readFontFile(systemFile.path);
   const auto systemFace = FontFace::load(systemBytes, systemFile.faceIndex);
+  INFO(describeLoad(systemFile.path, systemBytes, systemFace));
   REQUIRE(systemFace.has_value());
   const auto family = familyNameOf(*systemFace);
   REQUIRE(!family.empty());
@@ -201,14 +249,19 @@ TEST_CASE("a fallback font covers Hebrew, Arabic, CJK and emoji code points")
     REQUIRE(result.has_value());
 
     auto covered = false;
+    auto failedLoads = std::string{};
     for (const auto& candidate : candidates) {
       const auto bytes = readFontFile(candidate.path);
       const auto face = FontFace::load(bytes, candidate.faceIndex);
+      if (!face.has_value()) {
+        failedLoads += describeLoad(candidate.path, bytes, face) + "; ";
+      }
       if (face.has_value() && covers(*face, script.codePoint)) {
         covered = true;
         break;
       }
     }
+    INFO("failed loads: " << failedLoads);
     CHECK(covered);
   }
 }
@@ -238,6 +291,7 @@ TEST_CASE(
   auto files = FontBytesByPath{};
   const auto& bytes = cachedFontFile(files, collection->path);
   const auto first = FontFace::load(bytes, 0);
+  INFO(describeLoad(collection->path, bytes, first));
   REQUIRE(first.has_value());
   const auto faces =
       static_cast<std::uint32_t>(first->freeTypeFace()->num_faces);

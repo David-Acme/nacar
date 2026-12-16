@@ -20,7 +20,7 @@ execute_process(
   COMMAND "${BINDGEN}" "${ROOT}/include/nacar/nacar.h"
     --allowlist-function "nacar_.*" --allowlist-type "nacar_.*"
     --no-layout-tests --use-core --rust-edition 2024 --rust-target 1.85
-    --disable-header-comment --output "${NACAR_GENERATED}"
+    --disable-header-comment --formatter prettyplease --output "${NACAR_GENERATED}"
   RESULT_VARIABLE NACAR_GENERATE_RESULT
   ERROR_VARIABLE NACAR_GENERATE_ERROR)
 if(NOT NACAR_GENERATE_RESULT EQUAL 0)
