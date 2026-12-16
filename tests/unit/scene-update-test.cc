@@ -1,3 +1,4 @@
+#include "scene/damage.hxx"
 #include "scene/geometry.hxx"
 #include "scene/scene-errors.hxx"
 #include "scene/scene.hxx"
@@ -406,4 +407,67 @@ TEST_CASE("moving a shown subtree under a detached node damages where it was",
   CHECK(covers(damage, nacar::scene::Point{.x = 5.0F, .y = 5.0F}));
   CHECK(hitAt(scene, nacar::scene::Point{.x = 5.0F, .y = 5.0F}) ==
         scene.root());
+}
+
+namespace
+{
+Style scatteredAt(std::size_t index, float shift)
+{
+  auto style = sizedStyle(4.0F, 4.0F);
+  style.positionType = PositionType::absolute;
+  style.inset.left =
+      Length{.unit = LengthUnit::points,
+             .value = shift + 20.0F * static_cast<float>(index % 8U)};
+  style.inset.top = Length{.unit = LengthUnit::points,
+                           .value = 20.0F * static_cast<float>(index / 8U)};
+  return style;
+}
+
+std::vector<NodeHandle> makeScattered(Scene& scene, std::size_t count)
+{
+  auto nodes = std::vector<NodeHandle>{};
+  for (auto index = std::size_t{0}; index < count; ++index) {
+    const auto node = makeNode(scene, NodeKind::rect);
+    REQUIRE(scene.setStyle(node, scatteredAt(index, 0.0F)).has_value());
+    REQUIRE(scene.appendChild(scene.root(), node).has_value());
+    nodes.push_back(node);
+  }
+  update(scene);
+  return nodes;
+}
+
+void shiftFirst(Scene& scene, const std::vector<NodeHandle>& nodes,
+                std::size_t count)
+{
+  for (auto index = std::size_t{0}; index < count; ++index) {
+    REQUIRE(
+        scene.setStyle(nodes[index], scatteredAt(index, 10.0F)).has_value());
+  }
+}
+}
+
+TEST_CASE("four moved nodes fill the damage list to exactly the cap",
+          "[scene][damage]")
+{
+  auto scene = makeScene();
+  const auto nodes = makeScattered(scene, 40U);
+  shiftFirst(scene, nodes, 4U);
+  const auto damage = update(scene);
+  CHECK(damage.size() == nacar::scene::MAX_DAMAGE_RECTS);
+  CHECK(covers(damage, nacar::scene::Point{.x = 2.0F, .y = 2.0F}));
+  CHECK(covers(damage, nacar::scene::Point{.x = 12.0F, .y = 2.0F}));
+}
+
+TEST_CASE("a worst-case update of many scattered nodes keeps the cap",
+          "[scene][damage]")
+{
+  auto scene = makeScene();
+  const auto nodes = makeScattered(scene, 40U);
+  shiftFirst(scene, nodes, nodes.size());
+  const auto damage = update(scene);
+  CHECK(damage.size() <= nacar::scene::MAX_DAMAGE_RECTS);
+  CHECK(damage.size() >= 1U);
+  CHECK(covers(damage, nacar::scene::Point{.x = 2.0F, .y = 2.0F}));
+  CHECK(covers(damage, nacar::scene::Point{.x = 12.0F, .y = 2.0F}));
+  CHECK(covers(damage, nacar::scene::Point{.x = 152.0F, .y = 82.0F}));
 }

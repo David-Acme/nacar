@@ -2,6 +2,7 @@
 
 #include "base/memory/slot-map.hxx"
 #include "scene/component-table.hxx"
+#include "scene/damage.hxx"
 #include "scene/scene-errors.hxx"
 
 #include <cmath>
@@ -59,6 +60,8 @@ Scene::Footprint Scene::footprint()
 Result<Scene> Scene::create()
 {
   auto scene = Scene{};
+  scene.pending_.reserve(DAMAGE_LIST_CAPACITY);
+  scene.damage_.reserve(DAMAGE_LIST_CAPACITY);
   scene.layout_ = std::make_unique<LayoutTree>();
   auto root = scene.addNode(Node{.kind = NodeKind::group});
   if (!root) {
