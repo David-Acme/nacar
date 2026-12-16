@@ -147,9 +147,13 @@ vectors. `shapeRunInto` (see [shaping](shaping.md)) keeps its HarfBuzz buffer in
 
 A call to `layoutParagraph` that returns an error leaves the layout empty: every span
 is empty, `textSize()` and the metrics are zero, and the vectors keep their capacity.
-After a failure, the pool may miss once on the next successful layout: the alloc test
-records one system allocation there, after a `text.paragraph.too-wide` failure. The layout
-after that allocates nothing, and the test measures only that later layout.
+After a `text.paragraph.too-wide` failure, the layout keeps the SheenBidi objects of the
+failed analysis until the next call releases them (`paragraph-bidi.cc:34` and `:38`). The
+failure itself takes four blocks from the system for its 8000-character input (8 KB, 8 KB,
+64 KB and 128 B in the sample run). Those blocks are cached once released, so they are
+reused and not leaked. The alloc test warms the layout before the failure and then requires
+that the next relayout allocates nothing. Without that warm-up, the next relayout misses once
+(see "Pool limit, misses and cached memory" below).
 
 Heap use, by source:
 
@@ -162,7 +166,8 @@ Heap use, by source:
 - SheenBidi: no `malloc` call after warm-up. Every SheenBidi allocation goes through the
   allocator in "SheenBidi allocator" below. After one warm-up relayout, the alloc test
   records zero system allocations (`detail::poolStats()`) and zero `operator new` calls
-  for each scenario above.
+  for each scenario above. The claim has a size limit: see "Pool limit, misses and cached
+  memory" below.
 - HarfBuzz: `shapeRunInto` (see [shaping](shaping.md)) reuses its buffer, and the shape
   plan is cached on the face after its first use. See "Measurements" for the `malloc`
   count that covers HarfBuzz as well.
@@ -200,6 +205,38 @@ replaces it afterwards.
   blocks come from the pool, so they are reused like the others. An arena would need its
   own lifetime rule that matches SheenBidi's resets, and it would not reduce the number of
   system allocations after warm-up, so it is not built.
+
+### Pool limit, misses and cached memory
+
+- A pool miss happens when a layout needs more blocks of one class at once than the thread
+  has cached. The pool never allocates ahead, so the first layout that reaches a new peak
+  allocates once, and later layouts of the same shape allocate nothing. Sample: a layout at
+  240 px after a 480 px layout. The cache then holds two 256-byte blocks, the `SBAlgorithm`
+  and the `SBParagraph` of the 480 px analysis, which `BidiParagraph` released when the 240 px
+  analysis started (`paragraph-bidi.cc:34` and `:38`). The 240 px layout needs a third block
+  of that class for the `SBLine` that `visualRuns` creates in `SBParagraphCreateLine`
+  (`paragraph-bidi.cc:111`, called from `placeParagraph` at `paragraph-place.cc:94`), and
+  that block is released at `paragraph-bidi.cc:125`. The same miss happens with no failure
+  at all, and the failure path holds no block of that class.
+- Blocks above 64 KiB (`LARGEST_CLASS` in `paragraph-allocator.cc`) are never pooled. For
+  the sample font at 16 px and 240 px width, a paragraph of ASCII characters relayouts with
+  zero system allocations up to 10,918 characters, and with one system allocation per
+  relayout for every length from 10,919 to 14,000 characters. The block that crosses the
+  limit is the per-character array that SheenBidi allocates while it resolves the paragraph
+  (`ResolveParagraph`, `API/SBParagraph.c:581`). Its request is 28 + 6 × N bytes for N
+  characters, which is 65,536 bytes at 10,918 and 65,542 bytes at 10,919. The test "relayout
+  makes no system allocation up to the pool limit and one above it" finds the boundary by
+  bisection. The number depends on SheenBidi's struct sizes, so it can differ on other
+  platforms. The figures here were measured on x86_64 Linux.
+- `detail::cacheStats()` reports the blocks and capacity bytes that the calling thread
+  caches. Over the nine S2 corpus paragraphs at 240 and 480 px, and three cyclic
+  paragraphs of 5, 200 and 10,918 characters, the cache peaked at 14 blocks and 75,360
+  bytes. After every layout and the face are destroyed, it holds 16 blocks and 108,128
+  bytes, and the outstanding pool blocks equal those 16 (the test "destroying every layout
+  and face leaves only the blocks cached on this thread outstanding"). A block adds a
+  16-byte header. The design bound is 12 classes of 256 KiB, which is 3 MiB. The measured
+  figure is about 3.5 % of that bound and under 1 % of the 15 MB RSS budget, so the bound
+  stays as it is.
 
 ### Symbols and linking
 
@@ -297,6 +334,9 @@ file, which the S2 prototype needed (33 MB, see the S2 report, section 8.12).
 - The SheenBidi allocator is installed by the first paragraph call. If the host set
   another SheenBidi default before that, nacar keeps it, and the relayout allocation
   guarantee does not apply in that process (see "SheenBidi allocator").
+- The relayout allocation guarantee covers the sample font's paragraphs up to 10,918
+  ASCII characters at 240 px. Longer paragraphs make one system allocation per relayout
+  (see "Pool limit, misses and cached memory").
 
 ## Tests
 
@@ -310,7 +350,10 @@ file, which the S2 prototype needed (33 MB, see the S2 report, section 8.12).
   240 px and 480 px (contiguous lines, glyph ranges, cell order, carets), and golden
   line starts for the four paragraphs the test font covers (01, 02, 03 and 09).
 - `tests/alloc/text-paragraph-alloc-test.cc`: the relayout allocation proof, for
-  `operator new` and for the pool's system allocations, and a cold-thread control.
+  `operator new` and for the pool's system allocations, and a cold-thread control. The
+  failure case warms the layout before the failure and then requires a relayout with no
+  system allocation. The pool limit is found by bisection and checked on both sides, and
+  the leak identity is checked after every layout and the face are destroyed.
 - `tests/unit/text-paragraph-allocator-test.cc`: block capacity, reuse after free,
   reallocation keeps the bytes it held, the per-class cache bound, release when a thread
   exits, large blocks, and installation.
