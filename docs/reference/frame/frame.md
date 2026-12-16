@@ -41,8 +41,9 @@ with the FMA setting of the compiler.
 
 ## Tests
 
-- `frame-display-list-test.cc`: paint order, culling, viewport clip, opacity inheritance, opacity 0 and invisible
-  subtrees, skipped kinds, counter reset.
+- `frame-display-list-test.cc`: paint order, culling, viewport clip, nested clips, opacity inheritance, opacity 0 and
+  invisible subtrees, skipped kinds, counter reset.
+- `tests/alloc/frame-alloc-test.cc`: steady-state frames allocate nothing, with a volatile-sink control.
 - `frame-repaint-test.cc`: empty input, outward rounding, clamping and dropping, NaN, exactly `MAX_REPAINT_RECTS`
   kept, one more collapses to a union, capacity kept.
 - `frame-paint-test.cc`: region cleared before paint, bytes outside it unchanged, whole region equal to `paintFull`,
@@ -52,14 +53,41 @@ with the FMA setting of the compiler.
 - `frame-property-test.cc`: 1000 seeded cases of random scenes with random mutations, checking partial equal to full
   after every step. `NACAR_PROPERTY_SEED` and `NACAR_PROPERTY_CASES` replay a run.
 
+## Measured
+
+Allocation: after a warm-up, 300 colour frames on a 2000-node scene allocate nothing (`nacar-test-frame-alloc`). A
+volatile-sink control case in the same binary shows that the counter sees an allocation.
+
+Benchmark (`nacar-bench-frame`, clang release, 10,000 absolutely placed nodes on a 1920 x 1080 viewport, 101 frames per
+measure). The machine was shared at a load average of 48 to 50, and the medians of three runs agree within a few
+percent.
+
+| Measure | Median |
+| --- | --- |
+| Full frame: update, build and full paint | 39.5 ms (paint 36.8 ms, build 2.2 ms) |
+| One-node colour change: update, build and partial paint | 3.9 ms (build 2.3 ms, paint 1.6 ms) |
+| Display list bytes, full frame and one-node change | 1,240,000 bytes |
+
+The medians are not additive. The UI-thread budget is 1 ms at p95, so neither measure meets it. The figures are
+information only and are not a gate.
+
+Coverage (`coverage` preset, frame tests only): lines 97.60% (244 of 250; 6 missed), branches 90.41% (66 of 73; 7
+missed), functions 100%. The missed lines and branches are:
+
+- `display-list-builder.cc` lines 81-82 and 110-111 return an error from `Scene::info`. The builder only walks handles
+  that the scene produced, so these are defensive and not reachable through the public API.
+- `frame-paint.cc` lines 31-32 return early for a region wholly outside the target. `paintRegions` is public, so this
+  is reachable, and no test passes such a region yet.
+- `repaint-rects.cc` `isFinite`: the conjunction is never decided by `y`, `width` or `height` alone. The NaN test
+  decides it at `x`, so the other short-circuit branches are not taken.
+
 ## Not built yet
 
 - Text and image painting. Both are skipped and counted.
 - Gradients. A fill is a solid colour.
 - Partial repaint across a surface size change. A changed viewport needs a full repaint, because the partial path
   assumes a fixed-size surface.
-- The steady-state allocation test and the release benchmark (`nacar-bench-frame`).
-- The coverage figure for `src/frame/`.
+- A frame budget. The full frame and the one-node change both exceed the 1 ms UI-thread budget (see Measured).
 
 ## Not decided
 
