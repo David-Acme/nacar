@@ -5,7 +5,9 @@
 #include "text/paragraph/paragraph-layout.hxx"
 #include "text/paragraph/paragraph-types.hxx"
 
+#include <algorithm>
 #include <array>
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <span>
@@ -93,6 +95,32 @@ RelayoutCost relayoutAfterWarmUp(nacar::text::FontFace& face,
   static_cast<void>(relayoutCost(face, text, widths, layout));
   return relayoutCost(face, text, widths, layout);
 }
+
+std::string cyclicText(std::size_t length)
+{
+  auto text = std::string{};
+  text.reserve(length);
+  while (text.size() < length) {
+    text +=
+        PARAGRAPH.substr(0, std::min(PARAGRAPH.size(), length - text.size()));
+  }
+  return text;
+}
+
+bool relayoutAllocatesAt(nacar::text::FontFace& face, std::size_t length,
+                         nacar::text::ParagraphLayout& layout)
+{
+  const auto text = cyclicText(length);
+  REQUIRE(layoutText(face, text, NARROW_PX, layout));
+  const auto pool = nacar::text::detail::poolStats().systemAllocations;
+  const auto heap = nacar::test::allocationCount();
+  const auto ok = layoutText(face, text, NARROW_PX, layout);
+  const auto allocated =
+      nacar::text::detail::poolStats().systemAllocations != pool ||
+      nacar::test::allocationCount() != heap;
+  REQUIRE(ok);
+  return allocated;
+}
 }
 
 TEST_CASE("the first layout of a fresh paragraph allocates, as a control")
@@ -146,9 +174,11 @@ TEST_CASE("relayout after a failed layout allocates no system memory")
   const auto before = nacar::test::allocationCount();
   const auto pooled = nacar::text::detail::poolStats().systemAllocations;
   const auto ok = layoutAt(face.value(), NARROW_PX, layout);
+  const auto heapAfter = nacar::test::allocationCount();
+  const auto pooledAfter = nacar::text::detail::poolStats().systemAllocations;
   CHECK(ok);
-  CHECK(nacar::test::allocationCount() == before);
-  CHECK(nacar::text::detail::poolStats().systemAllocations == pooled);
+  CHECK(heapAfter == before);
+  CHECK(pooledAfter == pooled);
 }
 
 TEST_CASE(
@@ -252,4 +282,55 @@ TEST_CASE("a cold thread's first layout makes system allocations, as a control")
   }).join();
   CHECK(ok);
   CHECK(allocated > 0);
+}
+
+TEST_CASE("relayout makes no system allocation up to the pool limit and one "
+          "above it")
+{
+  auto face = nacar::text::FontFace::load(fontBytes(), 0);
+  REQUIRE(face.has_value());
+  auto layout = nacar::text::ParagraphLayout{};
+  auto below = std::size_t{1};
+  auto above = std::size_t{20000};
+  REQUIRE_FALSE(relayoutAllocatesAt(face.value(), below, layout));
+  REQUIRE(relayoutAllocatesAt(face.value(), above, layout));
+  while (above - below > 1) {
+    const auto middle = below + (above - below) / 2;
+    if (relayoutAllocatesAt(face.value(), middle, layout)) {
+      above = middle;
+    }
+    else {
+      below = middle;
+    }
+  }
+  CAPTURE(below, above);
+  CHECK_FALSE(relayoutAllocatesAt(face.value(), below, layout));
+  CHECK(relayoutAllocatesAt(face.value(), above, layout));
+}
+
+TEST_CASE("destroying every layout and face leaves only the blocks cached on "
+          "this thread outstanding")
+{
+  {
+    auto face = nacar::text::FontFace::load(fontBytes(), 0);
+    REQUIRE(face.has_value());
+    auto wide = nacar::text::ParagraphLayout{};
+    auto narrow = nacar::text::ParagraphLayout{};
+    REQUIRE(layoutAt(face.value(), WIDE_PX, wide));
+    REQUIRE(layoutAt(face.value(), NARROW_PX, narrow));
+    REQUIRE(layoutText(face.value(), MIXED_BIDI, NARROW_PX, narrow));
+    const auto text = std::string(8000, 'W');
+    const auto failing = nacar::text::ParagraphParams{
+        .face = face.value(),
+        .sizePx = 4096.0,
+        .text = text,
+        .widthPx = 0.0,
+        .direction = nacar::text::ParagraphDirection::automatic,
+        .alignment = nacar::text::ParagraphAlignment::start};
+    REQUIRE_FALSE(nacar::text::layoutParagraph(failing, wide).has_value());
+  }
+  const auto pool = nacar::text::detail::poolStats();
+  const auto cached = nacar::text::detail::cacheStats();
+  CHECK(pool.systemAllocations - pool.systemDeallocations == cached.blocks);
+  CHECK(cached.blocks > 0);
 }
