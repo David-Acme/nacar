@@ -228,6 +228,9 @@ Result<void> Scene::moveSubtree(std::uint32_t child, std::uint32_t parent)
   }
   markLayoutSubtree(child);
   markLayout(parent);
+  if (isAttached(parent)) {
+    markPaintSubtree(child);
+  }
   return {};
 }
 

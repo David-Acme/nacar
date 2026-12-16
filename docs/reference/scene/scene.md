@@ -155,7 +155,7 @@ walk, not only Yoga; the split is not measured.
 
 - Handles carry no scene identity. A handle from another scene with the same index and generation is accepted.
 - Reparent always appends; there is no reparent-before.
-- Opacity is per node. It does not cascade to children.
+- Opacity is stored per node. The frame module multiplies it down the tree, so a change to it damages the whole subtree. The cost is O(subtree size) marking per call. A fade of a large container marks every descendant each frame, and its damage rects collapse to the bounding box once they reach the cap of 8.
 - Hit testing has no spatial index.
 - Damage is not clipped to the viewport.
 - The zero-allocation layout pass: Yoga's flex-line item list blocks it. See [layout.md](../layout.md), Not decided.
