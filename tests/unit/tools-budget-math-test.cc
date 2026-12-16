@@ -1,6 +1,7 @@
 #include "gates/budget-math.hxx"
 #include "gates/gate-errors.hxx"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
@@ -9,7 +10,9 @@
 namespace
 {
 using nacar::gates::limitOf;
+using nacar::gates::mannWhitneyPValue;
 using nacar::gates::medianOf;
+using nacar::gates::parseCachegrindSummary;
 using nacar::gates::parseMetricLines;
 using nacar::gates::splitFields;
 using nacar::gates::withinLimit;
@@ -111,4 +114,87 @@ TEST_CASE("A metric line with a doubled separator is rejected")
 {
   CHECK_FALSE(parseMetricLines("colour-update-ns  1913 ns\n").has_value());
   CHECK_FALSE(parseMetricLines("colour-update-ns 1913 \n").has_value());
+}
+
+TEST_CASE("The summary line of a cachegrind output is the instruction count")
+{
+  const auto count = parseCachegrindSummary(
+      "desc: Command: fixture\ncmd: fixture\nevents: Ir\nsummary: 123456789\n");
+  REQUIRE(count.has_value());
+  CHECK(*count == 123456789U);
+}
+
+TEST_CASE("A cachegrind output without a summary line is rejected")
+{
+  const auto count = parseCachegrindSummary("events: Ir\n");
+  REQUIRE_FALSE(count.has_value());
+  CHECK(
+      nacar::is(count.error(), nacar::gate_errors::CACHEGRIND_SUMMARY_INVALID));
+}
+
+TEST_CASE("A summary with text after its number is rejected")
+{
+  CHECK_FALSE(parseCachegrindSummary("summary: 12x\n").has_value());
+}
+
+TEST_CASE("A summary without a number is rejected")
+{
+  CHECK_FALSE(parseCachegrindSummary("summary:\n").has_value());
+  CHECK_FALSE(parseCachegrindSummary("summary: \n").has_value());
+}
+
+TEST_CASE("A summary too large for 64 bits is rejected")
+{
+  CHECK_FALSE(
+      parseCachegrindSummary("summary: 99999999999999999999999\n").has_value());
+}
+
+TEST_CASE("Two samples that do not overlap have a small two-sided p-value")
+{
+  const auto p = mannWhitneyPValue({1, 2, 3, 4, 5, 6, 7, 8},
+                                   {9, 10, 11, 12, 13, 14, 15, 16});
+  REQUIRE(p.has_value());
+  CHECK(*p == Catch::Approx(0.0009391057).margin(1e-8).epsilon(0));
+}
+
+TEST_CASE("Samples with the same values have a p-value of one")
+{
+  const auto same =
+      mannWhitneyPValue({1, 2, 3, 4, 5, 6, 7, 8}, {1, 2, 3, 4, 5, 6, 7, 8});
+  REQUIRE(same.has_value());
+  CHECK(*same == Catch::Approx(1.0).margin(1e-12).epsilon(0));
+  const auto flat =
+      mannWhitneyPValue({5, 5, 5, 5, 5, 5, 5, 5}, {5, 5, 5, 5, 5, 5, 5, 5});
+  REQUIRE(flat.has_value());
+  CHECK(*flat == Catch::Approx(1.0).margin(1e-12).epsilon(0));
+}
+
+TEST_CASE("Tied values share their average rank in the Mann-Whitney test")
+{
+  const auto p =
+      mannWhitneyPValue({1, 2, 2, 3, 3, 3, 4, 5}, {2, 3, 3, 4, 4, 5, 5, 6});
+  REQUIRE(p.has_value());
+  CHECK(*p == Catch::Approx(0.1187713132).margin(1e-8).epsilon(0));
+}
+
+TEST_CASE(
+    "The Mann-Whitney p-value does not depend on the order of the samples")
+{
+  const auto first =
+      mannWhitneyPValue({1, 2, 2, 3, 3, 3, 4, 5}, {2, 3, 3, 4, 4, 5, 5, 6});
+  const auto second =
+      mannWhitneyPValue({2, 3, 3, 4, 4, 5, 5, 6}, {1, 2, 2, 3, 3, 3, 4, 5});
+  REQUIRE(first.has_value());
+  REQUIRE(second.has_value());
+  CHECK(*first == Catch::Approx(*second).margin(1e-12).epsilon(0));
+}
+
+TEST_CASE(
+    "A Mann-Whitney test with fewer than eight runs on a side is rejected")
+{
+  const auto p =
+      mannWhitneyPValue({1, 2, 3, 4, 5, 6, 7}, {1, 2, 3, 4, 5, 6, 7, 8});
+  REQUIRE_FALSE(p.has_value());
+  CHECK(nacar::is(p.error(), nacar::gate_errors::TOO_FEW_RUNS));
+  CHECK_FALSE(mannWhitneyPValue({1, 2, 3, 4, 5, 6, 7, 8}, {}).has_value());
 }

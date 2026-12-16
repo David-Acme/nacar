@@ -13,6 +13,8 @@ enum class BudgetKind : std::uint8_t
 {
   size,
   metric,
+  instructions,
+  wallClock,
 };
 
 struct Budget
@@ -26,6 +28,7 @@ struct Budget
   std::string unit;
   double budget = 0.0;
   double marginPercent = 0.0;
+  double alpha = 0.0;
   std::vector<std::string> platforms;
 };
 
