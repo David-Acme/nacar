@@ -1,6 +1,7 @@
 #include "compiler/check/check-errors.hxx"
 #include "compiler/check/check.hxx"
 #include "compiler/check/checker.hxx"
+#include "compiler/check/color-literal.hxx"
 #include "compiler/check/green-walk.hxx"
 #include "compiler/check/number-literal.hxx"
 #include "compiler/check/type-rules.hxx"
@@ -317,6 +318,20 @@ Type Checker::typeOfLiteral(const Cursor& literal)
       return Type{.kind = TypeKind::boolean};
     case syntax::TokenKind::string:
       return Type{.kind = TypeKind::string};
+    case syntax::TokenKind::colorLiteral: {
+      const auto color = classifyColor(tokenTextOf(token));
+      switch (color.cls) {
+        case ColorClass::valid:
+          return Type{.kind = TypeKind::color};
+        case ColorClass::notHex:
+          report(check_errors::COLOR_NOT_HEX, spanOf(token));
+          return Type{};
+        case ColorClass::digitCount:
+          report(check_errors::COLOR_DIGIT_COUNT, spanOf(token));
+          return Type{};
+      }
+      return Type{};
+    }
     case syntax::TokenKind::integer:
     case syntax::TokenKind::decimal:
     case syntax::TokenKind::numberWithUnit:

@@ -29,7 +29,8 @@ constexpr auto BUILTIN_TYPES =
          {"duration", TypeKind::duration},
          {"instant", TypeKind::instant},
          {"date", TypeKind::date},
-         {"money", TypeKind::money}});
+         {"money", TypeKind::money},
+         {"color", TypeKind::color}});
 }
 
 std::optional<Cursor> firstIdentifier(const Cursor& node)

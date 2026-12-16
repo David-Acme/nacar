@@ -1,1 +1,1 @@
-nacar_module(NAME compiler-check SOURCES check.cc checker-declarations.cc checker-expressions.cc checker-bindings.cc checker-graph.cc green-walk.cc number-literal.cc DEPENDS nacar::compiler-syntax nacar::base-error nacar::runtime-catalog)
+nacar_module(NAME compiler-check SOURCES check.cc checker-declarations.cc checker-expressions.cc checker-bindings.cc checker-graph.cc color-literal.cc green-walk.cc number-literal.cc DEPENDS nacar::compiler-syntax nacar::base-error nacar::runtime-catalog)

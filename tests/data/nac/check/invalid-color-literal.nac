@@ -1,0 +1,6 @@
+export component Paint {
+    property wrong: color = #GGG
+    property short: color = #12345
+    property empty: color = #
+    property right: color = #F5F5F7
+}

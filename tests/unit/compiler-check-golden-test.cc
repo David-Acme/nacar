@@ -54,6 +54,8 @@ std::string typeText(Type type)
       return "date";
     case TypeKind::money:
       return "money";
+    case TypeKind::color:
+      return "color";
     case TypeKind::zero:
       return "zero";
     case TypeKind::component:

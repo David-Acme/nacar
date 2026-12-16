@@ -666,6 +666,7 @@ private:
       case TokenKind::decimal:
       case TokenKind::numberWithUnit:
       case TokenKind::string:
+      case TokenKind::colorLiteral:
       case TokenKind::keywordTrue:
       case TokenKind::keywordFalse:
         builder_.startNode(NodeKind::literal);

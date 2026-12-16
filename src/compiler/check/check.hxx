@@ -41,6 +41,7 @@ enum class TypeKind : std::uint8_t
   instant,
   date,
   money,
+  color,
   zero,
   component,
   opaque
