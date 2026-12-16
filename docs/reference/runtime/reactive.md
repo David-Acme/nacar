@@ -23,12 +23,14 @@ A cell is either a source or a derived cell.
 - A derived cell is the result of a binding. It has a binding index that the evaluator
   understands, and it lists its inputs with edges.
 
-`GraphBuilder` collects cells and edges. `freeze()` validates them, computes levels and
-returns a `FrozenGraph` of flat arrays. A frozen graph never changes.
+`GraphBuilder` collects cells and edges. `freeze()` validates them, computes a level for
+each cell and returns a `FrozenGraph` of flat arrays. A frozen graph never changes.
 
 Level: a source has level 0. A derived cell has level 1 plus the largest level of its
-inputs, and a derived cell with no inputs has level 1. A derived cell is never level 0, so
-a cell's kind follows from its level.
+inputs, and a derived cell with no inputs has level 1. `freeze()` sorts the cells by level,
+then by cell id, and numbers them with a position: the position of a cell is its index in
+that order. Sources take the first `sourceCount()` positions. Every input has a smaller
+position than the cell that reads it, so the position order is a valid evaluation order.
 
 Build checks, each with its own error code in `nacar::runtime_errors`:
 
@@ -66,76 +68,87 @@ is evaluated until a source is written or a cell is read.
 
 ## Algorithm
 
-Each derived cell has two marks.
+The state is three bitsets over positions, one bit per cell, plus a few flags.
 
-- `stale`: the cell may need evaluation. It is set by a push from a written source.
-- `input-changed`: an input changed since the cell was last evaluated. It is set when a
-  source is written, or when an input is evaluated and reports a change.
+- `dirty`: the cell has an input that changed and has not been processed yet. A written
+  source sets its own bit. A processed cell sets the bit of each of its dependents.
+- `needed`: the cell is observed, or it feeds a needed cell. The set is closed upward: an
+  input of a needed cell is needed. `observe` extends it by walking up the not yet needed
+  inputs, so the walk costs at most one visit per cell over the life of the graph. Nothing
+  removes a cell from the set.
+- `observed`: the cell was passed to `observe`.
 
-A written source pushes `stale` to all its transitive dependents. The push is iterative,
-with a work stack sized to the cell count, and it stops at a cell that is already stale.
-The source's direct dependents also get `input-changed`.
+`settle(mask)` visits the set bits of `dirty & mask` from the lowest position upward. The
+word scan uses `std::countr_zero`, so the cost is O(cells / 64 + the number of set bits).
+For each dirty cell it clears the bit and calls `process`:
 
-Settling evaluates a set of roots. The roots are the observed cells at a commit, or the
-single cell of a read.
+1. A source reports itself as changed if it is observed and was written in this
+   transaction. A source does not evaluate anything.
+2. A derived cell calls `evaluate`. When `evaluate` returns `false`, nothing else happens.
+   This is the equality cut-off: its dependents are not marked, and they are not evaluated
+   unless another input changed. When it returns `true` and the cell is observed, the cell
+   is reported.
+3. In both cases, for a changed cell, each dependent gets its `dirty` bit set.
 
-1. Collect the needed cells: every stale root, and every stale input of a needed cell,
-   transitively. The walk is iterative.
-2. Sort the needed cells by level, then by cell id. The order is deterministic.
-3. For each needed cell in that order: when it has `input-changed` and `evaluate` returns
-   `true`, stamp it with the current transaction and mark its dependents `input-changed`.
-   Then clear its marks.
+Because every dependent has a larger position, and the scan goes upward, every input of a
+cell is settled before the cell is evaluated. No cell sees one input at its new value and
+another at its old value.
 
-Because the needed cells come in level order, every input of a cell is settled before the
-cell is evaluated. No cell sees one input at its new value and another at its old value.
-A cell whose inputs did not change is never evaluated, and its dependents are not marked,
-which is the equality cut-off.
+`commit()` settles `needed` only when something may be dirty, which is a write to a needed
+source or a dependent marked dirty while it was needed. A commit with nothing pending returns
+without touching a cell. A dirty cell that nothing needs keeps its bit and is not
+evaluated. It stays dirty until a read or a later commit needs it.
 
-Source: the push-dirty, pull-lazy and equality cut-off scheme follows the Reactively
-design (github.com/milomg/reactively, README): dirty notifications are pushed down the
-graph, elements run on demand when a leaf reads them, and dependents rerun only when the
-equality check fails. The level-ordered settle is this module's variant. It replaces
-Reactively's recursive demand with the ordering that ADR 0008 requires.
+The design is a push-dirty, pull-lazy scheme. The article "Super Charging Fine-Grained
+Reactive Performance" by Milo Mighdoll (https://milomg.dev/2022-12-01/reactivity) describes
+the same two ideas, with dirty and check marks pushed down the graph and reactive elements
+evaluated only when needed. Its equality example, for Preact, is the cut-off used here.
+The position-ordered settle replaces recursive demand with a static order, which is the
+ordering ADR 0008 requires. It is this module's own design.
 
 Invariants that the algorithm keeps:
 
-- A stale cell's dependents are stale. A push stops early only at a stale cell, so it
-  relies on this.
-- A clean cell's inputs are clean. Settling clears a cell only after its stale inputs.
-- Settling clears a cell's marks when it runs. Writes are refused after a derived read in
-  the same transaction, so a cell is evaluated at most once per transaction.
+- Every needed cell has all of its inputs needed.
+- After a commit, no cell is both dirty and needed.
+- A cell is evaluated at most once per transaction, because writes are refused after a
+  derived read in the same transaction (see below).
 
 ## Transactions and reads
 
 `begin()` opens a transaction, `commit()` closes it. Reads and writes need an open
 transaction. Writes outside one are refused with `runtime.no-transaction`.
 
-`write(source)` records that the source changed and pushes its dependents stale. It does
-not evaluate anything. Writing a derived cell is refused with `runtime.not-a-source`.
+`write(source)` is O(1). It sets the source's dirty bit and, when the source is needed,
+marks the graph so that the next commit settles. It does not walk the cone of dependents.
+Propagation happens in the position-ordered settle, and only through cells whose value
+changed. The alternative, an eager walk at write time, costs the size of the cone even when
+the equality cut-off would stop the propagation after one cell. The eager walk was not
+implemented or measured, so this choice is argued, not benchmarked.
 
-`read(cell)` brings a derived cell up to date and returns. It evaluates only the stale
-cells the cell needs, in level order. The caller then reads the value from its own
-storage. Inside a transaction a read returns the value after every write made so far in
-that transaction, so it is read-your-writes. Reading a source evaluates nothing and is
-allowed at any time in a transaction.
+`read(cell)` brings a derived cell up to date. It collects the cell's ancestors with a
+walk over every input, then settles only those ancestors, in position order. Its cost is the
+size of the ancestor closure, plus the cell count divided by 64 for clearing the scratch
+bitset. A read is not on the commit path. Reading a source evaluates nothing and is allowed
+at any time in a transaction. The caller reads the value from its own storage. Inside a
+transaction a read returns the value after every write made so far, so it is
+read-your-writes.
 
 `write` after the first derived `read` of the same transaction is refused with
 `runtime.write-after-read`. The refusal keeps the rule that each cell is evaluated at most
 once per transaction: a write after a read would make a cell that was already evaluated
-stale again. A frame writes first, then reads and commits, so the frame never hits this
+dirty again. A frame writes first, then reads and commits, so the frame never hits this
 rule.
 
-`observe(cell)` marks a cell as observed: the scene reads it. It can be called at any
-time. Observing a stale cell means the next commit evaluates it.
+`observe(cell)` marks a cell as observed and needed. It can be called at any time. If the
+cell is dirty, the next commit settles it. An observed cell that is stale is evaluated by
+the next commit.
 
-`commit()` settles every stale observed cell, then returns the observed cells whose value
-changed in this transaction. It returns a `std::span` over storage that the graph owns.
-The span is valid until the next commit. A commit with no writes and no newly observed
-stale cell evaluates nothing and touches no cell. A stale cell that nothing observes is
-not evaluated at commit. It stays stale until a read or a later commit needs it.
-
-The changed cells come back in observation order. A source that is observed and written
-in the transaction is returned too.
+`commit()` settles the needed dirty cells, closes the transaction, and returns the observed
+cells whose value changed in this transaction. The cells come back in position order: by
+level, then by cell id. A source is returned when it is observed and written in the
+transaction. The returned `std::span` is owned by the graph. It stays valid until the next
+`begin()`, not until the next commit. A caller that keeps the span across `begin()` reads
+stale data.
 
 ## Two-way bindings
 
@@ -151,14 +164,14 @@ as one storage. The test `Two derived cells that read one source share its stora
 | `GraphBuilder::addSource()` | `CellId` | |
 | `GraphBuilder::addDerived(binding)` | `CellId` | |
 | `GraphBuilder::addEdge(from, to)` | `void` | `from` is read by `to`. Checked in `freeze`. |
-| `GraphBuilder::freeze()` | `Result<FrozenGraph>` | Validates, then computes levels. |
+| `GraphBuilder::freeze()` | `Result<FrozenGraph>` | Validates, then computes levels and positions. |
 | `Graph(FrozenGraph, Evaluator&)` | | The evaluator must outlive the graph. |
 | `observe(cell)` | `Result<void>` | |
-| `begin()` | `Result<void>` | |
-| `write(source)` | `Result<void>` | |
-| `read(cell)` | `Result<void>` | |
-| `commit()` | `Result<std::span<const CellId>>` | Changed observed cells. |
-| `liveBytes()` | `std::size_t` | Sum of the sizes of the arrays in use. |
+| `begin()` | `Result<void>` | Clears the previous commit's changed list. |
+| `write(source)` | `Result<void>` | O(1). |
+| `read(cell)` | `Result<void>` | Cost of the ancestor closure. |
+| `commit()` | `Result<std::span<const CellId>>` | Changed observed cells, by position. Valid until the next `begin()`. |
+| `liveBytes()` | `std::size_t` | Allocated capacity of every array, in bytes. |
 
 ## Errors
 
@@ -174,75 +187,124 @@ Every error is in `nacar::runtime_errors`. Match one with `nacar::is`.
 | `runtime.transaction-open` | `begin` runs while a transaction is open. |
 | `runtime.write-after-read` | A write follows a derived read in the same transaction. |
 
-The design allows no allocation in `write`, `read` or `commit` after `freeze`. Every buffer
-is reserved to the cell count when the graph is constructed, and each cell enters a buffer
-at most once per operation. This is not measured yet. The zero-allocation test needs the
-allocation counter from base-memory, which this branch does not have. That test covers
-the success paths only, not the error paths.
+The design allows no allocation in `write`, `read` or `commit` after `freeze`. The work,
+changed and writes buffers are reserved when the graph is constructed, and each cell enters
+a buffer at most once per operation. This is not measured yet. The zero-allocation test
+needs the allocation counter from base-memory, which this branch does not have. That test
+covers the success paths only, not the error paths.
 
 ## Memory per cell
 
-The frozen graph stores, per cell:
+The frozen graph stores, per cell (N cells, E edges):
 
 | Array | Bytes per cell | Bytes per edge |
 |---|---|---|
-| `levels` | 4 | |
+| `position` (cell to position) | 4 | |
+| `cellAt` (position to cell) | 4 | |
 | `bindings` | 4 | |
 | `inputBegin` | 4 | |
-| `inputs` | | 4 |
 | `dependentBegin` | 4 | |
+| `inputs` | | 4 |
 | `dependents` | | 4 |
 
-The graph adds, per cell: `flags` (1 byte), `changedAt` (8 bytes). An observed cell adds 4
-bytes to the observed list.
+The graph adds five bitsets (`dirty`, `needed`, `observed`, `scratch`, `written`), one bit
+per cell each, so 5 bits per cell rounded to 64-bit words. The graph also reserves a work
+stack of one entry per cell, a changed list of one entry per cell, and a writes list of one
+entry per source.
 
-Live bytes are the bytes of the elements in use. Capacity is larger: the work, needed,
-changed and observed buffers each reserve one entry per cell. The benchmark reports the
-figures measured for the example in the Benchmark section below.
+`liveBytes()` counts allocated capacity, not elements in use. The benchmark prints the
+figure divided by the cell count.
 
 ## Benchmark
 
-The benchmark is information only. Nothing gates on it. The test is hidden with the tag
-`[.bench]`, so ctest does not run it. To run it:
+The benchmark is information only. Nothing gates on it. The tests are hidden with the tag
+`[.bench]`, so ctest does not run them. To run one:
 
 ```
-build/release-bench/tests/unit/nacar-test-runtime-reactive "[.bench]"
+build/release-bench/tests/unit/nacar-test-runtime-reactive "Benchmark: ten thousand random*"
 ```
 
-The measured graph has 100 sources and 10,000 derived cells. Each derived cell reads three
-cells chosen at random from the cells before it (seed 20261611), and all derived cells are
-observed. One commit is: begin, write one random source with a new value, commit. Each
-process runs five timed runs of 200 commits and prints the median of the five run means.
+There are three cases. Each process runs five timed runs and prints the median of the run
+means.
 
-Five processes were run on the release build (CMake Release with the conan release
-toolchain). Other agents shared the machine, and the load was not controlled.
+- (a) Random: 100 sources and 10,000 derived cells. Each derived cell reads three cells
+  chosen at random from the cells before it (seed 20261611). All cells are observed. One
+  commit writes one random source. One write evaluates about 8,911 cells, which is 89% of
+  the derived cells, so this is a dense case.
+- (b) Local fan-out: 500 sources and 10,000 derived cells. Derived cell `j` reads source
+  `j % 500`, so one write reaches about 20 cells.
+- (c) Empty: a `begin` and a `commit` with no write, on the graph of (b).
 
-| Process | Median ns per write and commit |
+The process used release, with the conan release toolchain. Five processes per case were
+run before and after, interleaved (before, after, before, ...). The load average of the
+machine was about 33 on 16 vCPUs during the runs, so the absolute numbers are inflated and
+the ratios are the useful figures. "Before" is the first round of this module (commit
+`0e49019`).
+
+| Case | Before (median of 5) | After (median of 5) | Range after |
+|---|---|---|---|
+| (a) random, ns per write and commit | 2,682,000 | 594,000 | 577,000 to 645,000 |
+| (b) local, ns per write and commit | 44,050 | 1,755 | 1,698 to 1,917 |
+| (c) empty begin and commit, ns | 9.6 | 13.2 | 12.5 to 13.5 |
+
+The targets from the brief are: (a) at most 0.3 ms, not met (0.59 ms); (b) at most 5 µs,
+met (1.75 µs); (c) reported. The empty commit is slower by about 3.6 ns. Its cost is still
+O(1): it clears an empty list and returns.
+
+Live bytes per cell for (a): 52.43 with capacity counted (before: 52.72 with the old
+element-count measure; after with the same element-count measure: 48.05). The table above
+gives 20 bytes per cell plus 8 bytes per edge (about 3 edges per cell here, so 23.8), plus
+0.6 bytes of bitsets, plus 4 bytes of work stack and 4 bytes of changed list per cell.
+
+### Where the time goes
+
+Each measured commit is split in two with a recording evaluator. The benchmark evaluator
+runs once and writes its results to a log. The same commits are then replayed with an
+evaluator that returns the logged results, so the graph does the same work with no
+evaluator cost. The difference is the cost of the benchmark evaluator. The split is from
+three interleaved runs under the same load.
+
+| Version | Record (graph + bench evaluator), ms | Replay (graph only), ms | Evaluator, ms |
+|---|---|---|---|
+| Before | 2.66 to 2.71 | 1.81 to 1.89 | about 0.8 |
+| After | 0.68 to 0.71 | 0.26 to 0.27 | about 0.43 |
+
+The graph's own cost fell about 7 times. About 60% of the commit in the after version is the
+benchmark evaluator, which keeps inputs in a vector of vectors. The evaluator's cost in the
+before run is larger because the before graph most likely evicted the evaluator's data from the cache. That
+explanation was not measured directly.
+
+gprof was used for a flat profile, because `perf` and `callgrind` are not installed on the
+machine. The profile was built with `-pg`, `-fno-inline`, and LTO on. The attribution is
+unreliable across inlining (for example, a function with 139 million calls is not a real
+count), so the table is for orientation only.
+
+| Before, self time (random case) | Share |
 |---|---|
-| 1 | 1,976,908 |
-| 2 | 1,986,977 |
-| 3 | 2,443,120 |
-| 4 | 2,574,564 |
-| 5 | 1,983,586 |
+| `BenchEvaluator::evaluate` | 23% |
+| `FrozenGraph::level` (comparator input of the sort) | 10% |
+| `Graph::write` (eager cone walk) | 7% |
+| `Graph::settle` and its sort helpers | about 10% |
 
-The median of the five processes is 1,986,977 ns, about 2.0 ms. The spread from 1.98 to
-2.57 ms is machine load, not a property of the algorithm.
+| After, self time (random case) | Share |
+|---|---|
+| `Graph::process` (includes the evaluator call if the compiler inlined it) | 64% |
+| `Graph::markDependents` | 10% |
+| `FrozenGraph::binding` | 4% |
 
-Evaluations per commit: 8,910.19, the same in every process. One write touches about 89%
-of the derived cells, so this is a dense case. The average cost is about 223 ns per
-evaluation (1,986,977 / 8,910.19).
+Experiments that did not change the result:
 
-Live bytes per cell: 52.72. The memory table gives 16 bytes per cell for the frozen
-arrays, 8 bytes per edge (30,000 edges here), 9 bytes per cell for flags and stamps, and
-4 bytes per observed cell.
+- Packing the per-position metadata into one array of 16-byte nodes: no measurable change
+  in the random case. Not kept.
+- Removing the libstdc++ assertions from the graph's translation unit (`-U_GLIBCXX_ASSERTIONS`,
+  scratch build only): the graph's replay cost fell from about 270 to 210 microseconds, about
+  25%. The project builds with `-D_GLIBCXX_ASSERTIONS`. Whether to keep that hardening on the
+  graph's hot path is the owner's decision. It is not changed here.
 
-The target from the brief is under 0.1 ms per write and commit for a few thousand bindings.
-This graph has 10,000 derived cells and takes about 20 times the target. That is a
-different scale, so this run does not show whether the target is met at a few thousand
-bindings. It shows that the target is not met at 10,000. The graph was not profiled. Two
-costs are suspected and not measured: the sort of the needed cells on every settle, and
-the scan of the observed list in commit. The benchmark evaluator keeps inputs in a vector
-of vectors, which may add cache misses.
+Mutation checks: 18 mutants of the algorithm were applied one at a time to the debug build.
+Seventeen were killed by a test (one of them by a timeout). The one that survived is a
+performance-only change, which removes the early exit when nothing was written. No test
+can see it. Case (c) is where it would show, but that was not measured.
 
 ## Not decided
 
@@ -251,11 +313,11 @@ These choices are provisional. The owner decides them in ADR 0024 (its Open item
 - Transaction boundary: the rule above assumes one transaction per frame, with writes
   first and reads or the commit after them. The proposal does not fix when a transaction
   starts and ends (ADR 0024, "Transaction boundary").
-- Pull-lazy against level order: settling evaluates the stale ancestors of the cells it
-  needs, in level order. A stale cell that nothing needs stays stale, with no time limit.
-  The proposal does not say how a read outside a frame evaluates a dirty binding
-  (ADR 0024, "Pull-lazy and level order"). This module refuses reads outside a
-  transaction, so it does not answer that question.
+- Pull-lazy against level order: settling evaluates the dirty needed cells in position
+  order. A dirty cell that nothing needs stays dirty, with no time limit. The proposal does
+  not say how a read outside a frame evaluates a dirty binding (ADR 0024, "Pull-lazy and
+  level order"). This module refuses reads outside a transaction, so it does not answer
+  that question.
 - Initial values: a frozen graph starts clean, and the caller supplies derived values.
   Whether the graph should instead evaluate every derived cell once at first use is not
   decided.
@@ -265,3 +327,5 @@ These choices are provisional. The owner decides them in ADR 0024 (its Open item
   writes is not decided.
 - Change format: the commit returns cell ids, not range diffs or move counts. ADR 0024
   (Open, "Change format") says the two formats must agree.
+- Read cost: a derived read walks the ancestor closure on each call. A cache of the closure
+  would remove that cost but adds state to keep consistent. Not decided.
