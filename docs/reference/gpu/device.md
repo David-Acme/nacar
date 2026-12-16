@@ -101,10 +101,12 @@ configure time (`info,warn,error,perf`, logging to stdout), and `FAIL_REGULAR_EX
 `Validation (Error|Warning|Performance)`. A validation message fails the test even when every Catch2
 assertion passes.
 
-Coverage: the three GPU test binaries on the clang coverage build cover 85.7% of `src/gpu/device.cc` lines
-(407 of 475) and 72.4% of its branches (97 of 134). The uncovered lines are almost all SDL backend-failure
-branches that lavapipe never takes. The repository-wide coverage gate passes (97.3% lines), but the brief's
-90% line target for this module is not met. See "Not decided".
+Coverage: the three GPU test binaries on the clang coverage build cover 87.4% of `src/gpu/device.cc` lines
+(415 of 475) and 75.4% of its branches (101 of 134). The repository-wide gate passes (97.3% lines). The brief's
+90% target for this module is not met; the floor the auditor accepted is 85% lines and 75% branches (the measured
+branch figure rounded down). `cmake/nacar-coverage-thresholds.cmake` holds only global thresholds, so this floor is
+recorded here and is not enforced by the gate. The uncovered lines and what would make each one run are listed in
+"Uncovered lines".
 
 Skipping: `gpu_test::requireDevice` skips the case when no device can be created, and fails it when
 `NACAR_REQUIRE_GPU=1`. CI sets `NACAR_REQUIRE_GPU=1` in the jobs that install lavapipe.
@@ -151,13 +153,55 @@ Binary size. SDL 3.4.16 with `gpu` and `vulkan` on, against the same build with 
 - `nacar-test-gpu-device`, stripped, release: 3,490,960 bytes. The GPU layer itself adds the rest, and it is
   not split out here.
 
+## Uncovered lines
+
+Lines of `src/gpu/device.cc` at commit 509760a that no test reaches. Each SDL row is a branch that runs only when
+that SDL call returns failure, which lavapipe does not do. The error is the one the device returns. Rows marked
+"unreachable" cannot run in any build: the embedded shader is fixed at build time.
+
+| Lines | Path | What must fail | Error |
+| --- | --- | --- | --- |
+| 82 | `findShader` returns NULL | the embedded set lacks `rect.spv` (unreachable) | `gpu.shader-unavailable` (line 291) |
+| 108-112 | `~Impl` when `device` is NULL and video was started | `SDL_CreateProperties` (187) or `SDL_CreateGPUDeviceWithProperties` (203) fails, after video started | the error of that create |
+| 157-158 | `waitForSlot` | `SDL_WaitForGPUFences` on a slot's fence | `gpu.backend-failure` |
+| 178-179 | `Device::create` video start | `SDL_InitSubSystem(SDL_INIT_VIDEO)` | `gpu.device-unavailable` |
+| 187-188 | `Device::create` properties | `SDL_CreateProperties` returns 0 | `gpu.backend-failure` |
+| 203-204 | `Device::create` device | `SDL_CreateGPUDeviceWithProperties` returns NULL | `gpu.device-unavailable` |
+| 215-216 | `Device::create` frame upload buffer | `SDL_CreateGPUTransferBuffer` returns NULL | `gpu.backend-failure` |
+| 241-242 | `createBuffer` | `SDL_CreateGPUBuffer` returns NULL | `gpu.backend-failure` |
+| 246-248 | `createBuffer` slot | `SlotMap::insert` has no free index; `SDL_ReleaseGPUBuffer` runs | `memory.slot-map-full` (passed through) |
+| 273-274 | `createRenderTarget` | `SDL_CreateGPUTexture` returns NULL | `gpu.backend-failure` |
+| 278-280 | `createRenderTarget` slot | `SlotMap::insert` full; `SDL_ReleaseGPUTexture` runs | `memory.slot-map-full` (passed through) |
+| 291-292 | `createPipeline` | the embedded set lacks `rect.spv` (unreachable) | `gpu.shader-unavailable` |
+| 294-295 | `createPipeline` | the embedded blob is not whole 32-bit words (unreachable) | `gpu.shader-unavailable` |
+| 310-311 | `createPipeline` vertex shader | `SDL_CreateGPUShader` (vertex) returns NULL | `gpu.backend-failure` |
+| 322-324 | `createPipeline` fragment shader | `SDL_CreateGPUShader` (fragment) returns NULL; vertex shader released | `gpu.backend-failure` |
+| 358-359 | `createPipeline` | `SDL_CreateGPUGraphicsPipeline` returns NULL | `gpu.backend-failure` |
+| 362-364 | `createPipeline` slot | `SlotMap::insert` full; `SDL_ReleaseGPUGraphicsPipeline` runs | `memory.slot-map-full` (passed through) |
+| 412-413 | `beginFrame` | `waitForSlot` fails (row 157) | `gpu.backend-failure` |
+| 416-417 | `beginFrame` | `SDL_AcquireGPUCommandBuffer` returns NULL | `gpu.backend-failure` |
+| 448-449 | `uploadRects` | `SDL_MapGPUTransferBuffer` (upload) returns NULL | `gpu.backend-failure` |
+| 523-524 | `endFrame` | `SDL_SubmitGPUCommandBufferAndAcquireFence` returns NULL | `gpu.backend-failure` |
+| 552-553 | `readback` download buffer | `SDL_CreateGPUTransferBuffer` (download) returns NULL | `gpu.backend-failure` |
+| 556-557 | `readback` | `SDL_WaitForGPUIdle` returns false | `gpu.backend-failure` |
+| 560-561 | `readback` | `SDL_AcquireGPUCommandBuffer` returns NULL | `gpu.backend-failure` |
+| 584-585 | `readback` | `SDL_SubmitGPUCommandBufferAndAcquireFence` returns NULL | `gpu.backend-failure` |
+| 589-590 | `readback` | `SDL_WaitForGPUFences` returns false | `gpu.backend-failure` |
+| 594-595 | `readback` | `SDL_MapGPUTransferBuffer` (download) returns NULL | `gpu.backend-failure` |
+
+Evidence for the SDL row: a gdb run of the device test with a failing SDL allocator (SDL_SetMemoryFunctions
+returning NULL) stops with SIGSEGV in `VULKAN_INTERNAL_CreateBuffer`, reached from `SDL_CreateGPUBuffer` at
+`src/gpu/device.cc:239`. SDL's Vulkan backend dereferences the NULL that its own allocation returned. This is an
+upstream SDL_GPU robustness issue, not a nacar defect.
+
 ## Not decided
 
 - MSL and DXIL shaders. Metal and D3D12 backends compile only once those exist.
-- Coverage target for `src/gpu`. 85.7% of lines are reached with lavapipe. Getting to 90% needs failure
-  injection in SDL's backend, which SDL does not survive: a failing SDL allocator makes
-  `SDL_CreateGPUBuffer` dereference NULL (`VULKAN_INTERNAL_CreateBuffer`, SIGSEGV), so the device cannot turn
-  that case into an error and no test can drive it.
+- Coverage target for `src/gpu`. 87.4% of lines are reached with lavapipe, against the brief's 90%. The
+  auditor accepted 85% lines and 75% branches as the floor. Going higher needs failure injection in SDL's
+  backend, and SDL does not survive it: a failing SDL allocator makes `SDL_CreateGPUBuffer` dereference NULL
+  (`VULKAN_INTERNAL_CreateBuffer`, SIGSEGV). That is an upstream SDL robustness issue. The device cannot turn
+  it into an error, and no test can drive those branches.
 - Upload capacity per device (2 MiB default) and whether it should grow instead of failing with
   `upload-overflow`.
 - Whether `readback` should become asynchronous. It waits for the GPU to go idle today.
