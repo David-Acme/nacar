@@ -12,7 +12,7 @@
 namespace
 {
 using nacar::is;
-using nacar::memory::CACHE_LINE_BYTES;
+using nacar::memory::CACHE_PADDING_BYTES;
 using nacar::memory::SpscChannel;
 using nacar::memory_errors::CHANNEL_CAPACITY;
 
@@ -23,7 +23,7 @@ std::unique_ptr<SpscChannel<std::uint64_t>> channelOf(std::size_t capacity)
   return std::move(*channel);
 }
 
-static_assert(CACHE_LINE_BYTES == 64);
+static_assert(CACHE_PADDING_BYTES == 128);
 }
 
 TEST_CASE("a channel needs a capacity that is a power of two")
@@ -130,4 +130,11 @@ TEST_CASE("a popped element is moved out and its cell is empty for reuse")
 
   CHECK(channel->tryPush(six));
   CHECK(channel->tryPop() == std::optional<std::uint64_t>{6});
+}
+
+TEST_CASE("the channel state is padded so each thread's block has its own "
+          "128-byte line")
+{
+  CHECK(alignof(SpscChannel<std::uint64_t>) == CACHE_PADDING_BYTES);
+  CHECK(sizeof(SpscChannel<std::uint64_t>) >= 3 * CACHE_PADDING_BYTES);
 }

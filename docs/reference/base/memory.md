@@ -75,9 +75,16 @@ Memory order. The producer stores the tail with `release` after it writes the ce
 producer loads it with `acquire` before it reuses the cell. Each side caches the opposite index and reloads it only
 when its cache says the channel is full or empty, so the common path does not read the other thread's cache line.
 
-Layout. `head_` and `tail_` each sit on their own 64-byte cache line (`CACHE_LINE_BYTES`), and each side's cached
-index shares that side's line. The producer and the consumer therefore do not invalidate each other's line on every
-operation.
+Layout. The channel state sits in three groups, each on its own 128-byte block (`CACHE_PADDING_BYTES`). The first
+group is read by both threads and written by neither after construction: `mask_` and the cell vector. The second is
+written only by the consumer: `head_` with its cached `cachedTail_`. The third is written only by the producer: `tail_`
+with its cached `cachedHead_`. A write to one written group therefore never invalidates the block the other side
+writes. The size is 128 bytes, not 64, following the crossbeam-utils documentation of `CachePadded`
+(https://docs.rs/crossbeam-utils/latest/crossbeam_utils/struct.CachePadded.html): on modern Intel architectures the
+spatial prefetcher pulls pairs of 64-byte cache lines at a time, so the crate "pessimistically assume[s] that cache
+lines are 128 bytes long" on x86-64, aarch64 and powerpc64. The same page says that the value is "just a reasonable
+guess" and "is not guaranteed to match the actual cache line length", so it is a choice for these targets, not a
+property of every CPU. The repository's presets are x86-64; a test checks `alignof` and the size of the channel.
 
 The channel never blocks and does not wake a waiting thread. A caller that needs to wait spins or yields around
 `tryPush` or `tryPop`. Wake-up is out of scope for this module.

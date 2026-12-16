@@ -13,7 +13,7 @@
 
 namespace nacar::memory
 {
-inline constexpr std::size_t CACHE_LINE_BYTES = 64;
+inline constexpr std::size_t CACHE_PADDING_BYTES = 128;
 
 template <typename Element>
 class SpscChannel
@@ -77,12 +77,13 @@ public:
   }
 
 private:
-  alignas(CACHE_LINE_BYTES) std::atomic<std::size_t> head_{0};
-  std::size_t cachedTail_ = 0;
   std::size_t mask_;
   std::vector<std::optional<Element>> cells_;
 
-  alignas(CACHE_LINE_BYTES) std::atomic<std::size_t> tail_{0};
+  alignas(CACHE_PADDING_BYTES) std::atomic<std::size_t> head_{0};
+  std::size_t cachedTail_ = 0;
+
+  alignas(CACHE_PADDING_BYTES) std::atomic<std::size_t> tail_{0};
   std::size_t cachedHead_ = 0;
 };
 }
