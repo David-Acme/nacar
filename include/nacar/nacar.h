@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 #if defined(_WIN32)
-#if defined(NACAR_BUILDING_RUNTIME)
+#if defined(NACAR_BUILDING_CAPI)
 #define NACAR_API __declspec(dllexport)
 #else
 #define NACAR_API __declspec(dllimport)
