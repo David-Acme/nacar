@@ -208,43 +208,43 @@ static_assert(YGUnitUndefined == 0 && YGUnitPoint == 1 && YGUnitPercent == 2 &&
 
 YGDisplay yogaDisplay(Display value)
 {
-  return YOGA_DISPLAYS[static_cast<std::size_t>(value)];
+  return YOGA_DISPLAYS.at(static_cast<std::size_t>(value));
 }
 
 YGPositionType yogaPositionType(PositionType value)
 {
-  return YOGA_POSITION_TYPES[static_cast<std::size_t>(value)];
+  return YOGA_POSITION_TYPES.at(static_cast<std::size_t>(value));
 }
 
 YGFlexDirection yogaFlexDirection(FlexDirection value)
 {
-  return YOGA_FLEX_DIRECTIONS[static_cast<std::size_t>(value)];
+  return YOGA_FLEX_DIRECTIONS.at(static_cast<std::size_t>(value));
 }
 
 YGWrap yogaWrap(Wrap value)
 {
-  return YOGA_WRAPS[static_cast<std::size_t>(value)];
+  return YOGA_WRAPS.at(static_cast<std::size_t>(value));
 }
 
 YGJustify yogaJustify(Justify value)
 {
-  return YOGA_JUSTIFIES[static_cast<std::size_t>(value)];
+  return YOGA_JUSTIFIES.at(static_cast<std::size_t>(value));
 }
 
 YGAlign yogaAlign(Align value)
 {
-  return YOGA_ALIGNS[static_cast<std::size_t>(value)];
+  return YOGA_ALIGNS.at(static_cast<std::size_t>(value));
 }
 
 YGOverflow yogaOverflow(Overflow value)
 {
-  return YOGA_OVERFLOWS[static_cast<std::size_t>(value)];
+  return YOGA_OVERFLOWS.at(static_cast<std::size_t>(value));
 }
 }
 
 YGDirection yogaDirection(Direction value)
 {
-  return YOGA_DIRECTIONS[static_cast<std::size_t>(value)];
+  return YOGA_DIRECTIONS.at(static_cast<std::size_t>(value));
 }
 
 void applyStyle(YGNodeRef node, const Style& style)
@@ -316,7 +316,8 @@ Enum enumFromYoga(Yoga value, const std::array<Enum, COUNT>& candidates,
 
 Length lengthFromYoga(YGValue value)
 {
-  const auto unit = LENGTH_UNITS_OF_YOGA[static_cast<std::size_t>(value.unit)];
+  const auto unit =
+      LENGTH_UNITS_OF_YOGA.at(static_cast<std::size_t>(value.unit));
   if (unit == LengthUnit::automatic) {
     return AUTOMATIC_LENGTH;
   }

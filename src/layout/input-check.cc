@@ -52,8 +52,8 @@ inline constexpr std::array<std::array<bool, 3>, 9> ALIGN_USES{{
 
 bool allowsAlign(Align value, AlignUse use)
 {
-  return ALIGN_USES[static_cast<std::size_t>(value)]
-                   [static_cast<std::size_t>(use)];
+  return ALIGN_USES.at(static_cast<std::size_t>(value))
+      .at(static_cast<std::size_t>(use));
 }
 
 template <typename Enum>

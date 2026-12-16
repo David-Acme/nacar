@@ -33,7 +33,7 @@ inline constexpr auto MEASURE_MODES = std::to_array<MeasureMode>(
 
 Constraint constraintOf(YGMeasureMode mode, float points)
 {
-  const auto measured = MEASURE_MODES[static_cast<std::size_t>(mode)];
+  const auto measured = MEASURE_MODES.at(static_cast<std::size_t>(mode));
   if (measured == MeasureMode::undefined) {
     return Constraint{};
   }
