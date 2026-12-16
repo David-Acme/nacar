@@ -222,8 +222,8 @@ recorded for each.
 | `HPND-sell-variant` | `X11/XlibConf.h`, `X11/Xcursor/Xcursor.h`, `X11/extensions/Xfixes.h`, `X11/extensions/xfixeswire.h`, `X11/extensions/randr.h` (attribution line), `X11/extensions/render.h` (attribution line), `X11/extensions/Xrandr.h` (attribution line), `X11/extensions/Xrender.h` (attribution line) |
 | `LicenseRef-nacar-SGI-HPND` | `X11/extensions/XKB.h`, `X11/extensions/XKBstr.h`, `X11/XKBlib.h` |
 
-`X11/Xdefs.h` contributes no term. It is declarations only, no object code, not
-distributed; notice has no grant sentence (XFree86 1999). The header holds
+`X11/Xdefs.h` contributes no term. It is declarations only, no object code, not distributed; notice has no grant sentence (XFree86 1999).
+The header holds
 include guards, `#include <X11/Xmd.h>` under `_XSERVER64` (not defined by the
 SDL build, so not included), and typedefs. A translation unit that contains
 only `#include <X11/Xdefs.h>`, compiled with the Release SDL flags, has no
@@ -296,8 +296,7 @@ Entries that are not in the table above:
 
 - `MIT-open-group`, `X11`, `HPND`, `HPND-sell-variant`: the notices of the X.Org
   headers in the record `xorg` (`licenses/third-party.txt`). The headers and
-  the term of each are in "X.Org headers (`xorg`)" below. Auditor decision of
-  2026-12-16 under the section 23 MIT row, pending owner confirmation.
+  the term of each are in "X.Org headers (`xorg`)" below. Auditor decision of 2026-12-16 under the section 23 MIT row, pending owner confirmation.
 - `LicenseRef-nacar-SGI-HPND`: the Silicon Graphics notice of
   `X11/extensions/XKB.h`, `X11/extensions/XKBstr.h` and `X11/XKBlib.h`, whose
   verbatim text is `licenses/LicenseRef-nacar-SGI-HPND.txt`. No SPDX identifier
@@ -305,8 +304,7 @@ Entries that are not in the table above:
   (singular) and "without any express or implied warranty", and the SPDX `HPND`
   template (`src/HPND.xml` line 34, spdx/license-list-XML at 4103e93) has the
   literal "makes no representations about the suitability" and no "any" before
-  "express". The text is in the HPND family. Auditor decision of 2026-12-16
-  under the section 23 MIT row, pending owner confirmation.
+  "express". The text is in the HPND family. Auditor decision of 2026-12-16 under the section 23 MIT row, pending owner confirmation.
 
 The HPND family (`HPND`, `HPND-sell-variant`, `HPND-doc`, `HPND-doc-sell`,
 `HPND-X11`) is accepted as MIT-family. Its name clause forbids using the names
@@ -314,8 +312,7 @@ The HPND family (`HPND`, `HPND-sell-variant`, `HPND-doc`, `HPND-doc-sell`,
 specific, written prior permission". That is non-endorsement, the same as the
 `BSD-3-Clause` clause already allowlisted. It imposes no acknowledgement duty,
 where the BSD-4 advertising clause does. Only `HPND` and `HPND-sell-variant`
-are allowlisted now, because the measured headers need only those. Auditor
-decision of 2026-12-16 under the section 23 MIT row, pending owner confirmation.
+are allowlisted now, because the measured headers need only those. Auditor decision of 2026-12-16 under the section 23 MIT row, pending owner confirmation.
 
 Choices made here:
 
