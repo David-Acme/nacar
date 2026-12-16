@@ -1,6 +1,6 @@
 # Syntax: lexer, parser, line index and lossless tree
 
-This is the first stage of the `.nac` compiler, layer 7 in the deps gate. The module is `nacar::compiler-syntax`, with sources in `src/compiler/syntax/`. Its headers are private: tests include them as `"compiler/syntax/..."`. It depends only on `nacar::base-error` and `nacar::base-text`.
+This is the first stage of the `.nac` compiler, layer 7 in the deps gate. The module is `nacar::compiler-syntax`, with sources in `src/compiler/syntax/`. Its headers are private: tests include them as `"compiler/syntax/..."`. It depends only on `nacar::base-error` and `nacar::base-text`. The next stage, the checker, is described in [Check](check.md).
 
 The grammar it follows is the subset of [spike S3, section 5](../../spikes/s3-lang.md), extended with the keywords of proposal section 8. ADR 0022 is a draft on the unmerged `adr-design` branch and is context, not law. The lexer does not check that tokens form a valid component. The parser does, and it reports errors without stopping (see Parser).
 
