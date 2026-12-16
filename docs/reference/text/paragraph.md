@@ -291,3 +291,8 @@ These are open items of ADR 0010 (Decision 4) and are not implemented:
 - System font discovery.
 - IME composition ranges and rectangles.
 - Rich text (more than one style in a paragraph).
+- Pooled allocator for the `malloc` calls that remain on relayout (two per relayout
+  plus one per line, see Memory model). SheenBidi 3.1 has `SBAllocatorCreate` and
+  `SBAllocatorSetDefault`, with block and scratch hooks (`SheenBidi/SBAllocator.h`).
+  A pool would make relayout malloc-free, but the default allocator is process-global
+  state, so this is an option only and is not built.
