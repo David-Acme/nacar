@@ -11,7 +11,7 @@ class NacarConan(ConanFile):
         self.requires("fmt/12.2.1")
         self.requires("utf8proc/2.12.0")
         self.requires("fast_float/8.4.0")
-        self.requires("yoga/3.2.0")
+        self.requires("yoga/3.2.0-nacar.1")
         self.requires("yyjson/0.12.0")
         self.requires("tomlplusplus/3.5.1")
         self.requires("harfbuzz/15.0.0")
