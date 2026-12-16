@@ -27,9 +27,9 @@ namespace nacar::gates
 namespace
 {
 constexpr auto GATES =
-    std::array<std::string_view, 8>{"comments", "banned", "layout",
+    std::array<std::string_view, 8>{"comments",    "banned",   "layout",
                                     "log-content", "licenses", "abi",
-                                    "deps", "includes"};
+                                    "deps",        "includes"};
 
 std::vector<Violation> checkWith(std::string_view gate, std::string_view path,
                                  std::string_view text)

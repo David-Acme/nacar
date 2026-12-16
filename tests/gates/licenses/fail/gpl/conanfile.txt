@@ -1,5 +1,0 @@
-[requires]
-fmt/12.2.1
-
-[test_requires]
-catch2/3.16.1
