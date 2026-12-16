@@ -31,6 +31,10 @@ struct Calls
   int initLoadConfigAndFonts = 0;
   int configDestroy = 0;
   int staleUses = 0;
+  int setDefaultSubstitute = 0;
+  int defaultSubstitute = 0;
+  int nullReferences = 0;
+  int initOther = 0;
 };
 
 Calls& calls()
@@ -180,6 +184,18 @@ int nacar_fake_fontconfig_count(const char* function)
   if (name == "stale") {
     return value.staleUses;
   }
+  if (name == "FcConfigSetDefaultSubstitute") {
+    return value.setDefaultSubstitute;
+  }
+  if (name == "FcDefaultSubstitute") {
+    return value.defaultSubstitute;
+  }
+  if (name == "nullReferences") {
+    return value.nullReferences;
+  }
+  if (name == "FcInitOther") {
+    return value.initOther;
+  }
   return -1;
 }
 
@@ -233,7 +249,50 @@ int fcConfigSubstitute(FcConfig* config, FcPattern*, int)
 }
 
 void fcDefaultSubstitute(FcPattern*) __asm__("FcDefaultSubstitute");
-void fcDefaultSubstitute(FcPattern*) {}
+void fcDefaultSubstitute(FcPattern*)
+{
+  ++calls().defaultSubstitute;
+}
+
+int fcInit() __asm__("FcInit");
+int fcInit()
+{
+  ++calls().initOther;
+  return 1;
+}
+
+FcConfig* fcInitLoadConfig() __asm__("FcInitLoadConfig");
+FcConfig* fcInitLoadConfig()
+{
+  ++calls().initOther;
+  return nullptr;
+}
+
+void fcInitReinitialize() __asm__("FcInitReinitialize");
+void fcInitReinitialize()
+{
+  ++calls().initOther;
+}
+
+void fcInitBringUptoDate() __asm__("FcInitBringUptoDate");
+void fcInitBringUptoDate()
+{
+  ++calls().initOther;
+}
+
+#ifndef NACAR_FAKE_LEGACY
+void fcConfigSetDefaultSubstitute(FcConfig* config, FcPattern*) __asm__(
+    "FcConfigSetDefaultSubstitute");
+void fcConfigSetDefaultSubstitute(FcConfig* config, FcPattern*)
+{
+  ++calls().setDefaultSubstitute;
+  if (config == nullptr) {
+    ++calls().nullReferences;
+    return;
+  }
+  static_cast<void>(usable(config));
+}
+#endif
 
 FcPattern* fcPatternCreate() __asm__("FcPatternCreate");
 FcPattern* fcPatternCreate()

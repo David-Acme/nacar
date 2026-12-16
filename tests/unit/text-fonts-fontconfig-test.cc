@@ -4,9 +4,11 @@
 #include "text/fonts/fonts-errors.hxx"
 
 #include <array>
+#include <bit>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
+#include <dlfcn.h>
 #include <memory>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
@@ -283,8 +285,44 @@ TEST_CASE("the backend uses a private configuration and never calls FcFini")
   CHECK(nacar_fake_fontconfig_count("FcConfigGetCurrent") == 0);
   CHECK(nacar_fake_fontconfig_count("FcInitLoadConfigAndFonts") == 1);
   CHECK(nacar_fake_fontconfig_count("FcConfigDestroy") == 1);
+  CHECK(nacar_fake_fontconfig_count("FcConfigSetDefaultSubstitute") >= 1);
+  CHECK(nacar_fake_fontconfig_count("FcDefaultSubstitute") == 0);
+  CHECK(nacar_fake_fontconfig_count("nullReferences") == 0);
+  CHECK(nacar_fake_fontconfig_count("FcInitOther") == 0);
   CHECK(nacar_fake_fontconfig_count("stale") == 0);
   CHECK(nacar_fake_fontconfig_live() == 0);
+}
+
+TEST_CASE("a fontconfig without FcConfigSetDefaultSubstitute falls back to "
+          "FcDefaultSubstitute")
+{
+  using CountFn = int (*)(const char*);
+  using ResetFn = void (*)();
+  auto* library = dlopen(NACAR_FAKE_FONTCONFIG_LEGACY, RTLD_NOW | RTLD_LOCAL);
+  REQUIRE(library != nullptr);
+  const auto count =
+      std::bit_cast<CountFn>(dlsym(library, "nacar_fake_fontconfig_count"));
+  const auto reset =
+      std::bit_cast<ResetFn>(dlsym(library, "nacar_fake_fontconfig_reset"));
+  REQUIRE(count != nullptr);
+  REQUIRE(reset != nullptr);
+  CHECK(dlsym(library, "FcConfigSetDefaultSubstitute") == nullptr);
+
+  reset();
+  {
+    auto fonts =
+        FontDiscovery{openFontconfigFrom(NACAR_FAKE_FONTCONFIG_LEGACY)};
+    auto file = FontFile{};
+    REQUIRE(fonts.findFont(familyQuery("Fake Sans"), file).has_value());
+    REQUIRE(fonts.systemUiFont(FontQuery{}, file).has_value());
+  }
+  CHECK(count("FcDefaultSubstitute") >= 1);
+  CHECK(count("FcConfigGetCurrent") == 0);
+  CHECK(count("FcFini") == 0);
+  CHECK(count("FcInitOther") == 0);
+  CHECK(count("FcConfigDestroy") == 1);
+  CHECK(count("stale") == 0);
+  dlclose(library);
 }
 
 TEST_CASE("two fontconfig backends keep their configurations apart")

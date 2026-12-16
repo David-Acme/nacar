@@ -52,6 +52,7 @@ using InitLoadConfigFn = FcConfig* (*)();
 using ConfigDestroyFn = void (*)(FcConfig*);
 using ConfigSubstituteFn = int (*)(FcConfig*, FcPattern*, int);
 using DefaultSubstituteFn = void (*)(FcPattern*);
+using SetDefaultSubstituteFn = void (*)(FcConfig*, FcPattern*);
 using PatternCreateFn = FcPattern* (*)();
 using PatternDestroyFn = void (*)(FcPattern*);
 using PatternAddStringFn = int (*)(FcPattern*, const char*, const FcChar8*);
@@ -75,6 +76,7 @@ struct Api
   ConfigDestroyFn configDestroy = nullptr;
   ConfigSubstituteFn configSubstitute = nullptr;
   DefaultSubstituteFn defaultSubstitute = nullptr;
+  SetDefaultSubstituteFn configSetDefaultSubstitute = nullptr;
   PatternCreateFn patternCreate = nullptr;
   PatternDestroyFn patternDestroy = nullptr;
   PatternAddStringFn patternAddString = nullptr;
@@ -163,6 +165,8 @@ Result<void> loadApi(void* library, Api& api)
   load("FcFontSort", api.fontSort);
   load("FcFontSetDestroy", api.fontSetDestroy);
   load("FcWeightFromOpenType", api.weightFromOpenType);
+  api.configSetDefaultSubstitute = std::bit_cast<SetDefaultSubstituteFn>(
+      dlsym(library, "FcConfigSetDefaultSubstitute"));
   return loaded;
 }
 
@@ -380,7 +384,12 @@ private:
   {
     static_cast<void>(
         api_.configSubstitute(config_, pattern, FC_MATCH_PATTERN));
-    api_.defaultSubstitute(pattern);
+    if (api_.configSetDefaultSubstitute != nullptr) {
+      api_.configSetDefaultSubstitute(config_, pattern);
+    }
+    else {
+      api_.defaultSubstitute(pattern);
+    }
   }
 
   Result<void> matchPattern(FcPattern* pattern, PatternHandle& out)

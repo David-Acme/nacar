@@ -43,14 +43,17 @@ implementation of `FontBackend` in its own `fonts-<platform>.cc`.
 ### Linux: fontconfig, loaded at run time
 
 `fonts-linux.cc` calls `dlopen("libfontconfig.so.1", RTLD_NOW | RTLD_LOCAL |
-RTLD_NODELETE)` and resolves 18 symbols with `dlsym`. A missing symbol is
-`text.backend-unavailable` and the error names the symbol. fontconfig is not
+RTLD_NODELETE)` and resolves 18 required symbols with `dlsym`. A missing required
+symbol is `text.backend-unavailable` and the error names the symbol. One more
+symbol, `FcConfigSetDefaultSubstitute`, is resolved optionally: a null result is
+not an error (see "Default substitution" below). fontconfig is not
 linked, shipped or vendored, so it has no licence record (see
 `gates/licenses.md`, "System libraries").
 
 Calls, as declared in the installed `fontconfig/fontconfig.h` (2.18.3):
 `FcInitLoadConfigAndFonts`, `FcConfigDestroy`, `FcConfigSubstitute` with `FcMatchPattern`,
-`FcDefaultSubstitute`, `FcPatternCreate`, `FcPatternDestroy`,
+`FcDefaultSubstitute`, `FcConfigSetDefaultSubstitute` (optional, see "Default
+substitution" below), `FcPatternCreate`, `FcPatternDestroy`,
 `FcPatternAddString` (`family`, `lang`), `FcPatternAddInteger` (`weight`,
 `slant`, `width`), `FcPatternAddCharSet` (`charset`), `FcPatternGetString`
 (`family`, `file`), `FcPatternGetInteger` (`index`), `FcCharSetCreate`,
@@ -78,22 +81,53 @@ process (GTK, Qt, SDL, or a second nacar backend), because `RTLD_NODELETE` keeps
 one shared instance. `FcConfigGetCurrent` and `FcInit` are not called either:
 nothing here reads the process default.
 
-`FcDefaultSubstitute` takes no configuration, and its reference page does not say
+Default substitution. `substitute` calls `FcConfigSubstitute` with the private
+configuration, then fills in the defaults. If `FcConfigSetDefaultSubstitute` resolves,
+the backend calls it with the private configuration. If it does not, the backend calls
+`FcDefaultSubstitute`, which takes no configuration. Its reference page does not say
 which configuration it uses
 (https://www.freedesktop.org/software/fontconfig/fontconfig-devel/fcdefaultsubstitute.html).
-A probe built with AddressSanitizer shows that its first call creates process-wide
-state that is never freed, because the documented way to free that state is
-`FcFini` (this is inferred from the probe; fontconfig's source was not read). ASan
-reports the state as 112 bytes in 3 allocations, all inside libfontconfig and
-libexpat. The same probe leaks the same 112 bytes after one private-configuration
-cycle and after three, so the state is created once per process, not once per
-backend. Without the `FcDefaultSubstitute` call the probe is clean. The ASan builds
-therefore suppress that frame: `tests/support/lsan-libfontconfig.supp` contains
-`leak:FcConfigSetDefaultSubstitute`, the nearest exported name the symbolizer gives
-to the allocation stacks, and `LSAN_OPTIONS` names that file for
-`text-fonts-system` and `text-fonts-alloc`. A `new` planted in `substitute()`, just
-before the `FcDefaultSubstitute` call, was still reported with its nacar frames,
-and the plant was removed.
+
+`FcConfigSetDefaultSubstitute` takes a configuration as its first argument, so the
+backend passes its own. Its signature is `void FcConfigSetDefaultSubstitute (FcConfig
+*config, FcPattern *pattern)` in the installed `fontconfig.h` (2.18.3, lines 663-665).
+It first appears in fontconfig 2.17.0 (`fontconfig/fontconfig.h.in:618`, definition
+`src/fcdefault.c:289`, called from `FcDefaultSubstitute` at `src/fcdefault.c:402`). It is
+absent from 2.15.0, 2.16.0, 2.16.1 and 2.16.2, searched in full.
+
+Why the backend no longer uses `FcDefaultSubstitute` where the symbol exists: in 2.18.3,
+`FcDefaultSubstitute(p)` is `FcConfigSetDefaultSubstitute(NULL, p)`
+(`src/fcdefault.c:398-401`). A NULL configuration makes `FcConfigReference` create the
+process-wide current configuration: it calls `FcInitLoadConfigAndFonts` and stores the
+result in a static (`src/fccfg.c:342-346`). Nothing releases that configuration,
+because `FcFini` is never called. Under AddressSanitizer, the earlier backend reported
+112 bytes in 3 allocations, the same after one private-configuration cycle and after
+three, so the allocation is made once per process. A probe without the
+`FcDefaultSubstitute` call was clean. The allocation stacks run through
+`FcConfigSetDefaultSubstitute` and the configuration parser, which matches the path
+above; the proof is the result below, not the stacks alone. With the backend's own
+configuration passed, the NULL path is gone and the ASan system test passes with no
+suppression. LeakSanitizer was active in the same build: it reported this leak before
+the change. Peak RSS of the debug system test (three runs each, `ru_maxrss` of the
+child) was 84.3 to 85.1 MB before and 83.1 to 83.2 MB after, about 1.5 to 2 MB less.
+
+Fontconfig 2.15.0 (Ubuntu 24.04) has no `FcConfigSetDefaultSubstitute`, so the backend
+calls `FcDefaultSubstitute` there. In 2.15.0 that function has a full body
+(`src/fcdefault.c:294`) and does not reference `FcConfigReference`, `FcConfigGetCurrent`
+or any `FcInit*`, so it does not create the process configuration. It caches three
+values in statics: the default language list (`default_langs`, `src/fcdefault.c:47`),
+the default language (`default_lang`, line 97) and the program name (`default_prgname`,
+line 119). `FcDefaultFini` (`src/fcdefault.c:260-290`) frees them, and `FcFini` calls
+`FcDefaultFini` (`src/fcinit.c:204`); this backend never calls `FcFini`, so the caches
+live until the process exits. They are statics, so LeakSanitizer should treat them as
+reachable and not report them. That is inferred from the code; no 2.15.0 library was
+run here. No suppression was added for them. The CI job on Ubuntu 24.04 is where this
+is checked. The fallback path is exercised by a fake built without the symbol
+(`NACAR_FAKE_LEGACY`), not by 2.15.0.
+
+The fake tests check only the calls the backend makes. The counter for NULL
+configurations models the internal `FcConfigReference(NULL)` path, which the fake cannot
+run. The real-library evidence is the ASan result and the RSS figures above.
 
 `findFont` requires the best match to carry the requested family name, compared
 ignoring ASCII case. A family alias that fontconfig would map to another family
