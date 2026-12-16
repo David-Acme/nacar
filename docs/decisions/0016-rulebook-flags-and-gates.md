@@ -46,7 +46,7 @@ Compiler flags and hardening, as they are in the repository:
   `/W4`, `/utf-8` and `/Zc:__cplusplus`, with `/WX` when `NACAR_WERROR` is ON.
 - Library targets get `-fno-exceptions -fno-rtti` (or `/EHs-c- /GR-` on MSVC)
   from `nacar_apply_no_exceptions` in `cmake/nacar-module.cmake`. The function is
-  called by `nacar_module`, by `nacar_runtime` and by `nacar-gate`. Unit tests,
+  called by `nacar_module`, by `nacar_capi` and by `nacar-gate`. Unit tests,
   probes and fuzz targets do not get it.
 - The hardening flags match §4.2 and `RULES.md` (section Hardening).
   `_FORTIFY_SOURCE=3` is added only in Release, RelWithDebInfo and MinSizeRel,
