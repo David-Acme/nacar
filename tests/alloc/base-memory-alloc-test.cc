@@ -33,9 +33,11 @@ TEST_CASE(
   const auto before = nacar::test::allocationCount();
 
   const auto block = std::vector<std::uint64_t>(16, 1U);
+  const std::uint64_t* volatile sink = block.data();
 
   CHECK(allocationsSince(before) >= 1);
   CHECK(block.size() == 16);
+  CHECK(sink == block.data());
 }
 
 TEST_CASE("an arena reset and refill of the same size allocates nothing")
@@ -177,12 +179,15 @@ TEST_CASE("the counter also sees an over-aligned heap allocation")
   struct alignas(128) OverAligned
   {
     std::uint64_t value = 0;
+    std::array<std::byte, 120> padding{};
   };
   const auto before = nacar::test::allocationCount();
 
   const auto block = std::make_unique<OverAligned>();
+  const OverAligned* volatile sink = block.get();
 
   CHECK(block != nullptr);
+  CHECK(sink == block.get());
   CHECK(allocationsSince(before) >= 1);
 }
 

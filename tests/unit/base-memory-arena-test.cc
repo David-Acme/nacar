@@ -1,6 +1,7 @@
 #include "base/memory/arena.hxx"
 #include "base/memory/memory-errors.hxx"
 
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
@@ -27,6 +28,7 @@ using nacar::memory_errors::ZERO_SIZE;
 struct alignas(64) WideValue
 {
   std::uint32_t value = 0;
+  std::array<std::byte, 60> padding{};
 };
 
 struct NoDefault
