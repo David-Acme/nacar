@@ -34,4 +34,29 @@ inline constexpr ErrorDefinition
 inline constexpr ErrorDefinition
     UNREADABLE_DIRECTORY{.code = "gate.unreadable-directory",
                          .message = "Directory cannot be read"};
+
+inline constexpr ErrorDefinition
+    BUDGET_FILE_INVALID{.code = "gate.budget-file-invalid",
+                        .message = "Budgets file is invalid, see "
+                                   "docs/reference/gates/size.md"};
+
+inline constexpr ErrorDefinition
+    BUILD_MISSING{.code = "gate.build-missing",
+                  .message =
+                      "A build output that the gate measures is missing, "
+                      "build the release targets first"};
+
+inline constexpr ErrorDefinition
+    MEASUREMENT_FAILED{.code = "gate.measurement-failed",
+                       .message = "A measurement tool or benchmark failed"};
+
+inline constexpr ErrorDefinition
+    MALFORMED_METRIC{.code = "gate.malformed-metric",
+                     .message = "A benchmark wrote a metric line that is not "
+                                "'name value unit'"};
+
+inline constexpr ErrorDefinition
+    UNSUPPORTED_PLATFORM{.code = "gate.unsupported-platform",
+                         .message = "This host does not measure sizes or "
+                                    "timings"};
 }

@@ -1,0 +1,109 @@
+[[budget]]
+name = "size-libnacar"
+spec = "provisional: stripped libnacar.so, measured on the release preset (gcc 16.2.1)"
+kind = "size"
+target = "nacar_capi"
+path = "src/capi/libnacar.so"
+unit = "bytes"
+budget = 14232
+margin_percent = 20
+platforms = ["linux"]
+
+[[budget]]
+name = "size-nacar-cli"
+spec = "provisional: stripped nacar CLI, measured on the release preset (gcc 16.2.1)"
+kind = "size"
+target = "nacar"
+path = "tools/cli/nacar"
+unit = "bytes"
+budget = 321816
+margin_percent = 20
+platforms = ["linux"]
+
+[[budget]]
+name = "size-hello-world"
+spec = "section 22: hello world binary, core without plugins, desktop 4 MiB"
+kind = "size"
+target = "nacar-hello"
+path = "examples/hello/nacar-hello"
+unit = "bytes"
+budget = 4194304
+margin_percent = 0
+platforms = ["linux"]
+
+[[budget]]
+name = "hot-bytes-per-node"
+spec = "section 22: cost per node 96 B, counts the hot scene record only (ADR 0024)"
+kind = "metric"
+target = "nacar-bench-scene"
+metric = "hot-bytes-per-node"
+unit = "bytes"
+budget = 96
+margin_percent = 0
+platforms = ["linux"]
+
+[[budget]]
+name = "scene-peak-rss"
+spec = "provisional: peak RSS of nacar-bench-scene, median of 5 perf runs on the release build (gcc 16.2.1, load 37-60)"
+kind = "metric"
+target = "nacar-bench-scene"
+metric = "peak-rss"
+unit = "bytes"
+budget = 14090240
+margin_percent = 20
+platforms = ["linux"]
+
+[[budget]]
+name = "rss-hello-world"
+spec = "section 22: RSS hello world, desktop 15 MB (15 MiB)"
+kind = "metric"
+target = "nacar-hello"
+metric = "peak-rss"
+unit = "bytes"
+budget = 15728640
+margin_percent = 0
+platforms = ["linux"]
+
+[[budget]]
+name = "cold-start-hello-world"
+spec = "section 22: cold start, hello world, desktop 120 ms"
+kind = "metric"
+target = "nacar-hello"
+metric = "cold-start-ms"
+unit = "ms"
+budget = 120
+margin_percent = 0
+platforms = ["linux"]
+
+[[budget]]
+name = "frame-ui-p95"
+spec = "section 22: UI thread per frame, p95, desktop 1 ms"
+kind = "metric"
+target = "nacar-bench-frame"
+metric = "frame-p95-ms"
+unit = "ms"
+budget = 1
+margin_percent = 0
+platforms = ["linux"]
+
+[[budget]]
+name = "scroll-10k-p99"
+spec = "section 22: scroll of a 10k row list, p99, desktop 8.3 ms"
+kind = "metric"
+target = "nacar-bench-scroll"
+metric = "scroll-p99-ms"
+unit = "ms"
+budget = 8.3
+margin_percent = 0
+platforms = ["linux"]
+
+[[budget]]
+name = "visual-test-cpu"
+spec = "section 22: CPU visual test, 150 ms"
+kind = "metric"
+target = "nacar-bench-visual"
+metric = "visual-cpu-ms"
+unit = "ms"
+budget = 150
+margin_percent = 0
+platforms = ["linux"]
