@@ -16,7 +16,7 @@
 #include <freetype/fttypes.h>
 #include <fstream>
 #include <ios>
-#include <iterator>
+#include <map>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <span>
@@ -73,10 +73,28 @@ bool systemFontsAvailable(const Result<void>& result)
 std::vector<std::byte> readFontFile(const std::string& path)
 {
   auto stream = std::ifstream{path, std::ios::binary};
-  const auto text = std::string{std::istreambuf_iterator<char>{stream},
-                                std::istreambuf_iterator<char>{}};
-  const auto bytes = std::as_bytes(std::span{text});
-  return std::vector<std::byte>{bytes.begin(), bytes.end()};
+  auto bytes = std::vector<std::byte>{};
+  auto chunk = std::array<char, 1U << 16U>{};
+  while (
+      stream.read(chunk.data(), static_cast<std::streamsize>(chunk.size())) ||
+      stream.gcount() > 0) {
+    const auto view = std::as_bytes(
+        std::span{chunk.data(), static_cast<std::size_t>(stream.gcount())});
+    bytes.insert(bytes.end(), view.begin(), view.end());
+  }
+  return bytes;
+}
+
+using FontBytesByPath = std::map<std::string, std::vector<std::byte>>;
+
+const std::vector<std::byte>& cachedFontFile(FontBytesByPath& cache,
+                                             const std::string& path)
+{
+  const auto found = cache.find(path);
+  if (found != cache.end()) {
+    return found->second;
+  }
+  return cache.emplace(path, readFontFile(path)).first->second;
 }
 
 std::string familyNameOf(const FontFace& face)
@@ -217,7 +235,8 @@ TEST_CASE(
     SKIP("no installed font collection covers the CJK code point");
   }
 
-  const auto bytes = readFontFile(collection->path);
+  auto files = FontBytesByPath{};
+  const auto& bytes = cachedFontFile(files, collection->path);
   const auto first = FontFace::load(bytes, 0);
   REQUIRE(first.has_value());
   const auto faces =
@@ -241,7 +260,7 @@ TEST_CASE(
                                     .stretch = REGULAR_STRETCH},
                           found)
                 .has_value());
-    const auto foundBytes = readFontFile(found.path);
+    const auto& foundBytes = cachedFontFile(files, found.path);
     const auto foundFace = FontFace::load(foundBytes, found.faceIndex);
     REQUIRE(foundFace.has_value());
     CHECK(familyNameOf(*foundFace) == family);
