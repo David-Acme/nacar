@@ -10,9 +10,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <nacar/layout/layout-tree.hxx>
 #include <nacar/layout/style.hxx>
+#include <optional>
 #include <ratio>
 #include <sstream>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -38,21 +41,39 @@ constexpr auto WIDTH = std::uint32_t{1920};
 constexpr auto HEIGHT = std::uint32_t{1080};
 constexpr auto BYTES_PER_PIXEL = std::size_t{4};
 constexpr auto VIEWPORT = Viewport{.width = 1920.0F, .height = 1080.0F};
+constexpr auto CELL_COLUMNS = std::size_t{100};
+constexpr auto CELL_WIDTH = 19.0F;
+constexpr auto CELL_HEIGHT = 10.0F;
+constexpr auto NODE_WIDTH = 12.0F;
+constexpr auto NODE_HEIGHT = 6.0F;
+constexpr auto RESIZE_BASE = 13.0F;
+constexpr auto RESIZE_STEPS = std::size_t{7};
 
 Length points(float value)
 {
   return Length{.unit = LengthUnit::points, .value = value};
 }
 
-Style boxStyle(float x, float y)
+Style boxStyle(nacar::Frame box)
 {
   auto style = Style{};
   style.positionType = nacar::PositionType::absolute;
-  style.inset.left = points(x);
-  style.inset.top = points(y);
-  style.width = points(12.0F);
-  style.height = points(6.0F);
+  style.inset.left = points(box.x);
+  style.inset.top = points(box.y);
+  style.width = points(box.width);
+  style.height = points(box.height);
   return style;
+}
+
+nacar::Frame cellOf(std::size_t index)
+{
+  return nacar::Frame{
+      .x = static_cast<float>(index % CELL_COLUMNS) * CELL_WIDTH,
+      .y = static_cast<float>((index / CELL_COLUMNS) % CELL_COLUMNS) *
+           CELL_HEIGHT,
+      .width = NODE_WIDTH,
+      .height = NODE_HEIGHT,
+  };
 }
 
 struct Built
@@ -68,10 +89,7 @@ Built build()
   built.handles.reserve(NODE_COUNT);
   for (auto index = std::size_t{0}; index < NODE_COUNT; ++index) {
     auto node = built.scene.createNode(NodeKind::rect);
-    const auto column = static_cast<float>(index % 100);
-    const auto row = static_cast<float>((index / 100) % 100);
-    static_cast<void>(
-        built.scene.setStyle(*node, boxStyle(column * 19.0F, row * 10.0F)));
+    static_cast<void>(built.scene.setStyle(*node, boxStyle(cellOf(index))));
     static_cast<void>(built.scene.appendChild(built.scene.root(), *node));
     built.handles.push_back(*node);
   }
@@ -116,6 +134,97 @@ Color colourFor(std::size_t frame)
 }
 }
 
+namespace
+{
+struct Times
+{
+  double update = 0.0;
+  double damage = 0.0;
+  double build = 0.0;
+  double raster = 0.0;
+};
+
+struct Samples
+{
+  std::vector<double> update;
+  std::vector<double> damage;
+  std::vector<double> build;
+  std::vector<double> raster;
+  std::vector<double> budget;
+  std::vector<double> total;
+};
+
+struct Scenario
+{
+  std::string name;
+  Samples samples;
+  std::size_t displayListBytes = 0;
+};
+
+struct Context
+{
+  Scene& scene;
+  DisplayListBuilder& builder;
+  std::vector<PixelRect>& rects;
+  PixelRect surface;
+  bool ok = true;
+};
+
+void record(Samples& samples, const Times& times)
+{
+  samples.update.push_back(times.update);
+  samples.damage.push_back(times.damage);
+  samples.build.push_back(times.build);
+  samples.raster.push_back(times.raster);
+  samples.budget.push_back(times.update + times.damage + times.build);
+  samples.total.push_back(times.update + times.damage + times.build +
+                          times.raster);
+}
+
+template <typename Raster>
+Times timedFrame(Context& context, Raster raster)
+{
+  auto times = Times{};
+  auto damage = std::optional<decltype(context.scene.update(VIEWPORT))>{};
+  times.update = elapsedNanoseconds(
+      [&] { damage.emplace(context.scene.update(VIEWPORT)); });
+  times.damage = elapsedNanoseconds([&] {
+    if (!damage->has_value()) {
+      context.ok = false;
+      return;
+    }
+    nacar::frame::repaintRects(RepaintInput{.damage = **damage,
+                                            .surface = context.surface},
+                               context.rects);
+  });
+  times.build = elapsedNanoseconds([&] {
+    context.ok = context.ok &&
+                 context.builder.build(context.scene, VIEWPORT).has_value();
+  });
+  times.raster =
+      elapsedNanoseconds([&] { context.ok = context.ok && raster(); });
+  return times;
+}
+
+void report(std::ostringstream& out, const Scenario& scenario)
+{
+  auto samples = scenario.samples;
+  out << scenario.name << "-update-layout-ns median " << median(samples.update)
+      << "\n";
+  out << scenario.name << "-build-ns median " << median(samples.build) << "\n";
+  out << scenario.name << "-damage-ns median " << median(samples.damage)
+      << "\n";
+  out << scenario.name << "-raster-ns median " << median(samples.raster)
+      << "\n";
+  out << scenario.name << "-budget-a-b-c-ns median " << median(samples.budget)
+      << " p95 " << percentile95(samples.budget) << "\n";
+  out << scenario.name << "-total-ns median " << median(samples.total)
+      << " p95 " << percentile95(samples.total) << "\n";
+  out << scenario.name << "-display-list-bytes " << scenario.displayListBytes
+      << "\n";
+}
+}
+
 int main()
 {
   auto built = build();
@@ -128,83 +237,75 @@ int main()
                              .height = HEIGHT,
                              .stride = WIDTH * BYTES_PER_PIXEL,
                              .pixels = pixels};
-  const auto surface = PixelRect{.x = 0,
-                                 .y = 0,
-                                 .width = static_cast<std::int32_t>(WIDTH),
-                                 .height = static_cast<std::int32_t>(HEIGHT)};
   auto rects = std::vector<PixelRect>{};
-  auto ok = true;
+  auto context = Context{
+      .scene = scene,
+      .builder = builder,
+      .rects = rects,
+      .surface = PixelRect{.x = 0,
+                           .y = 0,
+                           .width = static_cast<std::int32_t>(WIDTH),
+                           .height = static_cast<std::int32_t>(HEIGHT)},
+  };
 
-  auto fullTotal = std::vector<double>{};
-  auto fullUpdate = std::vector<double>{};
-  auto fullBuild = std::vector<double>{};
-  auto fullPaint = std::vector<double>{};
+  auto full =
+      Scenario{.name = "full-frame", .samples = {}, .displayListBytes = 0};
   for (auto frame = std::size_t{0}; frame < FRAMES; ++frame) {
     for (const auto node : handles) {
       static_cast<void>(scene.setFill(node, colourFor(frame)));
     }
-    const auto updateNs = elapsedNanoseconds(
-        [&] { ok = ok && scene.update(VIEWPORT).has_value(); });
-    const auto buildNs = elapsedNanoseconds(
-        [&] { ok = ok && builder.build(scene, VIEWPORT).has_value(); });
-    const auto paintNs = elapsedNanoseconds([&] {
-      ok = ok && nacar::frame::paintFull(builder.list(), target).has_value();
-    });
-    fullUpdate.push_back(updateNs);
-    fullBuild.push_back(buildNs);
-    fullPaint.push_back(paintNs);
-    fullTotal.push_back(updateNs + buildNs + paintNs);
+    record(full.samples, timedFrame(context, [&] {
+             return nacar::frame::paintFull(builder.list(), target).has_value();
+           }));
   }
-  const auto fullListBytes = listBytes(builder.list());
+  full.displayListBytes = listBytes(builder.list());
 
-  auto nodeTotal = std::vector<double>{};
-  auto nodeBuild = std::vector<double>{};
-  auto nodePaint = std::vector<double>{};
+  auto colour =
+      Scenario{.name = "node-colour", .samples = {}, .displayListBytes = 0};
   for (auto frame = std::size_t{0}; frame < FRAMES; ++frame) {
     static_cast<void>(scene.setFill(handles[(frame * 97U) % handles.size()],
                                     colourFor(frame)));
-    const auto damageNs = elapsedNanoseconds([&] {
-      const auto damage = scene.update(VIEWPORT);
-      ok = ok && damage.has_value();
-      if (ok) {
-        nacar::frame::repaintRects(RepaintInput{.damage = *damage,
-                                                .surface = surface},
-                                   rects);
-      }
-    });
-    const auto buildNs = elapsedNanoseconds(
-        [&] { ok = ok && builder.build(scene, VIEWPORT).has_value(); });
-    const auto paintNs = elapsedNanoseconds([&] {
-      ok = ok && nacar::frame::paintRegions(RegionPaint{
-                                                .list = builder.list(),
-                                                .target = target,
-                                                .regions = rects,
-                                            })
-                     .has_value();
-    });
-    nodeBuild.push_back(buildNs);
-    nodePaint.push_back(paintNs);
-    nodeTotal.push_back(damageNs + buildNs + paintNs);
+    record(colour.samples, timedFrame(context, [&] {
+             return nacar::frame::paintRegions(RegionPaint{
+                                                   .list = builder.list(),
+                                                   .target = target,
+                                                   .regions = rects,
+                                               })
+                 .has_value();
+           }));
   }
-  const auto nodeListBytes = listBytes(builder.list());
-  if (!ok) {
+  colour.displayListBytes = listBytes(builder.list());
+
+  auto resize =
+      Scenario{.name = "node-resize", .samples = {}, .displayListBytes = 0};
+  for (auto frame = std::size_t{0}; frame < FRAMES; ++frame) {
+    const auto index = (frame * 89U) % handles.size();
+    auto box = cellOf(index);
+    box.width = RESIZE_BASE + static_cast<float>(frame % RESIZE_STEPS);
+    static_cast<void>(scene.setStyle(handles[index], boxStyle(box)));
+    record(resize.samples, timedFrame(context, [&] {
+             return nacar::frame::paintRegions(RegionPaint{
+                                                   .list = builder.list(),
+                                                   .target = target,
+                                                   .regions = rects,
+                                               })
+                 .has_value();
+           }));
+  }
+  resize.displayListBytes = listBytes(builder.list());
+
+  if (!context.ok) {
     static_cast<void>(std::fputs("frame failed\n", stderr));
     return 1;
   }
 
   auto out = std::ostringstream{};
   out << "frames " << FRAMES << "\n";
-  out << "full-frame-total-ns median " << median(fullTotal) << " p95 "
-      << percentile95(fullTotal) << "\n";
-  out << "full-frame-update-ns median " << median(fullUpdate) << "\n";
-  out << "full-frame-build-ns median " << median(fullBuild) << "\n";
-  out << "full-frame-paint-ns median " << median(fullPaint) << "\n";
-  out << "full-frame-display-list-bytes " << fullListBytes << "\n";
-  out << "node-change-total-ns median " << median(nodeTotal) << " p95 "
-      << percentile95(nodeTotal) << "\n";
-  out << "node-change-build-ns median " << median(nodeBuild) << "\n";
-  out << "node-change-paint-ns median " << median(nodePaint) << "\n";
-  out << "node-change-display-list-bytes " << nodeListBytes << "\n";
+  out << "canvas " << WIDTH << "x" << HEIGHT << " bytes " << pixels.size()
+      << "\n";
+  report(out, full);
+  report(out, colour);
+  report(out, resize);
   static_cast<void>(std::fputs(out.str().c_str(), stdout));
   return 0;
 }
