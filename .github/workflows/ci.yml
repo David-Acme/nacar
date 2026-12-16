@@ -56,12 +56,13 @@ jobs:
         run: |
           cmake --preset debug
           cmake --build --preset debug --target nacar-gate --parallel 4
-      - name: Run the comments, banned, layout, log-content, deps and includes gates
+      - name: Run the comments, banned, layout, log-content, licenses, deps and includes gates
         run: |
           build/debug/tools/gates/nacar-gate comments .
           build/debug/tools/gates/nacar-gate banned .
           build/debug/tools/gates/nacar-gate layout .
           build/debug/tools/gates/nacar-gate log-content .
+          build/debug/tools/gates/nacar-gate licenses .
           build/debug/tools/gates/nacar-gate deps .
           build/debug/tools/gates/nacar-gate includes .
       - name: Check clang-format (repository checker)
