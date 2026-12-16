@@ -32,7 +32,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc-${{ hashFiles('conanfile.txt', 'conan/profiles/*', 'conan/recipes/**') }}
       - name: Install ccache and Conan 2.30.0 in a venv
         run: |
           sudo apt-get update
@@ -51,6 +51,7 @@ jobs:
       - name: Conan install for the debug and clang-debug presets
         run: |
           conan profile detect --force
+          conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
           conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
       - name: Build nacar-gate (debug preset)
         run: |
@@ -130,7 +131,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-${{ runner.arch }}-${{ matrix.slug }}-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-${{ matrix.slug }}-${{ hashFiles('conanfile.txt', 'conan/profiles/*', 'conan/recipes/**') }}
       - name: Build and test the debug preset in ${{ matrix.image }}
         run: |
           docker run --rm --name "$CONTAINER_NAME" \
@@ -146,6 +147,7 @@ jobs:
               /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
+              conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
               conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
               cmake --preset debug -DNACAR_TEST_TZ=random
               cmake --build --preset debug --parallel 4
@@ -174,7 +176,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-${{ runner.arch }}-clang-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-clang-${{ hashFiles('conanfile.txt', 'conan/profiles/*', 'conan/recipes/**') }}
       - name: Build and test the ${{ matrix.preset }} preset in archlinux:latest
         run: |
           docker run --rm --name "nacar-p8-arch-$PRESET" \
@@ -190,6 +192,7 @@ jobs:
               /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
+              conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
               conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
               cmake --preset "$PRESET" -DNACAR_TEST_TZ=random
               cmake --build --preset "$PRESET" --parallel 4
@@ -214,7 +217,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-${{ runner.arch }}-clang-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-clang-${{ hashFiles('conanfile.txt', 'conan/profiles/*', 'conan/recipes/**') }}
       - name: Build the fuzz targets and run ctest -L fuzz in archlinux:latest
         run: |
           docker run --rm --name nacar-p8-arch-fuzz \
@@ -230,6 +233,7 @@ jobs:
               /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
+              conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
               conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
               cmake --preset fuzz -DNACAR_FUZZ_SECONDS="$NACAR_FUZZ_SECONDS"
               cmake --build --preset fuzz --target nacar-fuzz --parallel 4
@@ -262,7 +266,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc14-manylinux-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc14-manylinux-${{ hashFiles('conanfile.txt', 'conan/profiles/*', 'conan/recipes/**') }}
       - name: Download appimagetool 1.9.1 (sha256 checked)
         run: |
           dir="$RUNNER_TEMP/appimagetool"
@@ -287,6 +291,7 @@ jobs:
               /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0 cmake==3.31.6 ninja==1.13.2
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
+              conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
               conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20
               cmake --preset release -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DCMAKE_CXX_COMPILER_LAUNCHER= -DNACAR_BUILD_TESTS=OFF "-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc" "-DCMAKE_SHARED_LINKER_FLAGS=-static-libstdc++ -static-libgcc"
               cmake --build --preset release --target nacar-platform-check nacar_runtime --parallel 4
@@ -346,7 +351,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc14-manylinux-${{ hashFiles('conanfile.txt', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc14-manylinux-${{ hashFiles('conanfile.txt', 'conan/profiles/*', 'conan/recipes/**') }}
       - name: Download appimagetool 1.9.1 aarch64 (sha256 checked)
         run: |
           dir="$RUNNER_TEMP/appimagetool"
@@ -371,6 +376,7 @@ jobs:
               /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0 cmake==3.31.6 ninja==1.13.2
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
+              conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
               conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20
               cmake --preset release -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DCMAKE_CXX_COMPILER_LAUNCHER= -DNACAR_BUILD_TESTS=OFF "-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc" "-DCMAKE_SHARED_LINKER_FLAGS=-static-libstdc++ -static-libgcc"
               cmake --build --preset release --target nacar-platform-check nacar_runtime --parallel 4
