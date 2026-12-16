@@ -37,7 +37,7 @@ What the repository has today:
 - `src/capi/CMakeLists.txt` builds the shared library target `nacar_capi`
   with `OUTPUT_NAME nacar`, and an alias `nacar::capi`.
 - `tests/abi/abi-c-test.c` is a C program that uses the library, and
-  `tests/abi/rust` is a Rust program built with bindgen (ADR 0002).
+  `bindings/rust` is the Rust binding over `nacar.h`, with committed bindgen output (ADR 0002).
 
 ## Decision
 

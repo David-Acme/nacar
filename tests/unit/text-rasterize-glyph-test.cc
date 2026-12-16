@@ -13,9 +13,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <freetype/freetype.h>
+#include <freetype/ftimage.h>
+#include <freetype/ftoutln.h>
 #include <freetype/fttypes.h>
 #include <limits>
 #include <nacar/base/error/error-definition.hxx>
+#include <nacar/base/error/result.hxx>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -23,6 +26,7 @@
 
 using Catch::Generators::from_range;
 using nacar::text::FontFace;
+using nacar::text::GlyphBitmap;
 using nacar::text::RasterizeGlyphParams;
 
 namespace
@@ -147,6 +151,14 @@ constexpr auto RASTER_CASES = std::array<RasterCase, 14>{
                .checksum = 0xa752c13966d95e2b},
 };
 
+nacar::Result<GlyphBitmap> rasterize(const RasterizeGlyphParams& params)
+{
+  auto bitmap = GlyphBitmap{};
+  return nacar::text::rasterizeGlyph(params, bitmap).map([&bitmap] {
+    return std::move(bitmap);
+  });
+}
+
 std::uint64_t fnv1a(const std::vector<std::uint8_t>& bytes)
 {
   auto hash = std::uint64_t{14695981039346656037ULL};
@@ -209,6 +221,19 @@ std::vector<std::byte> testFontWithCorruptGlyph(std::uint32_t glyphId)
   return bytes;
 }
 
+std::vector<std::uint8_t> packedRows(const FT_Bitmap& bitmap)
+{
+  auto bytes = std::vector<std::uint8_t>{};
+  const auto width = static_cast<std::size_t>(bitmap.width);
+  bytes.reserve(width * bitmap.rows);
+  for (auto row = 0U; row < bitmap.rows; ++row) {
+    const auto* from =
+        bitmap.buffer + static_cast<std::ptrdiff_t>(row) * bitmap.pitch;
+    bytes.insert(bytes.end(), from, from + width);
+  }
+  return bytes;
+}
+
 FT_Error ftRender(FT_Face face, std::uint32_t glyphId, double sizePx)
 {
   const auto scale = static_cast<FT_F26Dot6>(std::lround(sizePx * 64.0));
@@ -234,10 +259,9 @@ TEST_CASE("rasterized glyph metrics match FreeType rendering the same glyph")
   const auto freeType = reference.freeTypeFace();
   REQUIRE(ftRender(freeType, raster.glyphId, raster.sizePx) == 0);
   const auto& slot = *freeType->glyph;
-  const auto bitmap = nacar::text::rasterizeGlyph(
-      RasterizeGlyphParams{.face = face,
-                           .glyphId = raster.glyphId,
-                           .sizePx = raster.sizePx});
+  const auto bitmap = rasterize(RasterizeGlyphParams{.face = face,
+                                                     .glyphId = raster.glyphId,
+                                                     .sizePx = raster.sizePx});
   REQUIRE(bitmap.has_value());
   CHECK(bitmap.value().width == slot.bitmap.width);
   CHECK(bitmap.value().height == slot.bitmap.rows);
@@ -251,10 +275,9 @@ TEST_CASE("rasterized glyphs match the golden metrics and checksums")
   const auto raster = GENERATE(from_range(RASTER_CASES));
   INFO(raster.glyphId);
   INFO(raster.sizePx);
-  const auto bitmap = nacar::text::rasterizeGlyph(
-      RasterizeGlyphParams{.face = face,
-                           .glyphId = raster.glyphId,
-                           .sizePx = raster.sizePx});
+  const auto bitmap = rasterize(RasterizeGlyphParams{.face = face,
+                                                     .glyphId = raster.glyphId,
+                                                     .sizePx = raster.sizePx});
   REQUIRE(bitmap.has_value());
   CHECK(bitmap.value().width == raster.width);
   CHECK(bitmap.value().height == raster.height);
@@ -269,10 +292,9 @@ TEST_CASE("rasterized glyphs match the golden metrics and checksums")
 TEST_CASE("the space glyph rasterizes to a zero-size bitmap")
 {
   auto face = loadTestFace();
-  const auto bitmap =
-      nacar::text::rasterizeGlyph(RasterizeGlyphParams{.face = face,
-                                                       .glyphId = GLYPH_SPACE,
-                                                       .sizePx = 16.0});
+  const auto bitmap = rasterize(RasterizeGlyphParams{.face = face,
+                                                     .glyphId = GLYPH_SPACE,
+                                                     .sizePx = 16.0});
   REQUIRE(bitmap.has_value());
   CHECK(bitmap.value().width == 0);
   CHECK(bitmap.value().height == 0);
@@ -283,7 +305,7 @@ TEST_CASE("the space glyph rasterizes to a zero-size bitmap")
 TEST_CASE("the glyph with id 0 rasterizes")
 {
   auto face = loadTestFace();
-  const auto bitmap = nacar::text::rasterizeGlyph(
+  const auto bitmap = rasterize(
       RasterizeGlyphParams{.face = face, .glyphId = 0, .sizePx = 16.0});
   REQUIRE(bitmap.has_value());
 }
@@ -293,7 +315,7 @@ TEST_CASE("a glyph id at or past the glyph count is an error")
   auto face = loadTestFace();
   const auto glyphId = GENERATE(std::uint32_t{428}, std::uint32_t{1000},
                                 std::numeric_limits<std::uint32_t>::max());
-  const auto bitmap = nacar::text::rasterizeGlyph(
+  const auto bitmap = rasterize(
       RasterizeGlyphParams{.face = face, .glyphId = glyphId, .sizePx = 16.0});
   REQUIRE_FALSE(bitmap.has_value());
   CHECK(nacar::is(bitmap.error(), nacar::font_errors::UNKNOWN_GLYPH));
@@ -305,7 +327,7 @@ TEST_CASE(
   auto face = loadTestFace();
   const auto size =
       GENERATE(std::numeric_limits<double>::quiet_NaN(), 0.0, -4.0, 4096.5);
-  const auto bitmap = nacar::text::rasterizeGlyph(
+  const auto bitmap = rasterize(
       RasterizeGlyphParams{.face = face, .glyphId = GLYPH_A, .sizePx = size});
   REQUIRE_FALSE(bitmap.has_value());
   CHECK(nacar::is(bitmap.error(), nacar::font_errors::INVALID_SIZE));
@@ -316,10 +338,73 @@ TEST_CASE("a glyph whose outline data is corrupt is an error")
   const auto bytes = testFontWithCorruptGlyph(GLYPH_A);
   auto face = FontFace::load(bytes, 0);
   REQUIRE(face.has_value());
-  const auto bitmap =
-      nacar::text::rasterizeGlyph(RasterizeGlyphParams{.face = face.value(),
-                                                       .glyphId = GLYPH_A,
-                                                       .sizePx = 16.0});
+  const auto bitmap = rasterize(RasterizeGlyphParams{.face = face.value(),
+                                                     .glyphId = GLYPH_A,
+                                                     .sizePx = 16.0});
   REQUIRE_FALSE(bitmap.has_value());
   CHECK(nacar::is(bitmap.error(), nacar::font_errors::RASTERIZE_FAILED));
+}
+
+TEST_CASE("a subpixel offset renders the outline shifted by that quarter pixel")
+{
+  auto face = loadTestFace();
+  auto reference = loadTestFace();
+  const auto subpixel =
+      GENERATE(std::uint32_t{1}, std::uint32_t{2}, std::uint32_t{3});
+  const auto glyph =
+      GENERATE(GLYPH_A, GLYPH_V, GLYPH_E_ACUTE, GLYPH_ACUTE_COMB);
+  INFO(subpixel);
+  INFO(glyph);
+  const auto bitmap = rasterize(RasterizeGlyphParams{.face = face,
+                                                     .glyphId = glyph,
+                                                     .sizePx = 16.0,
+                                                     .subpixelX = subpixel});
+  REQUIRE(bitmap.has_value());
+  const auto freeType = reference.freeTypeFace();
+  REQUIRE(FT_Set_Char_Size(freeType, FT_F26Dot6{16} * 64, FT_F26Dot6{16} * 64,
+                           72, 72) == 0);
+  REQUIRE(FT_Load_Glyph(freeType, glyph, FT_LOAD_DEFAULT | FT_LOAD_NO_BITMAP) ==
+          0);
+  FT_Outline_Translate(&freeType->glyph->outline,
+                       static_cast<FT_Pos>(subpixel) * 16, 0);
+  REQUIRE(FT_Render_Glyph(freeType->glyph, FT_RENDER_MODE_NORMAL) == 0);
+  const auto& slot = *freeType->glyph;
+  CHECK(bitmap.value().width == slot.bitmap.width);
+  CHECK(bitmap.value().height == slot.bitmap.rows);
+  CHECK(bitmap.value().bearingX == slot.bitmap_left);
+  CHECK(bitmap.value().bearingY == slot.bitmap_top);
+  CHECK(fnv1a(bitmap.value().bytes) == fnv1a(packedRows(slot.bitmap)));
+}
+
+TEST_CASE(
+    "the four subpixel buckets of a diagonal glyph give four different bitmaps")
+{
+  auto face = loadTestFace();
+  auto checksums = std::vector<std::uint64_t>{};
+  for (auto subpixel = std::uint32_t{0}; subpixel < 4; ++subpixel) {
+    const auto bitmap = rasterize(RasterizeGlyphParams{.face = face,
+                                                       .glyphId = GLYPH_V,
+                                                       .sizePx = 16.0,
+                                                       .subpixelX = subpixel});
+    REQUIRE(bitmap.has_value());
+    checksums.push_back(fnv1a(bitmap.value().bytes));
+  }
+  for (auto left = std::size_t{0}; left < checksums.size(); ++left) {
+    for (auto right = left + 1; right < checksums.size(); ++right) {
+      CHECK(checksums[left] != checksums[right]);
+    }
+  }
+}
+
+TEST_CASE("a subpixel offset past three quarter pixels is an error")
+{
+  auto face = loadTestFace();
+  const auto subpixel = GENERATE(std::uint32_t{4}, std::uint32_t{5},
+                                 std::numeric_limits<std::uint32_t>::max());
+  const auto bitmap = rasterize(RasterizeGlyphParams{.face = face,
+                                                     .glyphId = GLYPH_A,
+                                                     .sizePx = 16.0,
+                                                     .subpixelX = subpixel});
+  REQUIRE_FALSE(bitmap.has_value());
+  CHECK(nacar::is(bitmap.error(), nacar::font_errors::INVALID_SUBPIXEL));
 }

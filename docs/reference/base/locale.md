@@ -253,6 +253,14 @@ backend that uses the NDK library must check the API level first.
 loaded. Nothing falls back silently. The caller opens `openInvariantLocaleFormatter()` explicitly
 if it accepts the invariant output.
 
+A well-formed tag whose language ICU has no data for (`xx-ZZ`, `und`) is opened as the ICU root
+locale. The ICU backend reads the languages ICU has data for once, when it loads
+(`uloc_countAvailable` and `uloc_getAvailable`), and compares the tag's language subtag against
+them, ignoring case. Left to itself, ICU would open the process default locale instead, which
+depends on the environment: under `LANG=C` that is `en_US_POSIX`, which writes `1234` where the root
+locale writes `1,234`. A language ICU knows keeps the full tag, and ICU's own fallback then goes up
+the CLDR parent chain (`es_PE` to `es` to root).
+
 ### Threads and caching
 
 A `LocaleFormatter` is movable and not copyable. It is not thread-safe: each thread owns its

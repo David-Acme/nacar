@@ -2,3 +2,4 @@ nacar_module(NAME render SOURCES blend.cc deterministic-math.cc gradient.cc pain
 if(NOT MSVC)
   target_compile_options(nacar_render PRIVATE -ffp-contract=off)
 endif()
+add_subdirectory(atlas)

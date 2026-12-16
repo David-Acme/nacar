@@ -67,7 +67,7 @@ cmake -DJSON=build/coverage/summary.json -DSOURCE_ROOT="$PWD" -P cmake/nacar-che
   `nacar-<name>` without a dot, and `libnacar.so`, outside `CMakeFiles/`. A new test executable is
   counted without an edit. `libnacar.so` is needed because the C ABI code (`src/capi/`) lives in
   that shared library, not in the test executables.
-- The list also contains `nacar-abi-check`, a Rust binary with no coverage data. `llvm-cov` skips it
+- The list also contains `nacar-hello`, a Rust binary with no coverage data. `llvm-cov` skips it
   and exits 0, so it adds nothing to the numbers.
 - `llvm-cov` takes every object, so a line that one test binary covers counts even when another binary
   compiled it. Use `llvm-profdata` and `llvm-cov` from the same LLVM as the clang that built the preset

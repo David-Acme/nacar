@@ -35,8 +35,9 @@ The repository has these test layers:
   `cmake/nacar-compile-check.cmake`. The file of disabled calls must compile
   (`log-min-level-disabled-calls-compile`). The file of an enabled call must not
   compile (`log-min-level-enabled-call-rejected`).
-- **ABI tests.** `abi-c` (a C program), `abi-symbols` (the export list against
-  `abi/nacar.symbols`), and `abi-rust-build` and `abi-rust` (a bindgen binary)
+- **ABI tests.** `abi-c` (a C program) and `abi-symbols` (the export list against
+  `abi/nacar.symbols`) in `tests/abi/CMakeLists.txt`, and the Rust hello world
+  (`rust-build`, `rust-test`, `rust-hello`) in `tests/rust/CMakeLists.txt`.
   in `tests/abi/CMakeLists.txt`.
 - **Fuzz targets.** 14 targets in `tests/fuzz/CMakeLists.txt`: UTF-8, grapheme,
   JSON parsing, money parsing, civil date and time, instant, `toInstant`, TZif,

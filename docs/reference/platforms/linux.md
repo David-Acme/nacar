@@ -73,11 +73,11 @@ These are not caused by the Linux distributions themselves.
   23.1.5. clang-format 18 reports three differences the repository's formatter
   (clang-format 23) does not: `include/nacar/base/validate/validate.hxx:45`,
   `:64` and `tests/unit/base-validate-validate-test.cc:65`.
-- Rust ABI test (`tests/abi/CMakeLists.txt`): `find_program(NACAR_CARGO cargo
-  REQUIRED)` makes cargo mandatory at configure time, and `Cargo.lock` is
-  version 4. cargo 1.75 (Ubuntu 24.04) fails with "lock file version 4 requires
-  `-Znext-lockfile-bump`". cargo 1.85 and later work. bindgen also needs
-  libclang.
+- Rust tests (`tests/rust/CMakeLists.txt`): they are registered only when
+  `cargo` is on the path. `bindings/rust/Cargo.lock` is version 4. cargo 1.75
+  (Ubuntu 24.04) fails with "lock file version 4 requires
+  `-Znext-lockfile-bump`". cargo 1.85 and later work. The bindgen-cli that the
+  drift check runs when it is installed also needs libclang.
 
 ## libstdc++ time-zone oracle
 

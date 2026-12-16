@@ -30,17 +30,20 @@ void require(bool condition)
 
 void checkRaster(nacar::text::FontFace& face, std::uint32_t glyphId)
 {
-  const auto bitmap = nacar::text::rasterizeGlyph(
+  auto bitmap = nacar::text::GlyphBitmap{};
+  const auto rasterized = nacar::text::rasterizeGlyph(
       nacar::text::RasterizeGlyphParams{.face = face,
                                         .glyphId = glyphId,
-                                        .sizePx = FUZZ_SIZE_PX});
-  if (!bitmap) {
-    require(nacar::is(bitmap.error(), nacar::font_errors::RASTERIZE_FAILED));
+                                        .sizePx = FUZZ_SIZE_PX},
+      bitmap);
+  if (!rasterized) {
+    require(
+        nacar::is(rasterized.error(), nacar::font_errors::RASTERIZE_FAILED));
     return;
   }
-  require(bitmap->pitch == bitmap->width);
-  require(bitmap->bytes.size() ==
-          static_cast<std::size_t>(bitmap->width) * bitmap->height);
+  require(bitmap.pitch == bitmap.width);
+  require(bitmap.bytes.size() ==
+          static_cast<std::size_t>(bitmap.width) * bitmap.height);
 }
 
 void checkShape(nacar::text::FontFace& face,

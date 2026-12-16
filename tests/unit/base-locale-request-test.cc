@@ -163,7 +163,7 @@ TEST_CASE("digit counts must satisfy zero up to eighteen in order")
                              .minFractionDigits = minimum,
                              .maxFractionDigits = maximum});
   };
-  for (const auto [minimum, maximum] :
+  for (const auto& [minimum, maximum] :
        {std::pair{2, 1}, std::pair{-1, 2}, std::pair{0, 19}}) {
     const auto rejected = rejects(minimum, maximum);
     REQUIRE(!rejected.has_value());

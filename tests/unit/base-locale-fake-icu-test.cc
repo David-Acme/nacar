@@ -27,8 +27,9 @@ using nacar::test::FakeIcuFault;
 using nacar::test::fakeIcuHandles;
 using nacar::test::FakeIcuPlan;
 using nacar::test::fakeIcuResolver;
+using nacar::test::lastNumberLocale;
 
-inline constexpr std::array<std::string_view, 17>
+inline constexpr std::array<std::string_view, 19>
     ALL_SYMBOLS{"u_getVersion",
                 "u_strToUTF8",
                 "u_strFromUTF8",
@@ -45,7 +46,9 @@ inline constexpr std::array<std::string_view, 17>
                 "unum_setTextAttribute",
                 "ulistfmt_openForType",
                 "ulistfmt_close",
-                "ulistfmt_format"};
+                "ulistfmt_format",
+                "uloc_countAvailable",
+                "uloc_getAvailable"};
 
 nacar::LocaleFormatter fakeFormatter()
 {
@@ -116,6 +119,38 @@ TEST_CASE("the fake ICU library names the backend by the version it reports")
   CHECK((*backend)->name() == "icu 78.3");
   const auto formatter = nacar::LocaleFormatter{std::move(*backend)};
   CHECK(formatter.backendName() == "icu 78.3");
+}
+
+namespace
+{
+std::string numberLocaleFor(std::string_view tag)
+{
+  const auto formatter = fakeFormatter();
+  const auto result = formatter.formatNumber(
+      nacar::NumberRequest{.locale = nacar::Locale{.tag = std::string{tag}},
+                           .value =
+                               nacar::DecimalValue{.mantissa = 1, .scale = 0},
+                           .minFractionDigits = 0,
+                           .maxFractionDigits = 0,
+                           .grouping = true});
+  REQUIRE(result.has_value());
+  return std::string{lastNumberLocale()};
+}
+}
+
+TEST_CASE("a language that ICU has no data for opens the root locale")
+{
+  armFakeIcu(FakeIcuPlan{});
+  CHECK(numberLocaleFor("xx-ZZ") == "root");
+  CHECK(numberLocaleFor("und") == "root");
+}
+
+TEST_CASE("a language that ICU has data for keeps its own tag")
+{
+  armFakeIcu(FakeIcuPlan{});
+  CHECK(numberLocaleFor("en-GB") == "en_GB");
+  CHECK(numberLocaleFor("es-PE") == "es_PE");
+  CHECK(numberLocaleFor("EN-US") == "EN_US");
 }
 
 TEST_CASE("every ICU symbol the backend binds is required")

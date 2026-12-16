@@ -536,6 +536,31 @@ TEST_CASE(
   CHECK(graph.liveBytes() == before);
 }
 
+TEST_CASE(
+    "Repeated transactions that write one source keep the live bytes unchanged")
+{
+  auto net = Net{};
+  const auto source = net.source(1);
+  const auto doubled = net.derived({source}, [source](const auto& values) {
+    return values[source] * 2;
+  });
+  auto graph = graphOf(net);
+  REQUIRE(graph.observe(doubled).has_value());
+  REQUIRE(graph.begin().has_value());
+  net.assign(source, 1);
+  REQUIRE(graph.write(source).has_value());
+  static_cast<void>(commitOf(graph));
+  const auto before = graph.liveBytes();
+  for (auto step = 2; step <= 1000; ++step) {
+    REQUIRE(graph.begin().has_value());
+    net.assign(source, step);
+    REQUIRE(graph.write(source).has_value());
+    static_cast<void>(commitOf(graph));
+  }
+  CHECK(graph.liveBytes() == before);
+  CHECK(net.value(doubled) == 2000);
+}
+
 TEST_CASE("A settled cell is not evaluated again in a later transaction whose "
           "inputs did not change")
 {

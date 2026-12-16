@@ -641,12 +641,12 @@ TEST_CASE("a locked Cargo package without a record is reported")
 {
   const auto tree = LicenseTree{};
   tree.write(
-      "tests/abi/rust/Cargo.lock",
+      "bindings/rust/Cargo.lock",
       "version = 4\n\n[[package]]\nname = \"app\"\nversion = \"0.1.0\"\n\n"
       "[[package]]\nname = \"nom\"\nversion = \"7.1.3\"\nsource = "
       "\"registry+https://github.com/rust-lang/crates.io-index\"\n");
 
-  CHECK(reports(violationsOf(tree), "tests/abi/rust/Cargo.lock",
+  CHECK(reports(violationsOf(tree), "bindings/rust/Cargo.lock",
                 "nom/7.1.3 has no record in licenses/third-party.txt"));
 }
 
