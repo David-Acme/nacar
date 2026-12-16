@@ -83,7 +83,12 @@ std::int64_t clampToSupported(std::int64_t utcSeconds)
 
 std::int64_t offsetSecondsAt(const TzifData& data, std::int64_t utcSeconds)
 {
-  return periodAt(data, clampToSupported(utcSeconds)).offset;
+  const auto utc = clampToSupported(utcSeconds);
+  const auto& times = data.transitionTimes;
+  if (data.footer && std::ranges::upper_bound(times, utc) == times.end()) {
+    return offsetAt(*data.footer, utc).utcOffsetSeconds;
+  }
+  return periodAt(data, utc).offset;
 }
 
 void record(Resolution& resolution, const Candidate& candidate)
