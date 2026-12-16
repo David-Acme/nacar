@@ -225,3 +225,20 @@ TEST_CASE(
   REQUIRE(largeGraph.has_value());
   CHECK(largeGraph->liveBytes() > smallGraph->liveBytes());
 }
+
+TEST_CASE("A derived cell comes after a deeper input even when its shallower "
+          "input is the last one freeze reads")
+{
+  auto builder = GraphBuilder{};
+  const auto join = builder.addDerived(0);
+  const auto deep = builder.addDerived(1);
+  const auto source = builder.addSource();
+  builder.addEdge(deep, join);
+  builder.addEdge(source, join);
+
+  const auto frozen = builder.freeze();
+  REQUIRE(frozen.has_value());
+  CHECK(frozen->position(source) == 0);
+  CHECK(frozen->position(deep) == 1);
+  CHECK(frozen->position(join) == 2);
+}

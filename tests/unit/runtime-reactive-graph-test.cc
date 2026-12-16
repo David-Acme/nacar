@@ -534,3 +534,79 @@ TEST_CASE("Observing a cell does not change the live bytes, because the observed
   REQUIRE(graph.observe(next).has_value());
   CHECK(graph.liveBytes() == before);
 }
+
+TEST_CASE("A settled cell is not evaluated again in a later transaction whose "
+          "inputs did not change")
+{
+  auto net = Net{};
+  const auto source = net.source(10);
+  const auto middle = net.derived({source}, [source](const auto& values) {
+    return values[source] / 10;
+  });
+  const auto last = net.derived({middle}, [middle](const auto& values) {
+    return values[middle] + 1;
+  });
+  auto graph = graphOf(net);
+
+  REQUIRE(graph.observe(last).has_value());
+  REQUIRE(graph.begin().has_value());
+  net.assign(source, 25);
+  REQUIRE(graph.write(source).has_value());
+  CHECK(commitOf(graph) == std::vector<CellId>{last});
+  CHECK(net.evaluations(last) == 1);
+
+  REQUIRE(graph.begin().has_value());
+  net.assign(source, 26);
+  REQUIRE(graph.write(source).has_value());
+  CHECK(commitOf(graph).empty());
+  CHECK(net.evaluations(middle) == 2);
+  CHECK(net.evaluations(last) == 1);
+}
+
+TEST_CASE("Changed observed cells come back in level order, not in the order they "
+          "were observed")
+{
+  auto net = Net{};
+  const auto source = net.source(1);
+  const auto first = net.derived({source}, [source](const auto& values) {
+    return values[source] + 1;
+  });
+  const auto second = net.derived({first}, [first](const auto& values) {
+    return values[first] + 1;
+  });
+  auto graph = graphOf(net);
+
+  REQUIRE(graph.observe(second).has_value());
+  REQUIRE(graph.observe(first).has_value());
+  REQUIRE(graph.begin().has_value());
+  net.assign(source, 5);
+  REQUIRE(graph.write(source).has_value());
+  CHECK(commitOf(graph) == std::vector<CellId>{first, second});
+}
+
+TEST_CASE("A cell that became stale before it was observed is evaluated by the "
+          "next commit")
+{
+  auto net = Net{};
+  const auto source = net.source(1);
+  const auto middle = net.derived({source}, [source](const auto& values) {
+    return values[source] + 1;
+  });
+  const auto last = net.derived({middle}, [middle](const auto& values) {
+    return values[middle] + 1;
+  });
+  auto graph = graphOf(net);
+
+  REQUIRE(graph.begin().has_value());
+  net.assign(source, 2);
+  REQUIRE(graph.write(source).has_value());
+  REQUIRE(graph.read(middle).has_value());
+  CHECK(commitOf(graph).empty());
+  CHECK(net.evaluations(last) == 0);
+
+  REQUIRE(graph.observe(last).has_value());
+  REQUIRE(graph.begin().has_value());
+  CHECK(commitOf(graph) == std::vector<CellId>{last});
+  CHECK(net.value(last) == 4);
+  CHECK(net.evaluations(last) == 1);
+}
