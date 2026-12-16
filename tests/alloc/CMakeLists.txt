@@ -6,6 +6,7 @@ if(NOT NACAR_SANITIZE STREQUAL "thread")
 
   nacar_unit_test(NAME base-memory-alloc SOURCES base-memory-alloc-test.cc DEPENDS nacar::base-memory nacar-test-allocation-counter)
   nacar_unit_test(NAME runtime-reactive-alloc SOURCES runtime-reactive-alloc-test.cc DEPENDS nacar::runtime-reactive nacar-test-allocation-counter)
+  nacar_unit_test(NAME render-alloc SOURCES render-alloc-test.cc ../support/render-canvas.cc DEPENDS nacar::render nacar-test-allocation-counter)
 else()
-  message(STATUS "base-memory-alloc is skipped under ThreadSanitizer: its runtime defines operator new and delete, which the counter also defines")
+  message(STATUS "The allocation tests are skipped under ThreadSanitizer: its runtime defines operator new and delete, which the counter also defines")
 endif()
