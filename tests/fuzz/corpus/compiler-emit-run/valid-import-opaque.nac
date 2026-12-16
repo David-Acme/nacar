@@ -1,0 +1,8 @@
+import nacar.ui { Chart }
+
+export component Dash {
+    Chart {
+        id: graph
+        width: 10dp
+    }
+}

@@ -1,0 +1,6 @@
+export component Card {
+    action reset()
+    Rect {
+        callback tapped()
+    }
+}

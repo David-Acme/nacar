@@ -1,0 +1,10 @@
+export component Badge {
+    private property secret: bool = true
+}
+
+export component Host {
+    Badge {
+        id: badge
+    }
+    in property flag: bool = badge.secret
+}

@@ -1,0 +1,7 @@
+export component Shadow {
+    in property tag: length
+    Rect {
+        id: tag
+        width: tag
+    }
+}
