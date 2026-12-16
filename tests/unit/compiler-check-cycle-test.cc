@@ -105,3 +105,26 @@ TEST_CASE("a chain with no back edge is not reported as a cycle",
   REQUIRE(checked.has_value());
   CHECK(checked->diagnostics.empty());
 }
+
+TEST_CASE(
+    "a cycle entered from a binding outside it is reported as the cycle alone",
+    "[compiler-check][cycle]")
+{
+  const auto source = std::string_view{R"(export component Tail {
+    Rect {
+        x: width
+        width: height
+        height: width
+    }
+}
+)"};
+  const auto checked = checkText(source);
+  REQUIRE(checked.has_value());
+  REQUIRE(checked->diagnostics.size() == 1);
+  const auto& diagnostic = checked->diagnostics.front();
+  CHECK(diagnostic.code->code == "check.binding-cycle");
+  CHECK(diagnostic.position.line == 5);
+  CHECK(diagnostic.position.column == 9);
+  CHECK(spanText(source, diagnostic) == "height: width");
+  CHECK(diagnostic.detail == "Rect.width -> Rect.height -> Rect.width");
+}
