@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <span>
 #include <string>
@@ -23,7 +24,7 @@ constexpr auto MAGIC = std::array<std::uint8_t, 4>{'N', 'A', 'C', 'B'};
 constexpr auto TABLE_END =
     BLOB_HEADER_BYTES + BLOB_SECTION_COUNT * BLOB_SECTION_ENTRY_BYTES;
 
-enum class SectionKind : std::uint32_t
+enum class SectionKind : std::uint8_t
 {
   slots = 1,
   constants = 2,
@@ -68,8 +69,8 @@ void putU64(std::vector<std::uint8_t>& out, std::uint64_t value)
 
 std::uint16_t getU16(std::span<const std::uint8_t> bytes, std::size_t at)
 {
-  return static_cast<std::uint16_t>(bytes[at] |
-                                    (std::uint16_t{bytes[at + 1]} << 8U));
+  return static_cast<std::uint16_t>(std::uint32_t{bytes[at]} |
+                                    (std::uint32_t{bytes[at + 1]} << 8U));
 }
 
 std::uint32_t getU32(std::span<const std::uint8_t> bytes, std::size_t at)
@@ -126,7 +127,7 @@ Result<Sections> readSections(std::span<const std::uint8_t> bytes)
       return fail(vm_errors::TRUNCATED_SECTION,
                   "section " + std::to_string(index + 1));
     }
-    sections[index] = Section{.offset = offset, .size = size};
+    sections.at(index) = Section{.offset = offset, .size = size};
   }
   return sections;
 }
@@ -141,7 +142,7 @@ Result<void> checkSectionSizes(const Sections& sections)
                                                   BLOB_BINDING_BYTES,
                                                   BLOB_DEPENDENCY_BYTES};
   for (auto index = std::size_t{0}; index < BLOB_SECTION_COUNT; ++index) {
-    if (sections[index].size % entry[index] != 0) {
+    if (sections.at(index).size % entry.at(index) != 0) {
       return fail(vm_errors::BAD_SECTION_SIZE,
                   "section " + std::to_string(index + 1));
     }
@@ -378,8 +379,8 @@ Result<std::vector<std::uint8_t>> encodeBlob(const Program& program)
   for (auto index = std::size_t{0}; index < BLOB_SECTION_COUNT; ++index) {
     putU32(out, static_cast<std::uint32_t>(index + 1));
     putU32(out, static_cast<std::uint32_t>(offset));
-    putU32(out, static_cast<std::uint32_t>(payloads[index]->size()));
-    offset += payloads[index]->size();
+    putU32(out, static_cast<std::uint32_t>(payloads.at(index)->size()));
+    offset += payloads.at(index)->size();
   }
   for (const auto* payload : payloads) {
     out.insert(out.end(), payload->begin(), payload->end());

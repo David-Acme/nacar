@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <optional>
 #include <string>
@@ -397,8 +398,8 @@ freezeGraph(const Program& program,
         builder.addDerived(static_cast<reactive::BindingIndex>(index)));
   }
   for (auto slot = std::size_t{0}; slot < slots; ++slot) {
-    if (writers[slot]) {
-      cellOfSlot[slot] = cellOfBinding[*writers[slot]];
+    if (const auto writer = writers[slot]; writer) {
+      cellOfSlot[slot] = cellOfBinding[*writer];
     }
   }
   for (auto slot = std::size_t{0}; slot < slots; ++slot) {
