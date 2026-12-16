@@ -41,8 +41,9 @@ Presets:
 - A plot is the eviction and upload unit, so it trades eviction granularity
   against bookkeeping. 512 gives 16 plots per 2048 px page and 4 per 1024 px page,
   the same count per page on both presets.
-- A plot of 512 x 512 R8 is 256 KiB. A hello-world UI touches one plot, not a
-  whole 4 MiB page. Measured RSS is in the glyph cache page.
+- A plot of 512 x 512 R8 is 256 KiB. The glyph table adds 64 KiB per active plot
+  (2048 slots of 32 bytes), so a hello-world UI with one plot pays 320 KiB. It touches
+  one plot, not a whole 4 MiB page. Measured RSS is in the glyph cache page.
 - 256 px plots would need 64 per desktop page, above the cap of 16 that keeps the
   per-page arrays small. 1024 px plots cost 1 MiB for the first glyph, which is
   the wrong trade against the §22 hello-world budget.
@@ -124,7 +125,8 @@ hit, so the cost is paid only when needed. A hit costs two stores.
 its plots' packers are created with it. A plot's pixel bytes are allocated when the
 plot is first activated, not at page creation. Each packer reserves `plotSize / 4`
 shelf records (128 for 512 px). A shelf record is 12 bytes, so the reservation is
-1.5 KiB per plot and 24 KiB per 16-plot page.
+1.5 KiB per plot and 24 KiB per 16-plot page. The glyph table is not part of the
+atlas, but it costs 64 KiB per active plot at 2048 slots (glyph cache page).
 
 ## Errors
 
@@ -150,25 +152,24 @@ plot, and keep the padding (see Tests).
 
 ## Measured
 
-Release build, GCC, `-O2 -DNDEBUG`. Five process runs, each process the median of
-its own timed repeats; the value below is the median of the five processes.
-The machine was shared, with load between 13 and 22 on 16 cores. See the glyph
-cache page for the lookup numbers.
+Release preset (`-O2 -DNDEBUG`, LTO), GCC, committed build `dca38f7`. Occupancy,
+churn, burst and fill are from its five-pass series; the occupancy figures are
+identical in all five passes. The machine was shared, with load between 14 and 23 on
+16 cores. See the glyph cache page for the lookup, memory and A/B numbers.
 
-- Occupancy at eviction (plot density when it is taken, 512 px, three passes of a
-  key stream of glyphs 0 to 427, sizes 12 to 48 px, four subpixel buckets; 63,048
-  lookups per pass, three passes per preset): desktop 124 plot evictions, median
-  plot density 78.5 %, mean 73.5 %, 73.4 % of evictions at or above 70 %. Mobile
-  254 evictions, median 79.3 %, mean 67.4 %, 74.8 % at or above 70 %. Target: median
-  at or above 70 %, met on both presets. The mean is below 70 % on mobile.
-- Cause of each of those evictions: 101 of the 124 desktop evictions and 123 of the
-  254 mobile evictions were forced by the glyph table's load limit (1024 slots per
-  plot, 768 entries per plot) while the atlas still had room. The other 23 and 131
-  were atlas-full. So for small glyphs the table, not the atlas, is the binding
-  limit, and the occupancy figures above understate what the atlas holds. See the
-  glyph cache page for the table sizing experiment.
+- Occupancy at eviction (plot density when it is taken, 512 px; key stream of glyphs
+  0 to 427, sizes 12 to 48 px, four subpixel buckets, three passes of 63,048 lookups
+  each, per preset): desktop 88 plot evictions, median plot density 78.9 %, mean
+  77.4 %, 84.1 % of evictions at or above 70 %. Mobile 216 evictions, median 80.7 %,
+  mean 79.5 %, 91.7 % at or above 70 %. Target: median at or above 70 %, met on both
+  presets.
+- Cause of each eviction: at 2048 slots per plot, 6 of the 88 desktop and 6 of the 216
+  mobile evictions were forced by the glyph table's load limit while the atlas still
+  had room. The rest were atlas-full. At 1024 slots the table forced 101 of 124 and
+  123 of 254, which is why the table was doubled (see the glyph cache page).
 - Whole atlas at eviction time (all plot bytes in use ÷ active plots, averaged over
-  the evictions): 68.3 % desktop, 64.8 % mobile.
+  the evictions): 77.1 % on both presets, with 2048-slot glyph tables. The 1024-slot
+  figures were 68.3 % desktop and 64.8 % mobile.
 - Old figure, same insertion set (8,560 keys: glyphs 0 to 427 at 12, 14, 16, 24, 32 px,
   four subpixel buckets; 979,334 px of bitmaps). The page-model report gave used ÷
   area of the pages in use: 23.35 % (desktop, one 2048 px page), 46.70 % (mobile,
