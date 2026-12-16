@@ -111,7 +111,7 @@ int main()
         hit += scene.hitTest(Point{.x = x, .y = y}).has_value() ? 1U : 0U;
       }
       if (hit == 0U) {
-        std::fputs("no hits\n", stdout);
+        static_cast<void>(std::fputs("no hits\n", stdout));
       }
     }));
   }
@@ -125,6 +125,6 @@ int main()
   out << "cold-sparse-index-bytes-per-slot "
       << footprint.sparseIndexBytesPerSlot << "\n";
   out << "yoga-node-bytes " << sizeof(facebook::yoga::Node) << "\n";
-  std::fputs(out.str().c_str(), stdout);
+  static_cast<void>(std::fputs(out.str().c_str(), stdout));
   return 0;
 }
