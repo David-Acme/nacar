@@ -1,4 +1,5 @@
 #include "cli/check-command.hxx"
+#include "cli/cli-errors.hxx"
 #include "cli/cli.hxx"
 #include "cli/console.hxx"
 #include "scratch-directory.hxx"
@@ -80,6 +81,26 @@ std::string manifestPath(const ScratchDirectory& scratch)
 {
   return (scratch.path() / "nacar.toml").string();
 }
+
+class WorkingDirectory
+{
+public:
+  explicit WorkingDirectory(const std::filesystem::path& directory)
+      : saved_{std::filesystem::current_path()}
+  {
+    std::filesystem::current_path(directory);
+  }
+
+  WorkingDirectory(const WorkingDirectory&) = delete;
+  WorkingDirectory& operator=(const WorkingDirectory&) = delete;
+  WorkingDirectory(WorkingDirectory&&) = delete;
+  WorkingDirectory& operator=(WorkingDirectory&&) = delete;
+
+  ~WorkingDirectory() { std::filesystem::current_path(saved_); }
+
+private:
+  std::filesystem::path saved_;
+};
 
 std::string expectedVersion()
 {
@@ -279,4 +300,61 @@ TEST_CASE("a manifest one byte over the size limit exits 2 with "
   CHECK(result.code == 2);
   CHECK(result.out.empty());
   CHECK(result.err.find("cli.manifest-too-large") != std::string::npos);
+}
+
+TEST_CASE("check with no path reads the nacar.toml of the current directory")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "nacar.toml", VALID);
+  const auto restore = WorkingDirectory{scratch.path()};
+  const auto result = invoke({"check"});
+  CHECK(result.code == 0);
+  CHECK(result.out.empty());
+  CHECK(result.err.empty());
+}
+
+TEST_CASE("check with no path reports an invalid nacar.toml in the current "
+          "directory with exit 1")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "nacar.toml", INVALID);
+  const auto restore = WorkingDirectory{scratch.path()};
+  const auto result = invoke({"check"});
+  CHECK(result.code == 1);
+  CHECK(result.out.find("[cli.invalid-id]") != std::string::npos);
+}
+
+TEST_CASE("a syntax error line has the position and no empty path")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "nacar.toml", "[app]\nname = \"x\"\nid = \n");
+  const auto result = invoke({"check", manifestPath(scratch)});
+  const auto expected =
+      manifestPath(scratch) +
+      ":3:6: " + std::string{nacar::cli_errors::TOML_SYNTAX.message} + " [" +
+      std::string{nacar::cli_errors::TOML_SYNTAX.code} + "]\n";
+  CHECK(result.out == expected);
+}
+
+TEST_CASE("a missing key is printed with its file and path and no position")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "nacar.toml",
+            "[app]\nname = \"app\"\nid = \"dev.example.app\"\n");
+  const auto result = invoke({"check", manifestPath(scratch)});
+  const auto expected =
+      manifestPath(scratch) +
+      ": app.version: " + std::string{nacar::cli_errors::MISSING_KEY.message} +
+      " [" + std::string{nacar::cli_errors::MISSING_KEY.code} + "]\n";
+  CHECK(result.out == expected);
+}
+
+TEST_CASE("a usage error line names the message, the code and the detail")
+{
+  const auto result = invoke({"--version", "x"});
+  const auto expected =
+      "nacar: " + std::string{nacar::cli_errors::USAGE.message} + " [" +
+      std::string{nacar::cli_errors::USAGE.code} +
+      "]: --version takes no arguments\n";
+  CHECK(result.err == expected);
 }
