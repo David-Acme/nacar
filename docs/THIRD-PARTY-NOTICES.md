@@ -479,11 +479,15 @@ Legal Terms
 --- end of FTL.TXT ---
 ```
 
-- Credit: `docs/FTL.TXT` encourages this credit in the documentation of a
-  product that uses FreeType: "Portions of this software are copyright © 2026
-  The FreeType Project (https://freetype.org). All rights reserved." The year is
+- Credit: section 3 of the FTL requires a binary redistribution to state, in
+  its distribution documentation, that the software is based in part on the
+  work of the FreeType Team. This notice is that statement: nacar is based in
+  part on the work of the FreeType Team. A program that ships nacar's text
+  module must carry it in its own documentation too. The FTL suggests this
+  text, which nacar uses: "Portions of this software are copyright © 2026 The
+  FreeType Project (https://freetype.org). All rights reserved." The year is
   the copyright year of the 2.15.0 sources (`include/freetype/freetype.h`:
-  "Copyright (C) 1996-2026"). The SPDX template of the FTL writes
+  "Copyright (C) 1996-2026"). The URL is encouraged, not required. The SPDX template of the FTL writes
   `www.freetype.org` where the 2.15.0 file writes `https://freetype.org`; this
   entry keeps the form of the file.
 
