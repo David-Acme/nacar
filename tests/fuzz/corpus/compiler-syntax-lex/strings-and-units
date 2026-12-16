@@ -1,0 +1,4 @@
+export component A {
+    property x: string = "a\"b\\c"
+    width: 0.5s + 12px
+}

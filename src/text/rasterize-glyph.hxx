@@ -1,0 +1,29 @@
+#pragma once
+
+#include "text/font-face.hxx"
+
+#include <cstdint>
+#include <nacar/base/error/result.hxx>
+#include <vector>
+
+namespace nacar::text
+{
+struct RasterizeGlyphParams
+{
+  FontFace& face;
+  std::uint32_t glyphId;
+  double sizePx;
+};
+
+struct GlyphBitmap
+{
+  std::uint32_t width;
+  std::uint32_t height;
+  std::int32_t bearingX;
+  std::int32_t bearingY;
+  std::uint32_t pitch;
+  std::vector<std::uint8_t> bytes;
+};
+
+Result<GlyphBitmap> rasterizeGlyph(const RasterizeGlyphParams& params);
+}

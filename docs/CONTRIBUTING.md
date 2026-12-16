@@ -36,7 +36,7 @@ Every change ships with the tests that cover it. See the Tests section of [RULES
 
 `tests/alloc/` has its own `.clang-tidy` that turns off `cppcoreguidelines-no-malloc` and `cppcoreguidelines-owning-memory` because its allocation counter replaces global `operator new` and must call `malloc` and `free`, and that makes include-cleaner accept `<new>` without the counter including it, because the banned gate flags that include; no other check is turned off for that folder or anywhere else.
 
-Test data is embedded, not read from a host path (Android and iOS run the binary elsewhere): list it in `nacar_embed_files` in `tests/unit/CMakeLists.txt`, and an edit to a listed file reruns CMake, which regenerates the table.
+Test data is embedded, not read from a host path (Android and iOS run the binary elsewhere): list it in `nacar_embed_files` in `tests/unit/CMakeLists.txt`, and an edit to a listed file regenerates the table at the next build.
 
 ### Property tests
 

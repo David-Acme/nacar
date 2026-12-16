@@ -1,0 +1,325 @@
+#include "text-test-font.hxx"
+#include "text/font-errors.hxx"
+#include "text/font-face.hxx"
+#include "text/rasterize-glyph.hxx"
+
+#include <algorithm>
+#include <array>
+#include <catch2/catch_message.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/generators/catch_generators_range.hpp>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <freetype/freetype.h>
+#include <freetype/fttypes.h>
+#include <limits>
+#include <nacar/base/error/error-definition.hxx>
+#include <span>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+using Catch::Generators::from_range;
+using nacar::text::FontFace;
+using nacar::text::RasterizeGlyphParams;
+
+namespace
+{
+constexpr std::uint32_t GLYPH_SPACE = 1;
+constexpr std::uint32_t GLYPH_A = 34;
+constexpr std::uint32_t GLYPH_V = 55;
+constexpr std::uint32_t GLYPH_ACUTE_COMB = 205;
+constexpr std::uint32_t GLYPH_LIGATURE_FI = 400;
+constexpr std::uint32_t GLYPH_ALEF = 322;
+constexpr std::uint32_t GLYPH_E_ACUTE = 169;
+
+struct RasterCase
+{
+  std::uint32_t glyphId;
+  double sizePx;
+  std::uint32_t width;
+  std::uint32_t height;
+  std::int32_t bearingX;
+  std::int32_t bearingY;
+  std::uint64_t checksum;
+};
+
+constexpr auto RASTER_CASES = std::array<RasterCase, 14>{
+    RasterCase{.glyphId = GLYPH_A,
+               .sizePx = 16.0,
+               .width = 11,
+               .height = 12,
+               .bearingX = 0,
+               .bearingY = 12,
+               .checksum = 0x5a2005fb24544481},
+    RasterCase{.glyphId = GLYPH_V,
+               .sizePx = 16.0,
+               .width = 11,
+               .height = 12,
+               .bearingX = 0,
+               .bearingY = 12,
+               .checksum = 0x7c67f5e32ad72ca9},
+    RasterCase{.glyphId = GLYPH_SPACE,
+               .sizePx = 16.0,
+               .width = 0,
+               .height = 0,
+               .bearingX = 0,
+               .bearingY = 0,
+               .checksum = 0xcbf29ce484222325},
+    RasterCase{.glyphId = GLYPH_E_ACUTE,
+               .sizePx = 16.0,
+               .width = 9,
+               .height = 13,
+               .bearingX = 0,
+               .bearingY = 13,
+               .checksum = 0x1ad7f2a2e8196d96},
+    RasterCase{.glyphId = GLYPH_ACUTE_COMB,
+               .sizePx = 16.0,
+               .width = 5,
+               .height = 4,
+               .bearingX = -6,
+               .bearingY = 13,
+               .checksum = 0xa82c11ac56a08887},
+    RasterCase{.glyphId = GLYPH_LIGATURE_FI,
+               .sizePx = 16.0,
+               .width = 9,
+               .height = 12,
+               .bearingX = 0,
+               .bearingY = 12,
+               .checksum = 0xbf840f1c4d20a129},
+    RasterCase{.glyphId = GLYPH_ALEF,
+               .sizePx = 16.0,
+               .width = 9,
+               .height = 9,
+               .bearingX = 1,
+               .bearingY = 9,
+               .checksum = 0xbf54ca57946f6d70},
+    RasterCase{.glyphId = GLYPH_A,
+               .sizePx = 24.0,
+               .width = 17,
+               .height = 18,
+               .bearingX = 0,
+               .bearingY = 18,
+               .checksum = 0x98a22a9cd2ad92ed},
+    RasterCase{.glyphId = GLYPH_V,
+               .sizePx = 24.0,
+               .width = 17,
+               .height = 18,
+               .bearingX = 0,
+               .bearingY = 18,
+               .checksum = 0x905ad913b216051f},
+    RasterCase{.glyphId = GLYPH_SPACE,
+               .sizePx = 24.0,
+               .width = 0,
+               .height = 0,
+               .bearingX = 0,
+               .bearingY = 0,
+               .checksum = 0xcbf29ce484222325},
+    RasterCase{.glyphId = GLYPH_E_ACUTE,
+               .sizePx = 24.0,
+               .width = 13,
+               .height = 19,
+               .bearingX = 1,
+               .bearingY = 19,
+               .checksum = 0x5f711d3489257f42},
+    RasterCase{.glyphId = GLYPH_ACUTE_COMB,
+               .sizePx = 24.0,
+               .width = 6,
+               .height = 6,
+               .bearingX = -8,
+               .bearingY = 19,
+               .checksum = 0x5dc72c67e689e8b3},
+    RasterCase{.glyphId = GLYPH_LIGATURE_FI,
+               .sizePx = 24.0,
+               .width = 13,
+               .height = 18,
+               .bearingX = 0,
+               .bearingY = 18,
+               .checksum = 0xa7945ed7c62ff43d},
+    RasterCase{.glyphId = GLYPH_ALEF,
+               .sizePx = 24.0,
+               .width = 12,
+               .height = 13,
+               .bearingX = 2,
+               .bearingY = 13,
+               .checksum = 0xa752c13966d95e2b},
+};
+
+std::uint64_t fnv1a(const std::vector<std::uint8_t>& bytes)
+{
+  auto hash = std::uint64_t{14695981039346656037ULL};
+  for (const auto byte : bytes) {
+    hash ^= byte;
+    hash *= 1099511628211ULL;
+  }
+  return hash;
+}
+
+FontFace loadTestFace()
+{
+  auto face = FontFace::load(nacar::test::textTestFontBytes(), 0);
+  REQUIRE(face.has_value());
+  return std::move(face).value();
+}
+
+bool hasTag(std::span<const std::byte> bytes, std::size_t record,
+            std::string_view tag)
+{
+  return std::ranges::equal(bytes.subspan(record, 4), tag,
+                            [](std::byte left, char right) {
+                              return std::to_integer<char>(left) == right;
+                            });
+}
+
+std::size_t readBigEndian(std::span<const std::byte> bytes, std::size_t offset,
+                          std::size_t length)
+{
+  auto value = std::size_t{0};
+  for (std::size_t index = 0; index < length; ++index) {
+    value = value * 256 + std::to_integer<std::size_t>(bytes[offset + index]);
+  }
+  return value;
+}
+
+std::size_t findTable(std::span<const std::byte> bytes, std::string_view tag)
+{
+  const auto count = readBigEndian(bytes, 4, 2);
+  for (std::size_t index = 0; index < count; ++index) {
+    const auto record = 12 + 16 * index;
+    if (hasTag(bytes, record, tag)) {
+      return readBigEndian(bytes, record + 8, 4);
+    }
+  }
+  return 0;
+}
+
+std::vector<std::byte> testFontWithCorruptGlyph(std::uint32_t glyphId)
+{
+  auto bytes = std::vector<std::byte>(nacar::test::textTestFontBytes().begin(),
+                                      nacar::test::textTestFontBytes().end());
+  const auto loca = findTable(bytes, "loca");
+  const auto glyf = findTable(bytes, "glyf");
+  const auto outline =
+      glyf +
+      2 * readBigEndian(bytes, loca + 2 * static_cast<std::size_t>(glyphId), 2);
+  bytes[outline] = std::byte{0x7F};
+  bytes[outline + 1] = std::byte{0xFF};
+  return bytes;
+}
+
+FT_Error ftRender(FT_Face face, std::uint32_t glyphId, double sizePx)
+{
+  const auto scale = static_cast<FT_F26Dot6>(std::lround(sizePx * 64.0));
+  const auto sized = FT_Set_Char_Size(face, scale, scale, 72, 72);
+  if (sized != 0) {
+    return sized;
+  }
+  const auto loaded = FT_Load_Glyph(face, glyphId, FT_LOAD_DEFAULT);
+  if (loaded != 0) {
+    return loaded;
+  }
+  return FT_Render_Glyph(face->glyph, FT_RENDER_MODE_NORMAL);
+}
+}
+
+TEST_CASE("rasterized glyph metrics match FreeType rendering the same glyph")
+{
+  auto reference = loadTestFace();
+  auto face = loadTestFace();
+  const auto raster = GENERATE(from_range(RASTER_CASES));
+  INFO(raster.glyphId);
+  INFO(raster.sizePx);
+  const auto freeType = reference.freeTypeFace();
+  REQUIRE(ftRender(freeType, raster.glyphId, raster.sizePx) == 0);
+  const auto& slot = *freeType->glyph;
+  const auto bitmap = nacar::text::rasterizeGlyph(
+      RasterizeGlyphParams{.face = face,
+                           .glyphId = raster.glyphId,
+                           .sizePx = raster.sizePx});
+  REQUIRE(bitmap.has_value());
+  CHECK(bitmap.value().width == slot.bitmap.width);
+  CHECK(bitmap.value().height == slot.bitmap.rows);
+  CHECK(bitmap.value().bearingX == slot.bitmap_left);
+  CHECK(bitmap.value().bearingY == slot.bitmap_top);
+}
+
+TEST_CASE("rasterized glyphs match the golden metrics and checksums")
+{
+  auto face = loadTestFace();
+  const auto raster = GENERATE(from_range(RASTER_CASES));
+  INFO(raster.glyphId);
+  INFO(raster.sizePx);
+  const auto bitmap = nacar::text::rasterizeGlyph(
+      RasterizeGlyphParams{.face = face,
+                           .glyphId = raster.glyphId,
+                           .sizePx = raster.sizePx});
+  REQUIRE(bitmap.has_value());
+  CHECK(bitmap.value().width == raster.width);
+  CHECK(bitmap.value().height == raster.height);
+  CHECK(bitmap.value().bearingX == raster.bearingX);
+  CHECK(bitmap.value().bearingY == raster.bearingY);
+  CHECK(bitmap.value().pitch == raster.width);
+  CHECK(bitmap.value().bytes.size() ==
+        static_cast<std::size_t>(raster.width) * raster.height);
+  CHECK(fnv1a(bitmap.value().bytes) == raster.checksum);
+}
+
+TEST_CASE("the space glyph rasterizes to a zero-size bitmap")
+{
+  auto face = loadTestFace();
+  const auto bitmap =
+      nacar::text::rasterizeGlyph(RasterizeGlyphParams{.face = face,
+                                                       .glyphId = GLYPH_SPACE,
+                                                       .sizePx = 16.0});
+  REQUIRE(bitmap.has_value());
+  CHECK(bitmap.value().width == 0);
+  CHECK(bitmap.value().height == 0);
+  CHECK(bitmap.value().pitch == 0);
+  CHECK(bitmap.value().bytes.empty());
+}
+
+TEST_CASE("the glyph with id 0 rasterizes")
+{
+  auto face = loadTestFace();
+  const auto bitmap = nacar::text::rasterizeGlyph(
+      RasterizeGlyphParams{.face = face, .glyphId = 0, .sizePx = 16.0});
+  REQUIRE(bitmap.has_value());
+}
+
+TEST_CASE("a glyph id at or past the glyph count is an error")
+{
+  auto face = loadTestFace();
+  const auto glyphId = GENERATE(std::uint32_t{428}, std::uint32_t{1000},
+                                std::numeric_limits<std::uint32_t>::max());
+  const auto bitmap = nacar::text::rasterizeGlyph(
+      RasterizeGlyphParams{.face = face, .glyphId = glyphId, .sizePx = 16.0});
+  REQUIRE_FALSE(bitmap.has_value());
+  CHECK(nacar::is(bitmap.error(), nacar::font_errors::UNKNOWN_GLYPH));
+}
+
+TEST_CASE(
+    "rasterizing rejects a size that is not finite, not positive or too large")
+{
+  auto face = loadTestFace();
+  const auto size =
+      GENERATE(std::numeric_limits<double>::quiet_NaN(), 0.0, -4.0, 4096.5);
+  const auto bitmap = nacar::text::rasterizeGlyph(
+      RasterizeGlyphParams{.face = face, .glyphId = GLYPH_A, .sizePx = size});
+  REQUIRE_FALSE(bitmap.has_value());
+  CHECK(nacar::is(bitmap.error(), nacar::font_errors::INVALID_SIZE));
+}
+
+TEST_CASE("a glyph whose outline data is corrupt is an error")
+{
+  const auto bytes = testFontWithCorruptGlyph(GLYPH_A);
+  auto face = FontFace::load(bytes, 0);
+  REQUIRE(face.has_value());
+  const auto bitmap =
+      nacar::text::rasterizeGlyph(RasterizeGlyphParams{.face = face.value(),
+                                                       .glyphId = GLYPH_A,
+                                                       .sizePx = 16.0});
+  REQUIRE_FALSE(bitmap.has_value());
+  CHECK(nacar::is(bitmap.error(), nacar::font_errors::RASTERIZE_FAILED));
+}
