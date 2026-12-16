@@ -147,7 +147,7 @@ base commit `55a27e4` built on its own:
 |---|---|---|
 | `libnacar.so` | 14,232 bytes | 14,232 bytes |
 | `nacar-test-platform` | 3,318,768 bytes | 3,531,984 bytes |
-| `nacar-test-platform-window` | not built | 2,540,632 bytes |
+| `nacar-test-platform-window` | not built | 2,401,296 bytes |
 | `nacar-test-platform-no-display` | not built | 3,339,440 bytes |
 
 Peak RSS of each test run, with `DISPLAY`, `WAYLAND_DISPLAY` and
