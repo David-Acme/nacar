@@ -1,0 +1,8 @@
+export component Panel {
+    in property padding: length = 8dp
+    out property visible: bool = true
+    inout property count: length
+    private property scratch: length = padding
+    width: padding + 1dp
+    height: scratch * 0 + count
+}

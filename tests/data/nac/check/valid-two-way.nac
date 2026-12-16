@@ -1,0 +1,7 @@
+export component Binding {
+    inout property flag: bool = false
+    Toggle {
+        id: toggle
+        checked <=> root.flag
+    }
+}

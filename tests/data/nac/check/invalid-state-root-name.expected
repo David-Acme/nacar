@@ -1,0 +1,14 @@
+diagnostics 1
+check.unknown-name 3:30 [81,85)
+components 1
+c0 Session private state root=e0 properties=0+2 callables=0+0
+imports 0
+p0 c0 user none string
+p1 c0 label none string
+elements 1
+e0 Session component c0 c0 root slots=0+2
+bindings 2
+b0 init e0.user [44,51) deps=
+b1 init e0.label [81,90) deps=
+aliases 0
+storage

@@ -1,0 +1,8 @@
+export component Lists {
+    model rows: Row by id
+    callback pick(value: length, label: string)
+    Rect {
+        id: first
+        width: 1dp
+    }
+}

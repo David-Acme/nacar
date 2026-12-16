@@ -1,0 +1,13 @@
+import nacar.ui { Chart, gap }
+
+export component Dash {
+    Chart {
+        id: graph
+        width: graph.size
+        height: missing
+    }
+    Rect {
+        radius: Chart
+        inset: graph.size
+    }
+}

@@ -1,0 +1,7 @@
+export component Fade {
+    in property enabled: bool
+    width: 10dp
+    when !enabled {
+        inset: 2dp
+    }
+}

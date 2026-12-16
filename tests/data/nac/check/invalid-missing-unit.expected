@@ -1,0 +1,12 @@
+diagnostics 2
+check.missing-unit 2:12 [35,37)
+check.missing-unit 3:24 [61,64)
+components 1
+c0 Card exported root=e0 properties=0+0 callables=0+0
+imports 0
+elements 1
+e0 Card component c0 c0 root slots=0+5
+bindings 1
+b0 assign e0.width [35,37) deps=
+aliases 0
+storage

@@ -1,0 +1,6 @@
+export component Broken {
+    Rect {
+        width:
+    }
+    height: 4dp
+}

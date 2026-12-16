@@ -1,0 +1,20 @@
+diagnostics 4
+check.misplaced-member 3:5 [53,67)
+check.duplicate-binding 10:9 [166,175)
+check.unknown-signal 11:9 [194,204)
+check.unknown-signal 12:9 [223,230)
+components 2
+c0 Button exported root=e0 properties=0+0 callables=0+1
+c1 Host exported root=e1 properties=0+0 callables=1+1
+imports 0
+f0 c0 pressed callback ()
+f1 c1 notify callback ()
+elements 3
+e0 Button component c0 c0 root slots=0+5
+e1 Host component c1 c1 root slots=5+5
+e2 Button component c0 c1 parent=e1 slots=10+5
+bindings 2
+b0 handler e2.signal0 [149,157) deps=
+b1 handler e2.signal0 [177,185) deps=
+aliases 0
+storage

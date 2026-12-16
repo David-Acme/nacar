@@ -1,0 +1,23 @@
+diagnostics 9
+check.duplicate-declaration 1:32 [31,36)
+check.duplicate-declaration 3:11 [50,54)
+check.duplicate-declaration 8:11 [121,125)
+check.duplicate-declaration 9:34 [170,175)
+check.duplicate-declaration 10:14 [198,202)
+check.duplicate-declaration 11:17 [221,226)
+check.unknown-type 12:24 [258,262)
+check.duplicate-id 15:13 [304,310)
+check.duplicate-declaration 19:11 [330,335)
+components 1
+c0 Lists exported root=e0 properties=0+1 callables=0+1
+imports 2
+Gate
+Chart
+p0 c0 count in ?
+f0 c0 pick callback (value:length, value:length)
+elements 2
+e0 Lists component c0 c0 root slots=0+6
+e1 Rect catalog c0 id=first parent=e0 slots=6+6
+bindings 0
+aliases 0
+storage

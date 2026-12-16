@@ -1,0 +1,13 @@
+diagnostics 0
+components 1
+c0 Gate exported root=e0 properties=0+0 callables=0+1
+imports 0
+f0 c0 notify callback (value:bool)
+elements 2
+e0 Gate component c0 c0 root slots=0+5
+e1 Toggle catalog c0 id=toggle parent=e0 slots=5+7
+bindings 2
+b0 assign e1.checked [106,111) deps=
+b1 handler e1.signal0 [131,146) deps=e1.checked
+aliases 0
+storage

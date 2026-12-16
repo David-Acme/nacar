@@ -1,0 +1,18 @@
+diagnostics 0
+components 1
+c0 Ops exported root=e0 properties=0+3 callables=0+0
+imports 0
+p0 c0 flag in bool
+p1 c0 wide in length
+p2 c0 label none string
+elements 1
+e0 Ops component c0 c0 root slots=0+8
+bindings 6
+b0 init e0.label [108,117) deps=
+b1 assign e0.width [129,145) deps=e0.wide
+b2 assign e0.height [158,167) deps=e0.wide
+b3 assign e0.inset [179,192) deps=
+b4 assign e0.x [200,207) deps=
+b5 assign e0.y [215,229) deps=e0.flag
+aliases 0
+storage

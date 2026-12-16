@@ -1,0 +1,12 @@
+diagnostics 0
+components 1
+c0 Dash exported root=e0 properties=0+0 callables=0+0
+imports 1
+Chart
+elements 2
+e0 Dash component c0 c0 root slots=0+5
+e1 Chart opaque c0 id=graph parent=e0 slots=5+0
+bindings 1
+b0 assign e1.? [96,100) deps=
+aliases 0
+storage
