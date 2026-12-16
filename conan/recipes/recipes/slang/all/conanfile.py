@@ -25,6 +25,7 @@ class SlangConan(ConanFile):
             ("Linux", "x86_64"): "linux-x86_64",
             ("Linux", "armv8"): "linux-aarch64",
             ("Windows", "x86_64"): "windows-x86_64",
+            ("Windows", "armv8"): "windows-aarch64",
             ("Macos", "armv8"): "macos-aarch64",
             ("Macos", "x86_64"): "macos-x86_64",
         }
