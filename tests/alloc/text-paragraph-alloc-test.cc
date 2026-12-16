@@ -1,25 +1,42 @@
 #include "allocation-counter.hxx"
 #include "paragraphAllocFiles.hxx"
 #include "text/font-face.hxx"
+#include "text/paragraph/paragraph-allocator.hxx"
 #include "text/paragraph/paragraph-layout.hxx"
 #include "text/paragraph/paragraph-types.hxx"
 
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <span>
 #include <string>
 #include <string_view>
+#include <thread>
 
 namespace
 {
 constexpr double SIZE_PX = 16.0;
 constexpr double NARROW_PX = 240.0;
 constexpr double WIDE_PX = 480.0;
+constexpr double FIVE_LINE_PX = 300.0;
+constexpr double FORTY_LINE_PX = 170.0;
 constexpr auto RELAYOUTS = std::size_t{200};
 constexpr std::string_view PARAGRAPH =
     "The quick brown fox jumps over the lazy dog. Pack my box with five "
     "dozen liquor jugs; supercalifragilisticexpialidocious, wrapping the "
     "wine-glass with care.";
+constexpr std::string_view ONE_LINE = "Short line.";
+constexpr std::string_view MIXED_BIDI =
+    "The word \u05E9\u05DC\u05D5\u05DD means peace; \u0645\u0631\u062D"
+    "\u0628\u0627 means hello; numbers 123 and 456 stay ltr, \u05D0\u05D1"
+    "\u05D2 again, then latin text wraps onto more lines.";
+
+struct RelayoutCost
+{
+  std::size_t failures = 0;
+  std::size_t systemAllocations = 0;
+  std::size_t heapAllocations = 0;
+};
 
 std::span<const std::byte> fontBytes()
 {
@@ -31,17 +48,50 @@ std::span<const std::byte> fontBytes()
   return {};
 }
 
-bool layoutAt(nacar::text::FontFace& face, double widthPx,
-              nacar::text::ParagraphLayout& layout)
+bool layoutText(nacar::text::FontFace& face, std::string_view text,
+                double widthPx, nacar::text::ParagraphLayout& layout)
 {
   const auto params = nacar::text::ParagraphParams{
       .face = face,
       .sizePx = SIZE_PX,
-      .text = PARAGRAPH,
+      .text = text,
       .widthPx = widthPx,
       .direction = nacar::text::ParagraphDirection::automatic,
       .alignment = nacar::text::ParagraphAlignment::start};
   return nacar::text::layoutParagraph(params, layout).has_value();
+}
+
+bool layoutAt(nacar::text::FontFace& face, double widthPx,
+              nacar::text::ParagraphLayout& layout)
+{
+  return layoutText(face, PARAGRAPH, widthPx, layout);
+}
+
+RelayoutCost relayoutCost(nacar::text::FontFace& face, std::string_view text,
+                          std::span<const double> widths,
+                          nacar::text::ParagraphLayout& layout)
+{
+  auto cost = RelayoutCost{};
+  const auto pool = nacar::text::detail::poolStats();
+  const auto heap = nacar::test::allocationCount();
+  for (auto step = std::size_t{0}; step < RELAYOUTS; ++step) {
+    const auto width = widths[step % widths.size()];
+    cost.failures +=
+        layoutText(face, text, width, layout) ? std::size_t{0} : std::size_t{1};
+  }
+  cost.systemAllocations = nacar::text::detail::poolStats().systemAllocations -
+                           pool.systemAllocations;
+  cost.heapAllocations = nacar::test::allocationCount() - heap;
+  return cost;
+}
+
+RelayoutCost relayoutAfterWarmUp(nacar::text::FontFace& face,
+                                 std::string_view text,
+                                 std::span<const double> widths,
+                                 nacar::text::ParagraphLayout& layout)
+{
+  static_cast<void>(relayoutCost(face, text, widths, layout));
+  return relayoutCost(face, text, widths, layout);
 }
 }
 
@@ -97,4 +147,107 @@ TEST_CASE("relayout after a failed layout allocates no C++ heap memory")
   const auto ok = layoutAt(face.value(), NARROW_PX, layout);
   CHECK(ok);
   CHECK(nacar::test::allocationCount() == before);
+}
+
+TEST_CASE(
+    "relayout of a one-line paragraph makes no system allocation after warm-up")
+{
+  auto face = nacar::text::FontFace::load(fontBytes(), 0);
+  REQUIRE(face.has_value());
+  auto layout = nacar::text::ParagraphLayout{};
+  const auto widths = std::array{WIDE_PX, NARROW_PX};
+  REQUIRE(layoutText(face.value(), ONE_LINE, WIDE_PX, layout));
+  CHECK(layout.lines().size() == 1);
+
+  const auto cost = relayoutAfterWarmUp(face.value(), ONE_LINE, widths, layout);
+  CHECK(cost.failures == 0);
+  CHECK(cost.systemAllocations == 0);
+  CHECK(cost.heapAllocations == 0);
+}
+
+TEST_CASE("relayout of a five-line paragraph makes no system allocation after "
+          "warm-up")
+{
+  auto face = nacar::text::FontFace::load(fontBytes(), 0);
+  REQUIRE(face.has_value());
+  auto layout = nacar::text::ParagraphLayout{};
+  const auto widths = std::array{FIVE_LINE_PX};
+  REQUIRE(layoutText(face.value(), PARAGRAPH, FIVE_LINE_PX, layout));
+  CHECK(layout.lines().size() == 5);
+
+  const auto cost =
+      relayoutAfterWarmUp(face.value(), PARAGRAPH, widths, layout);
+  CHECK(cost.failures == 0);
+  CHECK(cost.systemAllocations == 0);
+  CHECK(cost.heapAllocations == 0);
+}
+
+TEST_CASE("relayout of a forty-line paragraph makes no system allocation after "
+          "warm-up")
+{
+  auto face = nacar::text::FontFace::load(fontBytes(), 0);
+  REQUIRE(face.has_value());
+  auto layout = nacar::text::ParagraphLayout{};
+  auto forty = std::string{};
+  for (auto copy = std::size_t{0}; copy < 5; ++copy) {
+    forty += PARAGRAPH;
+    forty += ' ';
+  }
+  const auto widths = std::array{FORTY_LINE_PX};
+  REQUIRE(layoutText(face.value(), forty, FORTY_LINE_PX, layout));
+  CHECK(layout.lines().size() == 40);
+
+  const auto cost = relayoutAfterWarmUp(face.value(), forty, widths, layout);
+  CHECK(cost.failures == 0);
+  CHECK(cost.systemAllocations == 0);
+  CHECK(cost.heapAllocations == 0);
+}
+
+TEST_CASE("relayout of a mixed bidi paragraph makes no system allocation after "
+          "warm-up")
+{
+  auto face = nacar::text::FontFace::load(fontBytes(), 0);
+  REQUIRE(face.has_value());
+  auto layout = nacar::text::ParagraphLayout{};
+  const auto widths = std::array{NARROW_PX, WIDE_PX};
+  REQUIRE(layoutText(face.value(), MIXED_BIDI, NARROW_PX, layout));
+
+  const auto cost =
+      relayoutAfterWarmUp(face.value(), MIXED_BIDI, widths, layout);
+  CHECK(cost.failures == 0);
+  CHECK(cost.systemAllocations == 0);
+  CHECK(cost.heapAllocations == 0);
+}
+
+TEST_CASE(
+    "relayout across many widths makes no system allocation after warm-up")
+{
+  auto face = nacar::text::FontFace::load(fontBytes(), 0);
+  REQUIRE(face.has_value());
+  auto layout = nacar::text::ParagraphLayout{};
+  const auto widths = std::array{200.0, 240.0, 320.0, 400.0, 480.0, 560.0};
+  REQUIRE(layoutAt(face.value(), WIDE_PX, layout));
+
+  const auto cost =
+      relayoutAfterWarmUp(face.value(), PARAGRAPH, widths, layout);
+  CHECK(cost.failures == 0);
+  CHECK(cost.systemAllocations == 0);
+  CHECK(cost.heapAllocations == 0);
+}
+
+TEST_CASE("a cold thread's first layout makes system allocations, as a control")
+{
+  auto face = nacar::text::FontFace::load(fontBytes(), 0);
+  REQUIRE(face.has_value());
+  auto allocated = std::size_t{0};
+  auto ok = false;
+  std::thread([&face, &allocated, &ok] {
+    auto layout = nacar::text::ParagraphLayout{};
+    const auto start = nacar::text::detail::poolStats();
+    ok = layoutAt(face.value(), NARROW_PX, layout);
+    allocated = nacar::text::detail::poolStats().systemAllocations -
+                start.systemAllocations;
+  }).join();
+  CHECK(ok);
+  CHECK(allocated > 0);
 }
