@@ -1,9 +1,11 @@
+#include "base/locale/locale-backend.hxx"
 #include "base/locale/locale-icu.hxx"
 #include "base/locale/locale-platform.hxx"
 
 #include <cstdint>
 #include <dlfcn.h>
 #include <memory>
+#include <nacar/base/error/result.hxx>
 #include <nacar/base/locale/locale-errors.hxx>
 #include <optional>
 #include <string>
@@ -24,6 +26,8 @@ class DlHandles final : public icu::LibraryHandles
 {
 public:
   DlHandles(void* common, void* i18n) : common_{common}, i18n_{i18n} {}
+  DlHandles(DlHandles&&) = delete;
+  DlHandles& operator=(DlHandles&&) = delete;
 
   ~DlHandles() override
   {

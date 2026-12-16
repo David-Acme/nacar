@@ -82,6 +82,8 @@ class LocaleFormatter
 {
 public:
   explicit LocaleFormatter(std::unique_ptr<LocaleBackend> backend);
+  LocaleFormatter(const LocaleFormatter&) = delete;
+  LocaleFormatter& operator=(const LocaleFormatter&) = delete;
   LocaleFormatter(LocaleFormatter&&) noexcept;
   LocaleFormatter& operator=(LocaleFormatter&&) noexcept;
   ~LocaleFormatter();

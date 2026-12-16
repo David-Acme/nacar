@@ -175,10 +175,10 @@ LocaleFormatter::formatMoney(const MoneyRequest& request) const
   if (!currency) {
     return tl::unexpected{currency.error()};
   }
+  auto amount = request.amount;
+  amount.currency = *currency;
   return backend_->formatMoney(
-      MoneyRequest{.locale = request.locale,
-                   .amount = Money{.minor = request.amount.minor,
-                                   .currency = *currency}});
+      MoneyRequest{.locale = request.locale, .amount = amount});
 }
 
 Result<std::string>

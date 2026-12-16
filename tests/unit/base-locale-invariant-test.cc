@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <limits>
 #include <nacar/base/error/error-definition.hxx>
+#include <nacar/base/error/result.hxx>
 #include <nacar/base/locale/locale-errors.hxx>
 #include <nacar/base/locale/locale.hxx>
 #include <nacar/base/money/currency.hxx>
@@ -14,6 +15,14 @@
 
 namespace
 {
+nacar::Money moneyOf(std::int64_t minor, nacar::Currency currency)
+{
+  auto amount = nacar::Money{};
+  amount.minor = minor;
+  amount.currency = currency;
+  return amount;
+}
+
 using nacar::DateTimeRequest;
 using nacar::is;
 using nacar::ListRequest;
@@ -113,29 +122,31 @@ TEST_CASE("invariant date and time combine with a space and a 24-hour clock")
 TEST_CASE("invariant numbers group with commas and keep every digit")
 {
   const auto locale = localeOf("en-US");
-  CHECK(textOf(invariantNumber(NumberRequest{.locale = locale,
-                                             .value = {1234567891, 3},
-                                             .maxFractionDigits = 3})) ==
-        "1,234,567.891");
-  CHECK(textOf(invariantNumber(NumberRequest{.locale = locale,
-                                             .value = {-123400, 2},
-                                             .minFractionDigits = 2,
-                                             .maxFractionDigits = 2})) ==
-        "-1,234.00");
-  CHECK(textOf(invariantNumber(NumberRequest{.locale = locale,
-                                             .value = {150, 2},
-                                             .minFractionDigits = 2,
-                                             .maxFractionDigits = 2})) ==
-        "1.50");
-  CHECK(textOf(invariantNumber(NumberRequest{.locale = locale,
-                                             .value = {15, 1},
-                                             .maxFractionDigits = 2})) ==
-        "1.5");
   CHECK(textOf(invariantNumber(
-            NumberRequest{.locale = locale, .value = {0, 0}})) == "0");
+            NumberRequest{.locale = locale,
+                          .value = {.mantissa = 1234567891, .scale = 3},
+                          .maxFractionDigits = 3})) == "1,234,567.891");
   CHECK(textOf(invariantNumber(
-            NumberRequest{.locale = locale, .value = {9007199254740993, 0}})) ==
-        "9,007,199,254,740,993");
+            NumberRequest{.locale = locale,
+                          .value = {.mantissa = -123400, .scale = 2},
+                          .minFractionDigits = 2,
+                          .maxFractionDigits = 2})) == "-1,234.00");
+  CHECK(textOf(invariantNumber(
+            NumberRequest{.locale = locale,
+                          .value = {.mantissa = 150, .scale = 2},
+                          .minFractionDigits = 2,
+                          .maxFractionDigits = 2})) == "1.50");
+  CHECK(textOf(
+            invariantNumber(NumberRequest{.locale = locale,
+                                          .value = {.mantissa = 15, .scale = 1},
+                                          .maxFractionDigits = 2})) == "1.5");
+  CHECK(textOf(invariantNumber(
+            NumberRequest{.locale = locale,
+                          .value = {.mantissa = 0, .scale = 0}})) == "0");
+  CHECK(textOf(invariantNumber(
+            NumberRequest{.locale = locale,
+                          .value = {.mantissa = 9007199254740993,
+                                    .scale = 0}})) == "9,007,199,254,740,993");
   CHECK(textOf(invariantNumber(
             NumberRequest{.locale = locale,
                           .value = {std::numeric_limits<std::int64_t>::max(),
@@ -149,40 +160,43 @@ TEST_CASE("invariant numbers group with commas and keep every digit")
 TEST_CASE("invariant numbers without grouping write the plain digits")
 {
   const auto locale = localeOf("en");
-  CHECK(textOf(invariantNumber(NumberRequest{.locale = locale,
-                                             .value = {1234567891, 3},
-                                             .maxFractionDigits = 3,
-                                             .grouping = false})) ==
-        "1234567.891");
+  CHECK(textOf(invariantNumber(
+            NumberRequest{.locale = locale,
+                          .value = {.mantissa = 1234567891, .scale = 3},
+                          .maxFractionDigits = 3,
+                          .grouping = false})) == "1234567.891");
 }
 
 TEST_CASE("invariant numbers refuse to round")
 {
   const auto locale = localeOf("en");
-  const auto refused = invariantNumber(NumberRequest{.locale = locale,
-                                                     .value = {1234, 3},
-                                                     .maxFractionDigits = 2});
+  const auto refused =
+      invariantNumber(NumberRequest{.locale = locale,
+                                    .value = {.mantissa = 1234, .scale = 3},
+                                    .maxFractionDigits = 2});
   REQUIRE(!refused.has_value());
   CHECK(is(refused.error(), UNROUNDED_VALUE));
-  CHECK(textOf(invariantNumber(NumberRequest{.locale = locale,
-                                             .value = {1234500, 3},
-                                             .maxFractionDigits = 2})) ==
-        "1,234.5");
+  CHECK(textOf(invariantNumber(
+            NumberRequest{.locale = locale,
+                          .value = {.mantissa = 1234500, .scale = 3},
+                          .maxFractionDigits = 2})) == "1,234.5");
 }
 
 TEST_CASE("invariant percent multiplies by one hundred")
 {
   const auto locale = localeOf("es-PE");
-  CHECK(textOf(invariantPercent(NumberRequest{.locale = locale,
-                                              .value = {2534, 4},
-                                              .maxFractionDigits = 2})) ==
-        "25.34%");
   CHECK(textOf(invariantPercent(
-            NumberRequest{.locale = locale, .value = {5, 0}})) == "500%");
+            NumberRequest{.locale = locale,
+                          .value = {.mantissa = 2534, .scale = 4},
+                          .maxFractionDigits = 2})) == "25.34%");
   CHECK(textOf(invariantPercent(
-            NumberRequest{.locale = locale, .value = {1, 1}})) == "10%");
-  const auto refused =
-      invariantPercent(NumberRequest{.locale = locale, .value = {2534, 4}});
+            NumberRequest{.locale = locale,
+                          .value = {.mantissa = 5, .scale = 0}})) == "500%");
+  CHECK(textOf(invariantPercent(
+            NumberRequest{.locale = locale,
+                          .value = {.mantissa = 1, .scale = 1}})) == "10%");
+  const auto refused = invariantPercent(
+      NumberRequest{.locale = locale, .value = {.mantissa = 2534, .scale = 4}});
   REQUIRE(!refused.has_value());
   CHECK(is(refused.error(), UNROUNDED_VALUE));
 }
@@ -192,23 +206,24 @@ TEST_CASE("invariant money writes the code and uses the table's minor units")
   const auto locale = localeOf("en");
   CHECK(textOf(invariantMoney(
             MoneyRequest{.locale = locale,
-                         .amount = {123450, nacar::currencies::PEN}})) ==
+                         .amount = moneyOf(123450, nacar::currencies::PEN)})) ==
         "PEN 1,234.50");
   CHECK(textOf(invariantMoney(
             MoneyRequest{.locale = locale,
-                         .amount = {1235, nacar::currencies::JPY}})) ==
+                         .amount = moneyOf(1235, nacar::currencies::JPY)})) ==
         "JPY 1,235");
+  CHECK(
+      textOf(invariantMoney(
+          MoneyRequest{.locale = locale,
+                       .amount = moneyOf(1234567, nacar::currencies::BHD)})) ==
+      "BHD 1,234.567");
   CHECK(textOf(invariantMoney(
             MoneyRequest{.locale = locale,
-                         .amount = {1234567, nacar::currencies::BHD}})) ==
-        "BHD 1,234.567");
-  CHECK(textOf(invariantMoney(
-            MoneyRequest{.locale = locale,
-                         .amount = {12345, nacar::currencies::CLF}})) ==
+                         .amount = moneyOf(12345, nacar::currencies::CLF)})) ==
         "CLF 1.2345");
   CHECK(textOf(invariantMoney(
             MoneyRequest{.locale = locale,
-                         .amount = {-5, nacar::currencies::PEN}})) ==
+                         .amount = moneyOf(-5, nacar::currencies::PEN)})) ==
         "PEN -0.05");
 }
 
@@ -217,7 +232,8 @@ TEST_CASE("invariant money takes minor units from the currency table")
   const auto locale = localeOf("en");
   const auto wrongDigits = nacar::Currency{.code = "JPY", .minorUnits = 2};
   CHECK(textOf(invariantMoney(
-            MoneyRequest{.locale = locale, .amount = {1235, wrongDigits}})) ==
+            MoneyRequest{.locale = locale,
+                         .amount = moneyOf(1235, wrongDigits)})) ==
         "JPY 1,235");
 }
 
@@ -225,8 +241,8 @@ TEST_CASE("invariant money rejects a currency outside the table")
 {
   const auto locale = localeOf("en");
   const auto unknown = nacar::Currency{.code = "XYZ", .minorUnits = 2};
-  const auto rejected =
-      invariantMoney(MoneyRequest{.locale = locale, .amount = {100, unknown}});
+  const auto rejected = invariantMoney(
+      MoneyRequest{.locale = locale, .amount = moneyOf(100, unknown)});
   REQUIRE(!rejected.has_value());
   CHECK(is(rejected.error(), nacar::money_errors::UNKNOWN_CURRENCY));
 }
@@ -265,9 +281,11 @@ TEST_CASE("invariant output does not change with the locale")
   const auto english = localeOf("en");
   const auto spanish = localeOf("es-PE");
   CHECK(textOf(invariantNumber(
-            NumberRequest{.locale = english, .value = {1234, 0}})) ==
+            NumberRequest{.locale = english,
+                          .value = {.mantissa = 1234, .scale = 0}})) ==
         textOf(invariantNumber(
-            NumberRequest{.locale = spanish, .value = {1234, 0}})));
+            NumberRequest{.locale = spanish,
+                          .value = {.mantissa = 1234, .scale = 0}})));
 }
 
 TEST_CASE("invariant formatting rejects an unsupported skeleton")

@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <limits>
 #include <nacar/base/error/error-definition.hxx>
+#include <nacar/base/error/result.hxx>
 #include <nacar/base/locale/locale-errors.hxx>
 #include <nacar/base/locale/locale.hxx>
 #include <nacar/base/money/currency.hxx>
@@ -19,6 +20,14 @@
 
 namespace
 {
+nacar::Money moneyOf(std::int64_t minor, nacar::Currency currency)
+{
+  auto amount = nacar::Money{};
+  amount.minor = minor;
+  amount.currency = currency;
+  return amount;
+}
+
 using nacar::DateTimeRequest;
 using nacar::InstantRequest;
 using nacar::is;
@@ -26,7 +35,6 @@ using nacar::ListRequest;
 using nacar::ListStyle;
 using nacar::Locale;
 using nacar::LocaleFormatter;
-using nacar::Money;
 using nacar::MoneyRequest;
 using nacar::NumberRequest;
 using nacar::Result;
@@ -44,9 +52,10 @@ LocaleFormatter systemFormatter()
 {
   auto formatter = nacar::openSystemLocaleFormatter();
   if (!formatter && !systemLocaleRequired()) {
-    std::fputs("nacar-test-base-locale-system: no system ICU, test skipped\n",
-               stderr);
-    std::exit(SKIP_EXIT_CODE);
+    static_cast<void>(std::fputs(
+        "nacar-test-base-locale-system: no system ICU, test skipped\n",
+        stderr));
+    std::quick_exit(SKIP_EXIT_CODE);
   }
   REQUIRE(formatter.has_value());
   return std::move(*formatter);
@@ -78,7 +87,7 @@ bool containsAsciiDigit(std::string_view text)
 struct NumberCase
 {
   std::string_view tag;
-  nacar::DecimalValue value;
+  nacar::DecimalValue value{};
   std::int32_t minimum = 0;
   std::int32_t maximum = 0;
 };
@@ -151,25 +160,27 @@ TEST_CASE("a time-only skeleton uses the 24-hour clock")
 TEST_CASE("hi-IN groups thousands in the Indian style")
 {
   CHECK(formatNumberIn({.tag = "hi-IN",
-                        .value = {1234567, 0},
+                        .value = {.mantissa = 1234567, .scale = 0},
                         .minimum = 0,
                         .maximum = 0}) == "12,34,567");
 }
 
 TEST_CASE("ar-EG writes Arabic-Indic digits")
 {
-  const auto text = formatNumberIn(
-      {.tag = "ar-EG", .value = {1234, 0}, .minimum = 0, .maximum = 0});
+  const auto text = formatNumberIn({.tag = "ar-EG",
+                                    .value = {.mantissa = 1234, .scale = 0},
+                                    .minimum = 0,
+                                    .maximum = 0});
   CHECK(text.find("\xD9\xA1") != std::string::npos);
   CHECK(!containsAsciiDigit(text));
 }
 
 TEST_CASE("de-DE uses a comma as the decimal separator")
 {
-  CHECK(
-      formatNumberIn(
-          {.tag = "de-DE", .value = {12345, 1}, .minimum = 1, .maximum = 1}) ==
-      "1.234,5");
+  CHECK(formatNumberIn({.tag = "de-DE",
+                        .value = {.mantissa = 12345, .scale = 1},
+                        .minimum = 1,
+                        .maximum = 1}) == "1.234,5");
 }
 
 TEST_CASE("money uses the table's minor units with the locale's separators")
@@ -178,16 +189,16 @@ TEST_CASE("money uses the table's minor units with the locale's separators")
   const auto formatter = systemFormatter();
   const auto euro = textOf(formatter.formatMoney(
       MoneyRequest{.locale = locale,
-                   .amount = {1005, nacar::currencies::EUR}}));
+                   .amount = moneyOf(1005, nacar::currencies::EUR)}));
   CHECK(euro.find("10,05") != std::string::npos);
   const auto yen = textOf(formatter.formatMoney(
       MoneyRequest{.locale = locale,
-                   .amount = {1235, nacar::currencies::JPY}}));
+                   .amount = moneyOf(1235, nacar::currencies::JPY)}));
   CHECK(yen.find("1.235") != std::string::npos);
   CHECK(yen.find(',') == std::string::npos);
   const auto dinar = textOf(formatter.formatMoney(
       MoneyRequest{.locale = locale,
-                   .amount = {1234567, nacar::currencies::BHD}}));
+                   .amount = moneyOf(1234567, nacar::currencies::BHD)}));
   CHECK(dinar.find("1.234,567") != std::string::npos);
 }
 
@@ -195,9 +206,10 @@ TEST_CASE("money takes minor units from the table, not from the caller")
 {
   const auto locale = localeOf("en-US");
   const auto wrong = nacar::Currency{.code = "JPY", .minorUnits = 2};
-  CHECK(textOf(systemFormatter().formatMoney(
-                   MoneyRequest{.locale = locale, .amount = {1235, wrong}}))
-            .find(".") == std::string::npos);
+  CHECK(textOf(
+            systemFormatter().formatMoney(
+                MoneyRequest{.locale = locale, .amount = moneyOf(1235, wrong)}))
+            .find('.') == std::string::npos);
 }
 
 TEST_CASE("a currency outside the table is rejected before ICU is called")
@@ -205,31 +217,35 @@ TEST_CASE("a currency outside the table is rejected before ICU is called")
   const auto locale = localeOf("en-US");
   const auto unknown = nacar::Currency{.code = "XYZ", .minorUnits = 2};
   const auto rejected = systemFormatter().formatMoney(
-      MoneyRequest{.locale = locale, .amount = {100, unknown}});
+      MoneyRequest{.locale = locale, .amount = moneyOf(100, unknown)});
   REQUIRE(!rejected.has_value());
   CHECK(is(rejected.error(), nacar::money_errors::UNKNOWN_CURRENCY));
 }
 
 TEST_CASE("half-even rounding breaks ties to the even digit")
 {
-  CHECK(formatNumberIn(
-            {.tag = "en-US", .value = {25, 1}, .minimum = 0, .maximum = 0}) ==
-        "2");
-  CHECK(formatNumberIn(
-            {.tag = "en-US", .value = {35, 1}, .minimum = 0, .maximum = 0}) ==
-        "4");
-  CHECK(formatNumberIn(
-            {.tag = "en-US", .value = {-25, 1}, .minimum = 0, .maximum = 0}) ==
-        "-2");
-  CHECK(formatNumberIn(
-            {.tag = "en-US", .value = {125, 3}, .minimum = 0, .maximum = 2}) ==
-        "0.12");
   CHECK(formatNumberIn({.tag = "en-US",
-                        .value = {1234565, 3},
+                        .value = {.mantissa = 25, .scale = 1},
+                        .minimum = 0,
+                        .maximum = 0}) == "2");
+  CHECK(formatNumberIn({.tag = "en-US",
+                        .value = {.mantissa = 35, .scale = 1},
+                        .minimum = 0,
+                        .maximum = 0}) == "4");
+  CHECK(formatNumberIn({.tag = "en-US",
+                        .value = {.mantissa = -25, .scale = 1},
+                        .minimum = 0,
+                        .maximum = 0}) == "-2");
+  CHECK(formatNumberIn({.tag = "en-US",
+                        .value = {.mantissa = 125, .scale = 3},
+                        .minimum = 0,
+                        .maximum = 2}) == "0.12");
+  CHECK(formatNumberIn({.tag = "en-US",
+                        .value = {.mantissa = 1234565, .scale = 3},
                         .minimum = 0,
                         .maximum = 2}) == "1,234.56");
   CHECK(formatNumberIn({.tag = "en-US",
-                        .value = {1234575, 3},
+                        .value = {.mantissa = 1234575, .scale = 3},
                         .minimum = 0,
                         .maximum = 2}) == "1,234.58");
 }
@@ -237,27 +253,31 @@ TEST_CASE("half-even rounding breaks ties to the even digit")
 TEST_CASE("exact decimals keep every digit beyond the precision of a double")
 {
   CHECK(formatNumberIn({.tag = "en-US",
-                        .value = {9007199254740993, 0},
+                        .value = {.mantissa = 9007199254740993, .scale = 0},
                         .minimum = 0,
                         .maximum = 0}) == "9,007,199,254,740,993");
-  CHECK(formatNumberIn({.tag = "en-US",
-                        .value = {std::numeric_limits<std::int64_t>::max(), 2},
-                        .minimum = 2,
-                        .maximum = 2}) == "92,233,720,368,547,758.07");
-  CHECK(formatNumberIn({.tag = "en-US",
-                        .value = {std::numeric_limits<std::int64_t>::min(), 0},
-                        .minimum = 0,
-                        .maximum = 0}) == "-9,223,372,036,854,775,808");
+  CHECK(formatNumberIn(
+            {.tag = "en-US",
+             .value = {.mantissa = std::numeric_limits<std::int64_t>::max(),
+                       .scale = 2},
+             .minimum = 2,
+             .maximum = 2}) == "92,233,720,368,547,758.07");
+  CHECK(formatNumberIn(
+            {.tag = "en-US",
+             .value = {.mantissa = std::numeric_limits<std::int64_t>::min(),
+                       .scale = 0},
+             .minimum = 0,
+             .maximum = 0}) == "-9,223,372,036,854,775,808");
 }
 
 TEST_CASE("percent scales by one hundred and keeps the digits")
 {
   const auto locale = localeOf("en-US");
-  const auto text = textOf(
-      systemFormatter().formatPercent(NumberRequest{.locale = locale,
-                                                    .value = {2534, 4},
-                                                    .minFractionDigits = 0,
-                                                    .maxFractionDigits = 2}));
+  const auto text = textOf(systemFormatter().formatPercent(
+      NumberRequest{.locale = locale,
+                    .value = {.mantissa = 2534, .scale = 4},
+                    .minFractionDigits = 0,
+                    .maxFractionDigits = 2}));
   CHECK(text.find("25.34") != std::string::npos);
   CHECK(text.find('%') != std::string::npos);
 }
@@ -294,9 +314,10 @@ TEST_CASE("lists keep the item order and the Spanish conjunction")
 
 TEST_CASE("an unknown but well-formed locale falls back to the root data")
 {
-  CHECK(formatNumberIn(
-            {.tag = "xx-ZZ", .value = {1234, 0}, .minimum = 0, .maximum = 0}) ==
-        "1,234");
+  CHECK(formatNumberIn({.tag = "xx-ZZ",
+                        .value = {.mantissa = 1234, .scale = 0},
+                        .minimum = 0,
+                        .maximum = 0}) == "1,234");
 }
 
 TEST_CASE("a cached formatter gives the same text and keeps skeletons apart")
@@ -322,7 +343,7 @@ TEST_CASE("the system formatter rejects a malformed locale tag")
 {
   const auto bad = Locale{.tag = "en US"};
   const auto rejected = systemFormatter().formatNumber(
-      NumberRequest{.locale = bad, .value = {1, 0}});
+      NumberRequest{.locale = bad, .value = {.mantissa = 1, .scale = 0}});
   REQUIRE(!rejected.has_value());
   CHECK(is(rejected.error(), INVALID_IDENTIFIER));
 }

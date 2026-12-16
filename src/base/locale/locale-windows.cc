@@ -4,7 +4,9 @@
 #include <windows.h>
 
 #include <bit>
+#include <cstdint>
 #include <memory>
+#include <nacar/base/error/result.hxx>
 #include <nacar/base/locale/locale-errors.hxx>
 #include <string>
 #include <string_view>
@@ -24,6 +26,8 @@ public:
 
   ModuleHandle(const ModuleHandle&) = delete;
   ModuleHandle& operator=(const ModuleHandle&) = delete;
+  ModuleHandle(ModuleHandle&&) = delete;
+  ModuleHandle& operator=(ModuleHandle&&) = delete;
 
 private:
   HMODULE module_;
@@ -42,8 +46,8 @@ openPlatformBackend(const SystemLibraryNames&)
   }
   auto handles = std::make_unique<ModuleHandle>(module);
   auto resolve = [module](std::string_view name) -> void* {
-    return std::bit_cast<void*>(
-        GetProcAddress(module, std::string{name}.c_str()));
+    return std::bit_cast<void*>(std::bit_cast<std::uintptr_t>(
+        GetProcAddress(module, std::string{name}.c_str())));
   };
   return icu::openIcuBackend(resolve, std::move(handles));
 }

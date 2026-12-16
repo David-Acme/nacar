@@ -3,7 +3,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/locale/locale-errors.hxx>
-#include <nacar/base/locale/locale.hxx>
 
 namespace
 {

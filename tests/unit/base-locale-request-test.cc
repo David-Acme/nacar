@@ -1,6 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
+#include <cstdint>
 #include <nacar/base/error/error-definition.hxx>
+#include <nacar/base/error/result.hxx>
 #include <nacar/base/locale/locale-errors.hxx>
 #include <nacar/base/locale/locale.hxx>
 #include <nacar/base/time/civil-time.hxx>
@@ -8,6 +10,7 @@
 #include <nacar/test/fixed-zone.hxx>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace
 {
@@ -71,7 +74,8 @@ TEST_CASE("a hand-built locale with a malformed tag fails every formatter")
   const auto bad = Locale{.tag = "en US"};
   const auto formatter = invariant();
   const auto number = formatter.formatNumber(
-      nacar::NumberRequest{.locale = bad, .value = {1, 0}});
+      nacar::NumberRequest{.locale = bad,
+                           .value = {.mantissa = 1, .scale = 0}});
   REQUIRE(!number.has_value());
   CHECK(is(number.error(), INVALID_IDENTIFIER));
   const auto date = formatter.formatDateTime(
@@ -154,7 +158,7 @@ TEST_CASE("digit counts must satisfy zero up to eighteen in order")
                                              std::int32_t maximum) {
     return formatter.formatNumber(
         nacar::NumberRequest{.locale = locale,
-                             .value = {1, 0},
+                             .value = {.mantissa = 1, .scale = 0},
                              .minFractionDigits = minimum,
                              .maxFractionDigits = maximum});
   };
@@ -173,7 +177,8 @@ TEST_CASE("a decimal scale must be from zero to eighteen")
   const auto formatter = invariant();
   for (const auto scale : {-1, 19}) {
     const auto rejected = formatter.formatNumber(
-        nacar::NumberRequest{.locale = locale, .value = {1, scale}});
+        nacar::NumberRequest{.locale = locale,
+                             .value = {.mantissa = 1, .scale = scale}});
     REQUIRE(!rejected.has_value());
     CHECK(is(rejected.error(), INVALID_DECIMAL));
   }

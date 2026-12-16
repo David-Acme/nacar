@@ -20,6 +20,8 @@
 
 namespace nacar::icu
 {
+namespace
+{
 using Char = char16_t;
 using ErrorCode = std::int32_t;
 using Date = double;
@@ -104,6 +106,7 @@ struct IcuApi
   FromUtf8Fn fromUtf8 = nullptr;
 };
 
+}
 }
 
 namespace nacar
@@ -510,7 +513,7 @@ public:
       missing_ = std::string{name};
       return false;
     }
-    target = std::bit_cast<Fn>(address);
+    target = std::bit_cast<Fn>(std::bit_cast<std::uintptr_t>(address));
     return true;
   }
 
