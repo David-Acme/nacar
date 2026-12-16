@@ -116,8 +116,8 @@ The scene has 200 primitives: 80 rects (some with a linear gradient, some with a
 
 | Scene | Before (4e8086f) | After | Target |
 | --- | --- | --- | --- |
-| 200 primitives, 60 shadows | 710.68 ms [686.61–722.38] | 139.86 ms [131.59–141.07] | 150 ms |
-| 200 primitives, no shadows | 68.88 ms [67.32–70.24] | 19.71 ms [14.52–20.06] | 20 ms |
+| 200 primitives, 60 shadows | 710.68 ms [686.61–722.38] | 139.47 ms [136.69–142.96] | 150 ms |
+| 200 primitives, no shadows | 68.88 ms [67.32–70.24] | 19.47 ms [18.87–32.67] | 20 ms |
 
 The FNV-1a hash of the framebuffer is identical before and after for both scenes, so the change is bit-exact on this scene. Scratch memory: no heap allocation per frame. The shadow strip keeps two tables of 128 doubles on the stack (2 KB). Steady-state repaints allocate nothing (`tests/alloc`).
 
