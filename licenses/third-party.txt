@@ -1,10 +1,13 @@
 tl-expected | 1.2.0 | CC0-1.0 | link | conan | https://raw.githubusercontent.com/TartanLlama/expected/v1.2.0/COPYING
 fmt | 12.2.1 | MIT | link | conan | https://raw.githubusercontent.com/fmtlib/fmt/12.2.1/LICENSE
-utf8proc | 2.12.0 | MIT AND LicenseRef-Unicode-DFS-1991-2007 | link | conan | https://raw.githubusercontent.com/JuliaStrings/utf8proc/v2.12.0/LICENSE.md
+utf8proc | 2.12.0 | MIT AND LicenseRef-utf8proc-unicode-data-1991-2007 | link | conan | https://raw.githubusercontent.com/JuliaStrings/utf8proc/v2.12.0/LICENSE.md
 fast_float | 8.4.0 | MIT | link | conan | https://raw.githubusercontent.com/fastfloat/fast_float/v8.4.0/LICENSE-MIT
 yyjson | 0.12.0 | MIT | link | conan | https://raw.githubusercontent.com/ibireme/yyjson/0.12.0/LICENSE
 catch2 | 3.16.1 | BSL-1.0 | test | conan | https://raw.githubusercontent.com/catchorg/Catch2/v3.16.1/LICENSE.txt
-cmake | 4.5.0 | BSD-3-Clause | build | conan | https://github.com/Kitware/CMake/releases/download/v4.5.0/cmake-4.5.0-linux-x86_64.tar.gz
+yoga | 3.2.0 | MIT | link | conan | https://raw.githubusercontent.com/facebook/yoga/v3.2.0/LICENSE
+harfbuzz | 15.0.0 | MIT-Modern-Variant | link | conan | https://raw.githubusercontent.com/harfbuzz/harfbuzz/15.0.0/COPYING
+freetype | 2.15.0 | FTL | link | conan | https://raw.githubusercontent.com/freetype/freetype/VER-2-15-0/docs/FTL.TXT
+sdl | 3.4.16 | Zlib | link | conan | https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.16/LICENSE.txt
 aho-corasick | 1.1.5 | MIT | test | tests/abi/rust/Cargo.lock | https://static.crates.io/crates/aho-corasick/aho-corasick-1.1.5.crate
 bindgen | 0.73.2 | BSD-3-Clause | test | tests/abi/rust/Cargo.lock | https://static.crates.io/crates/bindgen/bindgen-0.73.2.crate
 bitflags | 2.13.2 | MIT | test | tests/abi/rust/Cargo.lock | https://static.crates.io/crates/bitflags/bitflags-2.13.2.crate
@@ -34,3 +37,6 @@ JSONTestSuite | master (fetched 2026-12-15) | MIT | data | tests/fuzz/corpus/bas
 GraphemeBreakTest | 18.0.0 | Unicode-3.0 | data | tests/data/unicode | https://www.unicode.org/license.txt
 IANA tzdata | 2026f | LicenseRef-Public-Domain | data | src/base/time/tzdata/bundle.bin | https://data.iana.org/time-zones/releases/tzdata2026f.tar.gz
 CLDR windowsZones | release-49 | Unicode-3.0 | data | src/base/time/tzdata/windows-zones.hxx | https://raw.githubusercontent.com/unicode-org/cldr/release-49/LICENSE
+DejaVu Sans subset (NacarTestSans) | 2.37 | Bitstream-Vera | data | tests/data/fonts | https://raw.githubusercontent.com/dejavu-fonts/dejavu-fonts/version_2_37/LICENSE
+nacar | 0.1.0 | MIT | data | tests/data/embed-fixture | https://raw.githubusercontent.com/David-Acme/nacar/main/LICENSE
+nacar | 0.1.0 | MIT | data | tests/data/nac | https://raw.githubusercontent.com/David-Acme/nacar/main/LICENSE
