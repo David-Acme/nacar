@@ -172,7 +172,7 @@ jobs:
         run: |
           dir="$RUNNER_TEMP/llvm-mingw"
           mkdir -p "$dir"
-          curl --fail --location --silent --show-error --output "$dir/llvm-mingw.tar.xz" https://github.com/mstorsjo/llvm-mingw/releases/download/20261202/llvm-mingw-20261202-ucrt-ubuntu-22.04-x86_64.tar.xz
+          curl --fail --location --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 --output "$dir/llvm-mingw.tar.xz" https://github.com/mstorsjo/llvm-mingw/releases/download/20261202/llvm-mingw-20261202-ucrt-ubuntu-22.04-x86_64.tar.xz
           echo "a6e2251b0e80035795726afe6b8f5be7c095826ff28434188ce18c4b82f0802b  $dir/llvm-mingw.tar.xz" | sha256sum --check
           tar -xJf "$dir/llvm-mingw.tar.xz" -C "$dir"
           echo "NACAR_LLVM_MINGW=$dir/llvm-mingw-20261202-ucrt-ubuntu-22.04-x86_64" >> "$GITHUB_ENV"
@@ -180,7 +180,7 @@ jobs:
         run: |
           dir="$RUNNER_TEMP/wine-download"
           mkdir -p "$dir"
-          curl --fail --location --silent --show-error --output "$dir/wine.tar.xz" https://github.com/Kron4ek/Wine-Builds/releases/download/11.23/wine-11.23-amd64-wow64.tar.xz
+          curl --fail --location --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 --output "$dir/wine.tar.xz" https://github.com/Kron4ek/Wine-Builds/releases/download/11.23/wine-11.23-amd64-wow64.tar.xz
           echo "9f5cda8a0f5f8ca0e08337fd133952ae49f0eddf9f63a6879ccec47cdfcc294d  $dir/wine.tar.xz" | sha256sum --check
           mkdir -p "$RUNNER_TEMP/wine"
           tar -xJf "$dir/wine.tar.xz" -C "$RUNNER_TEMP/wine"

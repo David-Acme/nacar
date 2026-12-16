@@ -1,6 +1,6 @@
 # 0018. Naming convention, UPPER_SNAKE constants, lowerCamelCase enumerators and the Windows macro safeguards
 
-Status: Proposed, 2026-12-15.
+Status: Accepted, 2026-12-15 (owner).
 
 ## Context
 

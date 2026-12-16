@@ -381,3 +381,49 @@ TEST_CASE("TzifTimeZone applies a southern footer rule across the year end")
         std::chrono::minutes{-240});
   CHECK(zone->startOfDay(2040y / 9 / 2) == instantOf("2040-09-02T04:00:00Z"));
 }
+
+TEST_CASE("a POSIX rule zone applies its daylight saving rule in every year")
+{
+  const auto rule = std::string{"EST5EDT,M3.2.0,M11.1.0"};
+  const auto zone = TzifTimeZone::createFromRule("EST5EDT", rule);
+  REQUIRE(zone.has_value());
+  CHECK((*zone)->offsetAt(instantOf("2026-01-15T12:00:00Z")) ==
+        std::chrono::minutes{-300});
+  CHECK((*zone)->offsetAt(instantOf("2026-06-15T12:00:00Z")) ==
+        std::chrono::minutes{-240});
+  CHECK((*zone)->offsetAt(instantOf("2006-03-20T12:00:00Z")) ==
+        std::chrono::minutes{-240});
+  CHECK((*zone)->offsetAt(instantOf("2100-07-01T12:00:00Z")) ==
+        std::chrono::minutes{-240});
+  CHECK((*zone)->offsetAt(instantOf("1883-11-18T12:00:00Z")) ==
+        std::chrono::minutes{-300});
+}
+
+TEST_CASE("a POSIX rule zone without daylight saving keeps one offset")
+{
+  const auto utc = TzifTimeZone::createFromRule("UTC+3", "UTC+3");
+  REQUIRE(utc.has_value());
+  CHECK((*utc)->offsetAt(instantOf("1883-11-18T12:00:00Z")) ==
+        std::chrono::minutes{-180});
+  CHECK((*utc)->offsetAt(instantOf("2100-07-01T12:00:00Z")) ==
+        std::chrono::minutes{-180});
+  const auto quoted =
+      TzifTimeZone::createFromRule("<+0330>-3:30", "<+0330>-3:30");
+  REQUIRE(quoted.has_value());
+  CHECK((*quoted)->offsetAt(instantOf("2026-06-15T12:00:00Z")) ==
+        std::chrono::minutes{210});
+}
+
+TEST_CASE("a POSIX rule zone reports the name it was created with")
+{
+  const auto zone = TzifTimeZone::createFromRule("UTC+3", "UTC+3");
+  REQUIRE(zone.has_value());
+  CHECK((*zone)->name() == "UTC+3");
+}
+
+TEST_CASE("a POSIX rule zone rejects text that is not a rule")
+{
+  const auto zone = TzifTimeZone::createFromRule("Foo", "Foo");
+  REQUIRE_FALSE(zone.has_value());
+  CHECK(nacar::is(zone.error(), nacar::time_errors::INVALID_TZ_RULE));
+}

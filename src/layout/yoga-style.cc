@@ -1,12 +1,16 @@
 #include "layout/yoga-style.hxx"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstddef>
 #include <limits>
 #include <nacar/layout/style.hxx>
 #include <optional>
 #include <yoga/YGEnums.h>
 #include <yoga/YGNode.h>
 #include <yoga/YGNodeStyle.h>
+#include <yoga/YGValue.h>
 
 namespace nacar::layout_detail
 {
@@ -339,5 +343,141 @@ void applyStyle(YGNodeRef node, const Style& style)
   applyGapLength(node, YGGutterColumn, style.gap.column);
   YGNodeStyleSetOverflow(node, yogaOverflow(style.overflow));
   YGNodeStyleSetDirection(node, yogaDirection(style.direction));
+}
+
+GapUnits gapUnitsOf(const Style& style)
+{
+  return GapUnits{.row = style.gap.row.unit, .column = style.gap.column.unit};
+}
+
+namespace
+{
+inline constexpr auto DISPLAYS =
+    std::to_array<Display>({Display::flex, Display::none});
+inline constexpr auto POSITION_TYPES = std::to_array<PositionType>(
+    {PositionType::relative, PositionType::absolute});
+inline constexpr auto FLEX_DIRECTIONS = std::to_array<FlexDirection>(
+    {FlexDirection::column, FlexDirection::columnReverse, FlexDirection::row,
+     FlexDirection::rowReverse});
+inline constexpr auto WRAPS =
+    std::to_array<Wrap>({Wrap::noWrap, Wrap::wrap, Wrap::wrapReverse});
+inline constexpr auto JUSTIFIES = std::to_array<Justify>(
+    {Justify::flexStart, Justify::center, Justify::flexEnd,
+     Justify::spaceBetween, Justify::spaceAround, Justify::spaceEvenly});
+inline constexpr auto ALIGNS = std::to_array<Align>(
+    {Align::automatic, Align::flexStart, Align::center, Align::flexEnd,
+     Align::stretch, Align::baseline, Align::spaceBetween, Align::spaceAround,
+     Align::spaceEvenly});
+inline constexpr auto OVERFLOWS = std::to_array<Overflow>(
+    {Overflow::visible, Overflow::hidden, Overflow::scroll});
+inline constexpr auto DIRECTIONS = std::to_array<Direction>(
+    {Direction::inherit, Direction::ltr, Direction::rtl});
+
+template <typename Enum, typename Yoga, std::size_t COUNT>
+Enum enumFromYoga(Yoga value, const std::array<Enum, COUNT>& candidates,
+                  Yoga (*toYoga)(Enum))
+{
+  const auto found = std::ranges::find_if(candidates, [&](Enum candidate) {
+    return toYoga(candidate) == value;
+  });
+  return found == candidates.end() ? candidates.front() : *found;
+}
+
+Length lengthFromYoga(YGValue value)
+{
+  switch (value.unit) {
+    case YGUnitPoint:
+      return Length{.unit = LengthUnit::points, .value = value.value};
+    case YGUnitPercent:
+      return Length{.unit = LengthUnit::percent, .value = value.value};
+    case YGUnitUndefined:
+    case YGUnitAuto:
+      return AUTOMATIC_LENGTH;
+  }
+  return AUTOMATIC_LENGTH;
+}
+
+std::optional<Length> optionalLengthFromYoga(YGValue value)
+{
+  if (value.unit == YGUnitUndefined) {
+    return std::nullopt;
+  }
+  return lengthFromYoga(value);
+}
+
+template <typename Get>
+Edges<Length> lengthEdges(YGNodeConstRef node, Get get)
+{
+  return Edges<Length>{.left = lengthFromYoga(get(node, YGEdgeLeft)),
+                       .top = lengthFromYoga(get(node, YGEdgeTop)),
+                       .right = lengthFromYoga(get(node, YGEdgeRight)),
+                       .bottom = lengthFromYoga(get(node, YGEdgeBottom)),
+                       .start = optionalLengthFromYoga(get(node, YGEdgeStart)),
+                       .end = optionalLengthFromYoga(get(node, YGEdgeEnd))};
+}
+
+std::optional<float> optionalPointsFromYoga(float value)
+{
+  if (std::isnan(value)) {
+    return std::nullopt;
+  }
+  return value;
+}
+
+Edges<float> borderEdges(YGNodeConstRef node)
+{
+  return Edges<float>{.left = YGNodeStyleGetBorder(node, YGEdgeLeft),
+                      .top = YGNodeStyleGetBorder(node, YGEdgeTop),
+                      .right = YGNodeStyleGetBorder(node, YGEdgeRight),
+                      .bottom = YGNodeStyleGetBorder(node, YGEdgeBottom),
+                      .start = optionalPointsFromYoga(
+                          YGNodeStyleGetBorder(node, YGEdgeStart)),
+                      .end = optionalPointsFromYoga(
+                          YGNodeStyleGetBorder(node, YGEdgeEnd))};
+}
+}
+
+Style readStyle(YGNodeConstRef node, GapUnits gapUnits)
+{
+  return Style{
+      .display =
+          enumFromYoga(YGNodeStyleGetDisplay(node), DISPLAYS, yogaDisplay),
+      .positionType = enumFromYoga(YGNodeStyleGetPositionType(node),
+                                   POSITION_TYPES, yogaPositionType),
+      .inset = lengthEdges(node, YGNodeStyleGetPosition),
+      .flexDirection = enumFromYoga(YGNodeStyleGetFlexDirection(node),
+                                    FLEX_DIRECTIONS, yogaFlexDirection),
+      .wrap = enumFromYoga(YGNodeStyleGetFlexWrap(node), WRAPS, yogaWrap),
+      .justifyContent = enumFromYoga(YGNodeStyleGetJustifyContent(node),
+                                     JUSTIFIES, yogaJustify),
+      .alignItems =
+          enumFromYoga(YGNodeStyleGetAlignItems(node), ALIGNS, yogaAlign),
+      .alignSelf =
+          enumFromYoga(YGNodeStyleGetAlignSelf(node), ALIGNS, yogaAlign),
+      .alignContent =
+          enumFromYoga(YGNodeStyleGetAlignContent(node), ALIGNS, yogaAlign),
+      .flexGrow = YGNodeStyleGetFlexGrow(node),
+      .flexShrink = YGNodeStyleGetFlexShrink(node),
+      .flexBasis = lengthFromYoga(YGNodeStyleGetFlexBasis(node)),
+      .width = lengthFromYoga(YGNodeStyleGetWidth(node)),
+      .height = lengthFromYoga(YGNodeStyleGetHeight(node)),
+      .minWidth = lengthFromYoga(YGNodeStyleGetMinWidth(node)),
+      .minHeight = lengthFromYoga(YGNodeStyleGetMinHeight(node)),
+      .maxWidth = lengthFromYoga(YGNodeStyleGetMaxWidth(node)),
+      .maxHeight = lengthFromYoga(YGNodeStyleGetMaxHeight(node)),
+      .aspectRatio = optionalPointsFromYoga(YGNodeStyleGetAspectRatio(node)),
+      .margin = lengthEdges(node, YGNodeStyleGetMargin),
+      .padding = lengthEdges(node, YGNodeStyleGetPadding),
+      .border = borderEdges(node),
+      .gap = Gap{.row = Length{.unit = gapUnits.row,
+                               .value = YGNodeStyleGetGap(node, YGGutterRow)},
+                 .column =
+                     Length{.unit = gapUnits.column,
+                            .value = YGNodeStyleGetGap(node, YGGutterColumn)}},
+      .overflow =
+          enumFromYoga(YGNodeStyleGetOverflow(node), OVERFLOWS, yogaOverflow),
+      .direction = enumFromYoga(YGNodeStyleGetDirection(node), DIRECTIONS,
+                                yogaDirection),
+  };
 }
 }

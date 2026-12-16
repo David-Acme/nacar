@@ -100,6 +100,9 @@ public:
       if (!RULE.automatic) {
         reject(field, layout_errors::UNSUPPORTED_UNIT);
       }
+      else if (value.value != 0.0F) {
+        reject(field, layout_errors::UNSUPPORTED_VALUE);
+      }
     }
     else {
       number<RULE.negative>(field, value.value);

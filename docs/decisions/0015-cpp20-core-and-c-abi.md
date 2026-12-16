@@ -1,6 +1,6 @@
 # 0015. C++20 core, public C ABI and the header-only C++ wrapper
 
-Status: Proposed, 2026-12-15.
+Status: Accepted, 2026-12-15 (owner).
 
 ## Context
 
@@ -34,8 +34,8 @@ What the repository has today:
   `nacar.hxx` includes it.
 - `src/capi/app.cc` defines `struct nacar_app { std::string id; }`. The C++ type
   stays behind the opaque pointer.
-- `src/capi/CMakeLists.txt` builds the shared library target `nacar_runtime`
-  with `OUTPUT_NAME nacar`, and an alias `nacar::runtime`.
+- `src/capi/CMakeLists.txt` builds the shared library target `nacar_capi`
+  with `OUTPUT_NAME nacar`, and an alias `nacar::capi`.
 - `tests/abi/abi-c-test.c` is a C program that uses the library, and
   `tests/abi/rust` is a Rust program built with bindgen (ADR 0002).
 
@@ -63,8 +63,9 @@ What the repository has today:
   first field is `struct_size` (`struct nacar_app_desc`).
 - Where the code differs from the proposal, the code is what this record
   describes:
-  - §5.3 lists the core target `nacar::capi`. The repository names the target
-    `nacar_runtime`, with the alias `nacar::runtime`.
+  - §5.3 lists the core target `nacar::capi`. The repository first named the
+    target `nacar_runtime`, with the alias `nacar::runtime`. The owner renamed
+    it on 2026-12-15 so that the code matches §5.3.
   - §6.2 describes errors as `nacar_result` plus `nacar_error { code, message }`.
     The header has `nacar_result` with two `nacar_str` fields (`error_code` and
     `error_message`), and no `nacar_error` struct.

@@ -1,6 +1,6 @@
 # 0023. The `state` contract and actions as `Task<void>`
 
-Status: Proposed, 2026-12-15. Draft from proposal §7.1, §7.7, §9.1, §24.2 and §28. The owner accepts or changes it. Numbering: proposal Appendix C calls this topic 0009; this repository numbers it 0023 in writing order.
+Status: Accepted, 2026-12-15 (owner). Draft from proposal §7.1, §7.7, §9.1, §24.2 and §28. Numbering: proposal Appendix C calls this topic 0009; this repository numbers it 0023 in writing order.
 
 ## Context
 

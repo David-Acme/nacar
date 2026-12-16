@@ -10,6 +10,7 @@ enum class TokenKind : std::uint8_t
   newline,
   lineComment,
   blockComment,
+  byteOrderMark,
   identifier,
   integer,
   decimal,
@@ -69,12 +70,38 @@ enum class TokenKind : std::uint8_t
 
 enum class NodeKind : std::uint8_t
 {
-  tokenList
+  tokenList,
+  error,
+  file,
+  importDecl,
+  componentDecl,
+  stateDecl,
+  componentInstance,
+  propertyDecl,
+  propertyAssignment,
+  idAssignment,
+  twoWayBinding,
+  callbackDecl,
+  actionDecl,
+  parameter,
+  modelDecl,
+  animateMember,
+  whenBlock,
+  forBlock,
+  literal,
+  nameExpr,
+  memberExpr,
+  callExpr,
+  unaryExpr,
+  binaryExpr,
+  parenExpr,
+  conditionalExpr
 };
 
 constexpr bool isTrivia(TokenKind kind) noexcept
 {
   return kind == TokenKind::whitespace || kind == TokenKind::newline ||
-         kind == TokenKind::lineComment || kind == TokenKind::blockComment;
+         kind == TokenKind::lineComment || kind == TokenKind::blockComment ||
+         kind == TokenKind::byteOrderMark;
 }
 }

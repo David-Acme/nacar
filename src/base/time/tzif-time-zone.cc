@@ -157,6 +157,22 @@ TzifTimeZone::create(std::string name, std::span<const std::uint8_t> tzif)
                                         std::move(*data));
 }
 
+Result<std::unique_ptr<TzifTimeZone>>
+TzifTimeZone::createFromRule(std::string name, std::string_view rule)
+{
+  auto parsed = parsePosixTz(rule);
+  if (!parsed) {
+    return tl::unexpected<Error>{parsed.error()};
+  }
+  auto data = TzifData{};
+  data.types.push_back(
+      TzifType{.utcOffsetSeconds = parsed->standardUtcOffsetSeconds,
+               .isDst = false});
+  data.footer = *parsed;
+  return std::make_unique<TzifTimeZone>(Passkey{}, std::move(name),
+                                        std::move(data));
+}
+
 std::string_view TzifTimeZone::name() const
 {
   return name_;

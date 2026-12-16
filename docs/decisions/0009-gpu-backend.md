@@ -1,7 +1,7 @@
 # 0009. GPU backend: SDL_GPU for drawing, presentation decided separately
 
-Status: proposed, 2026-12-15. Evidence: spike S1 (`docs/spikes/s1-render.md`).
-Not accepted until the owner reviews it and the presentation spike is done.
+Status: Accepted, 2026-12-15 (owner). Evidence: spike S1 (`docs/spikes/s1-render.md`).
+Partial presentation and the idle requirement are decided separately (ADR 0026).
 
 ## Context
 
@@ -37,7 +37,7 @@ time with SDL_GPU.
 
 ## Decision
 
-Proposed:
+Accepted by the owner on 2026-12-15:
 
 - nacar draws through SDL_GPU behind a nacar-owned device interface. The
   public API exposes no SDL type. SDL_GPU is the backend that the F0 renderer
