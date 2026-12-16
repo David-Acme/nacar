@@ -83,3 +83,6 @@ set_tests_properties(probe-base-time-tz-system-zone-invalid PROPERTIES ENVIRONME
 if(NACAR_PLATFORM STREQUAL "linux")
   set_tests_properties(probe-base-time-tz-system-zone-broken-data PROPERTIES ENVIRONMENT "TZ=Asia/Tokyo;TZDIR=${NACAR_TZ_PATH_ROOT}/broken-zoneinfo")
 endif()
+if(NACAR_PLATFORM STREQUAL "windows")
+  nacar_probe_test(NAME base-time-env SOURCES base-time-env-probe.cc DEPENDS nacar::base-time EXPECT stderr-matches-stdout SCENARIOS surrogate-load surrogate-system control)
+endif()
