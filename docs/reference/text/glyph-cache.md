@@ -168,11 +168,30 @@ The A/B below was run afterwards, at load about 11, to separate table size from 
 - Miss path: not timed in this series. The 48 µs rasterization figure above is from
   the earlier page-model series and is not a current measurement.
 
+## Allocations
+
+Counted with the global `operator new` counter in `tests/alloc`. The counts are the same
+in the Clang debug and the release builds.
+
+- Hit, 40,000 lookups (1,000 rounds of 40 warm glyphs, 16 px, subpixel 0): 0 allocations.
+- `takeUploads` with one dirty page: 0 allocations, one upload returned. With no dirty
+  page, 1,000 calls: 0 allocations.
+- A frame of 40 hits and an upload take, over 1,000 frames: 0 allocations.
+- Churn on the mobile atlas: two alternating sets of 9 glyphs, 8 warm frames, then 20
+  measured frames. That is 180 lookups, 60 plot evictions, 60 rasterizations and 60
+  allocations, one per rasterization. The cache bookkeeping allocates nothing. The
+  allocation is the `std::vector` that `GlyphBitmap` owns (`rasterize-glyph.hxx`).
+
+So a warm frame of hits and an upload take is allocation-free. A churn frame is not: it
+allocates once per re-rasterized glyph, in the rasterizer. Removing that needs the
+rasterizer to write into a caller-owned buffer. That is not done here, and the churn test
+asserts `allocations == rasterizations`, which records the current behaviour.
+
 ## Known limits
 
 - An evicted plot takes all its glyphs with it, including glyphs used in the previous
   frame. Those are rasterized again on their next use (3.04 per frame in the churn
-  case).
+  case). Each re-rasterization allocates its bitmap (see Allocations).
 - Table-driven evictions are not zero. The occupancy stream still shows 6 per preset.
 - The current-frame rule is the only protection. A frame that needs more plots than the
   atlas holds fails as a whole; the cache does not drop part of the frame.
@@ -199,6 +218,11 @@ The A/B below was run afterwards, at load about 11, to separate table size from 
   evicted among four, a miss landing in the hot plot with room while the cold plot below
   it stays cold (the index-order starvation test), alternating churn sets on mobile for
   six cycles, a 17-glyph frame that fills the atlas, and one upload per dirty plot.
+- `glyph-cache-alloc` (6 cases, 672 assertions in `nacar-test-glyph-cache-alloc`): the
+  allocation counter sees an allocation; a steady-state hit allocates nothing;
+  `takeUploads` allocates nothing with a dirty page and nothing without one; a frame of
+  hits and an upload take allocates nothing; a steady-state churn frame allocates once
+  per rasterization. The glyph font is embedded as `glyphCacheAllocFonts`.
 
 ## Sources
 
