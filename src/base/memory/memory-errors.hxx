@@ -46,6 +46,11 @@ inline constexpr ErrorDefinition
                    "No frame arena is free, the consumer still holds both"};
 
 inline constexpr ErrorDefinition
+    FRAME_NOT_HELD{.code = "memory.frame-not-held",
+                   .message = "The consumer does not hold that frame: take it "
+                              "before releasing it, and release it once"};
+
+inline constexpr ErrorDefinition
     FRAME_QUEUE_FULL{.code = "memory.frame-queue-full",
                      .message =
                          "The hand-off queue has no room for another frame"};

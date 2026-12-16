@@ -71,14 +71,22 @@ Result<void> FrameArenas::publishFrame()
 
 std::optional<std::size_t> FrameArenas::takeFrame()
 {
-  return toConsumer_->tryPop();
+  const auto index = toConsumer_->tryPop();
+  if (index) {
+    held_.at(*index) = true;
+  }
+  return index;
 }
 
 Result<void> FrameArenas::releaseFrame(std::size_t index)
 {
+  if (index >= FRAME_ARENA_COUNT || !held_.at(index)) {
+    return fail(memory_errors::FRAME_NOT_HELD);
+  }
   if (!toProducer_->tryPush(index)) {
     return fail(memory_errors::FRAME_QUEUE_FULL);
   }
+  held_.at(index) = false;
   return {};
 }
 

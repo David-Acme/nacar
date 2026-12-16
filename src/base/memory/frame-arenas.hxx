@@ -49,5 +49,6 @@ private:
   std::unique_ptr<SpscChannel<std::size_t>> toConsumer_;
   std::unique_ptr<SpscChannel<std::size_t>> toProducer_;
   std::optional<std::size_t> open_;
+  std::array<bool, FRAME_ARENA_COUNT> held_{};
 };
 }

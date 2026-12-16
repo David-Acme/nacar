@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
@@ -19,9 +20,9 @@ using nacar::memory::ArenaOptions;
 using nacar::memory::FRAME_ARENA_COUNT;
 using nacar::memory::FrameArenas;
 using nacar::memory_errors::FRAME_BUSY;
+using nacar::memory_errors::FRAME_NOT_HELD;
 using nacar::memory_errors::FRAME_NOT_OPEN;
 using nacar::memory_errors::FRAME_OPEN;
-using nacar::memory_errors::FRAME_QUEUE_FULL;
 
 std::unique_ptr<FrameArenas> framesOf()
 {
@@ -215,12 +216,57 @@ TEST_CASE("a released arena can be taken again only after it is published")
   CHECK(beginOrFail(*frames) != index);
 }
 
-TEST_CASE("releasing an index into a full free channel is rejected")
+TEST_CASE("releasing a frame the consumer never took is rejected")
 {
   auto frames = framesOf();
 
   const auto released = frames->releaseFrame(0);
 
   REQUIRE(!released.has_value());
-  CHECK(is(released.error(), FRAME_QUEUE_FULL));
+  CHECK(is(released.error(), FRAME_NOT_HELD));
+}
+
+TEST_CASE("releasing a frame twice is rejected the second time")
+{
+  auto frames = framesOf();
+  const auto first = beginOrFail(*frames);
+  publishOrFail(*frames);
+  REQUIRE(frames->takeFrame() == first);
+  releaseOrFail(*frames, first);
+
+  const auto again = frames->releaseFrame(first);
+
+  REQUIRE(!again.has_value());
+  CHECK(is(again.error(), FRAME_NOT_HELD));
+}
+
+TEST_CASE("releasing an index outside the pair is rejected without aborting")
+{
+  auto frames = framesOf();
+
+  const auto past = frames->releaseFrame(FRAME_ARENA_COUNT);
+  const auto huge =
+      frames->releaseFrame(std::numeric_limits<std::size_t>::max());
+
+  REQUIRE(!past.has_value());
+  CHECK(is(past.error(), FRAME_NOT_HELD));
+  REQUIRE(!huge.has_value());
+  CHECK(is(huge.error(), FRAME_NOT_HELD));
+}
+
+TEST_CASE("holding both frames and releasing one leaves the other held")
+{
+  auto frames = framesOf();
+  const auto first = beginOrFail(*frames);
+  publishOrFail(*frames);
+  const auto second = beginOrFail(*frames);
+  publishOrFail(*frames);
+  REQUIRE(frames->takeFrame() == first);
+  REQUIRE(frames->takeFrame() == second);
+
+  releaseOrFail(*frames, second);
+  const auto again = frames->releaseFrame(second);
+  REQUIRE(!again.has_value());
+  CHECK(is(again.error(), FRAME_NOT_HELD));
+  releaseOrFail(*frames, first);
 }

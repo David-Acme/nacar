@@ -98,13 +98,16 @@ While the consumer holds an arena, the producer cannot take it, so the producer 
 reads. With two arenas, the producer can fill one frame while the consumer reads the other.
 
 Errors: `FRAME_OPEN` when `beginFrame` is called before `publishFrame`, `FRAME_NOT_OPEN` when `publishFrame` has no
-open frame, and `FRAME_BUSY` when no arena is free (the consumer holds both, or has not released one yet).
-`FRAME_QUEUE_FULL` is defensive: a correct sequence of calls cannot fill a channel of capacity 2.
+open frame, `FRAME_BUSY` when no arena is free (the consumer holds both, or has not released one yet), and
+`FRAME_NOT_HELD` when `releaseFrame` gets an index the consumer does not hold. `FRAME_QUEUE_FULL` is defensive: a
+correct sequence of calls cannot fill a channel of capacity 2.
 
-Preconditions the type does not check. `releaseFrame` accepts any index, so the consumer must release only indices it
-took with `takeFrame`. Releasing an index twice, or one it does not hold, lets the producer reset an arena the
-consumer still reads. An index outside `[0, FRAME_ARENA_COUNT)` passed to `arena()` aborts: the accessor uses
-`std::array::at`, and with `-fno-exceptions` the standard library reports the error by aborting, not by throwing.
+Holding. The consumer records the indices that `takeFrame` returns (`held_`, state that only the consumer touches, so
+it needs no atomics). `releaseFrame(index)` fails with `FRAME_NOT_HELD` for an index it does not hold: one it never
+took, one it already released, or one outside `[0, FRAME_ARENA_COUNT)`. A failed release pushes nothing to the
+producer, so the producer cannot reset an arena the consumer still reads. An index outside `[0, FRAME_ARENA_COUNT)`
+passed to `arena()` aborts: the accessor uses `std::array::at`, and with `-fno-exceptions` the standard library
+reports the error by aborting, not by throwing.
 
 ## Error catalog
 
@@ -119,6 +122,7 @@ consumer still reads. An index outside `[0, FRAME_ARENA_COUNT)` passed to `arena
 | `memory.frame-open` | `FrameArenas::beginFrame` |
 | `memory.frame-not-open` | `FrameArenas::publishFrame` |
 | `memory.frame-busy` | `FrameArenas::beginFrame` |
+| `memory.frame-not-held` | `FrameArenas::releaseFrame` |
 | `memory.frame-queue-full` | `FrameArenas::publishFrame`, `FrameArenas::releaseFrame`, `FrameArenas::create` (defensive) |
 
 ## Not in this module
