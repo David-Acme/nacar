@@ -126,21 +126,26 @@ there is no tsan preset for it.
 ## Allocation
 
 After a warm-up, paint changes, `update` calls that run no layout pass, `hitTest` and `forEachInPaintOrder` allocate
-nothing (`scene-alloc`, 2000 nodes, 300 rounds). Layout passes allocate: about 1.6 allocations per pass on the test
-tree, counting a `setStyle` and an `update` per pass. The test allows 2 and prints the measured count. A probe put
-Yoga's own share near 0.9 per pass; the rest is not attributed yet. Meeting a zero-allocation layout pass is the layout
-module's budget, not the scene's.
+nothing (`scene-alloc`, 2000 nodes, 300 rounds). A layout pass allocates 481 times over 300 passes on the test tree,
+1.6 per pass, counting a `setStyle` and an `update` per pass. All of them are Yoga's: one flex-line item list per flex
+line of each container with children (`calculateFlexLine`). The scene adds none; `layout-alloc` measures the same 481
+on the bare `LayoutTree`. The scene test asserts that exact count. The zero-allocation layout pass is not met; see
+[layout.md](../layout.md), Allocation and Not decided.
 
 ## Benchmark
 
 `nacar-bench-scene` times 10,000 nodes in a fan-out tree. Each figure is the median of five runs of the benchmark,
-in release, on this machine.
+in release, on this machine. Timings follow the load on the host: the same binary gave layout passes from 1.1 to 4.9 ms
+over two batches of five runs, so compare figures only within one batch. `layout-pass-ns` is one `setStyle` and one
+`update`, averaged over 300 passes in each run. The pass walks every node of the tree, so its time includes the scene
+walk, not only Yoga; the split is not measured.
 
 | Measure | Median of 5 |
 | --- | --- |
-| Colour update of one node (`colour-update-ns`) | 1804 ns |
-| Move a subtree under another parent, including its layout pass (`move-subtree-update-ns`) | 46.6 ms |
-| 10,000 hit tests, linear scan (`hit-tests-10k-ns`) | 1.92 s |
+| Colour update of one node (`colour-update-ns`) | 1593 ns |
+| Move a subtree under another parent, including its layout pass (`move-subtree-update-ns`) | 69.7 ms |
+| 10,000 hit tests, linear scan (`hit-tests-10k-ns`) | 4.33 s |
+| One layout pass, `setStyle` and `update` (`layout-pass-ns`) | 4.28 ms |
 | Hot bytes per node (`hot-bytes-per-node`) | 88 B |
 | Cold fill row (`cold-fill-row-bytes`) | 12 B |
 | Cold sparse index per slot (`cold-sparse-index-bytes-per-slot`) | 4 B |
@@ -153,4 +158,4 @@ in release, on this machine.
 - Opacity is per node. It does not cascade to children.
 - Hit testing has no spatial index.
 - Damage is not clipped to the viewport.
-- The allocation budget of a layout pass: the scene cannot meet it without changes to the layout engine.
+- The zero-allocation layout pass: Yoga's flex-line item list blocks it. See [layout.md](../layout.md), Not decided.

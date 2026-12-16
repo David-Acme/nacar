@@ -30,6 +30,7 @@ constexpr auto REPEATS = std::size_t{5};
 constexpr auto HIT_TESTS = std::size_t{10000};
 constexpr auto VIEWPORT = Viewport{.width = 1920.0F, .height = 1080.0F};
 constexpr auto FAN_OUT = std::size_t{5};
+constexpr auto LAYOUT_PASSES = std::size_t{300};
 
 Style sizedStyle(float width, float height)
 {
@@ -91,6 +92,7 @@ int main()
   auto colour = std::vector<double>{};
   auto move = std::vector<double>{};
   auto hits = std::vector<double>{};
+  auto layout = std::vector<double>{};
   for (auto repeat = std::size_t{0}; repeat < REPEATS; ++repeat) {
     colour.push_back(elapsedNanoseconds([&] {
       static_cast<void>(
@@ -114,12 +116,25 @@ int main()
         static_cast<void>(std::fputs("no hits\n", stdout));
       }
     }));
+    layout.push_back(
+        elapsedNanoseconds([&] {
+          for (auto pass = std::size_t{0}; pass < LAYOUT_PASSES; ++pass) {
+            const auto node = handles[(pass * 13) % handles.size()];
+            static_cast<void>(
+                scene.setStyle(node,
+                               sizedStyle(static_cast<float>(4 + pass % 9),
+                                          6.0F)));
+            static_cast<void>(scene.update(VIEWPORT));
+          }
+        }) /
+        static_cast<double>(LAYOUT_PASSES));
   }
   const auto footprint = Scene::footprint();
   auto out = std::ostringstream{};
   out << "colour-update-ns " << median(colour) << "\n";
   out << "move-subtree-update-ns " << median(move) << "\n";
   out << "hit-tests-10k-ns " << median(hits) << "\n";
+  out << "layout-pass-ns " << median(layout) << "\n";
   out << "hot-bytes-per-node " << footprint.hotBytesPerNode << "\n";
   out << "cold-fill-row-bytes " << footprint.fillRowBytes << "\n";
   out << "cold-sparse-index-bytes-per-slot "
