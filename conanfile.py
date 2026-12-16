@@ -38,7 +38,7 @@ class NacarConan(ConanFile):
                      "opengles", "vulkan"):
             setattr(sdl, name, False)
         if self.settings.os == "Linux":
-            for name in ("x11", "wayland", "dbus", "libudev"):
+            for name in ("wayland", "dbus", "libudev"):
                 setattr(sdl, name, False)
         if self.settings.os == "Windows":
             sdl.directx = False

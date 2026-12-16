@@ -296,6 +296,49 @@ freely, subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 ```
 
+## xorg
+
+- Files: none in this repository. The X.Org libraries (libX11, libXext,
+  libXcursor, libXi, libXfixes, libXrandr and libXss, with their headers)
+  come through Conan (`xorg/system`, which uses the system packages) for the
+  Linux build of `sdl/3.4.16`. The recipe is conan-center-index
+  `recipes/xorg/system`, licence `MIT` (its line 15).
+- Shipped: no copy. SDL loads libX11 and the other X.Org libraries with
+  `dlopen` at run time (`SDL_X11_SHARED` is on in the `sdl` recipe, line 293),
+  so the user's system provides them. The record uses `link` because Conan
+  lists `xorg/system` as a link requirement of `sdl`.
+- Licence: MIT, in the X.Org form. The `COPYING` file of libX11 1.8.14
+  (https://gitlab.freedesktop.org/xorg/lib/libx11/-/raw/libX11-1.8.14/COPYING)
+  opens its standard licence block with these lines:
+
+```text
+Copyright (C) 2003-2006,2008 Jamey Sharp, Josh Triplett
+Copyright © 2009 Red Hat, Inc.
+Copyright (c) 1990-1992, 1999, 2000, 2004, 2009, 2010, 2015, 2017, Oracle and/or its affiliates.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice (including the next
+paragraph) shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+  The same file also has legacy X11 variants for some source files, which
+  are not quoted here.
+
 ## freetype
 
 - Files: none in this repository. FreeType 2.15.0 comes through Conan

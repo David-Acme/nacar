@@ -8,6 +8,7 @@ yoga | 3.2.0 | MIT | link | conan | https://raw.githubusercontent.com/facebook/y
 harfbuzz | 15.0.0 | MIT-Modern-Variant | link | conan | https://raw.githubusercontent.com/harfbuzz/harfbuzz/15.0.0/COPYING
 freetype | 2.15.0 | FTL | link | conan | https://raw.githubusercontent.com/freetype/freetype/VER-2-15-0/docs/FTL.TXT
 sdl | 3.4.16 | Zlib | link | conan | https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.16/LICENSE.txt
+xorg | system | MIT | link | conan | https://gitlab.freedesktop.org/xorg/lib/libx11/-/raw/libX11-1.8.14/COPYING
 aho-corasick | 1.1.5 | MIT | test | tests/abi/rust/Cargo.lock | https://static.crates.io/crates/aho-corasick/aho-corasick-1.1.5.crate
 bindgen | 0.73.2 | BSD-3-Clause | test | tests/abi/rust/Cargo.lock | https://static.crates.io/crates/bindgen/bindgen-0.73.2.crate
 bitflags | 2.13.2 | MIT | test | tests/abi/rust/Cargo.lock | https://static.crates.io/crates/bitflags/bitflags-2.13.2.crate
