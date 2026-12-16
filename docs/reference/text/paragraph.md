@@ -224,10 +224,16 @@ replaces it afterwards.
   relayout for every length from 10,919 to 14,000 characters. The block that crosses the
   limit is the per-character array that SheenBidi allocates while it resolves the paragraph
   (`ResolveParagraph`, `API/SBParagraph.c:581`). Its request is 28 + 6 × N bytes for N
-  characters, which is 65,536 bytes at 10,918 and 65,542 bytes at 10,919. The test "relayout
-  makes no system allocation up to the pool limit and one above it" finds the boundary by
-  bisection. The number depends on SheenBidi's struct sizes, so it can differ on other
-  platforms. The figures here were measured on x86_64 Linux.
+  characters, which is 65,536 bytes at 10,918 and 65,542 bytes at 10,919. The test "the pool
+  limit is the only boundary: below it a relayout allocates nothing, above it only large
+  blocks" finds the boundary by bisection. It checks each side by kind: below, no pooled
+  or large allocation and no `operator new`; above, no pooled-class miss and at least one
+  large block (`PoolStats::largeAllocations`). It also requires the boundary to equal the
+  floor that 64 KiB and the request formula give, 10,918. The floor comes from the documented
+  limit, not from `LARGEST_CLASS`, so halving that constant fails the test. The floor
+  compares the request with the largest class, not with the 16-byte header, which the
+  allocator adds on top of the class capacity. The number depends on SheenBidi's struct
+  sizes, so it can differ on other platforms. The figures here were measured on x86_64 Linux.
 - `detail::cacheStats()` reports the blocks and capacity bytes that the calling thread
   caches. Over the nine S2 corpus paragraphs at 240 and 480 px, and three cyclic
   paragraphs of 5, 200 and 10,918 characters, the cache peaked at 14 blocks and 75,360
@@ -352,8 +358,9 @@ file, which the S2 prototype needed (33 MB, see the S2 report, section 8.12).
 - `tests/alloc/text-paragraph-alloc-test.cc`: the relayout allocation proof, for
   `operator new` and for the pool's system allocations, and a cold-thread control. The
   failure case warms the layout before the failure and then requires a relayout with no
-  system allocation. The pool limit is found by bisection and checked on both sides, and
-  the leak identity is checked after every layout and the face are destroyed.
+  system allocation. The pool limit is found by bisection, checked by kind on both sides,
+  and checked against its floor (see "Pool limit, misses and cached memory"). The leak
+  identity is checked after every layout and the face are destroyed.
 - `tests/unit/text-paragraph-allocator-test.cc`: block capacity, reuse after free,
   reallocation keeps the bytes it held, the per-class cache bound, release when a thread
   exits, large blocks, and installation.
