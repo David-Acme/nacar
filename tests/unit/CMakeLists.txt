@@ -254,7 +254,7 @@ endif()
 if(NACAR_PLATFORM MATCHES "^(linux|windows|macos)$")
   set(NACAR_GPU_VALIDATION_SETTINGS ${CMAKE_CURRENT_BINARY_DIR}/gpu-validation/vk_layer_settings.txt)
   file(WRITE ${NACAR_GPU_VALIDATION_SETTINGS} "khronos_validation.debug_action = VK_DBG_LAYER_ACTION_LOG_MSG\nkhronos_validation.report_flags = info,warn,error,perf\n")
-  nacar_unit_test(NAME gpu-device SOURCES gpu-device-test.cc ../support/gpu-lsan-suppressions.cc DEPENDS nacar::gpu
+  nacar_unit_test(NAME gpu-device SOURCES gpu-device-test.cc ../support/gpu-lsan-suppressions.cc DEPENDS nacar::gpu nacar::base-json
     TEST_PROPERTIES ENVIRONMENT "VK_LAYER_SETTINGS_PATH=${NACAR_GPU_VALIDATION_SETTINGS}" FAIL_REGULAR_EXPRESSION "Validation (Error|Warning|Performance)")
   target_include_directories(nacar-test-gpu-device PRIVATE ${PROJECT_SOURCE_DIR}/tests/support ${NACAR_EMBED_DIR})
   if(NACAR_PLATFORM STREQUAL "linux")
@@ -262,12 +262,12 @@ if(NACAR_PLATFORM MATCHES "^(linux|windows|macos)$")
     set_tests_properties(gpu-device-no-driver PROPERTIES
       ENVIRONMENT "NACAR_GPU_NO_DRIVER=1;VK_DRIVER_FILES=/nonexistent/nacar-no-driver.json")
     nacar_unit_test(NAME gpu-device-fault SOURCES gpu-device-fault-test.cc ../support/gpu-sdl-fault.cc
-      ../support/gpu-lsan-suppressions.cc DEPENDS nacar::gpu
+      ../support/gpu-lsan-suppressions.cc DEPENDS nacar::gpu nacar::base-json
       TEST_PROPERTIES ENVIRONMENT "VK_LAYER_SETTINGS_PATH=${NACAR_GPU_VALIDATION_SETTINGS}" FAIL_REGULAR_EXPRESSION "Validation (Error|Warning|Performance)")
     target_include_directories(nacar-test-gpu-device-fault PRIVATE ${PROJECT_SOURCE_DIR}/tests/support ${NACAR_EMBED_DIR})
     target_link_options(nacar-test-gpu-device-fault PRIVATE "LINKER:--wrap=SDL_InitSubSystem,--wrap=SDL_CreateProperties,--wrap=SDL_CreateGPUTransferBuffer,--wrap=SDL_CreateGPUBuffer,--wrap=SDL_CreateGPUTexture,--wrap=SDL_CreateGPUShader,--wrap=SDL_CreateGPUGraphicsPipeline,--wrap=SDL_WaitForGPUFences,--wrap=SDL_AcquireGPUCommandBuffer,--wrap=SDL_MapGPUTransferBuffer,--wrap=SDL_SubmitGPUCommandBufferAndAcquireFence,--wrap=SDL_WaitForGPUIdle")
   endif()
-  nacar_unit_test(NAME gpu-render SOURCES gpu-render-test.cc ../support/render-canvas.cc ../support/gpu-lsan-suppressions.cc DEPENDS nacar::gpu nacar::render
+  nacar_unit_test(NAME gpu-render SOURCES gpu-render-test.cc ../support/render-canvas.cc ../support/gpu-lsan-suppressions.cc DEPENDS nacar::gpu nacar::render nacar::base-json
     TEST_PROPERTIES ENVIRONMENT "VK_LAYER_SETTINGS_PATH=${NACAR_GPU_VALIDATION_SETTINGS}" FAIL_REGULAR_EXPRESSION "Validation (Error|Warning|Performance)")
   target_include_directories(nacar-test-gpu-render PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 endif()
