@@ -153,35 +153,103 @@ The tests port fixtures from Yoga 3.2.0. Where a fixture placed a child with an 
 ## Allocation
 
 The `layout-alloc` test runs a `LayoutTree` of 2000 nodes through 300 passes, each a `setStyle` and a `compute`, and counts
-every `operator new` in the window (`tests/alloc/layout-alloc-test.cc`). A pass over a single leaf allocates nothing.
-The tree allocates 481 times over 300 passes, 1.6 per pass. The scene test measures the same 481 on the same tree
-(`tests/alloc/scene-alloc-test.cc`), so the scene adds no allocation of its own.
+every `operator new` in the window (`tests/alloc/layout-alloc-test.cc`). A second case runs a six-level tree of 976 nodes
+through the same passes and checks that its frames equal those of a fresh layout of the same tree. The `scene-alloc` test
+runs the same trees through `Scene::update` (`tests/alloc/scene-alloc-test.cc`).
 
-All 481 come from one site in Yoga 3.2.0: `calculateFlexLine` (`algorithm/FlexLine.cpp`) reserves the list of items in
-one flex line, `itemsInFlow.reserve(node->getChildCount())`. It runs once per flex line of each container that has
-children. The call-stack capture of the window shows no other source, and nacar's own layout code allocates nothing on
-this path.
+Stock Yoga 3.2.0 allocates on every pass that lays out a container with children. In a Debug build the 2000-node tree
+allocated 481 times over 300 passes (1.6 per pass) and the six-level tree 17773 times (59 per pass). All of them come from
+`calculateFlexLine` (`algorithm/FlexLine.cpp`), which declares the list of items of each flex line and reserves it,
+`itemsInFlow.reserve(node->getChildCount())`. The call-stack capture of the window shows no other source, and nacar's own
+code allocates nothing on this path.
 
-Both tests assert the exact count, so a change in either direction fails. The leaf case asserts zero.
+With the local patch (see Decision), in the same Debug build:
 
-## Not decided
+| Window | Stock Yoga 3.2.0 | Local patch |
+| --- | --- | --- |
+| 2000-node tree, 300 passes | 481 | 0 |
+| Six-level tree, 300 passes | 17773 | 0 |
+| First layout pass after build, six-level tree | not measured | 0 |
+| Scene, 2000-node tree, 300 passes | 481 | 0 |
+| Scene, six-level tree, 300 passes | 17776 | 0 |
+| Scene, first `update` after build, six-level tree | not measured | 0 |
 
-The zero-allocation layout pass that proposal §22 asks for is not met. The remaining allocation is Yoga's flex-line item
-list (above). Three options were weighed:
+Both alloc tests assert zero for every window above. The nested layout case also checks the frames after its passes
+against a fresh layout. That check cannot see a change that is wrong in the same way in both layouts, so the frames are
+also checked against expected values by `tests/unit/layout-yoga-fixtures-test.cc`.
 
-- Through how nacar calls Yoga: none found. The allocation depends on each laid-out container having children, and Yoga
-  has no option that avoids it. Skipping the layout of those containers is not possible, because a size change has
-  to reach them.
-- A patch to Yoga 3.2.0 in a local recipe variant under `conan/recipes/`. The smallest candidate keeps the item list in
-  the container node and lends it to `calculateFlexLine` (`algorithm/FlexLine.h`, `algorithm/FlexLine.cpp`,
-  `node/Node.h`), which is about a dozen lines. It is not applied. No upstream pull request or issue for it was found to
-  cite (web searches for `calculateFlexLine` allocation and `itemsInFlow` found no matching issue or pull request), and a
-  recipe variant changes the Conan cache that other checkouts share.
-- Leaving it: the layout pass allocates one buffer per flex line, the count above.
+## Decision
 
-Upgrade path: when Yoga changes `calculateFlexLine` or moves to a release that does, re-run `layout-alloc` and
-`scene-alloc`. Both fail on any change of the exact count, which shows whether the buffer is gone, and the count
-constant moves with it.
+Keep nacar on Yoga 3.2.0 and carry one local patch. The patch is built by a local Conan recipe variant, `yoga/3.2.0-nacar.1`,
+in `conan/recipes/recipes/yoga/`. The recipe downloads the tag's archive of Yoga 3.2.0 and applies two patches:
+`0001-delete-tests.patch` (removes the test targets, as ConanCenter's recipe does) and `0002-flex-line-items-per-node.patch`
+(the change). The root `conanfile.py` requires `yoga/3.2.0-nacar.1`. The variant is a pre-release of 3.2.0 under semver,
+so it sorts below 3.2.0 and a version range such as `[>=3.2.0]` does not select it.
 
-Owner decision: accept one allocation per flex line until the layout engine changes, or take the patch above as a local
-recipe and name its upstream pull request.
+The patch changes four files:
+
+- `node/Node.h`, `node/Node.cpp`: each node owns `flexLineItems_`, a `std::vector<Node*>`. The move constructor carries it
+  along with `children_`, and `insertChild` reserves it to the capacity of `children_`. The growth therefore happens when the
+  tree is built, not in a layout pass.
+- `algorithm/FlexLine.h`, `algorithm/FlexLine.cpp`: a flex line refers to its container's list instead of owning a new one.
+  `calculateFlexLine` clears the list and reserves `childCount`, which does nothing after `insertChild`.
+
+The list lives in the container's node. It is not local, static or thread-local, and its placement is safe under
+reentrancy. A flex line is used only inside its container's STEP 4 loop iteration. The layout of a child container runs
+inside that iteration and uses the child's list, never its parent's. A node cannot be its own descendant, since nacar's
+layout tree rejects cycles (`src/layout/layout-tree.cc`). Two trees never share Node objects, so trees on different threads
+share no list.
+
+Memory: a container's list has the capacity of its `children_` (8 bytes per slot) and is released with the node.
+`sizeof(facebook::yoga::Node)` grows from 584 to 608 bytes, the size of the `std::vector` object.
+
+Options weighed:
+
+- Through how nacar calls Yoga: none found. Yoga has no option that avoids the allocation, and skipping the layout of
+  containers is not possible, because a size change has to reach them.
+- An upstream fix: none found. A scan of Yoga's issues (all states) for the allocation terms matched nothing, and the main
+  branch at `b38f93241e` (checked 2026-12-10) still has the reserve.
+- The local patch, chosen. It keeps a fork of Yoga's source in this repository, and it relies on the item list being
+  reused, which Yoga does not promise.
+- Leaving it: the layout pass allocates one buffer per flex line, the counts above.
+
+Verification of the patch: the Yoga gtest suite on the patched sources ran 784 tests, 767 passed, 0 failed, 17 skipped,
+the same as on the unpatched sources. Mutants of the patch, each rebuilt through the recipe, are listed next.
+
+Each mutant changes one thing in the patch, is re-exported as its own recipe revision, and is built through the recipe
+(`conan install`, Debug). Its alloc and unit layout binaries are then run. The killing test is the first test case that
+fails on the mutant and passes on the patch.
+
+| Mutant | Change | Killed by |
+| --- | --- | --- |
+| M1 `no-insert-reserve` | `insertChild` does not reserve the list | `layout-alloc`, "layout passes on a nested tree of six levels allocate nothing, and match a fresh layout" (first pass: 256, not 0); `scene-alloc`, "layout passes on a nested tree of six levels allocate nothing" (first update: 256). Unit layout suite passes (101 cases). |
+| M2 `no-clear` | the list is not cleared per flex line | `layout-alloc`, the same nested case (first pass: 927, not 0). `scene-alloc`, the 2000-node and nested cases. Unit layout fixtures: 32 of 70 cases fail, 121 assertions. The nested pass then ran for more than 20 minutes at full CPU, so the list growth is also visible as a hang. |
+| M3 `drop-capacity` | the list gives up its capacity each call (`shrink_to_fit`) | `layout-alloc`, the 2000-node case (steady state) and the nested first pass; `scene-alloc`, the 2000-node case, the nested first update, and the worst-case update. Unit layout suite passes. |
+| M4 `shared-static-buffer` | every container uses one static list | `layout-alloc`, the 2000-node case (the layout `REQUIRE`, line 171) and the nested frame-match check (line 248: 928 mismatches against a fresh layout). `scene-alloc` fails at its `setFill` `REQUIRE` (line 59) and then aborts with SIGABRT. Unit fixtures: `align_stretch_with_row_reverse` and `flex_direction_row_reverse_start_padding` fail. |
+| M5 `parent-buffer` | a child uses its parent's list | `layout-alloc` and `scene-alloc` abort with SIGABRT on Yoga's style-pool assertion (`StyleValuePool.h:56`) at the tree-build `REQUIRE` of the 2000-node case (lines 73 and 59), before any frame is compared. Unit fixtures: `flex_direction_row_reverse_start_padding` and `align_stretch_with_row_reverse` fail. |
+
+M1 and M3 pass the layout unit suite (101 cases), so only the alloc tests catch them. M2, M4 and M5 change the layout
+results or crash it, and the unit fixtures catch them. The frame-match check catches M4, because its shared list gives
+the incremental tree different frames from a fresh one. A change that is wrong the same way in both trees passes that
+check, so the expected-frame fixtures remain the oracle for it.
+
+## Upstream write-up (not filed)
+
+Not filed. The owner decides whether to propose this to Yoga. The text below is ready to paste into an issue or pull
+request, with the change described above.
+
+Title: `calculateFlexLine` allocates a new item list for every flex line on every layout pass
+
+`calculateFlexLine` declares `std::vector<yoga::Node*> itemsInFlow` and reserves `node->getChildCount()` entries for each
+flex line. A layout pass therefore allocates once per flex line of every container with children, even when nothing
+changed. On a 2000-node flat tree, 300 passes of one `setStyle` and one layout allocate 481 times; on a six-level tree of
+976 nodes, 17773 times.
+
+Proposed change: keep the list in each `Node`, clear it per line, reserve it in `insertChild` to the capacity of
+`children_`, and have `FlexLine` refer to it. The list is used only inside its container's line loop, and a child's layout
+uses the child's own list. With the change, both counts are zero, and the gtest suite gives the same results as before.
+
+## Upgrade path
+
+`layout-alloc` and `scene-alloc` assert zero. On stock Yoga 3.2.0 they fail with 481 and 17773, which is the signal to
+check the local recipe. If Yoga ships an equivalent change, retire the recipe variant and the tests keep asserting zero.

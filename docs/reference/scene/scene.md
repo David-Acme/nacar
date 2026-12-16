@@ -37,10 +37,12 @@ slot and exists only for the nodes that set it.
 | Cold row: opacity | `float` plus two indices | 12 |
 | Cold row: resource | `uint32` plus two indices | 12 |
 | Sparse index, per table and per slot | `rowOfSlot_` entry | 4 |
-| Yoga node (layout, outside the budget) | `sizeof(facebook::yoga::Node)` | 584 |
+| Yoga node (layout, outside the budget) | `sizeof(facebook::yoga::Node)` | 584 upstream, 608 with the local patch |
 
 The figures come from `Scene::footprint()`, which the unit test prints. The Yoga figure is the size of the Yoga node
-object alone; the layout slot that holds it adds its own bytes and is not counted here. The 96 B budget counts only the
+object alone; the layout slot that holds it adds its own bytes and is not counted here. The local patch adds one
+`std::vector` of item pointers (24 B) to each node, and a container's list holds pointers up to the capacity of its
+children (8 B per slot), so a container with children keeps one list of that size. The 96 B budget counts only the
 scene node, as the owner decided on 2026-12-15; layout has its own budget (ADR 0024).
 
 ## Operations and errors
@@ -125,31 +127,39 @@ there is no tsan preset for it.
 
 ## Allocation
 
-After a warm-up, paint changes, `update` calls that run no layout pass, `hitTest` and `forEachInPaintOrder` allocate
-nothing (`scene-alloc`, 2000 nodes, 300 rounds). A layout pass allocates 481 times over 300 passes on the test tree,
-1.6 per pass, counting a `setStyle` and an `update` per pass. All of them are Yoga's: one flex-line item list per flex
-line of each container with children (`calculateFlexLine`). The scene adds none; `layout-alloc` measures the same 481
-on the bare `LayoutTree`. The scene test asserts that exact count. The zero-allocation layout pass is not met; see
-[layout.md](../layout.md), Allocation and Not decided.
+After the first update, paint changes, `update` calls that run no layout pass, `hitTest` and `forEachInPaintOrder` allocate
+nothing (`scene-alloc`, 2000 nodes, 300 rounds). A layout pass allocates nothing either, on the 2000-node flat tree or on
+the six-level tree of 976 nodes, over 300 passes, counting a `setStyle` and an `update` per pass. The first update after
+the tree is built allocates nothing, and neither does a worst-case update that moves 40 scattered nodes.
+
+Yoga supplies the layout part through the local patch `yoga/3.2.0-nacar.1`, which keeps each container's flex-line item
+list in its node. Before the patch the same trees allocated, in a Debug build, 481 times over 300 passes on the flat
+tree and 17773 times on the nested tree. See [layout.md](../layout.md), Allocation and Decision.
+
+`Scene::create` reserves `pending_` and `damage_` to `DAMAGE_LIST_CAPACITY`, which is `MAX_DAMAGE_RECTS + 1`. `addDamage`
+collapses the list to one bounding box only when it holds more than `MAX_DAMAGE_RECTS`, so neither list grows past the
+reserved count. Unit tests pin the cap of `MAX_DAMAGE_RECTS` under many moved nodes.
 
 ## Benchmark
 
-`nacar-bench-scene` times 10,000 nodes in a fan-out tree. Each figure is the median of five runs of the benchmark,
-in release, on this machine. Timings follow the load on the host: the same binary gave layout passes from 1.1 to 4.9 ms
-over two batches of five runs, so compare figures only within one batch. `layout-pass-ns` is one `setStyle` and one
-`update`, averaged over 300 passes in each run. The pass walks every node of the tree, so its time includes the scene
-walk, not only Yoga; the split is not measured.
+`nacar-bench-scene` times 10,000 nodes in a fan-out tree, and a six-level tree of 976 nodes for the nested layout pass.
+Each figure is the median of five runs in release, with the stock and the patched Yoga interleaved, on a shared 16-core
+host. The load average during the runs was 14 to 24. The range of each figure across the five runs is in brackets. The
+ranges overlap for every timing, so the table does not show a timing change from the patch. The allocation counts above
+are the measured effect. `layout-pass-ns` is one `setStyle` and one `update`, averaged over 300 passes in each run; it
+walks every node, so its time includes the scene walk.
 
-| Measure | Median of 5 |
-| --- | --- |
-| Colour update of one node (`colour-update-ns`) | 1593 ns |
-| Move a subtree under another parent, including its layout pass (`move-subtree-update-ns`) | 69.7 ms |
-| 10,000 hit tests, linear scan (`hit-tests-10k-ns`) | 4.33 s |
-| One layout pass, `setStyle` and `update` (`layout-pass-ns`) | 4.28 ms |
-| Hot bytes per node (`hot-bytes-per-node`) | 88 B |
-| Cold fill row (`cold-fill-row-bytes`) | 12 B |
-| Cold sparse index per slot (`cold-sparse-index-bytes-per-slot`) | 4 B |
-| Yoga node, `sizeof(facebook::yoga::Node)` (`yoga-node-bytes`) | 584 B |
+| Measure | Stock Yoga 3.2.0 | Local patch `yoga/3.2.0-nacar.1` |
+| --- | --- | --- |
+| Colour update of one node (`colour-update-ns`) | 1633 ns [1353 to 2023] | 1744 ns [1523 to 1923] |
+| Move a subtree under another parent, with its layout pass (`move-subtree-update-ns`) | 52.0 ms [28.9 to 52.6] | 52.1 ms [28.4 to 55.1] |
+| 10,000 hit tests, linear scan (`hit-tests-10k-ns`) | 2.37 s [1.46 to 2.63] | 2.55 s [1.49 to 5.63] |
+| One layout pass, flat tree (`layout-pass-ns`) | 1.43 ms [0.95 to 2.13] | 2.03 ms [1.28 to 2.17] |
+| One layout pass, nested tree (`nested-layout-pass-ns`) | 124 us [73 to 127] | 123 us [115 to 129] |
+| Hot bytes per node (`hot-bytes-per-node`) | 88 B | 88 B |
+| Cold fill row (`cold-fill-row-bytes`) | 12 B | 12 B |
+| Cold sparse index per slot (`cold-sparse-index-bytes-per-slot`) | 4 B | 4 B |
+| Yoga node, `sizeof(facebook::yoga::Node)` (`yoga-node-bytes`) | 584 B | 608 B |
 
 ## Not decided
 
@@ -158,4 +168,3 @@ walk, not only Yoga; the split is not measured.
 - Opacity is per node. It does not cascade to children.
 - Hit testing has no spatial index.
 - Damage is not clipped to the viewport.
-- The zero-allocation layout pass: Yoga's flex-line item list blocks it. See [layout.md](../layout.md), Not decided.
