@@ -1,8 +1,8 @@
-#include "check-command.hxx"
+#include "cli/check-command.hxx"
 
-#include "cli-errors.hxx"
-#include "console.hxx"
-#include "manifest.hxx"
+#include "cli/cli-errors.hxx"
+#include "cli/console.hxx"
+#include "cli/manifest.hxx"
 
 #include <array>
 #include <cstddef>

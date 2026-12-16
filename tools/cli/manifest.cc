@@ -1,7 +1,7 @@
-#include "manifest.hxx"
+#include "cli/manifest.hxx"
 
-#include "cli-errors.hxx"
-#include "manifest-rules.hxx"
+#include "cli/cli-errors.hxx"
+#include "cli/manifest-rules.hxx"
 
 #include <algorithm>
 #include <cstddef>

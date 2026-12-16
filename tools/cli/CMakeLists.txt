@@ -1,6 +1,7 @@
 find_package(tomlplusplus REQUIRED)
 
 nacar_module(NAME tools-cli SOURCES manifest.cc manifest-rules.cc console.cc check-command.cc cli.cc DEPENDS nacar::base-error nacar::base-validate fmt::fmt tomlplusplus::tomlplusplus)
+target_include_directories(nacar_tools_cli PUBLIC ${PROJECT_SOURCE_DIR}/tools)
 target_compile_definitions(nacar_tools_cli PRIVATE
   TOML_EXCEPTIONS=0
   NACAR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}

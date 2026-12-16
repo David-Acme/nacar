@@ -1,6 +1,6 @@
 #pragma once
 
-#include "console.hxx"
+#include "cli/console.hxx"
 
 #include <span>
 #include <string>

@@ -1,5 +1,5 @@
-#include "cli.hxx"
-#include "console.hxx"
+#include "cli/cli.hxx"
+#include "cli/console.hxx"
 
 #include <cstddef>
 #include <cstdio>

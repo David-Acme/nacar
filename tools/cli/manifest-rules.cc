@@ -1,6 +1,6 @@
-#include "manifest-rules.hxx"
+#include "cli/manifest-rules.hxx"
 
-#include "cli-errors.hxx"
+#include "cli/cli-errors.hxx"
 
 #include <algorithm>
 #include <charconv>

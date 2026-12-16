@@ -1,4 +1,4 @@
-#include "console.hxx"
+#include "cli/console.hxx"
 
 #include <fmt/base.h>
 #include <nacar/base/error/error-definition.hxx>
