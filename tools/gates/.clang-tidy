@@ -1,0 +1,4 @@
+InheritParentConfig: true
+
+CheckOptions:
+  misc-include-cleaner.IgnoreHeaders: 'windows\.h;(^|/)stdlib\.h;bits/types/siginfo_t\.h;bits/types/idtype_t\.h'

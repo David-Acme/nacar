@@ -21,10 +21,6 @@ namespace
 constexpr auto READ_END = 0;
 constexpr auto WRITE_END = 1;
 constexpr auto READ_CHUNK = std::size_t{4096};
-constexpr auto STATUS_SIGNAL_MASK = 0x7Fu;
-constexpr auto STATUS_EXIT_SHIFT = 8u;
-constexpr auto STATUS_EXIT_MASK = 0xFFu;
-constexpr auto NOT_EXITED = -1;
 
 bool readAll(int descriptor, std::string& output)
 {
@@ -43,9 +39,9 @@ bool readAll(int descriptor, std::string& output)
   }
 }
 
-bool waitForExit(pid_t pid, int& status)
+bool waitForExit(pid_t pid, siginfo_t& info)
 {
-  while (waitpid(pid, &status, 0) == -1) {
+  while (waitid(P_PID, static_cast<id_t>(pid), &info, WEXITED) == -1) {
     if (errno != EINTR) {
       return false;
     }
@@ -106,8 +102,8 @@ Result<ProcessResult> runProcess(const ProcessRequest& request)
   const auto readOk = readAll(descriptors[READ_END], output);
   close(descriptors[READ_END]);
 
-  auto status = 0;
-  if (!waitForExit(pid, status)) {
+  auto info = siginfo_t{};
+  if (!waitForExit(pid, info)) {
     return fail(gate_errors::MEASUREMENT_FAILED,
                 "cannot wait for " + programName);
   }
@@ -115,15 +111,22 @@ Result<ProcessResult> runProcess(const ProcessRequest& request)
     return fail(gate_errors::MEASUREMENT_FAILED,
                 "cannot read the output of " + programName);
   }
-
-  auto result = ProcessResult{};
-  const auto bits = static_cast<unsigned>(status);
-  const auto exitedNormally = (bits & STATUS_SIGNAL_MASK) == 0u;
-  result.exitCode =
-      exitedNormally
-          ? static_cast<int>((bits >> STATUS_EXIT_SHIFT) & STATUS_EXIT_MASK)
-          : NOT_EXITED;
-  result.output = std::move(output);
-  return result;
+  switch (info.si_code) {
+    case CLD_EXITED: {
+      auto result = ProcessResult{};
+      result.exitCode = info.si_status;
+      result.output = std::move(output);
+      return result;
+    }
+    case CLD_KILLED:
+    case CLD_DUMPED:
+      return fail(gate_errors::MEASUREMENT_FAILED,
+                  programName + " was killed by signal " +
+                      std::to_string(info.si_status));
+    default:
+      return fail(gate_errors::MEASUREMENT_FAILED,
+                  "unexpected wait code " + std::to_string(info.si_code) +
+                      " for " + programName);
+  }
 }
 }

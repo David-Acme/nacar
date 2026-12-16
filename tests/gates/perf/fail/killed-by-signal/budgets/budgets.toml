@@ -1,0 +1,10 @@
+[[budget]]
+name = "fixture-metric"
+spec = "fixture: a metric line checked against its budget"
+kind = "metric"
+target = "fixture-bench"
+metric = "fixture-metric"
+unit = "ns"
+budget = 10
+margin_percent = 0
+platforms = ["linux"]

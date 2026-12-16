@@ -23,11 +23,20 @@ Sources are in `tools/gates/perf-gate.{hxx,cc}`, the process runner is in
 4. The gate takes the median of the 5 values of each metric and compares it with
    the limit of its budget.
 
-A benchmark that exits nonzero, a metric line that is not `name value unit`, or
-a metric whose unit differs from its budget is an error (exit 2 for the first
-two, exit 1 for the unit mismatch). A budget whose metric is not reported is a
-failure. A budget whose target is not registered is a pending row, not a
-failure.
+A benchmark that exits nonzero, a benchmark that is killed by a signal, or a
+metric line that is not `name value unit` is an error (exit 2). The message
+names the exit status or the signal number. A metric whose unit differs from
+its budget is a failing row with status `unit` (exit 1).
+
+The gate waits for each benchmark with `waitid(P_PID, pid, &info, WEXITED)`
+(POSIX, [waitid](https://pubs.opengroup.org/onlinepubs/9699919799/functions/waitid.html)),
+retrying on `EINTR`. It reads `info.si_code` and `info.si_status` as defined
+by POSIX `<signal.h>`
+([signal.h](https://pubs.opengroup.org/onlinepubs/9699919799/basedefs/signal.h.html)):
+`CLD_EXITED` gives the exit status, `CLD_KILLED` and `CLD_DUMPED` give the
+signal number, and any other code is an error that names the code. A budget
+whose metric is not reported is a failure. A budget whose target is not
+registered is a pending row, not a failure.
 
 The header of the report prints the load average from `/proc/loadavg`, because
 timings and peak sizes depend on it. An over-budget line prints it too.
@@ -61,7 +70,7 @@ gated by this job.
 |---|---|---|
 | Idle with a visible window | 0 frames, 0 wakeups in 10 min | Not measured yet. |
 | Cold start, hello world | <= 120 ms | Pending: `cold-start-hello-world` (target `nacar-hello`, metric `cold-start-ms`). |
-| RSS, hello world | <= 15 MB | Pending: `rss-hello-world` (target `nacar-hello`, metric `peak-rss`, 15 MiB). |
+| RSS, hello world | <= 15 MB (10^6 B, see size.md) | Pending: `rss-hello-world` (target `nacar-hello`, metric `peak-rss`, 15 000 000 B). |
 | Binary, hello world (core, no plugins) | <= 4 MB | Pending: `size-hello-world` in `size.md`. |
 | Cost of a disabled plugin | 0 B | Not measured yet. |
 | UI thread per frame, p95 | <= 1 ms | Pending: `frame-ui-p95` (target `nacar-bench-frame`, placeholder name). |
