@@ -1,4 +1,5 @@
 from conan import ConanFile
+from conan.tools.apple import is_apple_os
 
 
 class NacarConan(ConanFile):
@@ -24,6 +25,11 @@ class NacarConan(ConanFile):
             setattr(self.options["harfbuzz"], name, False)
         for name in ("with_brotli", "with_bzip2", "with_png", "with_zlib"):
             setattr(self.options["freetype"], name, False)
+        if is_apple_os(self):
+            self.options["harfbuzz"].with_coretext = False
+        if self.settings.os == "Windows":
+            for name in ("with_gdi", "with_uniscribe", "with_directwrite"):
+                setattr(self.options["harfbuzz"], name, False)
         if self.settings.os not in ("Linux", "Windows", "Macos"):
             return
         sdl = self.options["sdl"]
