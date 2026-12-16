@@ -7,11 +7,16 @@
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
+#include <memory>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
+#include <string>
 #include <vector>
 
 extern "C" void nacar_fake_fontconfig_fail(const char* mode);
+extern "C" void nacar_fake_fontconfig_reset();
+extern "C" int nacar_fake_fontconfig_count(const char* function);
+extern "C" int nacar_fake_fontconfig_live();
 
 namespace
 {
@@ -22,6 +27,9 @@ using nacar::text::fonts::FontDiscovery;
 using nacar::text::fonts::FontFile;
 using nacar::text::fonts::FontQuery;
 using nacar::text::fonts::openFontconfigFrom;
+using nacar::text::fonts::REGULAR_STRETCH;
+using nacar::text::fonts::REGULAR_WEIGHT;
+using nacar::text::fonts::Slant;
 using nacar::text_errors::BACKEND_UNAVAILABLE;
 
 class FailureMode
@@ -53,10 +61,10 @@ struct Failure
 };
 
 inline constexpr auto FAILURES = std::array<Failure, 21>{
-    Failure{.mode = "FcConfigGetCurrent",
+    Failure{.mode = "FcInitLoadConfigAndFonts",
             .probe = Probe::system,
             .locale = "",
-            .detail = "FcConfigGetCurrent returned no configuration"},
+            .detail = "FcInitLoadConfigAndFonts returned no configuration"},
     Failure{.mode = "FcPatternCreate",
             .probe = Probe::system,
             .locale = "",
@@ -139,19 +147,32 @@ inline constexpr auto FAILURES = std::array<Failure, 21>{
             .detail = "the matched font has no face index"},
 };
 
+FontQuery familyQuery(std::string family)
+{
+  return FontQuery{.family = std::move(family),
+                   .locale = {},
+                   .weight = REGULAR_WEIGHT,
+                   .slant = Slant::upright,
+                   .stretch = REGULAR_STRETCH};
+}
+
 Result<void> probe(FontDiscovery& fonts, Probe kind, const char* locale)
 {
   auto file = FontFile{};
   if (kind == Probe::system) {
-    return fonts.systemUiFont(FontQuery{.locale = locale}, file);
+    auto query = familyQuery("");
+    query.locale = locale;
+    return fonts.systemUiFont(query, file);
   }
   if (kind == Probe::find) {
-    return fonts.findFont(FontQuery{.family = "Fake Sans", .locale = locale},
-                          file);
+    auto query = familyQuery("Fake Sans");
+    query.locale = locale;
+    return fonts.findFont(query, file);
   }
   const auto points = std::vector<char32_t>{U'A'};
   auto files = std::vector<FontFile>{};
-  return fonts.fallbackFonts(FallbackQuery{.locale = locale,
+  return fonts.fallbackFonts(FallbackQuery{.primaryFamily = {},
+                                           .locale = locale,
                                            .codePoints = points},
                              files);
 }
@@ -174,12 +195,12 @@ TEST_CASE("a library without fontconfig symbols names the first missing symbol")
   auto fonts = FontDiscovery{openFontconfigFrom("libc.so.6")};
   auto file = FontFile{};
 
-  const auto result = fonts.findFont(FontQuery{.family = "Sans"}, file);
+  const auto result = fonts.findFont(familyQuery("Sans"), file);
 
   REQUIRE(!result.has_value());
   CHECK(is(result.error(), BACKEND_UNAVAILABLE));
   CHECK(result.error().detail ==
-        "missing fontconfig symbol FcConfigGetCurrent");
+        "missing fontconfig symbol FcInitLoadConfigAndFonts");
 }
 
 TEST_CASE("the fake fontconfig answers system, find and fallback queries")
@@ -190,28 +211,25 @@ TEST_CASE("the fake fontconfig answers system, find and fallback queries")
   CHECK(file.path == "/fake/fonts/sans.ttf");
   CHECK(file.faceIndex == 0);
 
-  REQUIRE(fonts.findFont(FontQuery{.family = "Fake Serif"}, file).has_value());
+  REQUIRE(fonts.findFont(familyQuery("Fake Serif"), file).has_value());
   CHECK(file.path == "/fake/fonts/serif.ttc");
   CHECK(file.faceIndex == 2);
 
-  const auto italic =
-      fonts.findFont(FontQuery{.family = "Fake Sans",
-                               .slant = nacar::text::fonts::Slant::italic},
-                     file);
-  CHECK(italic.has_value());
-  const auto oblique =
-      fonts.findFont(FontQuery{.family = "Fake Sans",
-                               .slant = nacar::text::fonts::Slant::oblique},
-                     file);
-  CHECK(oblique.has_value());
+  auto italic = familyQuery("Fake Sans");
+  italic.slant = Slant::italic;
+  CHECK(fonts.findFont(italic, file).has_value());
+  auto oblique = familyQuery("Fake Sans");
+  oblique.slant = Slant::oblique;
+  CHECK(fonts.findFont(oblique, file).has_value());
 
   auto candidates = std::vector<FontFile>{};
   const auto points = std::vector<char32_t>{U'A'};
-  REQUIRE(
-      fonts
-          .fallbackFonts(FallbackQuery{.locale = "ja", .codePoints = points},
-                         candidates)
-          .has_value());
+  REQUIRE(fonts
+              .fallbackFonts(FallbackQuery{.primaryFamily = {},
+                                           .locale = "ja",
+                                           .codePoints = points},
+                             candidates)
+              .has_value());
   CHECK(candidates.size() == 2);
 }
 
@@ -234,7 +252,8 @@ TEST_CASE("a font without a file or a duplicate font is handled by the backend")
   auto backend = openFontconfigFrom(NACAR_FAKE_FONTCONFIG);
   REQUIRE(backend->open().has_value());
   const auto points = std::vector<char32_t>{U'A'};
-  const auto request = FallbackQuery{.codePoints = points};
+  const auto request =
+      FallbackQuery{.primaryFamily = {}, .locale = {}, .codePoints = points};
 
   {
     const auto mode = FailureMode{"FcPatternGetString:file"};
@@ -248,4 +267,46 @@ TEST_CASE("a font without a file or a duplicate font is handled by the backend")
     REQUIRE(backend->fallbackFonts(request, files).has_value());
     CHECK(files.size() == 2);
   }
+}
+
+TEST_CASE("the backend uses a private configuration and never calls FcFini")
+{
+  nacar_fake_fontconfig_reset();
+  {
+    auto fonts = FontDiscovery{openFontconfigFrom(NACAR_FAKE_FONTCONFIG)};
+    auto file = FontFile{};
+    REQUIRE(fonts.findFont(familyQuery("Fake Sans"), file).has_value());
+    REQUIRE(fonts.systemUiFont(FontQuery{}, file).has_value());
+  }
+
+  CHECK(nacar_fake_fontconfig_count("FcFini") == 0);
+  CHECK(nacar_fake_fontconfig_count("FcConfigGetCurrent") == 0);
+  CHECK(nacar_fake_fontconfig_count("FcInitLoadConfigAndFonts") == 1);
+  CHECK(nacar_fake_fontconfig_count("FcConfigDestroy") == 1);
+  CHECK(nacar_fake_fontconfig_count("stale") == 0);
+  CHECK(nacar_fake_fontconfig_live() == 0);
+}
+
+TEST_CASE("two fontconfig backends keep their configurations apart")
+{
+  nacar_fake_fontconfig_reset();
+  auto first = std::make_unique<FontDiscovery>(
+      openFontconfigFrom(NACAR_FAKE_FONTCONFIG));
+  auto second = std::make_unique<FontDiscovery>(
+      openFontconfigFrom(NACAR_FAKE_FONTCONFIG));
+  auto file = FontFile{};
+  REQUIRE(first->findFont(familyQuery("Fake Sans"), file).has_value());
+  REQUIRE(second->findFont(familyQuery("Fake Sans"), file).has_value());
+  CHECK(nacar_fake_fontconfig_live() == 2);
+
+  first.reset();
+  CHECK(nacar_fake_fontconfig_count("FcConfigDestroy") == 1);
+  REQUIRE(second->findFont(familyQuery("Fake Serif"), file).has_value());
+  CHECK(file.path == "/fake/fonts/serif.ttc");
+
+  second.reset();
+  CHECK(nacar_fake_fontconfig_count("FcConfigDestroy") == 2);
+  CHECK(nacar_fake_fontconfig_count("stale") == 0);
+  CHECK(nacar_fake_fontconfig_count("FcFini") == 0);
+  CHECK(nacar_fake_fontconfig_live() == 0);
 }

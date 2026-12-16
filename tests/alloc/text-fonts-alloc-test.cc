@@ -61,7 +61,9 @@ TEST_CASE("a repeated fallback query allocates nothing after the first query")
       nacar::text::fonts::openPlatformBackend()};
   auto candidates = std::vector<nacar::text::fonts::FontFile>{};
   const auto points = std::vector<char32_t>{0x41};
-  const auto query = nacar::text::fonts::FallbackQuery{.codePoints = points};
+  const auto query = nacar::text::fonts::FallbackQuery{.primaryFamily = {},
+                                                       .locale = {},
+                                                       .codePoints = points};
   if (!fonts.fallbackFonts(query, candidates).has_value()) {
     SKIP("this platform has no font for the fallback query");
   }

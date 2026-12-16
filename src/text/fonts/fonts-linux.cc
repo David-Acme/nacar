@@ -48,7 +48,8 @@ struct FcFontSet
 };
 
 using FcChar8 = unsigned char;
-using ConfigCurrentFn = FcConfig* (*)();
+using InitLoadConfigFn = FcConfig* (*)();
+using ConfigDestroyFn = void (*)(FcConfig*);
 using ConfigSubstituteFn = int (*)(FcConfig*, FcPattern*, int);
 using DefaultSubstituteFn = void (*)(FcPattern*);
 using PatternCreateFn = FcPattern* (*)();
@@ -67,11 +68,11 @@ using FontSortFn = FcFontSet* (*)(FcConfig*, FcPattern*, int, FcCharSet**,
                                   int*);
 using FontSetDestroyFn = void (*)(FcFontSet*);
 using WeightFromOpenTypeFn = int (*)(int);
-using FiniFn = void (*)();
 
 struct Api
 {
-  ConfigCurrentFn configCurrent = nullptr;
+  InitLoadConfigFn initLoadConfigAndFonts = nullptr;
+  ConfigDestroyFn configDestroy = nullptr;
   ConfigSubstituteFn configSubstitute = nullptr;
   DefaultSubstituteFn defaultSubstitute = nullptr;
   PatternCreateFn patternCreate = nullptr;
@@ -88,7 +89,6 @@ struct Api
   FontSortFn fontSort = nullptr;
   FontSetDestroyFn fontSetDestroy = nullptr;
   WeightFromOpenTypeFn weightFromOpenType = nullptr;
-  FiniFn fini = nullptr;
 };
 
 struct PatternDeleter
@@ -120,9 +120,9 @@ struct PatternSpec
 {
   std::string_view family;
   std::string_view locale;
-  std::uint16_t weight = REGULAR_WEIGHT;
-  Slant slant = Slant::upright;
-  std::uint16_t stretch = REGULAR_STRETCH;
+  std::uint16_t weight;
+  Slant slant;
+  std::uint16_t stretch;
 };
 
 template <typename Fn>
@@ -145,7 +145,8 @@ Result<void> loadApi(void* library, Api& api)
       loaded = loadSymbol(library, name, target);
     }
   };
-  load("FcConfigGetCurrent", api.configCurrent);
+  load("FcInitLoadConfigAndFonts", api.initLoadConfigAndFonts);
+  load("FcConfigDestroy", api.configDestroy);
   load("FcConfigSubstitute", api.configSubstitute);
   load("FcDefaultSubstitute", api.defaultSubstitute);
   load("FcPatternCreate", api.patternCreate);
@@ -162,7 +163,6 @@ Result<void> loadApi(void* library, Api& api)
   load("FcFontSort", api.fontSort);
   load("FcFontSetDestroy", api.fontSetDestroy);
   load("FcWeightFromOpenType", api.weightFromOpenType);
-  load("FcFini", api.fini);
   return loaded;
 }
 
@@ -201,8 +201,8 @@ public:
 
   ~FontconfigBackend() override
   {
-    if (api_.fini != nullptr) {
-      api_.fini();
+    if (config_ != nullptr) {
+      api_.configDestroy(config_);
     }
     if (handle_ != nullptr) {
       dlclose(handle_);
@@ -226,10 +226,10 @@ public:
     if (auto loaded = loadApi(handle_, api_); !loaded) {
       return loaded;
     }
-    config_ = api_.configCurrent();
+    config_ = api_.initLoadConfigAndFonts();
     if (config_ == nullptr) {
       return fail(text_errors::BACKEND_UNAVAILABLE,
-                  "FcConfigGetCurrent returned no configuration");
+                  "FcInitLoadConfigAndFonts returned no configuration");
     }
     return {};
   }
@@ -276,8 +276,11 @@ public:
                              std::vector<FontFile>& out) override
   {
     auto pattern = PatternHandle{};
-    const auto spec =
-        PatternSpec{.family = query.primaryFamily, .locale = query.locale};
+    const auto spec = PatternSpec{.family = query.primaryFamily,
+                                  .locale = query.locale,
+                                  .weight = REGULAR_WEIGHT,
+                                  .slant = Slant::upright,
+                                  .stretch = REGULAR_STRETCH};
     if (auto made = makePattern(spec, pattern); !made) {
       return made;
     }

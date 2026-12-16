@@ -14,9 +14,9 @@ inline constexpr std::size_t NO_FACE = static_cast<std::size_t>(-1);
 
 struct SystemFace
 {
-  std::string path{std::string_view{}};
-  std::string family{std::string_view{}};
-  std::string locale{std::string_view{}};
+  std::string path;
+  std::string family;
+  std::string locale;
   std::uint16_t weight = REGULAR_WEIGHT;
   bool italic = false;
   std::uint32_t faceIndex = 0;
@@ -24,8 +24,8 @@ struct SystemFace
 
 struct FaceWish
 {
-  std::string_view family{std::string_view{}};
-  std::string_view locale{std::string_view{}};
+  std::string_view family;
+  std::string_view locale;
   std::uint16_t weight = REGULAR_WEIGHT;
   bool italic = false;
 };

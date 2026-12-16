@@ -26,6 +26,8 @@ using nacar::text::fonts::FontFile;
 using nacar::text::fonts::FontQuery;
 using nacar::text::fonts::MAX_FALLBACK_CANDIDATES;
 using nacar::text::fonts::MAX_FALLBACK_CODE_POINTS;
+using nacar::text::fonts::REGULAR_STRETCH;
+using nacar::text::fonts::REGULAR_WEIGHT;
 using nacar::text::fonts::Slant;
 using nacar::text_errors::BACKEND_UNAVAILABLE;
 using nacar::text_errors::INVALID_QUERY;
@@ -113,7 +115,11 @@ private:
 
 FontQuery queryOf(std::string family, std::uint16_t weight = 400)
 {
-  return FontQuery{.family = std::move(family), .weight = weight};
+  return FontQuery{.family = std::move(family),
+                   .locale = {},
+                   .weight = weight,
+                   .slant = Slant::upright,
+                   .stretch = REGULAR_STRETCH};
 }
 
 std::span<const char32_t> codePointsOf(const std::vector<char32_t>& values)
@@ -138,10 +144,19 @@ TEST_CASE("a system UI font comes from the backend with its face index")
   auto fonts = FontDiscovery{std::make_unique<FakeBackend>(state)};
   auto file = FontFile{};
 
-  const auto result = fonts.systemUiFont(FontQuery{.weight = 700}, file);
+  const auto result = fonts.systemUiFont(FontQuery{.family = {},
+                                                   .locale = {},
+                                                   .weight = 700,
+                                                   .slant = Slant::upright,
+                                                   .stretch = REGULAR_STRETCH},
+                                         file);
 
   REQUIRE(result.has_value());
-  CHECK(file.path == pathFor(FontQuery{.weight = 700}));
+  CHECK(file.path == pathFor(FontQuery{.family = {},
+                                       .locale = {},
+                                       .weight = 700,
+                                       .slant = Slant::upright,
+                                       .stretch = REGULAR_STRETCH}));
   CHECK(file.faceIndex == 700 % 3);
   CHECK(state.systemCalls == 1);
 }
@@ -152,7 +167,11 @@ TEST_CASE("a repeated identical system UI query is answered from the cache")
   auto fonts = FontDiscovery{std::make_unique<FakeBackend>(state)};
   auto first = FontFile{};
   auto second = FontFile{};
-  const auto query = FontQuery{.weight = 500};
+  const auto query = FontQuery{.family = {},
+                               .locale = {},
+                               .weight = 500,
+                               .slant = Slant::upright,
+                               .stretch = REGULAR_STRETCH};
 
   REQUIRE(fonts.systemUiFont(query, first).has_value());
   REQUIRE(fonts.systemUiFont(query, second).has_value());
@@ -201,10 +220,22 @@ TEST_CASE("the locale is part of the cache key")
   auto english = FontFile{};
   auto japanese = FontFile{};
 
-  REQUIRE(
-      fonts.systemUiFont(FontQuery{.locale = "en-US"}, english).has_value());
-  REQUIRE(
-      fonts.systemUiFont(FontQuery{.locale = "ja-JP"}, japanese).has_value());
+  REQUIRE(fonts
+              .systemUiFont(FontQuery{.family = {},
+                                      .locale = "en-US",
+                                      .weight = REGULAR_WEIGHT,
+                                      .slant = Slant::upright,
+                                      .stretch = REGULAR_STRETCH},
+                            english)
+              .has_value());
+  REQUIRE(fonts
+              .systemUiFont(FontQuery{.family = {},
+                                      .locale = "ja-JP",
+                                      .weight = REGULAR_WEIGHT,
+                                      .slant = Slant::upright,
+                                      .stretch = REGULAR_STRETCH},
+                            japanese)
+              .has_value());
 
   CHECK(english.path != japanese.path);
   CHECK(state.systemCalls == 2);
@@ -218,12 +249,29 @@ TEST_CASE("the slant and the stretch are part of the cache key")
   auto italic = FontFile{};
   auto condensed = FontFile{};
 
-  REQUIRE(fonts.findFont(FontQuery{.family = "Sans"}, upright).has_value());
-  REQUIRE(
-      fonts
-          .findFont(FontQuery{.family = "Sans", .slant = Slant::italic}, italic)
-          .has_value());
-  REQUIRE(fonts.findFont(FontQuery{.family = "Sans", .stretch = 75}, condensed)
+  REQUIRE(fonts
+              .findFont(FontQuery{.family = "Sans",
+                                  .locale = {},
+                                  .weight = REGULAR_WEIGHT,
+                                  .slant = Slant::upright,
+                                  .stretch = REGULAR_STRETCH},
+                        upright)
+              .has_value());
+  REQUIRE(fonts
+              .findFont(FontQuery{.family = "Sans",
+                                  .locale = {},
+                                  .weight = REGULAR_WEIGHT,
+                                  .slant = Slant::italic,
+                                  .stretch = REGULAR_STRETCH},
+                        italic)
+              .has_value());
+  REQUIRE(fonts
+              .findFont(FontQuery{.family = "Sans",
+                                  .locale = {},
+                                  .weight = REGULAR_WEIGHT,
+                                  .slant = Slant::upright,
+                                  .stretch = 75},
+                        condensed)
               .has_value());
 
   CHECK(upright.path != italic.path);
@@ -244,6 +292,7 @@ TEST_CASE("the backend is opened once, however many queries follow")
   const auto points = singleCodePoint(0x41);
   REQUIRE(fonts
               .fallbackFonts(FallbackQuery{.primaryFamily = "Sans",
+                                           .locale = {},
                                            .codePoints = points},
                              candidates)
               .has_value());
@@ -309,6 +358,7 @@ TEST_CASE("a fallback result keeps the backend order")
   const auto points = singleCodePoint(0x05D0);
 
   const auto result = fonts.fallbackFonts(FallbackQuery{.primaryFamily = "Sans",
+                                                        .locale = {},
                                                         .codePoints = points},
                                           candidates);
 
@@ -330,6 +380,7 @@ TEST_CASE("a long fallback list is truncated to the candidate limit in order")
 
   REQUIRE(fonts
               .fallbackFonts(FallbackQuery{.primaryFamily = "Sans",
+                                           .locale = {},
                                            .codePoints = points},
                              candidates)
               .has_value());
@@ -346,10 +397,12 @@ TEST_CASE("an empty fallback list is no match, not a success")
   auto state = FakeState{};
   state.returnEmpty = true;
   auto fonts = FontDiscovery{std::make_unique<FakeBackend>(state)};
-  auto candidates = std::vector<FontFile>{FontFile{.path = "/keep/me"}};
+  auto candidates =
+      std::vector<FontFile>{FontFile{.path = "/keep/me", .faceIndex = 0}};
   const auto points = singleCodePoint(0x41);
 
   const auto result = fonts.fallbackFonts(FallbackQuery{.primaryFamily = "Sans",
+                                                        .locale = {},
                                                         .codePoints = points},
                                           candidates);
 
@@ -389,11 +442,13 @@ TEST_CASE("fallback queries with different code points do not share an entry")
 
   REQUIRE(fonts
               .fallbackFonts(FallbackQuery{.primaryFamily = "Sans",
+                                           .locale = {},
                                            .codePoints = hebrew},
                              out)
               .has_value());
   REQUIRE(fonts
               .fallbackFonts(FallbackQuery{.primaryFamily = "Sans",
+                                           .locale = {},
                                            .codePoints = arabic},
                              out)
               .has_value());
@@ -434,13 +489,37 @@ TEST_CASE("an out of range weight, stretch or slant is an invalid query")
   auto fonts = FontDiscovery{std::make_unique<FakeBackend>(state)};
   auto file = FontFile{};
 
-  CHECK(isInvalidQuery(fonts.systemUiFont(FontQuery{.weight = 0}, file)));
-  CHECK(isInvalidQuery(fonts.systemUiFont(FontQuery{.weight = 1001}, file)));
-  CHECK(isInvalidQuery(fonts.systemUiFont(FontQuery{.stretch = 49}, file)));
-  CHECK(isInvalidQuery(fonts.systemUiFont(FontQuery{.stretch = 201}, file)));
+  CHECK(isInvalidQuery(fonts.systemUiFont(FontQuery{.family = {},
+                                                    .locale = {},
+                                                    .weight = 0,
+                                                    .slant = Slant::upright,
+                                                    .stretch = REGULAR_STRETCH},
+                                          file)));
+  CHECK(isInvalidQuery(fonts.systemUiFont(FontQuery{.family = {},
+                                                    .locale = {},
+                                                    .weight = 1001,
+                                                    .slant = Slant::upright,
+                                                    .stretch = REGULAR_STRETCH},
+                                          file)));
+  CHECK(isInvalidQuery(fonts.systemUiFont(FontQuery{.family = {},
+                                                    .locale = {},
+                                                    .weight = REGULAR_WEIGHT,
+                                                    .slant = Slant::upright,
+                                                    .stretch = 49},
+                                          file)));
+  CHECK(isInvalidQuery(fonts.systemUiFont(FontQuery{.family = {},
+                                                    .locale = {},
+                                                    .weight = REGULAR_WEIGHT,
+                                                    .slant = Slant::upright,
+                                                    .stretch = 201},
+                                          file)));
   CHECK(isInvalidQuery(
-      fonts.systemUiFont(FontQuery{.slant =
-                                       std::bit_cast<Slant>(std::uint8_t{7})},
+      fonts.systemUiFont(FontQuery{.family = {},
+                                   .locale = {},
+                                   .weight = REGULAR_WEIGHT,
+                                   .slant =
+                                       std::bit_cast<Slant>(std::uint8_t{7}),
+                                   .stretch = REGULAR_STRETCH},
                          file)));
   CHECK(state.systemCalls == 0);
 }
@@ -452,8 +531,18 @@ TEST_CASE("a family or locale that is not UTF-8 is an invalid query")
   auto file = FontFile{};
   const auto broken = std::string{"\xC3\x28", 2};
 
-  CHECK(isInvalidQuery(fonts.findFont(FontQuery{.family = broken}, file)));
-  CHECK(isInvalidQuery(fonts.systemUiFont(FontQuery{.locale = broken}, file)));
+  CHECK(isInvalidQuery(fonts.findFont(FontQuery{.family = broken,
+                                                .locale = {},
+                                                .weight = REGULAR_WEIGHT,
+                                                .slant = Slant::upright,
+                                                .stretch = REGULAR_STRETCH},
+                                      file)));
+  CHECK(isInvalidQuery(fonts.systemUiFont(FontQuery{.family = {},
+                                                    .locale = broken,
+                                                    .weight = REGULAR_WEIGHT,
+                                                    .slant = Slant::upright,
+                                                    .stretch = REGULAR_STRETCH},
+                                          file)));
   CHECK(state.findCalls == 0);
   CHECK(state.systemCalls == 0);
 }
@@ -470,16 +559,24 @@ TEST_CASE(
   const auto many = std::vector<char32_t>(MAX_FALLBACK_CODE_POINTS + 1, 0x41);
 
   CHECK(isInvalidQuery(
-      fonts.fallbackFonts(FallbackQuery{.codePoints = codePointsOf(none)},
+      fonts.fallbackFonts(FallbackQuery{.primaryFamily = {},
+                                        .locale = {},
+                                        .codePoints = codePointsOf(none)},
                           out)));
   CHECK(isInvalidQuery(
-      fonts.fallbackFonts(FallbackQuery{.codePoints = codePointsOf(surrogate)},
+      fonts.fallbackFonts(FallbackQuery{.primaryFamily = {},
+                                        .locale = {},
+                                        .codePoints = codePointsOf(surrogate)},
                           out)));
   CHECK(isInvalidQuery(
-      fonts.fallbackFonts(FallbackQuery{.codePoints = codePointsOf(beyond)},
+      fonts.fallbackFonts(FallbackQuery{.primaryFamily = {},
+                                        .locale = {},
+                                        .codePoints = codePointsOf(beyond)},
                           out)));
   CHECK(isInvalidQuery(
-      fonts.fallbackFonts(FallbackQuery{.codePoints = codePointsOf(many)},
+      fonts.fallbackFonts(FallbackQuery{.primaryFamily = {},
+                                        .locale = {},
+                                        .codePoints = codePointsOf(many)},
                           out)));
   CHECK(state.fallbackCalls == 0);
   CHECK(state.opens == 0);

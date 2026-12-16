@@ -34,6 +34,9 @@ using nacar::text::fonts::FontDiscovery;
 using nacar::text::fonts::FontFile;
 using nacar::text::fonts::FontQuery;
 using nacar::text::fonts::openPlatformBackend;
+using nacar::text::fonts::REGULAR_STRETCH;
+using nacar::text::fonts::REGULAR_WEIGHT;
+using nacar::text::fonts::Slant;
 using nacar::text_errors::NO_MATCH;
 
 struct Script
@@ -120,7 +123,14 @@ TEST_CASE(
   REQUIRE(!family.empty());
 
   auto found = FontFile{};
-  REQUIRE(fonts.findFont(FontQuery{.family = family}, found).has_value());
+  REQUIRE(fonts
+              .findFont(FontQuery{.family = family,
+                                  .locale = {},
+                                  .weight = REGULAR_WEIGHT,
+                                  .slant = Slant::upright,
+                                  .stretch = REGULAR_STRETCH},
+                        found)
+              .has_value());
 
   const auto bytes = readFontFile(found.path);
   const auto face = FontFace::load(bytes, found.faceIndex);
@@ -138,7 +148,12 @@ TEST_CASE("findFont reports no match for a family that is not installed")
 
   auto file = FontFile{};
   const auto result =
-      fonts.findFont(FontQuery{.family = "nacar no such family 4711"}, file);
+      fonts.findFont(FontQuery{.family = "nacar no such family 4711",
+                               .locale = {},
+                               .weight = REGULAR_WEIGHT,
+                               .slant = Slant::upright,
+                               .stretch = REGULAR_STRETCH},
+                     file);
 
   REQUIRE(!result.has_value());
   CHECK(is(result.error(), NO_MATCH));
@@ -157,7 +172,8 @@ TEST_CASE("a fallback font covers Hebrew, Arabic, CJK and emoji code points")
     const auto points = std::vector<char32_t>{script.codePoint};
     auto candidates = std::vector<FontFile>{};
     const auto result =
-        fonts.fallbackFonts(FallbackQuery{.locale = script.locale,
+        fonts.fallbackFonts(FallbackQuery{.primaryFamily = {},
+                                          .locale = script.locale,
                                           .codePoints = points},
                             candidates);
     if (!result.has_value() && is(result.error(), NO_MATCH)) {
@@ -186,7 +202,8 @@ TEST_CASE(
   auto fonts = FontDiscovery{openPlatformBackend()};
   auto fallback = std::vector<FontFile>{};
   const auto points = std::vector<char32_t>{0x4E00};
-  const auto result = fonts.fallbackFonts(FallbackQuery{.locale = "zh-Hans",
+  const auto result = fonts.fallbackFonts(FallbackQuery{.primaryFamily = {},
+                                                        .locale = "zh-Hans",
                                                         .codePoints = points},
                                           fallback);
   if (!systemFontsAvailable(result)) {
@@ -216,7 +233,14 @@ TEST_CASE(
     }
     CAPTURE(index, family);
     auto found = FontFile{};
-    REQUIRE(fonts.findFont(FontQuery{.family = family}, found).has_value());
+    REQUIRE(fonts
+                .findFont(FontQuery{.family = family,
+                                    .locale = {},
+                                    .weight = REGULAR_WEIGHT,
+                                    .slant = Slant::upright,
+                                    .stretch = REGULAR_STRETCH},
+                          found)
+                .has_value());
     const auto foundBytes = readFontFile(found.path);
     const auto foundFace = FontFace::load(foundBytes, found.faceIndex);
     REQUIRE(foundFace.has_value());

@@ -43,14 +43,13 @@ implementation of `FontBackend` in its own `fonts-<platform>.cc`.
 ### Linux: fontconfig, loaded at run time
 
 `fonts-linux.cc` calls `dlopen("libfontconfig.so.1", RTLD_NOW | RTLD_LOCAL |
-RTLD_NODELETE)` and resolves 18 symbols with `dlsym`. The backend calls `FcFini` when it is
-destroyed, so fontconfig's global state is released. A missing symbol is
+RTLD_NODELETE)` and resolves 18 symbols with `dlsym`. A missing symbol is
 `text.backend-unavailable` and the error names the symbol. fontconfig is not
 linked, shipped or vendored, so it has no licence record (see
 `gates/licenses.md`, "System libraries").
 
 Calls, as declared in the installed `fontconfig/fontconfig.h` (2.18.3):
-`FcConfigGetCurrent`, `FcConfigSubstitute` with `FcMatchPattern`,
+`FcInitLoadConfigAndFonts`, `FcConfigDestroy`, `FcConfigSubstitute` with `FcMatchPattern`,
 `FcDefaultSubstitute`, `FcPatternCreate`, `FcPatternDestroy`,
 `FcPatternAddString` (`family`, `lang`), `FcPatternAddInteger` (`weight`,
 `slant`, `width`), `FcPatternAddCharSet` (`charset`), `FcPatternGetString`
@@ -58,7 +57,44 @@ Calls, as declared in the installed `fontconfig/fontconfig.h` (2.18.3):
 `FcCharSetAddChar`, `FcCharSetDestroy`, `FcFontMatch`, `FcFontSort` with
 `trim = 1`, `FcFontSetDestroy`, `FcWeightFromOpenType`.
 
-The backend uses the library's current configuration. It does not destroy it.
+The backend owns a private configuration and never uses the process's shared one.
+`open` calls `FcInitLoadConfigAndFonts`, which "Loads the default configuration
+file and builds information about the available fonts" and "Returns the resulting
+configuration"
+(https://www.freedesktop.org/software/fontconfig/fontconfig-devel/fcinitloadconfigandfonts.html).
+That configuration is passed to every call that takes an `FcConfig *`:
+`FcConfigSubstitute`, `FcFontMatch` and `FcFontSort`. Each reference says that a
+NULL configuration means the current one, so the backend never passes NULL
+(https://www.freedesktop.org/software/fontconfig/fontconfig-devel/fcconfigsubstitute.html,
+fcfontmatch.html and fcfontsort.html in the same directory). The destructor calls
+`FcConfigDestroy`, which "Decrements the config reference count" and destroys the
+configuration when no references are left
+(https://www.freedesktop.org/software/fontconfig/fontconfig-devel/fcconfigdestroy.html).
+
+`FcFini` is never called. Its reference says it "Frees all data structures
+allocated by previous calls to fontconfig functions" and returns the library to an
+uninitialized state. That would break every other user of libfontconfig in the
+process (GTK, Qt, SDL, or a second nacar backend), because `RTLD_NODELETE` keeps
+one shared instance. `FcConfigGetCurrent` and `FcInit` are not called either:
+nothing here reads the process default.
+
+`FcDefaultSubstitute` takes no configuration, and its reference page does not say
+which configuration it uses
+(https://www.freedesktop.org/software/fontconfig/fontconfig-devel/fcdefaultsubstitute.html).
+A probe built with AddressSanitizer shows that its first call creates process-wide
+state that is never freed, because the documented way to free that state is
+`FcFini` (this is inferred from the probe; fontconfig's source was not read). ASan
+reports the state as 112 bytes in 3 allocations, all inside libfontconfig and
+libexpat. The same probe leaks the same 112 bytes after one private-configuration
+cycle and after three, so the state is created once per process, not once per
+backend. Without the `FcDefaultSubstitute` call the probe is clean. The ASan builds
+therefore suppress that frame: `tests/support/lsan-libfontconfig.supp` contains
+`leak:FcConfigSetDefaultSubstitute`, the nearest exported name the symbolizer gives
+to the allocation stacks, and `LSAN_OPTIONS` names that file for
+`text-fonts-system` and `text-fonts-alloc`. A `new` planted in `substitute()`, just
+before the `FcDefaultSubstitute` call, was still reported with its nacar frames,
+and the plant was removed.
+
 `findFont` requires the best match to carry the requested family name, compared
 ignoring ASCII case. A family alias that fontconfig would map to another family
 gives `text.no-match`. The aliases are not followed.

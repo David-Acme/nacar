@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -16,6 +17,48 @@ const char*& failureMode()
 {
   static const char* mode = nullptr;
   return mode;
+}
+
+struct FcConfig
+{
+  int unused = 0;
+};
+
+struct Calls
+{
+  int fini = 0;
+  int configGetCurrent = 0;
+  int initLoadConfigAndFonts = 0;
+  int configDestroy = 0;
+  int staleUses = 0;
+};
+
+Calls& calls()
+{
+  static auto value = Calls{};
+  return value;
+}
+
+std::vector<std::unique_ptr<FcConfig>>& configPool()
+{
+  static auto pool = std::vector<std::unique_ptr<FcConfig>>{};
+  return pool;
+}
+
+std::vector<const FcConfig*>& liveConfigs()
+{
+  static auto live = std::vector<const FcConfig*>{};
+  return live;
+}
+
+bool usable(const FcConfig* config)
+{
+  const auto& live = liveConfigs();
+  if (std::ranges::find(live, config) != live.end()) {
+    return true;
+  }
+  ++calls().staleUses;
+  return false;
 }
 
 struct FakeFace
@@ -76,11 +119,6 @@ void deallocate(T* value)
   std::unique_ptr<T>{value};
 }
 
-struct FcConfig
-{
-  int unused = 0;
-};
-
 struct FcPattern
 {
   std::string family;
@@ -118,17 +156,79 @@ void nacar_fake_fontconfig_fail(const char* mode)
   failureMode() = mode;
 }
 
+void nacar_fake_fontconfig_reset()
+{
+  calls() = Calls{};
+}
+
+int nacar_fake_fontconfig_count(const char* function)
+{
+  const auto& value = calls();
+  const auto name = std::string_view{function};
+  if (name == "FcFini") {
+    return value.fini;
+  }
+  if (name == "FcConfigGetCurrent") {
+    return value.configGetCurrent;
+  }
+  if (name == "FcInitLoadConfigAndFonts") {
+    return value.initLoadConfigAndFonts;
+  }
+  if (name == "FcConfigDestroy") {
+    return value.configDestroy;
+  }
+  if (name == "stale") {
+    return value.staleUses;
+  }
+  return -1;
+}
+
+int nacar_fake_fontconfig_live()
+{
+  return static_cast<int>(liveConfigs().size());
+}
+
+void fcFini() __asm__("FcFini");
+void fcFini()
+{
+  ++calls().fini;
+}
+
 FcConfig* fcConfigGetCurrent() __asm__("FcConfigGetCurrent");
 FcConfig* fcConfigGetCurrent()
 {
-  static auto config = FcConfig{};
-  return failing("FcConfigGetCurrent") ? nullptr : &config;
+  ++calls().configGetCurrent;
+  return nullptr;
 }
 
-int fcConfigSubstitute(FcConfig*, FcPattern*,
-                       int) __asm__("FcConfigSubstitute");
-int fcConfigSubstitute(FcConfig*, FcPattern*, int)
+FcConfig* fcInitLoadConfigAndFonts() __asm__("FcInitLoadConfigAndFonts");
+FcConfig* fcInitLoadConfigAndFonts()
 {
+  ++calls().initLoadConfigAndFonts;
+  if (failing("FcInitLoadConfigAndFonts")) {
+    return nullptr;
+  }
+  configPool().push_back(std::make_unique<FcConfig>());
+  liveConfigs().push_back(configPool().back().get());
+  return configPool().back().get();
+}
+
+void fcConfigDestroy(FcConfig* config) __asm__("FcConfigDestroy");
+void fcConfigDestroy(FcConfig* config)
+{
+  ++calls().configDestroy;
+  if (usable(config)) {
+    std::erase(liveConfigs(), config);
+  }
+}
+
+int fcConfigSubstitute(FcConfig* config, FcPattern*,
+                       int) __asm__("FcConfigSubstitute");
+int fcConfigSubstitute(FcConfig* config, FcPattern*, int)
+{
+  if (!usable(config)) {
+    return 0;
+  }
   return failing("FcConfigSubstitute") ? 0 : 1;
 }
 
@@ -239,11 +339,11 @@ void fcCharSetDestroy(FcCharSet* set)
   deallocate(set);
 }
 
-FcPattern* fcFontMatch(FcConfig*, const FcPattern* request,
+FcPattern* fcFontMatch(FcConfig* config, const FcPattern* request,
                        int* result) __asm__("FcFontMatch");
-FcPattern* fcFontMatch(FcConfig*, const FcPattern* request, int* result)
+FcPattern* fcFontMatch(FcConfig* config, const FcPattern* request, int* result)
 {
-  if (failing("FcFontMatch")) {
+  if (!usable(config) || failing("FcFontMatch")) {
     return nullptr;
   }
   *result = RESULT_MATCH;
@@ -255,11 +355,12 @@ FcPattern* fcFontMatch(FcConfig*, const FcPattern* request, int* result)
   return patternFor(FACES.at(0));
 }
 
-FcFontSet* fcFontSort(FcConfig*, FcPattern*, int, FcCharSet**,
+FcFontSet* fcFontSort(FcConfig* config, FcPattern*, int, FcCharSet**,
                       int* result) __asm__("FcFontSort");
-FcFontSet* fcFontSort(FcConfig*, FcPattern*, int, FcCharSet**, int* result)
+FcFontSet* fcFontSort(FcConfig* config, FcPattern*, int, FcCharSet**,
+                      int* result)
 {
-  if (failing("FcFontSort")) {
+  if (!usable(config) || failing("FcFontSort")) {
     return nullptr;
   }
   *result = RESULT_MATCH;
@@ -289,7 +390,4 @@ int fcWeightFromOpenType(int weight)
 {
   return failing("FcWeightFromOpenType") ? -1 : weight;
 }
-
-void fcFini() __asm__("FcFini");
-void fcFini() {}
 }
