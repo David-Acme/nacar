@@ -141,10 +141,10 @@ TEST_CASE("blob header carries magic, version and section count",
 {
   const auto bytes = blobOf(sample());
   REQUIRE(bytes.size() > 16);
-  CHECK(bytes[0] == 'N');
-  CHECK(bytes[1] == 'A');
-  CHECK(bytes[2] == 'C');
-  CHECK(bytes[3] == 'B');
+  CHECK(bytes[0] == 'S');
+  CHECK(bytes[1] == '3');
+  CHECK(bytes[2] == 'B');
+  CHECK(bytes[3] == 'C');
   CHECK(bytes[4] == 1);
   CHECK(bytes[5] == 0);
   CHECK(bytes[6] == 6);
@@ -275,7 +275,7 @@ void appendU32(std::vector<std::uint8_t>& bytes, std::uint32_t value)
 std::vector<std::uint8_t>
 assemble(const std::vector<std::vector<std::uint8_t>>& sections)
 {
-  auto bytes = std::vector<std::uint8_t>{'N', 'A', 'C', 'B', 1, 0, 6, 0,
+  auto bytes = std::vector<std::uint8_t>{'S', '3', 'B', 'C', 1, 0, 6, 0,
                                          0,   0,   0,   0,   0, 0, 0, 0};
   auto offset = std::uint32_t{88};
   for (auto index = std::size_t{0}; index < sections.size(); ++index) {

@@ -20,7 +20,7 @@ namespace nacar::vm
 {
 namespace
 {
-constexpr auto MAGIC = std::array<std::uint8_t, 4>{'N', 'A', 'C', 'B'};
+constexpr auto MAGIC = std::array<std::uint8_t, 4>{'S', '3', 'B', 'C'};
 constexpr auto TABLE_END =
     BLOB_HEADER_BYTES + BLOB_SECTION_COUNT * BLOB_SECTION_ENTRY_BYTES;
 

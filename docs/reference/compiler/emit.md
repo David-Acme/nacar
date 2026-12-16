@@ -119,8 +119,8 @@ from source. The check stays so that the emitter fails safely if that bound chan
 - A `when` with no `else` uses the zero value of the target type as its default. The
   catalog defines no per-property defaults.
 - An initializer is a derived binding, not a writable initial value. A host cannot write
-  a property that has an initializer and no assignment. This follows the brief, which
-  evaluates initializers at load.
+  a property that has an initializer. The machine refuses the write with
+  `vm.not-a-source`, because ADR 0008 fixes the dependencies at compile time.
 - Models, `animate` and callback declarations emit nothing. Their slots, if any, remain
   present, and their values are not computed.
 - Division by zero yields 0 at run time. Overflow saturates. Both are runtime rules, and
@@ -151,7 +151,5 @@ from source. The check stays so that the emitter fails safely if that bound chan
 
 ## Not decided
 
-- Whether an initializer makes a property writable by the host. The current rule is in
-  the judgment calls above.
 - Whether a `when` default belongs to the catalog. Until that is decided it is the zero
   value.

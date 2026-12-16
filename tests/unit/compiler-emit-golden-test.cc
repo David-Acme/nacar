@@ -7,6 +7,7 @@
 #include "runtime/vm/loader.hxx"
 #include "runtime/vm/machine.hxx"
 #include "runtime/vm/program.hxx"
+#include "runtime/vm/vm-errors.hxx"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -17,6 +18,7 @@
 #include <fstream>
 #include <ios>
 #include <memory>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <span>
 #include <string>
@@ -224,4 +226,33 @@ TEST_CASE("valid .nac inputs load and produce the expected values",
     }
   }
   CHECK(sources >= 20);
+}
+
+TEST_CASE("an initializer is a derived binding and refuses host writes",
+          "[compiler-emit][machine]")
+{
+  const auto source = std::string{R"(export component Holder {
+    in property enabled: bool
+    property total: length = 5dp
+}
+)"};
+  const auto parsed = nacar::syntax::parse(source);
+  REQUIRE(parsed.has_value());
+  const auto checked = nacar::check::check(*parsed);
+  REQUIRE(checked.has_value());
+  const auto emitted = nacar::emit::emitProgram(*parsed, *checked);
+  REQUIRE(emitted.has_value());
+  REQUIRE(emitted->bindings.size() == 1);
+  const auto slot = emitted->bindings.front().target;
+  const auto bytes = nacar::vm::encodeBlob(*emitted);
+  REQUIRE(bytes.has_value());
+  auto machine = nacar::vm::loadBlob(*bytes);
+  REQUIRE(machine.has_value());
+  REQUIRE((*machine)->start().has_value());
+  const auto before = (*machine)->number(slot);
+  REQUIRE(before.has_value());
+  const auto refused = (*machine)->writeLength(slot, *before + 7);
+  REQUIRE(!refused.has_value());
+  CHECK(nacar::is(refused.error(), nacar::vm_errors::NOT_A_SOURCE));
+  CHECK(*(*machine)->number(slot) == *before);
 }

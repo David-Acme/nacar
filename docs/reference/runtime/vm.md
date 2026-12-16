@@ -10,7 +10,7 @@ The pieces, in the order a blob is loaded:
 
 | Module | Role |
 |---|---|
-| `blob.hxx`, `blob.cc` | Encodes and decodes the `NACB` blob. |
+| `blob.hxx`, `blob.cc` | Encodes and decodes the `S3BC` blob. |
 | `verifier.hxx`, `verifier.cc` | Checks a decoded program and builds the reactive graph. |
 | `interpreter.hxx`, `interpreter.cc` | Runs one binding. It implements `reactive::Evaluator`. |
 | `slot-store.hxx` | Holds the current value of every slot. |
@@ -24,7 +24,7 @@ the six section payloads in the same order.
 
 | Offset | Size | Field |
 |---|---|---|
-| 0 | 4 | Magic `NACB` |
+| 0 | 4 | Magic `S3BC` |
 | 4 | 2 | Version, `1` |
 | 6 | 2 | Section count, `6` |
 | 8 | 4 | Total size, which must equal the input size |
@@ -123,6 +123,11 @@ graph. A host works with slots by index.
   `writeBool` and `writeString` write a source. Each checks the slot index, the slot type
   and that the slot is a source, then writes through the graph. A failed call changes
   nothing.
+- A derived slot refuses host writes with `vm.not-a-source`. An initializer is a derived
+  binding, so its property is not host-writable. ADR 0008 fixes the dependencies at compile
+  time, and a host write to a derived cell would break that graph. The refusal is tested
+  by the initializer case in `compiler-emit-golden-test.cc` and by the derived-slot case in
+  `runtime-vm-machine-test.cc`.
 - A write changes the stored source value at once. Derived values change only at `commit()`.
   A read between `begin()` and `commit()` of a derived slot shows the value from before the
   transaction.
@@ -197,11 +202,7 @@ The target is under 0.1 ms (100,000 ns) per frame. The slowest run is about 2.3 
 
 ## Not decided
 
-- The magic. ADR 0008 names the blob `S3BC`. The implementation writes `NACB`, following the
-  brief for this step. One of them has to be chosen before the format is frozen.
 - The runtime policies for division by zero (yields `0`) and for overflow (saturates). The
   alternative is an error value, which would change the instruction semantics.
-- Whether a host may write a property that has an initializer. Today it may not, because
-  the initializer is a derived binding. See [emit.md](../compiler/emit.md).
 - Whether observation should be lazy once reads are part of the host API. That changes when
   derived values are computed, not what they are.
