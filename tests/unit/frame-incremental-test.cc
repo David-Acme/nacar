@@ -4,7 +4,6 @@
 #include "scene/scene.hxx"
 
 #include <catch2/catch_test_macros.hpp>
-#include <cstddef>
 #include <nacar/layout/layout-tree.hxx>
 #include <nacar/layout/style.hxx>
 #include <utility>
@@ -247,6 +246,7 @@ TEST_CASE(
                      .builder = DisplayListBuilder{}};
   const auto root = twins.incremental.root();
   std::vector<NodeHandle> nodes{};
+  nodes.reserve(4);
   for (auto index = 0; index < 4; ++index) {
     nodes.push_back(
         makeRect(twins, RectSpec{.parent = root,

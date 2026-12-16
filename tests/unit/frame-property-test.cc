@@ -4,7 +4,6 @@
 #include "frame/repaint-rects.hxx"
 #include "property.hxx"
 #include "render-canvas.hxx"
-#include "render/display-list.hxx"
 #include "render/paint.hxx"
 #include "scene/scene.hxx"
 
@@ -29,7 +28,6 @@ using nacar::frame::paintRegions;
 using nacar::frame::RegionPaint;
 using nacar::frame::RepaintInput;
 using nacar::frame::repaintRects;
-using nacar::render::DisplayList;
 using nacar::render::PixelRect;
 using nacar::render_test::serialize;
 using nacar::render_test::serializeCounters;
@@ -146,13 +144,13 @@ struct Mutation
 Mutation drawMutation(Random& random)
 {
   return Mutation{
-      .operation = OPERATIONS[random.below(OPERATIONS.size())],
+      .operation = OPERATIONS.at(random.below(OPERATIONS.size())),
       .target = random.next(),
       .parent = random.next(),
       .value = random.next(),
       .box = randomBox(random),
       .colour = randomColour(random),
-      .kind = NODE_KINDS[random.below(NODE_KINDS.size())],
+      .kind = NODE_KINDS.at(random.below(NODE_KINDS.size())),
   };
 }
 
@@ -185,16 +183,17 @@ std::optional<NodeHandle> applyMutation(Scene& scene,
     case Operation::opacity:
       static_cast<void>(
           scene.setOpacity(target,
-                           opacities[mutation.value % opacities.size()]));
+                           opacities.at(mutation.value % opacities.size())));
       break;
     case Operation::border:
-      static_cast<void>(scene.setBorder(
-          target,
-          Border{.width = borderWidths[mutation.value % borderWidths.size()],
-                 .colour = mutation.colour}));
+      static_cast<void>(
+          scene.setBorder(target,
+                          Border{.width = borderWidths.at(mutation.value %
+                                                          borderWidths.size()),
+                                 .colour = mutation.colour}));
       break;
     case Operation::corners: {
-      const auto radius = radii[mutation.value % radii.size()];
+      const auto radius = radii.at(mutation.value % radii.size());
       static_cast<void>(
           scene.setCorners(target, Corners{.topLeft = radius,
                                            .topRight = radius,

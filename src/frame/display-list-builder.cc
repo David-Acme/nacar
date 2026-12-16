@@ -158,12 +158,12 @@ Result<void> DisplayListBuilder::rebuild(const scene::Scene& scene,
     const auto inherited =
         ancestors_.empty() ? Inherited{.opacity = FULL_OPACITY, .clip = surface}
                            : ancestors_.back();
-    auto judgement = judge(*info, inherited);
+    const auto judgement = judge(*info, inherited);
     auto& slot = slotAt(current.slot.index);
     slot.owner = current;
     setOutcome(slot, judgement.outcome);
     if (judgement.outcome == Outcome::rect) {
-      appendRect(list_, std::move(judgement.record), slot);
+      appendRect(list_, judgement.record, slot);
     }
     if (judgement.traversed && info->firstChild.has_value()) {
       ancestors_.push_back(childInherited(inherited, *info, judgement.opacity));
@@ -203,9 +203,9 @@ Result<void> DisplayListBuilder::refresh(const scene::Scene& scene,
       if (!judged) {
         return tl::unexpected(judged.error());
       }
-      update.judgement = std::move(*judged);
+      update.judgement = *judged;
     }
-    updates_.push_back(std::move(update));
+    updates_.push_back(update);
   }
 
   auto shape = changes_.shape;
@@ -226,11 +226,11 @@ Result<void> DisplayListBuilder::refresh(const scene::Scene& scene,
     return merge(scene);
   }
 
-  for (auto& update : updates_) {
+  for (const auto& update : updates_) {
     auto& slot = slotAt(update.handle.slot.index);
     slot.owner = update.handle;
     if (update.judgement.outcome == Outcome::rect) {
-      list_.rects[slot.rect] = std::move(update.judgement.record);
+      list_.rects[slot.rect] = update.judgement.record;
     }
     setOutcome(slot, update.judgement.outcome);
   }
@@ -291,7 +291,7 @@ Result<DisplayListBuilder::Judgement> DisplayListBuilder::judgeNode(
     }
     top = *parent;
     parent = ancestor->parent;
-    chain_.push_back(std::move(*ancestor));
+    chain_.push_back(*ancestor);
   }
   if (top != scene.root()) {
     return Judgement{};
@@ -302,7 +302,8 @@ Result<DisplayListBuilder::Judgement> DisplayListBuilder::judgeNode(
     const auto& ancestor = chain_[position];
     const auto opacity =
         inherited.opacity * ancestor.opacity.value_or(FULL_OPACITY);
-    if (!(ancestor.visible && opacity > 0.0F)) {
+    const auto shown = ancestor.visible && opacity > 0.0F;
+    if (!shown) {
       return Judgement{};
     }
     inherited = childInherited(inherited, ancestor, opacity);
@@ -404,7 +405,7 @@ void DisplayListBuilder::tally(Outcome outcome, bool added)
 void DisplayListBuilder::appendRect(render::DisplayList& target,
                                     render::RectRecord record, Slot& slot)
 {
-  target.rects.push_back(std::move(record));
+  target.rects.push_back(record);
   target.order.push_back(render::PrimitiveRef{
       .kind = render::PrimitiveKind::rect,
       .index = static_cast<std::uint32_t>(target.rects.size() - 1U),
