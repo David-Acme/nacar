@@ -245,3 +245,7 @@ claim above is tested in every preset.
 - No comments, no `NOLINT`, no banned construct, and no `[[nodiscard]]` on a
   function.
 - Documentation for user-visible behaviour is in `docs/`, in the same change.
+- The change implements the recommended solution, not a quick route: no
+  approximation that is wrong for an accepted input, no hidden symptom, no
+  temporary stand-in (`docs/decisions/0031-recommended-solution-not-the-quick-route.md`).
+  Review.
