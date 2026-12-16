@@ -160,3 +160,28 @@ TEST_CASE("a display list that refers to a missing record is an error before "
   CHECK(!result.has_value());
   CHECK(bytesOf(canvas) == before);
 }
+
+TEST_CASE("a region wholly outside the target succeeds and changes no byte",
+          "[frame][paint]")
+{
+  const auto list = translucentSquare();
+  auto canvas = support::makeCanvas(SIZE, SIZE);
+  REQUIRE(paintFull(list, support::targetOf(canvas)).has_value());
+  const auto before = bytesOf(canvas);
+  const auto outside = std::array<render::PixelRect, 2>{
+      render::PixelRect{.x = -100, .y = 0, .width = 10, .height = 8},
+      render::PixelRect{.x = static_cast<std::int32_t>(SIZE),
+                        .y = 0,
+                        .width = 10,
+                        .height = 8},
+  };
+
+  const auto result = paintRegions(RegionPaint{
+      .list = list,
+      .target = support::targetOf(canvas),
+      .regions = outside,
+  });
+
+  REQUIRE(result.has_value());
+  CHECK(bytesOf(canvas) == before);
+}
