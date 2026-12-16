@@ -603,6 +603,41 @@ TEST_CASE("a mask whose alpha span cannot hold every row is rejected")
   expectError(paintList(list), errors::INVALID_MASK);
 }
 
+TEST_CASE("a mask whose alpha span ends exactly at its last row is accepted")
+{
+  auto alpha = std::array<std::uint8_t, 28>{};
+  auto list = render::DisplayList{};
+  support::addMask(list, render::MaskRecord{
+                             .x = 0,
+                             .y = 0,
+                             .width = 4,
+                             .height = 4,
+                             .stride = 8,
+                             .alpha = alpha,
+                             .color = support::color(0, 0, 0, 255),
+                             .clip = support::everything(),
+                         });
+  CHECK(paintList(list).has_value());
+}
+
+TEST_CASE("a mask whose alpha span is one byte short of its last row is "
+          "rejected")
+{
+  auto alpha = std::array<std::uint8_t, 27>{};
+  auto list = render::DisplayList{};
+  support::addMask(list, render::MaskRecord{
+                             .x = 0,
+                             .y = 0,
+                             .width = 4,
+                             .height = 4,
+                             .stride = 8,
+                             .alpha = alpha,
+                             .color = support::color(0, 0, 0, 255),
+                             .clip = support::everything(),
+                         });
+  expectError(paintList(list), errors::INVALID_MASK);
+}
+
 TEST_CASE("a rejected display list leaves the target untouched")
 {
   auto canvas = support::makeCanvas(8, 8);
