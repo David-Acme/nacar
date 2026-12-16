@@ -1,0 +1,268 @@
+#include "gpu-test-support.hxx"
+#include "gpu/device.hxx"
+#include "gpu/gpu-errors.hxx"
+
+#include <array>
+#include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <nacar/base/error/result.hxx>
+#include <set>
+#include <span>
+#include <string_view>
+#include <vector>
+
+namespace
+{
+namespace gpu = nacar::gpu;
+namespace gpu_errors = nacar::gpu_errors;
+namespace gpu_test = nacar::gpu_test;
+
+constexpr std::uint32_t WIDTH = 37;
+constexpr std::uint32_t HEIGHT = 17;
+constexpr int CHANNEL_TOLERANCE = 1;
+
+gpu::RectInstance emptyInstance()
+{
+  return gpu::RectInstance{};
+}
+
+bool failedWith(const nacar::Result<void>& result,
+                const nacar::ErrorDefinition& definition)
+{
+  return !result && nacar::is(result.error(), definition);
+}
+
+std::vector<std::uint8_t>
+readTarget(gpu::Device& device, gpu::TextureHandle target, std::size_t bytes)
+{
+  auto pixels = std::vector<std::uint8_t>(bytes);
+  REQUIRE(device.readback(target, pixels).has_value());
+  return pixels;
+}
+
+std::uint8_t unitToByte(float unit)
+{
+  return static_cast<std::uint8_t>(std::lround(unit * 255.0F));
+}
+}
+
+TEST_CASE("gpu error codes are gpu-prefixed, unique and have a message")
+{
+  const auto definitions = std::array<const nacar::ErrorDefinition*, 8>{
+      &gpu_errors::DEVICE_UNAVAILABLE, &gpu_errors::BACKEND_FAILURE,
+      &gpu_errors::SHADER_UNAVAILABLE, &gpu_errors::STALE_HANDLE,
+      &gpu_errors::INVALID_SIZE,       &gpu_errors::FRAME_STATE,
+      &gpu_errors::UPLOAD_OVERFLOW,    &gpu_errors::BUFFER_TOO_SMALL,
+  };
+  auto codes = std::set<std::string_view>{};
+  for (const auto* definition : definitions) {
+    REQUIRE(definition->code.starts_with("gpu."));
+    REQUIRE(!definition->message.empty());
+    REQUIRE(codes.insert(definition->code).second);
+  }
+}
+
+TEST_CASE("headless device clears a target and reads back every pixel")
+{
+  auto device = gpu_test::requireDevice();
+  auto target = device.createRenderTarget(WIDTH, HEIGHT);
+  REQUIRE(target.has_value());
+  auto instances = device.createBuffer(sizeof(gpu::RectInstance));
+  REQUIRE(instances.has_value());
+  auto pipeline = device.createPipeline(gpu::PipelineKind::rect);
+  REQUIRE(pipeline.has_value());
+
+  REQUIRE(device.beginFrame().has_value());
+  REQUIRE(device
+              .drawRects(gpu::RectPassParameters{
+                  .target = *target,
+                  .pipeline = *pipeline,
+                  .instances = *instances,
+                  .count = 0,
+                  .clear = true,
+                  .clearColor = gpu::Rgba{.red = 0.25F,
+                                          .green = 0.5F,
+                                          .blue = 0.75F,
+                                          .alpha = 1.0F},
+              })
+              .has_value());
+  REQUIRE(device.endFrame().has_value());
+
+  const auto pixels = readTarget(device, *target, WIDTH * HEIGHT * 4U);
+  for (std::size_t index = 0; index < pixels.size(); index += 4) {
+    REQUIRE(std::abs(pixels[index] - unitToByte(0.25F)) <= CHANNEL_TOLERANCE);
+    REQUIRE(std::abs(pixels[index + 1] - unitToByte(0.5F)) <=
+            CHANNEL_TOLERANCE);
+    REQUIRE(std::abs(pixels[index + 2] - unitToByte(0.75F)) <=
+            CHANNEL_TOLERANCE);
+    REQUIRE(pixels[index + 3] == 255);
+  }
+}
+
+TEST_CASE("zero sizes are rejected with gpu.invalid-size")
+{
+  auto device = gpu_test::requireDevice();
+  CHECK(failedWith(device.createBuffer(0).map([](gpu::BufferHandle) {}),
+                   gpu_errors::INVALID_SIZE));
+  CHECK(
+      failedWith(device.createRenderTarget(0, 4).map([](gpu::TextureHandle) {}),
+                 gpu_errors::INVALID_SIZE));
+  CHECK(
+      failedWith(device.createRenderTarget(4, 0).map([](gpu::TextureHandle) {}),
+                 gpu_errors::INVALID_SIZE));
+}
+
+TEST_CASE("released and default handles are stale and never crash")
+{
+  auto device = gpu_test::requireDevice();
+  auto target = device.createRenderTarget(4, 4);
+  REQUIRE(target.has_value());
+  auto instances = device.createBuffer(sizeof(gpu::RectInstance));
+  REQUIRE(instances.has_value());
+  auto pipeline = device.createPipeline(gpu::PipelineKind::rect);
+  REQUIRE(pipeline.has_value());
+
+  REQUIRE(device.release(*instances).has_value());
+  CHECK(failedWith(device.release(*instances), gpu_errors::STALE_HANDLE));
+  REQUIRE(device.beginFrame().has_value());
+  const auto instance = emptyInstance();
+  CHECK(failedWith(device.uploadRects(*instances, std::span{&instance, 1}),
+                   gpu_errors::STALE_HANDLE));
+  CHECK(failedWith(device.drawRects(
+                       gpu::RectPassParameters{.target = *target,
+                                               .pipeline = *pipeline,
+                                               .instances = *instances,
+                                               .count = 0}),
+                   gpu_errors::STALE_HANDLE));
+  CHECK(failedWith(device.drawRects(
+                       gpu::RectPassParameters{.target = gpu::TextureHandle{},
+                                               .pipeline = *pipeline,
+                                               .instances = *instances,
+                                               .count = 0}),
+                   gpu_errors::STALE_HANDLE));
+  REQUIRE(device.endFrame().has_value());
+
+  auto pixels = std::vector<std::uint8_t>(4 * 4 * 4);
+  CHECK(failedWith(device.readback(gpu::TextureHandle{}, pixels),
+                   gpu_errors::STALE_HANDLE));
+  REQUIRE(device.release(*target).has_value());
+  CHECK(failedWith(device.readback(*target, pixels), gpu_errors::STALE_HANDLE));
+  REQUIRE(device.release(*pipeline).has_value());
+  CHECK(failedWith(device.release(*pipeline), gpu_errors::STALE_HANDLE));
+}
+
+TEST_CASE("frame calls out of order report gpu.frame-state")
+{
+  auto device = gpu_test::requireDevice();
+  auto target = device.createRenderTarget(4, 4);
+  REQUIRE(target.has_value());
+  auto instances = device.createBuffer(sizeof(gpu::RectInstance));
+  REQUIRE(instances.has_value());
+  auto pipeline = device.createPipeline(gpu::PipelineKind::rect);
+  REQUIRE(pipeline.has_value());
+  const auto instance = emptyInstance();
+  auto pixels = std::vector<std::uint8_t>(4 * 4 * 4);
+
+  CHECK(failedWith(device.uploadRects(*instances, std::span{&instance, 1}),
+                   gpu_errors::FRAME_STATE));
+  CHECK(failedWith(device.drawRects(
+                       gpu::RectPassParameters{.target = *target,
+                                               .pipeline = *pipeline,
+                                               .instances = *instances,
+                                               .count = 0}),
+                   gpu_errors::FRAME_STATE));
+  CHECK(failedWith(device.endFrame(), gpu_errors::FRAME_STATE));
+
+  REQUIRE(device.beginFrame().has_value());
+  CHECK(failedWith(device.beginFrame(), gpu_errors::FRAME_STATE));
+  CHECK(failedWith(device.readback(*target, pixels), gpu_errors::FRAME_STATE));
+  REQUIRE(device.endFrame().has_value());
+  CHECK(failedWith(device.endFrame(), gpu_errors::FRAME_STATE));
+}
+
+TEST_CASE("uploads and draws check instance sizes and the transfer capacity")
+{
+  constexpr std::size_t INSTANCE_BYTES = sizeof(gpu::RectInstance);
+  auto device = gpu_test::requireDevice(
+      gpu::DeviceParameters{.validation = true,
+                            .uploadCapacity = 2 * INSTANCE_BYTES});
+  auto target = device.createRenderTarget(4, 4);
+  REQUIRE(target.has_value());
+  auto instances = device.createBuffer(INSTANCE_BYTES);
+  REQUIRE(instances.has_value());
+  auto pipeline = device.createPipeline(gpu::PipelineKind::rect);
+  REQUIRE(pipeline.has_value());
+  const auto pair = std::array<gpu::RectInstance, 2>{};
+  const auto single = std::array<gpu::RectInstance, 1>{};
+
+  REQUIRE(device.beginFrame().has_value());
+  CHECK(failedWith(device.uploadRects(*instances, pair),
+                   gpu_errors::BUFFER_TOO_SMALL));
+  REQUIRE(device.uploadRects(*instances, single).has_value());
+  REQUIRE(device.uploadRects(*instances, single).has_value());
+  CHECK(failedWith(device.uploadRects(*instances, single),
+                   gpu_errors::UPLOAD_OVERFLOW));
+  CHECK(failedWith(device.drawRects(
+                       gpu::RectPassParameters{.target = *target,
+                                               .pipeline = *pipeline,
+                                               .instances = *instances,
+                                               .count = 2}),
+                   gpu_errors::BUFFER_TOO_SMALL));
+  REQUIRE(device
+              .drawRects(gpu::RectPassParameters{.target = *target,
+                                                 .pipeline = *pipeline,
+                                                 .instances = *instances,
+                                                 .count = 1})
+              .has_value());
+  REQUIRE(device.endFrame().has_value());
+}
+
+TEST_CASE("readback needs a span that holds the whole target")
+{
+  auto device = gpu_test::requireDevice();
+  auto target = device.createRenderTarget(8, 8);
+  REQUIRE(target.has_value());
+  auto small = std::vector<std::uint8_t>(8 * 8 * 4 - 1);
+  CHECK(failedWith(device.readback(*target, small),
+                   gpu_errors::BUFFER_TOO_SMALL));
+  auto exact = std::vector<std::uint8_t>(8 * 8 * 4);
+  REQUIRE(device.readback(*target, exact).has_value());
+}
+
+TEST_CASE("ten frames in flight each read back their own clear colour")
+{
+  auto device = gpu_test::requireDevice();
+  auto target = device.createRenderTarget(WIDTH, HEIGHT);
+  REQUIRE(target.has_value());
+  auto instances = device.createBuffer(sizeof(gpu::RectInstance));
+  REQUIRE(instances.has_value());
+  auto pipeline = device.createPipeline(gpu::PipelineKind::rect);
+  REQUIRE(pipeline.has_value());
+
+  for (int frame = 0; frame < 10; ++frame) {
+    const auto level = static_cast<float>(frame) / 10.0F;
+    REQUIRE(device.beginFrame().has_value());
+    REQUIRE(device
+                .drawRects(gpu::RectPassParameters{
+                    .target = *target,
+                    .pipeline = *pipeline,
+                    .instances = *instances,
+                    .count = 0,
+                    .clear = true,
+                    .clearColor = gpu::Rgba{.red = level,
+                                            .green = 1.0F - level,
+                                            .blue = 0.0F,
+                                            .alpha = 1.0F},
+                })
+                .has_value());
+    REQUIRE(device.endFrame().has_value());
+    const auto pixels = readTarget(device, *target, WIDTH * HEIGHT * 4U);
+    REQUIRE(std::abs(pixels[0] - unitToByte(level)) <= CHANNEL_TOLERANCE);
+    REQUIRE(std::abs(pixels[1] - unitToByte(1.0F - level)) <=
+            CHANNEL_TOLERANCE);
+    REQUIRE(pixels[2] == 0);
+    REQUIRE(pixels.back() == 255);
+  }
+}
