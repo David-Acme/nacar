@@ -9,6 +9,10 @@ Sources are in `tools/gates/perf-gate.{hxx,cc}`, the process runner is in
 `tests/gates/CMakeLists.txt`, and its unit tests are in
 `tests/unit/tools-budget-math-test.cc`.
 
+The relative gates, `nacar-gate instructions` and `nacar-gate wall-clock`, compare
+a head tree with a base tree and are in [regression.md](regression.md). Their
+decision is in ADR 0033.
+
 ## How a run works
 
 1. CMake writes `build/release/nacar-benchmarks.txt`, one line per registered
@@ -100,9 +104,10 @@ that is over it fails.
 The provisional budget uses 20 %. Its value is the median of the gate's own
 runs on this host, so the margin absorbs toolchain drift and small code changes.
 
-Timing budgets for the scene benchmarks (`colour-update-ns`,
-`move-subtree-update-ns`, `hit-tests-10k-ns`) are not in the budgets file. The
-same benchmark gave `hit-tests-10k-ns` of 2.0e9 to 4.6e9 ns on quiet runs and
+Absolute timing budgets for the scene benchmarks (`colour-update-ns`,
+`move-subtree-update-ns`, `hit-tests-10k-ns`) are not in the budgets file. Their
+relative wall-clock budgets (`scene-*-wall`) are checked by `nacar-gate wall-clock`
+(regression.md). The same benchmark gave `hit-tests-10k-ns` of 2.0e9 to 4.6e9 ns on quiet runs and
 1.0e10 ns in the run that collected the medians, with load average 37 to 60. A
 budget set from that run would encode the machine load, not the code, so the
 timings wait for a quiet runner. The reactive benchmark (`nacar-test-runtime-reactive`
@@ -132,9 +137,9 @@ added.
 
 - Windows and macOS timings are not measured in CI. The gate prints that
   timings are measured on Linux only on those hosts, and exits 0.
-- The CI job runs on a shared runner, which is noisy. Timing budgets need a
-  decision about a dedicated runner or a relative comparison against the base
-  branch before they are added.
+- The CI job runs on a shared runner, which is noisy. No absolute timing budget
+  is added for it. The relative comparison against the base is the nightly
+  `nacar-gate wall-clock`, which has limited power on this runner (ADR 0033).
 - `nacar-hello`, `nacar-bench-frame`, `nacar-bench-scroll` and
   `nacar-bench-visual` do not exist yet. Their names are placeholders and may
   change when the benchmarks are written.
