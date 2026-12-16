@@ -1,5 +1,6 @@
 #include "text/paragraph/paragraph-bidi.hxx"
 
+#include "text/paragraph/paragraph-allocator.hxx"
 #include "text/paragraph/paragraph-errors.hxx"
 #include "text/paragraph/paragraph-types.hxx"
 
@@ -59,6 +60,9 @@ BidiParagraph::~BidiParagraph()
 Result<void> BidiParagraph::analyze(std::string_view text,
                                     ParagraphDirection direction)
 {
+  if (!detail::installSheenBidiAllocator()) {
+    return fail(paragraph_errors::BIDI_FAILED);
+  }
   impl_->release();
   impl_->sequence = SBCodepointSequence{.stringEncoding = SBStringEncodingUTF8,
                                         .stringBuffer = text.data(),
