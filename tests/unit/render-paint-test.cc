@@ -603,3 +603,98 @@ TEST_CASE(
   CHECK(support::pixelAt(canvas, 3, 3) ==
         std::array<std::uint8_t, 4>{255, 0, 0, 255});
 }
+
+TEST_CASE("a radius far larger than the box paints the same pill as the fitted radius")
+{
+  auto pill = blankCanvas(48, 24);
+  auto fitted = blankCanvas(48, 24);
+  auto pillList = render::DisplayList{};
+  auto fittedList = render::DisplayList{};
+  auto rect =
+      support::solidRect(render::Box{.x = 4, .y = 2, .width = 40, .height = 20},
+                         opaque(10, 200, 30), support::everything());
+  rect.shape.radii = render::Radii{.topLeft = 1e6F,
+                                   .topRight = 1e6F,
+                                   .bottomRight = 1e6F,
+                                   .bottomLeft = 1e6F};
+  support::addRect(pillList, rect);
+  rect.shape.radii = render::Radii{.topLeft = 10,
+                                   .topRight = 10,
+                                   .bottomRight = 10,
+                                   .bottomLeft = 10};
+  support::addRect(fittedList, rect);
+  REQUIRE(support::paintWhole(pillList, pill).has_value());
+  REQUIRE(support::paintWhole(fittedList, fitted).has_value());
+  CHECK(pill.pixels == fitted.pixels);
+  CHECK(support::pixelAt(pill, 4, 2)[3] == 0);
+  CHECK(support::pixelAt(pill, 24, 12)[3] == 255);
+}
+
+TEST_CASE("overlapping corner radii on one side are scaled to fit that side")
+{
+  auto scaled = blankCanvas(100, 100);
+  auto fitted = blankCanvas(100, 100);
+  auto scaledList = render::DisplayList{};
+  auto fittedList = render::DisplayList{};
+  auto rect =
+      support::solidRect(render::Box{.x = 0, .y = 0, .width = 100, .height = 100},
+                         opaque(0, 0, 255), support::everything());
+  rect.shape.radii = render::Radii{.topLeft = 90,
+                                   .topRight = 30,
+                                   .bottomRight = 0,
+                                   .bottomLeft = 0};
+  support::addRect(scaledList, rect);
+  rect.shape.radii = render::Radii{.topLeft = 75,
+                                   .topRight = 25,
+                                   .bottomRight = 0,
+                                   .bottomLeft = 0};
+  support::addRect(fittedList, rect);
+  REQUIRE(support::paintWhole(scaledList, scaled).has_value());
+  REQUIRE(support::paintWhole(fittedList, fitted).has_value());
+  CHECK(scaled.pixels == fitted.pixels);
+}
+
+TEST_CASE("a clip whose overlapping radii are scaled clips like the fitted radii")
+{
+  auto scaled = blankCanvas(40, 40);
+  auto fitted = blankCanvas(40, 40);
+  auto scaledList = render::DisplayList{};
+  auto fittedList = render::DisplayList{};
+  const auto box = render::Box{.x = 0, .y = 0, .width = 40, .height = 40};
+  auto rect = support::solidRect(box, opaque(255, 128, 0), support::everything());
+  rect.clip = render::RoundedRect{
+      .box = box,
+      .radii = render::Radii{.topLeft = 60,
+                             .topRight = 60,
+                             .bottomRight = 0,
+                             .bottomLeft = 0},
+  };
+  support::addRect(scaledList, rect);
+  rect.clip.radii = render::Radii{.topLeft = 20,
+                                  .topRight = 20,
+                                  .bottomRight = 0,
+                                  .bottomLeft = 0};
+  support::addRect(fittedList, rect);
+  REQUIRE(support::paintWhole(scaledList, scaled).has_value());
+  REQUIRE(support::paintWhole(fittedList, fitted).has_value());
+  CHECK(scaled.pixels == fitted.pixels);
+  CHECK(support::pixelAt(scaled, 0, 0)[3] == 0);
+}
+
+TEST_CASE("corner radii that exactly fill a side are kept unchanged")
+{
+  auto canvas = blankCanvas(100, 100);
+  auto list = render::DisplayList{};
+  auto rect =
+      support::solidRect(render::Box{.x = 0, .y = 0, .width = 100, .height = 100},
+                         opaque(0, 0, 255), support::everything());
+  rect.shape.radii = render::Radii{.topLeft = 50,
+                                   .topRight = 50,
+                                   .bottomRight = 50,
+                                   .bottomLeft = 50};
+  support::addRect(list, rect);
+  REQUIRE(support::paintWhole(list, canvas).has_value());
+  CHECK(support::pixelAt(canvas, 50, 50)[3] == 255);
+  CHECK(support::pixelAt(canvas, 1, 1)[3] == 0);
+  CHECK(support::pixelAt(canvas, 50, 0)[3] >= 240);
+}

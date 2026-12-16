@@ -218,13 +218,13 @@ TEST_CASE("a rect with a negative radius is rejected")
   expectError(paintList(list), errors::NEGATIVE_RADIUS);
 }
 
-TEST_CASE("a rect radius larger than half the shorter side is rejected")
+TEST_CASE("a rect radius larger than half the shorter side is scaled, not rejected")
 {
   auto list = render::DisplayList{};
   auto rect = validRect();
   rect.shape.radii.topRight = 2.5F;
   support::addRect(list, rect);
-  expectError(paintList(list), errors::RADIUS_TOO_LARGE);
+  CHECK(paintList(list).has_value());
 }
 
 TEST_CASE("a rect radius of exactly half the shorter side is accepted")
@@ -284,14 +284,14 @@ TEST_CASE("a clip with a negative size is rejected")
   expectError(paintList(list), errors::NEGATIVE_SIZE);
 }
 
-TEST_CASE("a clip radius larger than half the shorter side is rejected")
+TEST_CASE("a clip radius larger than half the shorter side is scaled, not rejected")
 {
   auto list = render::DisplayList{};
   auto rect = validRect();
   rect.clip.box = render::Box{.x = 0, .y = 0, .width = 4, .height = 4};
   rect.clip.radii.bottomRight = 9;
   support::addRect(list, rect);
-  expectError(paintList(list), errors::RADIUS_TOO_LARGE);
+  CHECK(paintList(list).has_value());
 }
 
 TEST_CASE("a gradient with a single stop is rejected")
@@ -479,7 +479,7 @@ TEST_CASE("a shadow with a negative size is rejected")
   expectError(paintList(list), errors::NEGATIVE_SIZE);
 }
 
-TEST_CASE("a shadow radius larger than half the shorter side is rejected")
+TEST_CASE("a shadow radius larger than half the shorter side is scaled, not rejected")
 {
   auto list = render::DisplayList{};
   support::addShadow(list, render::ShadowRecord{
@@ -494,7 +494,7 @@ TEST_CASE("a shadow radius larger than half the shorter side is rejected")
                                .color = support::color(0, 0, 0, 128),
                                .clip = support::everything(),
                            });
-  expectError(paintList(list), errors::RADIUS_TOO_LARGE);
+  CHECK(paintList(list).has_value());
 }
 
 TEST_CASE("a mask whose stride is smaller than its width is rejected")

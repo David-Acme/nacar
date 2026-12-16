@@ -20,7 +20,10 @@ namespace
 {
 constexpr double BOUNDS_LIMIT = 1.0e9;
 constexpr double HALF = 0.5;
+constexpr double CLIP_MARGIN = 1.0;
+constexpr double SPAN_MARGIN = 1.0;
 constexpr std::size_t RGBA_BYTES = 4;
+constexpr std::uint8_t FULL_COVERAGE = 255;
 
 struct PixelBox
 {
@@ -83,21 +86,12 @@ PixelBox rectBounds(const RectRecord& rect)
 
 PixelBox shadowBounds(const ShadowRecord& shadow)
 {
-  const auto blur = static_cast<double>(shadow.blur);
-  const auto margin = 2.0 * blur + 2.0;
-  const auto spread = static_cast<double>(shadow.spread);
-  const auto halfWidth =
-      std::max(static_cast<double>(shadow.box.width) * HALF + spread, 0.0);
-  const auto halfHeight =
-      std::max(static_cast<double>(shadow.box.height) * HALF + spread, 0.0);
-  const auto centerX = static_cast<double>(shadow.box.x) +
-                       static_cast<double>(shadow.box.width) * HALF +
-                       static_cast<double>(shadow.offset.x);
-  const auto centerY = static_cast<double>(shadow.box.y) +
-                       static_cast<double>(shadow.box.height) * HALF +
-                       static_cast<double>(shadow.offset.y);
-  return boundsOf(centerX - halfWidth - margin, centerY - halfHeight - margin,
-                  centerX + halfWidth + margin, centerY + halfHeight + margin);
+  const auto reach = shadowReach(shadow);
+  if (reach.left > reach.right || reach.top > reach.bottom) {
+    return PixelBox{};
+  }
+  return boundsOf(reach.left - 1.0, reach.top - 1.0, reach.right + 1.0,
+                  reach.bottom + 1.0);
 }
 
 PixelBox maskBounds(const MaskRecord& mask)
@@ -125,11 +119,78 @@ PixelBox primitiveBounds(const DisplayList& list, const PrimitiveRef& ref)
   return PixelBox{};
 }
 
-Point centreOf(Pixel pixel)
+RoundedRect clipOf(const DisplayList& list, const PrimitiveRef& ref)
 {
-  return Point{
-      .x = static_cast<float>(pixel.x) + 0.5F,
-      .y = static_cast<float>(pixel.y) + 0.5F,
+  switch (ref.kind) {
+    case PrimitiveKind::rect:
+      return list.rects[ref.index].clip;
+    case PrimitiveKind::shadow:
+      return list.shadows[ref.index].clip;
+    case PrimitiveKind::mask:
+      return list.masks[ref.index].clip;
+  }
+  return RoundedRect{};
+}
+
+PixelBox clipBoundsOf(const RoundedRect& clip)
+{
+  const auto& box = clip.box;
+  return boundsOf(static_cast<double>(box.x) - CLIP_MARGIN,
+                  static_cast<double>(box.y) - CLIP_MARGIN,
+                  static_cast<double>(box.x) + static_cast<double>(box.width) +
+                      CLIP_MARGIN,
+                  static_cast<double>(box.y) +
+                      static_cast<double>(box.height) + CLIP_MARGIN);
+}
+
+struct Span
+{
+  std::int64_t first = 0;
+  std::int64_t last = 0;
+
+  bool contains(std::int64_t x) const
+  {
+    return x >= first && x < last;
+  }
+};
+
+Span intersectSpan(const Span& first, const Span& second)
+{
+  return Span{
+      .first = std::max(first.first, second.first),
+      .last = std::min(first.last, second.last),
+  };
+}
+
+double sideExtent(const PreparedRect& shape, double magnitudeY, double radius)
+{
+  const auto corner = magnitudeY - (shape.halfHeight - radius);
+  if (corner <= 0.0) {
+    return shape.halfWidth - SPAN_MARGIN;
+  }
+  const auto reach = radius - SPAN_MARGIN;
+  return shape.halfWidth - radius +
+         std::sqrt(std::max(reach * reach - corner * corner, 0.0));
+}
+
+Span deepSpan(const PreparedRect& shape, std::int64_t y)
+{
+  const auto offsetY = static_cast<double>(y) + HALF - shape.centerY;
+  const auto magnitudeY = std::fabs(offsetY);
+  if (shape.degenerate || magnitudeY > shape.halfHeight - SPAN_MARGIN) {
+    return Span{};
+  }
+  const auto bottom = offsetY >= 0.0;
+  const auto left = sideExtent(shape, magnitudeY,
+                               bottom ? shape.bottomLeft : shape.topLeft);
+  const auto right = sideExtent(shape, magnitudeY,
+                                bottom ? shape.bottomRight : shape.topRight);
+  return Span{
+      .first =
+          static_cast<std::int64_t>(std::ceil(shape.centerX - left - HALF)),
+      .last = static_cast<std::int64_t>(
+                  std::floor(shape.centerX + right - HALF)) +
+              1,
   };
 }
 
@@ -145,9 +206,10 @@ bool isCoveredEarlier(std::span<const PixelRect> earlier, Pixel pixel)
 
 struct Painter
 {
-  const DisplayList& list;
   std::span<std::byte> pixels;
   std::size_t stride = 0;
+  std::span<const PixelRect> earlier;
+  std::span<const GradientStop> stops;
 
   std::byte* destination(Pixel pixel) const
   {
@@ -156,66 +218,132 @@ struct Painter
     return &pixels[offset];
   }
 
-  void blendRect(const RectRecord& rect, Pixel pixel) const
+  bool covered(Pixel pixel) const
   {
-    const auto point = centreOf(pixel);
-    const auto clip = byteFromUnit(roundedRectCoverage(rect.clip, point));
-    const auto outer = roundedRectCoverage(rect.shape, point);
-    const auto shapeByte = multiplyCoverage(byteFromUnit(outer), clip);
-    const auto fill = rect.fill.gradient.has_value()
-                          ? sampleGradient(GradientSample{
-                                .gradient = *rect.fill.gradient,
-                                .stops = list.stops,
-                                .point = point,
-                            })
-                          : premultiply(rect.fill.color);
-    composeOver(destination(pixel), scale(fill, shapeByte));
-    if (rect.borderWidth > 0.0F && rect.borderColor.alpha > 0) {
-      const auto inner =
-          roundedRectCoverage(insetRoundedRect(rect.shape, rect.borderWidth),
-                              point);
-      const auto ringByte =
-          multiplyCoverage(byteFromUnit(std::max(outer - inner, 0.0)), clip);
-      composeOver(destination(pixel),
-                  scale(premultiply(rect.borderColor), ringByte));
-    }
-  }
-
-  void blendShadow(const ShadowRecord& shadow, Pixel pixel) const
-  {
-    const auto point = centreOf(pixel);
-    const auto clip = byteFromUnit(roundedRectCoverage(shadow.clip, point));
-    const auto shadowByte = byteFromUnit(shadowCoverage(shadow, point));
-    const auto coverage = multiplyCoverage(shadowByte, clip);
-    composeOver(destination(pixel), scale(premultiply(shadow.color), coverage));
-  }
-
-  void blendMask(const MaskRecord& mask, Pixel pixel) const
-  {
-    const auto point = centreOf(pixel);
-    const auto clip = byteFromUnit(roundedRectCoverage(mask.clip, point));
-    const auto row = static_cast<std::size_t>(pixel.y - mask.y);
-    const auto column = static_cast<std::size_t>(pixel.x - mask.x);
-    const auto texel = mask.alpha[row * mask.stride + column];
-    const auto coverage = multiplyCoverage(texel, clip);
-    composeOver(destination(pixel), scale(premultiply(mask.color), coverage));
-  }
-
-  void blendPrimitive(const PrimitiveRef& ref, Pixel pixel) const
-  {
-    switch (ref.kind) {
-      case PrimitiveKind::rect:
-        blendRect(list.rects[ref.index], pixel);
-        return;
-      case PrimitiveKind::shadow:
-        blendShadow(list.shadows[ref.index], pixel);
-        return;
-      case PrimitiveKind::mask:
-        blendMask(list.masks[ref.index], pixel);
-        return;
-    }
+    return !earlier.empty() && isCoveredEarlier(earlier, pixel);
   }
 };
+
+void paintRect(const Painter& painter, const RectRecord& rect, PixelBox area)
+{
+  const auto fitted = fitRadii(rect.shape);
+  const auto shape = prepare(fitted);
+  const auto clip = prepare(fitRadii(rect.clip));
+  const auto inner = prepare(insetRoundedRect(fitted, rect.borderWidth));
+  const auto bordered = rect.borderWidth > 0.0F && rect.borderColor.alpha > 0;
+  const auto border = premultiply(rect.borderColor);
+  const auto solid = premultiply(rect.fill.color);
+  for (auto y = area.top; y < area.bottom; ++y) {
+    const auto clipDeep = deepSpan(clip, y);
+    auto deep = intersectSpan(deepSpan(shape, y), clipDeep);
+    if (bordered) {
+      deep = intersectSpan(deep, deepSpan(inner, y));
+    }
+    for (auto x = area.left; x < area.right; ++x) {
+      const auto pixel = Pixel{.x = x, .y = y};
+      if (painter.covered(pixel)) {
+        continue;
+      }
+      const auto point = pixelCentre(x, y);
+      const auto fill =
+          rect.fill.gradient.has_value()
+              ? sampleGradient(GradientSample{
+                    .gradient = *rect.fill.gradient,
+                    .stops = painter.stops,
+                    .point = point,
+                })
+              : solid;
+      if (deep.contains(x)) {
+        composeOver(painter.destination(pixel), fill);
+        continue;
+      }
+      const auto clipByte =
+          clipDeep.contains(x) ? FULL_COVERAGE
+                               : byteFromUnit(coverageAt(clip, point));
+      if (clipByte == 0) {
+        continue;
+      }
+      const auto outer = coverageAt(shape, point);
+      const auto shapeByte = multiplyCoverage(byteFromUnit(outer), clipByte);
+      if (shapeByte != 0) {
+        composeOver(painter.destination(pixel), scale(fill, shapeByte));
+      }
+      if (bordered) {
+        const auto ring = std::max(outer - coverageAt(inner, point), 0.0);
+        const auto ringByte = multiplyCoverage(byteFromUnit(ring), clipByte);
+        if (ringByte != 0) {
+          composeOver(painter.destination(pixel), scale(border, ringByte));
+        }
+      }
+    }
+  }
+}
+
+void paintShadow(const Painter& painter, const ShadowRecord& shadow,
+                 PixelBox area)
+{
+  const auto clip = prepare(fitRadii(shadow.clip));
+  const auto colour = premultiply(shadow.color);
+  const auto strip = static_cast<std::int64_t>(SHADOW_STRIP_COLUMNS);
+  for (auto left = area.left; left < area.right; left += strip) {
+    const auto count = static_cast<std::size_t>(std::min(area.right - left, strip));
+    const auto shadowStrip =
+        ShadowStrip(shadow, ShadowColumns{.first = left, .count = count});
+    for (auto y = area.top; y < area.bottom; ++y) {
+      const auto row = shadowStrip.rowAt(y);
+      if (row.step == 0.0) {
+        continue;
+      }
+      const auto deep = deepSpan(clip, y);
+      for (auto column = std::size_t{0}; column < count; ++column) {
+        const auto x = left + static_cast<std::int64_t>(column);
+        const auto pixel = Pixel{.x = x, .y = y};
+        if (painter.covered(pixel)) {
+          continue;
+        }
+        const auto point = pixelCentre(x, y);
+        const auto clipByte =
+            deep.contains(x) ? FULL_COVERAGE
+                             : byteFromUnit(coverageAt(clip, point));
+        if (clipByte == 0) {
+          continue;
+        }
+        const auto shadowByte = byteFromUnit(shadowStrip.coverage(
+            row, ShadowPixel{.column = column, .point = point}));
+        const auto coverage = multiplyCoverage(shadowByte, clipByte);
+        if (coverage != 0) {
+          composeOver(painter.destination(pixel), scale(colour, coverage));
+        }
+      }
+    }
+  }
+}
+
+void paintMask(const Painter& painter, const MaskRecord& mask, PixelBox area)
+{
+  const auto clip = prepare(fitRadii(mask.clip));
+  const auto colour = premultiply(mask.color);
+  for (auto y = area.top; y < area.bottom; ++y) {
+    for (auto x = area.left; x < area.right; ++x) {
+      const auto pixel = Pixel{.x = x, .y = y};
+      if (painter.covered(pixel)) {
+        continue;
+      }
+      const auto clipByte =
+          byteFromUnit(coverageAt(clip, pixelCentre(x, y)));
+      if (clipByte == 0) {
+        continue;
+      }
+      const auto row = static_cast<std::size_t>(y - mask.y);
+      const auto column = static_cast<std::size_t>(x - mask.x);
+      const auto texel = mask.alpha[row * mask.stride + column];
+      const auto coverage = multiplyCoverage(texel, clipByte);
+      if (coverage != 0) {
+        composeOver(painter.destination(pixel), scale(colour, coverage));
+      }
+    }
+  }
+}
 }
 
 Result<void> paint(const PaintRequest& request)
@@ -235,23 +363,28 @@ Result<void> paint(const PaintRequest& request)
       .right = static_cast<std::int64_t>(request.target.width),
       .bottom = static_cast<std::int64_t>(request.target.height),
   };
-  const auto painter = Painter{
-      .list = request.list,
-      .pixels = request.target.pixels,
-      .stride = request.target.stride,
-  };
   for (auto index = std::size_t{0}; index < request.damage.size(); ++index) {
     const auto area = intersect(target, pixelBoxOf(request.damage[index]));
-    const auto earlier = request.damage.first(index);
+    const auto painter = Painter{
+        .pixels = request.target.pixels,
+        .stride = request.target.stride,
+        .earlier = request.damage.first(index),
+        .stops = request.list.stops,
+    };
     for (const auto& ref : request.list.order) {
-      const auto box = intersect(area, primitiveBounds(request.list, ref));
-      for (auto y = box.top; y < box.bottom; ++y) {
-        for (auto x = box.left; x < box.right; ++x) {
-          const auto pixel = Pixel{.x = x, .y = y};
-          if (!isCoveredEarlier(earlier, pixel)) {
-            painter.blendPrimitive(ref, pixel);
-          }
-        }
+      const auto bounds = intersect(
+          intersect(area, primitiveBounds(request.list, ref)),
+          clipBoundsOf(clipOf(request.list, ref)));
+      switch (ref.kind) {
+        case PrimitiveKind::rect:
+          paintRect(painter, request.list.rects[ref.index], bounds);
+          break;
+        case PrimitiveKind::shadow:
+          paintShadow(painter, request.list.shadows[ref.index], bounds);
+          break;
+        case PrimitiveKind::mask:
+          paintMask(painter, request.list.masks[ref.index], bounds);
+          break;
       }
     }
   }

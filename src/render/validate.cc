@@ -17,7 +17,6 @@ namespace nacar::render
 namespace
 {
 constexpr std::size_t RGBA_BYTES = 4;
-constexpr float HALF = 0.5F;
 
 struct Site
 {
@@ -48,12 +47,6 @@ bool isNegativeRadii(const Radii& radii)
          radii.bottomRight < 0.0F || radii.bottomLeft < 0.0F;
 }
 
-bool isTooLargeRadii(const Radii& radii, float limit)
-{
-  return radii.topLeft > limit || radii.topRight > limit ||
-         radii.bottomRight > limit || radii.bottomLeft > limit;
-}
-
 Result<void> validateRoundedRect(const RoundedRect& rect, const Site& site)
 {
   if (!isFiniteBox(rect.box) || !isFiniteRadii(rect.radii)) {
@@ -64,10 +57,6 @@ Result<void> validateRoundedRect(const RoundedRect& rect, const Site& site)
   }
   if (isNegativeRadii(rect.radii)) {
     return fail(render_errors::NEGATIVE_RADIUS, describe(site));
-  }
-  const auto limit = std::min(rect.box.width, rect.box.height) * HALF;
-  if (isTooLargeRadii(rect.radii, limit)) {
-    return fail(render_errors::RADIUS_TOO_LARGE, describe(site));
   }
   return {};
 }

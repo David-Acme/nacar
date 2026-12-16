@@ -71,6 +71,6 @@ std::uint8_t byteFromUnit(double unit)
 std::uint8_t byteFromLevel(double level)
 {
   const auto clamped = level > 0.0 ? std::min(level, 255.0) : 0.0;
-  return static_cast<std::uint8_t>(std::floor(clamped + 0.5));
+  return static_cast<std::uint8_t>(clamped + 0.5);
 }
 }

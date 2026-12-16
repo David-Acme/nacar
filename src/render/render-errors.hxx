@@ -37,10 +37,6 @@ inline constexpr ErrorDefinition
     NEGATIVE_RADIUS{.code = "render.negative-radius",
                     .message = "A corner radius is negative"};
 
-inline constexpr ErrorDefinition RADIUS_TOO_LARGE{
-    .code = "render.radius-too-large",
-    .message = "A corner radius is larger than half of the shorter side"};
-
 inline constexpr ErrorDefinition
     NEGATIVE_BORDER{.code = "render.negative-border",
                     .message = "A border width is negative"};

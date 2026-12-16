@@ -30,9 +30,11 @@ Integer arithmetic only:
 
 Gradients interpolate premultiplied colours. A colour with zero alpha then contributes no colour, which avoids dark fringes at transparent stops. Each channel is rounded with `floor(x + 0.5)` and clamped to [0, 255].
 
+`byteFromLevel` keeps its NaN guard although no current caller can pass NaN, because a NaN level would make the conversion to `uint8_t` undefined. Removing the guard therefore survives the suite; the guard stays as defensive code.
+
 ## Anti-aliasing
 
-Coverage is analytic. For each pixel centre, `roundedRectCoverage` computes the signed distance to the rounded box (Inigo Quilez's rounded-box SDF, with the radius chosen per quadrant), and coverage is `clamp(0.5 - sdf, 0, 1)`. There is no supersampling and no multisampling.
+Coverage is analytic. For each pixel centre, `roundedRectCoverage` computes the signed distance to the rounded box (Inigo Quilez's rounded-box SDF, with the radius chosen per quadrant), and coverage is `clamp(0.5 - sdf, 0, 1)`. There is no supersampling and no multisampling. A pixel whose signed distance is at most -1 has coverage exactly 1, so it skips the square root. Each shape also yields a per-row span of such pixels: the rounded box inset by one pixel, which is exact because the inset of a rounded rect is the erosion by a disc. Most of a filled shape is painted from those spans without evaluating coverage.
 
 The border is the ring between the outer shape and the inset shape (`insetRoundedRect`, radii reduced by the border width), and it is composed over the fill.
 
@@ -40,7 +42,7 @@ The border is the ring between the outer shape and the inset shape (`insetRounde
 
 `shadowCoverage` follows Evan Wallace's analytic rounded-rect shadow (CC0, https://madebyevan.com/shaders/fast-rounded-rectangle-shadows/). The integral across x is closed-form, computed from `erf`. Across y the integral is approximated with four Gaussian samples, clamped to ±3σ and to the box's extent. σ is `blur / 2`, with a minimum of 0.001.
 
-Spread expands the half-size of the box, and the corner radius becomes `clamp(radius + spread, 0, min(halfWidth, halfHeight))`. The shadow's bounds extend `2·blur + 2` pixels around the offset box. The Gaussian is cut at 3σ = 1.5·blur, so this margin covers the whole non-zero region.
+Spread expands the half-size of the box, and the corner radius becomes `clamp(radius + spread, 0, min(halfWidth, halfHeight))`. The shadow's bounds are the offset box grown by the Gaussian reach: the blur is cut at 3σ with σ = blur/2 (at least 0.001), so the reach is 1.5·blur plus the spread, plus one pixel. Beyond 3σ the Gaussian tail is below half of one level of 255, so the byte output is unchanged there. The evaluation follows the separable-erf idea of Evan Wallace, "Fast Rounded Rectangle Shadows" (https://madebyevan.com/shadows/): a strip of 128 columns is evaluated row by row, the straight and outside regimes come from per-column tables, and only the band regime evaluates per pixel.
 
 ## Determinism
 
@@ -79,14 +81,13 @@ Every public entry point validates its input and returns `nacar::Result<void>`. 
 | `render.non-finite` | A coordinate, size, radius, width, offset or angle is NaN or infinite. |
 | `render.negative-size` | A width or height is negative. |
 | `render.negative-radius` | A corner radius is negative. |
-| `render.radius-too-large` | A corner radius is larger than half of the shorter side. |
 | `render.negative-border` | A border width is negative. |
 | `render.negative-blur` | A shadow blur is negative. |
 | `render.too-few-stops` | A gradient has fewer than two stops. |
 | `render.stop-out-of-range` | A stop offset is outside [0, 1]. |
 | `render.unsorted-stops` | Stop offsets decrease. |
 
-Radii: a radius larger than half of the shorter side is an error. It is not scaled down as CSS does (https://www.w3.org/TR/css-backgrounds-3/#corner-overlap). Scaling would silently change the shape the caller asked for, and an error makes the mistake visible.
+Radii: a radius larger than half of the shorter side is not an error. The radii are scaled as CSS Backgrounds 3 section 4.5, "Overlapping Curves", specifies (https://www.w3.org/TR/css-backgrounds-3/#corner-overlap): with f the minimum over the four sides of L / S, where L is the box width for the top and bottom sides and the box height for the left and right sides, and S is the sum of the two radii on that side, every corner radius is multiplied by f when f < 1. A radius of 1e6 on a 40×20 box therefore paints the same as a radius of 10. Negative and non-finite radii are still errors. A shadow's corner is clamped to min(halfWidth, halfHeight), which is the scaled radius for uniform corners.
 
 ## Golden tests
 
@@ -94,7 +95,7 @@ Seven scenes are rendered to 32×32 RGBA and compared byte-for-byte with the emb
 
 On a mismatch the test writes the actual image to `std::filesystem::temp_directory_path()/actual-<name>` and fails with that path, so the image can be inspected.
 
-Goldens alone do not prove correctness, so the suite also has analytic checks: exact interior fills, untouched far pixels, half coverage on an axis-aligned edge, symmetric shapes, a whole-buffer clip equal to no clip, the radius of each corner, and gradient end pixels.
+Goldens alone do not prove correctness, so the suite also has analytic checks: exact interior fills, untouched far pixels, half coverage on an axis-aligned edge, symmetric shapes, a whole-buffer clip equal to no clip, the radius of each corner, gradient end pixels, a pill whose radius is far larger than its box, an overlap on one side, a clip whose radii overlap, and the boundary where radii exactly fill a side.
 
 ### Regenerating goldens
 
@@ -109,8 +110,28 @@ The variable must name an absolute directory. The test writes each scene to `<di
 
 ## Budget
 
-The visual-test budget in the proposal is 150 ms for an 800×600 frame. This is information only: nothing fails on it.
+The visual-test budget in the proposal is 150 ms for an 800×600 frame, and a second budget of 20 ms applies to the same 200 primitives with no shadows. This is information only: nothing fails on it.
 
-The measured scene has 200 primitives: 80 rects (some with a linear gradient, some with a 2 px border), 60 shadows with blur 4 to 30, and 60 16×16 masks. Every primitive has an unclipped clip. The frame is painted with one full-target damage rectangle, with the release build (`-O2`, LTO, `-ffp-contract=off`) on AMD Ryzen 7 5825U, 16 logical CPUs, Linux. Each invocation times 15 repaints after 3 warm-up repaints and reports the median. Three invocations gave medians of 701, 691 and 628 ms, and a second set gave 613, 642 and 631 ms.
+The scene has 200 primitives: 80 rects (some with a linear gradient, some with a 2 px border), 60 shadows with blur 4 to 30, and 60 16×16 masks, with unclipped clips. The no-shadow scene replaces the shadows with rects. The frame is painted with one full-target damage rectangle, with the release flags (`-O2`, LTO, `-ffp-contract=off`) on AMD Ryzen 7 5825U, 16 logical CPUs, Linux. The timing program is scratch and is not committed. Each invocation times 15 repaints after 3 warm-up repaints and reports the median. The table gives the medians of five invocations, with the range in brackets.
 
-The median frame is about 630 ms, roughly four times the budget. Shadows account for almost all of it: the same scene without the 60 shadows paints in about 30 ms. The likely cause is the shadow evaluation (four Gaussian samples per pixel, each needing two `erf` calls and an `exp`), but this was not profiled. If the budget becomes a requirement, profile first, then consider a precomputed blur table. The measurement program is scratch and is not committed.
+| Scene | Before (4e8086f) | After | Target |
+| --- | --- | --- | --- |
+| 200 primitives, 60 shadows | 710.68 ms [686.61–722.38] | 139.86 ms [131.59–141.07] | 150 ms |
+| 200 primitives, no shadows | 68.88 ms [67.32–70.24] | 19.71 ms [14.52–20.06] | 20 ms |
+
+The FNV-1a hash of the framebuffer is identical before and after for both scenes, so the change is bit-exact on this scene. Scratch memory: no heap allocation per frame. The shadow strip keeps two tables of 128 doubles on the stack (2 KB). Steady-state repaints allocate nothing (`tests/alloc`).
+
+The hotspots came from gprof with `-fno-inline`, so self times of small functions are inflated. Counts are per frame.
+
+| Scene | Hotspot | Self time | Calls per frame |
+| --- | --- | --- | --- |
+| before, shadows | `expNegative` | 27.6% | about 10 per shadow pixel |
+| before, shadows | `erfApproximation` | 21.9% | 8 per shadow pixel |
+| before, shadows | `gaussianWeight` | about 12% | 4 per shadow pixel |
+| before, shadows | `std::min` and `std::max` | about 8% | |
+| after, shadows | `erfApproximation` (band regime only) | | about 3.2M |
+| after, no shadows | `coverageAt` (edge and generic pixels) | 15% | about 264k |
+| after, no shadows | `mul255` (composition and scaling) | 11% | about 3.7M |
+| after, no shadows | gradient sampling (`conicParameter`, `colourAt`, `mix`, `premultiply`) | about 16% | about 170k |
+
+The shadow scene is limited by the band regime. Pixels whose column sits inside the blur's transition need two `erf` calls per sample, and the bit-exact formula cannot share them. The no-shadow scene is at its limit with the current design: its 20 ms median leaves no margin, and the gradient path premultiplies stops on every sample. A display-list field of premultiplied stops would remove that work but changes the API, so it was not done.

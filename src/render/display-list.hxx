@@ -22,6 +22,14 @@ struct Point
   float y = 0;
 };
 
+inline Point pixelCentre(std::int64_t x, std::int64_t y)
+{
+  return Point{
+      .x = static_cast<float>(x) + 0.5F,
+      .y = static_cast<float>(y) + 0.5F,
+  };
+}
+
 struct Box
 {
   float x = 0;
