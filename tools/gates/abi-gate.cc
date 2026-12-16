@@ -1,9 +1,9 @@
-#include "abi-gate.hxx"
+#include "gates/abi-gate.hxx"
 
-#include "file-tree.hxx"
-#include "gate-errors.hxx"
-#include "source-scanner.hxx"
-#include "violation.hxx"
+#include "gates/file-tree.hxx"
+#include "gates/gate-errors.hxx"
+#include "gates/source-scanner.hxx"
+#include "gates/violation.hxx"
 
 #include <algorithm>
 #include <charconv>

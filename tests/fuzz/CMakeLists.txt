@@ -18,3 +18,5 @@ nacar_fuzz_target(NAME cli-manifest-parse SOURCES cli-manifest-parse-fuzz.cc DEP
 if(NACAR_FUZZ)
   target_include_directories(nacar-fuzz-cli-manifest-parse PRIVATE ${PROJECT_SOURCE_DIR}/tools)
 endif()
+nacar_fuzz_target(NAME compiler-syntax-lex SOURCES compiler-syntax-lex-fuzz.cc DEPENDS nacar::compiler-syntax)
+nacar_fuzz_target(NAME text-font-load SOURCES text-font-load-fuzz.cc DEPENDS nacar::text)

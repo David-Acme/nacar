@@ -1,7 +1,7 @@
 #pragma once
 
-#include "source-scanner.hxx"
-#include "violation.hxx"
+#include "gates/source-scanner.hxx"
+#include "gates/violation.hxx"
 
 #include <nacar/base/error/result.hxx>
 #include <string_view>

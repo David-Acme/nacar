@@ -18,6 +18,8 @@ conan install . --output-folder=build/conan-debug --build=missing -s build_type=
 conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20
 ```
 
+The dependencies are declared in `conanfile.py`.
+
 Configure, build and test with a preset:
 
 ```sh
@@ -30,16 +32,17 @@ The Linux presets are `debug`, `clang-debug`, `asan`, `tsan`, `coverage`, `fuzz`
 
 A change must pass the gates and the lint checks that CI runs (see `.github/workflows/ci.yml`):
 
-- `nacar-gate comments`, `nacar-gate banned`, `nacar-gate layout`, `nacar-gate log-content` and `nacar-gate deps` on the repository. The log content gate is described in [the log content gate reference](reference/gates/log-content.md), and the dependency gate in [the deps gate reference](reference/gates/deps.md).
+- `nacar-gate comments`, `nacar-gate banned`, `nacar-gate layout`, `nacar-gate log-content`, `nacar-gate deps` and `nacar-gate includes` on the repository. The log content gate is described in [the log content gate reference](reference/gates/log-content.md), the dependency gate in [the deps gate reference](reference/gates/deps.md), and the includes gate in [the includes gate reference](reference/gates/includes.md).
 - The clang-format check: `cmake -DCLANG_FORMAT="$(command -v clang-format)" -DROOT="$PWD" -P cmake/nacar-check-format.cmake`.
 - clang-tidy: `cmake --preset clang-debug && cmake --build --preset clang-debug --target tidy`.
+- The coverage gate, which checks the line and branch thresholds of the core: see [the coverage gate reference](reference/gates/coverage.md).
 - The fuzz targets, when a change touches a parser: `cmake --preset fuzz && cmake --build --preset fuzz --target nacar-fuzz && ctest --preset fuzz -L fuzz`. CI runs them for 60 seconds each on every pull request and for an hour each every night; see [fuzzing.md](reference/fuzzing.md).
 
 ## Tests
 
 Every change ships with the tests that cover it. See the Tests section of [RULES.md](../RULES.md).
 
-Test data is embedded, not read from a host path (Android and iOS run the binary elsewhere): list it in `nacar_embed_files` in `tests/unit/CMakeLists.txt`, and an edit to a listed file reruns CMake, which regenerates the table.
+Test data is embedded, not read from a host path (Android and iOS run the binary elsewhere): list it in `nacar_embed_files` in `tests/unit/CMakeLists.txt`, and an edit to a listed file regenerates the table at the next build.
 
 ### Property tests
 

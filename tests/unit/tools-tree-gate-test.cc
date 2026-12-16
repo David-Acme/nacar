@@ -1,10 +1,11 @@
+#include "gates/gate-errors.hxx"
+#include "gates/tree-gate.hxx"
+#include "gates/violation.hxx"
+
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
-#include <gates/gate-errors.hxx>
-#include <gates/tree-gate.hxx>
-#include <gates/violation.hxx>
 #include <ios>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>

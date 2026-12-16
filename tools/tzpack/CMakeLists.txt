@@ -1,4 +1,5 @@
 nacar_module(NAME tools-tzpack SOURCES tzpack.cc DEPENDS nacar::base-time nacar::base-error fmt::fmt)
+target_include_directories(nacar_tools_tzpack PUBLIC ${PROJECT_SOURCE_DIR}/tools)
 
 add_executable(nacar-tzpack main.cc)
 target_link_libraries(nacar-tzpack PRIVATE nacar::tools-tzpack)
