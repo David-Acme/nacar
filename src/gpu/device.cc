@@ -30,8 +30,6 @@ namespace nacar::gpu
 {
 namespace
 {
-constexpr std::uint32_t VULKAN_API_VERSION_1_1 = 0x00401000U;
-constexpr std::int32_t VULKAN_SHADER_DRAW_PARAMETERS_FEATURES = 1000063000;
 constexpr std::size_t FRAMES_IN_FLIGHT = 2;
 constexpr std::size_t BYTES_PER_PIXEL = 4;
 constexpr std::size_t UPLOAD_ALIGNMENT = 16;
@@ -42,13 +40,6 @@ constexpr const char* RECT_FRAGMENT_ENTRY = "fragmentMain";
 constexpr const char* VULKAN_DRIVER = "vulkan";
 constexpr const char* HEADLESS_VIDEO_DRIVER = "offscreen";
 constexpr std::size_t MAX_SDL_BYTES = std::numeric_limits<Uint32>::max();
-
-struct ShaderDrawParametersFeatures
-{
-  std::int32_t sType = VULKAN_SHADER_DRAW_PARAMETERS_FEATURES;
-  const void* next = nullptr;
-  std::uint32_t shaderDrawParameters = 1;
-};
 
 struct BufferRecord
 {
@@ -179,11 +170,6 @@ Result<Device> Device::create(DeviceParameters parameters)
   if (!impl->videoStarted) {
     return fail(gpu_errors::DEVICE_UNAVAILABLE, SDL_GetError());
   }
-  auto drawParameters = ShaderDrawParametersFeatures{};
-  auto vulkan = SDL_GPUVulkanOptions{};
-  vulkan.vulkan_api_version = VULKAN_API_VERSION_1_1;
-  vulkan.feature_list = &drawParameters;
-
   const auto properties = SDL_CreateProperties();
   if (properties == 0) {
     return fail(gpu_errors::BACKEND_FAILURE, SDL_GetError());
@@ -196,9 +182,6 @@ Result<Device> Device::create(DeviceParameters parameters)
                          parameters.validation);
   SDL_SetStringProperty(properties, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING,
                         VULKAN_DRIVER);
-  SDL_SetPointerProperty(properties,
-                         SDL_PROP_GPU_DEVICE_CREATE_VULKAN_OPTIONS_POINTER,
-                         &vulkan);
   impl->device = SDL_CreateGPUDeviceWithProperties(properties);
   SDL_DestroyProperties(properties);
   if (impl->device == nullptr) {

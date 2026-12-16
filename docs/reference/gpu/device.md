@@ -38,11 +38,11 @@ not already running, forcing the `offscreen` driver through `SDL_HINT_OVERRIDE` 
 opens. The override matters because `SDL_VIDEODRIVER` may name real drivers in the environment. The
 subsystem is quit in the destructor only when the device started it.
 
-The Vulkan backend is created with API 1.1 and a hand-declared
-`VkPhysicalDeviceShaderDrawParametersFeatures` (sType 1000063000) passed through
-`SDL_GPUVulkanOptions.feature_list`. The Slang compiler emits the `DrawParameters` capability for
-`SV_VertexID` and `SV_InstanceID` regardless of options, and SDL's default device does not enable the
-feature. Without it the pipeline shader fails validation (`VUID-VkShaderModuleCreateInfo-pCode-08740`).
+The Vulkan backend uses SDL's default options: Vulkan API 1.0, with no feature chain and no
+`SDL_GPUVulkanOptions`. The shaders need no optional Vulkan feature. The vertex shader uses `SV_VulkanVertexID`
+and `SV_VulkanInstanceID`, so no `DrawParameters` capability is declared (see Shader build). Before that change
+the device had to request API 1.1 and enable `shaderDrawParameters` through a hand-declared feature struct, and
+without the feature the pipeline failed validation with `VUID-VkShaderModuleCreateInfo-pCode-08740`.
 
 ## Shader build
 
@@ -227,6 +227,5 @@ upstream SDL_GPU robustness issue, not a nacar defect.
 - Whether `readback` should become asynchronous. It waits for the GPU to go idle today.
 - Android: the gpu module is built only for linux, windows and macos (`src/CMakeLists.txt`), because SDL is
   not linked on Android yet.
-- Vulkan API version above 1.1. The device requests 1.1 with the draw-parameters feature.
 - Whether the lavapipe ICD should be selected by a CMake option instead of the `VK_DRIVER_FILES` environment
   variable in the test command.
