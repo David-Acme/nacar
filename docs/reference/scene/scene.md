@@ -163,28 +163,28 @@ is 10,000 siblings that all cover the point and are all hit-testable, so the top
 
 The table gives the median of three interleaved runs, before and after, with the range of the three in brackets. The
 'before' binary is the scene sources of commit 1045089 built with the same bench. The host was shared: its load average
-was 36 to 50 on 16 cores during the runs, so compare figures only within one batch.
+was 30 to 48 on 16 cores during the runs, so compare figures only within one batch.
 
 | Measure | Before | After |
 | --- | --- | --- |
-| Colour update of one node (`colour-update-ns`) | 139 ns (135 to 143) | 130 ns (130 to 142) |
-| Move a subtree under another parent, including its layout pass (`move-subtree-update-ns`) | 58 ms (57 to 64) | 59 ms (56 to 97) |
-| One layout pass, `setStyle` and `update` (`layout-pass-ns`) | 2.88 ms (2.78 to 3.15) | 2.75 ms (2.66 to 2.79) |
-| 10,000 hit tests on `fan-out`, total (`hit-tests-10k-ns`) | 1.96 s (1.79 to 2.02) | 0.33 s (0.32 to 0.34) |
+| Colour update of one node (`colour-update-ns`) | 140 ns (136 to 144) | 147 ns (141 to 158) |
+| Move a subtree under another parent, including its layout pass (`move-subtree-update-ns`) | 190 ms (162 to 246) | 121 ms (120 to 170) |
+| One layout pass, `setStyle` and `update` (`layout-pass-ns`) | 8.89 ms (7.50 to 12.17) | 8.41 ms (4.57 to 8.82) |
+| 10,000 hit tests on `fan-out`, total (`hit-tests-10k-ns`) | 5.21 s (4.75 to 5.47) | 0.63 s (0.45 to 0.88) |
 | Hot bytes per node (`hot-bytes-per-node`) | 88 B | 96 B |
-| Peak resident memory (`peak-rss`) | 37.0 MB | 37.4 MB |
+| Peak resident memory (`peak-rss`) | 37.0 MB | 37.3 MB |
 
 Per query, p50 and p95 of 10,000 individually timed hit tests:
 
 | Tree | p50 before | p50 after | p95 before | p95 after |
 | --- | --- | --- | --- | --- |
-| `fan-out` (`hit-fan-out`) | 166 µs (166 to 172) | 29 µs (28 to 30) | 191 µs (188 to 213) | 44 µs (41 to 44) |
-| `deep` (`hit-deep`) | 245 µs (243 to 248) | 17 µs (16 to 17) | 298 µs (293 to 329) | 18 µs (17 to 18) |
-| `overlap` (`hit-overlap`) | 181 µs (181 to 184) | 0.08 µs (0.08 to 0.08) | 216 µs (210 to 281) | 0.09 µs (0.09 to 0.09) |
-| `overlap-skipped` (`hit-overlap-skipped`) | 138 µs (136 to 138) | 153 µs (151 to 156) | 160 µs (154 to 175) | 179 µs (177 to 197) |
+| `fan-out` (`hit-fan-out`) | 161 µs (161 to 162) | 27 µs (27 to 28) | 427 µs (350 to 2,666) | 40 µs (36 to 40) |
+| `deep` (`hit-deep`) | 238 µs (235 to 238) | 16 µs (16 to 16) | 3,429 µs (1,765 to 4,400) | 17 µs (16 to 17) |
+| `overlap` (`hit-overlap`) | 177 µs (175 to 178) | 0.08 µs (0.08 to 0.08) | 2,272 µs (227 to 3,340) | 0.09 µs (0.09 to 0.09) |
+| `overlap-skipped` (`hit-overlap-skipped`) | 135 µs (134 to 138) | 151 µs (149 to 152) | 179 µs (165 to 1,203) | 219 µs (205 to 296) |
 
-On `overlap-skipped` the search visits every candidate, so the cost per candidate matches the linear scan within about
-10 percent. The cold rows and the Yoga node are unchanged: 12 B fill row, 4 B sparse index per slot, 584 B Yoga node.
+On `overlap-skipped` the search visits every candidate, so the cost per candidate is about 10 percent above the linear
+scan's per-node cost, a gap that the load moves between batches. The cold rows and the Yoga node are unchanged: 12 B fill row, 4 B sparse index per slot, 584 B Yoga node.
 
 ## Not decided
 
