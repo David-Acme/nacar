@@ -350,6 +350,32 @@ TEST_CASE("a stale handle is rejected by every call and never touches a node",
                   nacar::scene_errors::INVALID_NODE));
   CHECK(nacar::is(scene.reparent(old, scene.root()).error(),
                   nacar::scene_errors::INVALID_NODE));
+  const auto detached = makeNode(scene, NodeKind::rect);
+  CHECK(nacar::is(scene.appendChild(old, detached).error(),
+                  nacar::scene_errors::INVALID_NODE));
+  CHECK(nacar::is(scene.insertBefore(old, detached).error(),
+                  nacar::scene_errors::INVALID_NODE));
+  CHECK(nacar::is(scene.insertBefore(reused, old).error(),
+                  nacar::scene_errors::INVALID_NODE));
+  CHECK(nacar::is(scene.reparent(reused, old).error(),
+                  nacar::scene_errors::INVALID_NODE));
+  CHECK(nacar::is(scene.setStyle(old, nacar::Style{}).error(),
+                  nacar::scene_errors::INVALID_NODE));
+  CHECK(nacar::is(scene.setHitTestable(old, false).error(),
+                  nacar::scene_errors::INVALID_NODE));
+  CHECK(nacar::is(scene.setClipsChildren(old, true).error(),
+                  nacar::scene_errors::INVALID_NODE));
+  CHECK(nacar::is(scene.setFill(old, nacar::scene::Color{}).error(),
+                  nacar::scene_errors::INVALID_NODE));
+  CHECK(nacar::is(scene.setOpacity(old, 0.5F).error(),
+                  nacar::scene_errors::INVALID_NODE));
+  CHECK(nacar::is(scene.setBorder(old, nacar::scene::Border{}).error(),
+                  nacar::scene_errors::INVALID_NODE));
+  CHECK(nacar::is(scene.setCorners(old, nacar::scene::Corners{}).error(),
+                  nacar::scene_errors::INVALID_NODE));
+  CHECK(nacar::is(scene.setResource(old, 1U).error(),
+                  nacar::scene_errors::INVALID_NODE));
+  CHECK(scene.info(detached).has_value());
   CHECK(scene.info(reused)->kind == NodeKind::text);
   CHECK(scene.info(reused)->visible);
   CHECK(scene.info(scene.root())->childCount == 1);
