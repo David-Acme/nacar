@@ -19,10 +19,12 @@ Rules are in [RULES.md](RULES.md), vocabulary in [CONTEXT.md](CONTEXT.md), and d
 
 ## Install dependencies
 
-Run both commands once. They write `build/conan-debug` and `build/conan-release`,
+Register the local recipes index once (see [CONTRIBUTING](docs/CONTRIBUTING.md#build)),
+then run both commands. They write `build/conan-debug` and `build/conan-release`,
 which the presets read.
 
 ```sh
+conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
 conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
 conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20
 ```
