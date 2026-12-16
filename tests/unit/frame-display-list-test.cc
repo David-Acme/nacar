@@ -165,6 +165,31 @@ TEST_CASE("the viewport is the root clip of every record, so a node half "
   CHECK(builder.list().rects[0].shape.box.width == 20.0F);
 }
 
+TEST_CASE("nested clipping parents intersect their clips, so a child is "
+          "clipped to the smallest ancestor clip",
+          "[frame][display-list][clip]")
+{
+  auto scene = makeScene();
+  const auto outer =
+      place(scene, scene.root(), NodeKind::group, {0, 0, 40, 40});
+  REQUIRE(scene.setClipsChildren(outer, true).has_value());
+  const auto inner = place(scene, outer, NodeKind::group, {0, 0, 60, 60});
+  REQUIRE(scene.setClipsChildren(inner, true).has_value());
+  const auto child = place(scene, inner, NodeKind::rect, {10, 10, 50, 50});
+  fill(scene, child, opaque(7));
+  REQUIRE(scene.update(VIEWPORT).has_value());
+
+  auto builder = DisplayListBuilder{};
+  REQUIRE(builder.build(scene, VIEWPORT).has_value());
+
+  REQUIRE(builder.list().rects.size() == 1U);
+  const auto& clip = builder.list().rects[0].clip.box;
+  CHECK(clip.x == 0.0F);
+  CHECK(clip.y == 0.0F);
+  CHECK(clip.width == 40.0F);
+  CHECK(clip.height == 40.0F);
+}
+
 TEST_CASE("opacity multiplies down the tree and scales the colour alpha",
           "[frame][display-list][opacity]")
 {
