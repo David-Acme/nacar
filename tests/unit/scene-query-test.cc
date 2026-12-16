@@ -79,7 +79,7 @@ NodeHandle hitAt(const Scene& scene, const nacar::scene::Point& point)
 {
   const auto hit = scene.hitTest(point);
   REQUIRE(hit.has_value());
-  return hit.value();
+  return hit.value_or(NodeHandle{});
 }
 }
 
@@ -286,11 +286,13 @@ TEST_CASE("forEachInPaintOrder passes the absolute bounds and the effective "
     }
   });
   REQUIRE(seen.has_value());
-  CHECK(seen.value().x == 10.0F);
-  CHECK(seen.value().y == 10.0F);
-  CHECK(seen.value().width == 100.0F);
+  const auto frame = seen.value_or(Frame{});
+  CHECK(frame.x == 10.0F);
+  CHECK(frame.y == 10.0F);
+  CHECK(frame.width == 100.0F);
   REQUIRE(clipOfChild.has_value());
-  CHECK(clipOfChild.value().x == 10.0F);
-  CHECK(clipOfChild.value().width == 30.0F);
-  CHECK(clipOfChild.value().height == 30.0F);
+  const auto clipFrame = clipOfChild.value_or(Frame{});
+  CHECK(clipFrame.x == 10.0F);
+  CHECK(clipFrame.width == 30.0F);
+  CHECK(clipFrame.height == 30.0F);
 }

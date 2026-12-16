@@ -67,7 +67,7 @@ struct Presentation
 {
   bool shown = false;
   Frame bounds{};
-  std::optional<Frame> clip{};
+  std::optional<Frame> clip = std::nullopt;
 };
 
 inline Frame paintedArea(const Presentation& presentation)

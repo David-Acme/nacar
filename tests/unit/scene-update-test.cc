@@ -92,7 +92,7 @@ NodeHandle hitAt(const Scene& scene, const nacar::scene::Point& point)
 {
   const auto hit = scene.hitTest(point);
   REQUIRE(hit.has_value());
-  return hit.value();
+  return hit.value_or(NodeHandle{});
 }
 
 bool covers(std::span<const Frame> damage, const nacar::scene::Point& point)
@@ -304,10 +304,10 @@ TEST_CASE("component rows exist only for the nodes that set them",
 
   const auto info = infoOf(scene, rect);
   REQUIRE(info.fill.has_value());
-  CHECK(info.fill.value().red == 1);
+  CHECK(info.fill.value_or(Color{}).red == 1);
   CHECK(info.opacity == 0.5F);
-  CHECK(info.border.value().width == 2.0F);
-  CHECK(info.corners.value().topLeft == 3.0F);
+  CHECK(info.border.value_or(Border{}).width == 2.0F);
+  CHECK(info.corners.value_or(Corners{}).topLeft == 3.0F);
   CHECK(!info.resource.has_value());
   CHECK(infoOf(scene, text).resource == 7U);
 

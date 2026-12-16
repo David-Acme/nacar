@@ -57,7 +57,7 @@ struct ModelNode
   NodeHandle handle{};
   NodeKind kind = NodeKind::group;
   std::size_t parent = NONE;
-  std::vector<std::size_t> children = {};
+  std::vector<std::size_t> children;
   float width = 0.0F;
   float height = 0.0F;
   bool visible = true;
@@ -104,7 +104,7 @@ struct Run
   Random& random;
   Scene scene;
   Model model{};
-  std::vector<NodeHandle> removed = {};
+  std::vector<NodeHandle> removed;
   Viewport viewport = VIEWPORTS[0];
   Viewport applied{};
   bool layoutRelevant = true;
@@ -437,6 +437,7 @@ std::optional<std::string> grow(Run& run, bool attach)
   }
   run.model.nodes.push_back(ModelNode{.handle = *created,
                                       .kind = kind,
+                                      .children = {},
                                       .width = width,
                                       .height = height});
   run.changes += 1;
@@ -853,9 +854,10 @@ std::optional<std::string> runCase(std::uint64_t caseSeed)
   if (!created.has_value()) {
     return std::string{"create failed"};
   }
-  auto run = Run{.random = random, .scene = std::move(*created)};
-  run.model.nodes.push_back(
-      ModelNode{.handle = run.scene.root(), .kind = NodeKind::group});
+  auto run = Run{.random = random, .scene = std::move(*created), .removed = {}};
+  run.model.nodes.push_back(ModelNode{.handle = run.scene.root(),
+                                      .kind = NodeKind::group,
+                                      .children = {}});
   while (run.scene.nodeCount() < target) {
     if (auto failure = grow(run, random.below(100) < 85)) {
       return failure;
