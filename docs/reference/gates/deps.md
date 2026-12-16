@@ -21,6 +21,7 @@ A folder belongs to the layer of the longest table row that it starts with, so
 | text | `text` | L3 |
 | layout | `layout` | L4 |
 | scene | `scene` | L4 |
+| frame | `frame` | L5 |
 | runtime | `runtime` | L5 |
 | input | `input` | L6 |
 | compiler | `compiler` | L7 |

@@ -1,0 +1,18 @@
+diagnostics 4
+check.type-mismatch 2:32 [57,61)
+check.type-mismatch 3:34 [95,98)
+check.type-mismatch 5:29 [138,141)
+check.unknown-property 6:17 [158,162)
+components 1
+c0 Motion exported root=e0 properties=0+2 callables=0+0
+imports 0
+p0 c0 slow in length
+p1 c0 fast in duration
+elements 2
+e0 Motion component c0 c0 root slots=0+7
+e1 Rect catalog c0 parent=e0 slots=7+6
+bindings 2
+b0 init e0.slow [57,61) deps=
+b1 init e0.fast [95,98) deps=
+aliases 0
+storage

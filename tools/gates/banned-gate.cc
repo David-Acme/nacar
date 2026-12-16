@@ -212,6 +212,10 @@ private:
   }
 
   bool isCFile() const { return endsWith(path_, ".c"); }
+  bool isUtf16Source() const
+  {
+    return endsWith(path_, "-windows.cc") || endsWith(path_, "-icu.cc");
+  }
 
   bool isNacarHeader() const { return path_ == "include/nacar/nacar.h"; }
 
@@ -253,8 +257,9 @@ private:
       report(index, "typedef is not allowed; use using");
     }
     checkLiteralPrefix(index);
-    if (contains(UTF16_IDENTIFIERS, text) && !endsWith(path_, "-windows.cc")) {
-      report(index, std::string{text} + " is only allowed in Windows sources");
+    if (contains(UTF16_IDENTIFIERS, text) && !isUtf16Source()) {
+      report(index,
+             std::string{text} + " is only allowed in Windows and ICU sources");
     }
     checkTestsOnly(index);
     checkSystemClock(index);
@@ -292,8 +297,9 @@ private:
     if ((text == "u8" || text == "u8R") && startsWith(path_, "include/")) {
       report(index, "u8 literals are not allowed in the public API");
     }
-    if ((text == "u" || text == "uR") && !endsWith(path_, "-windows.cc")) {
-      report(index, "UTF-16 literals are only allowed in Windows sources");
+    if ((text == "u" || text == "uR") && !isUtf16Source()) {
+      report(index,
+             "UTF-16 literals are only allowed in Windows and ICU sources");
     }
   }
 

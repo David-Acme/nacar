@@ -1,0 +1,7 @@
+[app]
+name = "a"
+id = "dev.a.b"
+version = "1.0.0"
+[[rules.imports]]
+from = "src/*"
+allow = []

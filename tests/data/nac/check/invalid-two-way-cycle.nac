@@ -1,0 +1,7 @@
+export component Knot {
+    property flag: bool = toggle.checked
+    Toggle {
+        id: toggle
+        checked <=> root.flag
+    }
+}

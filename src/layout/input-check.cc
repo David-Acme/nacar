@@ -242,7 +242,6 @@ Result<void> checkStyle(const Style& style)
   checker.length<SIZE_RULE>("maxWidth", style.maxWidth);
   checker.length<SIZE_RULE>("maxHeight", style.maxHeight);
   checker.aspectRatio(style.aspectRatio);
-  checker.lengths<OFFSET_RULE>("margin", style.margin);
   checker.lengths<FIXED_RULE>("padding", style.padding);
   checker.points("border", style.border);
   checker.gap("gap", style.gap);

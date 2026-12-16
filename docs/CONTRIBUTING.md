@@ -5,7 +5,13 @@ The rules for the code are in [RULES.md](../RULES.md). Read them before you writ
 
 ## Build
 
-Install Conan 2, CMake 3.28 or later, Ninja and ccache. Install the dependencies once:
+Install Conan 2, CMake 3.28 or later, Ninja and ccache. Some dependencies are not on Conan Center yet (tomlplusplus 3.5.1, for one). Their recipes live in `conan/recipes`, a local recipes index. Register it once from the repository root:
+
+```sh
+conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
+```
+
+Conan stores that path as an absolute path. Run the command again with `--force` from each clone or worktree you build from; the CI jobs do this before every install. Then install the dependencies once:
 
 ```sh
 conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
@@ -31,6 +37,8 @@ A change must pass the gates and the lint checks that CI runs (see `.github/work
 - clang-tidy: `cmake --preset clang-debug && cmake --build --preset clang-debug --target tidy`.
 - The coverage gate, which checks the line and branch thresholds of the core: see [the coverage gate reference](reference/gates/coverage.md).
 - The fuzz targets, when a change touches a parser: `cmake --preset fuzz && cmake --build --preset fuzz --target nacar-fuzz && ctest --preset fuzz -L fuzz`. CI runs them for 60 seconds each on every pull request and for an hour each every night; see [fuzzing.md](reference/fuzzing.md).
+
+UTF-16 is allowed only in `-windows.cc` and `-icu.cc` files (the rule is in [RULES.md](../RULES.md)). The Win32 wide-character API and the ICU C ABI take UTF-16, so the code that calls them, or fakes them, must speak UTF-16. The banned gate applies that rule by file suffix, and headers stay UTF-16-free. The fake ICU library in `tests/support/fake-icu.cc` is an `-icu.cc` file for this reason: a fake of ICU's C ABI has to take UTF-16 too. Its header `fake-icu.hxx` stays UTF-16-free.
 
 ## Tests
 

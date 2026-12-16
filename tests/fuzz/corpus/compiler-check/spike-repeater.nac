@@ -1,0 +1,6 @@
+component A {
+  model rows: ThreadLine by id
+  for row in rows {
+    Rect { id: item  width: row.width  color: row.checked ? theme.color.primary : theme.color.fill }
+  }
+}

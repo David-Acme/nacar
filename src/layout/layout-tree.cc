@@ -1,7 +1,6 @@
 #include "layout/input-check.hxx"
 #include "layout/yoga-style.hxx"
 
-#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -322,9 +321,14 @@ struct LayoutTree::Impl
                           options.availableWidth.value_or(UNDEFINED_VALUE),
                           options.availableHeight.value_or(UNDEFINED_VALUE),
                           layout_detail::yogaDirection(options.direction));
-    if (std::ranges::any_of(slots, [](const Slot& slot) {
-          return slot.invalidMeasure;
-        })) {
+    auto invalid = false;
+    for (const auto& slot : slots) {
+      if (slot.invalidMeasure) {
+        YGNodeMarkDirty(slot.yoga);
+        invalid = true;
+      }
+    }
+    if (invalid) {
       return fail(layout_errors::INVALID_MEASURE,
                   "a measure function returned a negative or non-finite size");
     }

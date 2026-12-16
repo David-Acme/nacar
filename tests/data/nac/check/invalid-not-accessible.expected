@@ -1,0 +1,17 @@
+diagnostics 1
+check.not-accessible 9:30 [158,170)
+components 2
+c0 Badge exported root=e0 properties=0+1 callables=0+0
+c1 Host exported root=e1 properties=1+1 callables=0+0
+imports 0
+p0 c0 secret private bool
+p1 c1 flag in bool
+elements 3
+e0 Badge component c0 c0 root slots=0+6
+e1 Host component c1 c1 root slots=6+6
+e2 Badge component c0 c1 id=badge parent=e1 slots=12+6
+bindings 2
+b0 init e0.secret [61,65) deps=
+b1 init e1.flag [158,170) deps=e2.secret
+aliases 0
+storage

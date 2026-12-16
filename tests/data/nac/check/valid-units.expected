@@ -1,0 +1,12 @@
+diagnostics 0
+components 1
+c0 Pulse exported root=e0 properties=0+0 callables=0+0
+imports 0
+elements 1
+e0 Pulse component c0 c0 root slots=0+5
+bindings 3
+b0 assign e0.width [36,37) deps=
+b1 assign e0.height [50,59) deps=
+b2 assign e0.inset [71,78) deps=
+aliases 0
+storage

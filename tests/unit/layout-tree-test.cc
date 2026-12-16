@@ -3,6 +3,7 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/layout/layout-errors.hxx>
 #include <nacar/layout/layout-tree.hxx>
@@ -45,6 +46,21 @@ bool onGrid(float value, float scale)
 Size fixedSize(float width, float height)
 {
   return Size{.width = width, .height = height};
+}
+
+struct FlakyMeasure
+{
+  int calls = 0;
+};
+
+Size flakyMeasure(void* context, const MeasureRequest&)
+{
+  auto* flaky = static_cast<FlakyMeasure*>(context);
+  flaky->calls += 1;
+  if (flaky->calls == 1) {
+    return fixedSize(std::numeric_limits<float>::quiet_NaN(), 1.0F);
+  }
+  return fixedSize(10.0F, 20.0F);
 }
 }
 
@@ -202,6 +218,59 @@ TEST_CASE("a measure that reports a negative size is rejected",
 
   REQUIRE_FALSE(result.has_value());
   CHECK(nacar::is(result.error(), nacar::layout_errors::INVALID_MEASURE));
+}
+
+TEST_CASE("a leaf whose measure failed lays out after setMeasure replaces it",
+          "[layout][tree][errors]")
+{
+  LayoutTree tree;
+  const auto root = tree.createNode();
+  const auto leaf = tree.createNode();
+  REQUIRE(tree.insertChild(
+                  ChildPlacement{.parent = root, .child = leaf, .index = 0})
+              .has_value());
+  REQUIRE(tree.setMeasure(leaf,
+                          MeasureFunction{.callback =
+                                              [](void*, const MeasureRequest&) {
+                                                return fixedSize(-1.0F, 1.0F);
+                                              }})
+              .has_value());
+  REQUIRE_FALSE(tree.compute(ComputeOptions{.root = root}).has_value());
+  REQUIRE(tree.setMeasure(leaf,
+                          MeasureFunction{.callback =
+                                              [](void*, const MeasureRequest&) {
+                                                return fixedSize(10.0F, 20.0F);
+                                              }})
+              .has_value());
+
+  REQUIRE(tree.compute(ComputeOptions{.root = root}).has_value());
+  CHECK(layoutOf(tree, leaf).frame.width == 10.0F);
+  CHECK(layoutOf(tree, leaf).frame.height == 20.0F);
+}
+
+TEST_CASE("a measure that failed is called again on the next compute",
+          "[layout][tree][errors]")
+{
+  auto flaky = FlakyMeasure{};
+  LayoutTree tree;
+  const auto root = tree.createNode();
+  const auto leaf = tree.createNode();
+  REQUIRE(tree.insertChild(
+                  ChildPlacement{.parent = root, .child = leaf, .index = 0})
+              .has_value());
+  REQUIRE(tree.setMeasure(leaf, MeasureFunction{.callback = flakyMeasure,
+                                                .context = &flaky})
+              .has_value());
+
+  const auto first = tree.compute(ComputeOptions{.root = root});
+  REQUIRE_FALSE(first.has_value());
+  CHECK(nacar::is(first.error(), nacar::layout_errors::INVALID_MEASURE));
+  const auto callsAfterFirst = flaky.calls;
+
+  REQUIRE(tree.compute(ComputeOptions{.root = root}).has_value());
+  CHECK(flaky.calls > callsAfterFirst);
+  CHECK(layoutOf(tree, leaf).frame.width == 10.0F);
+  CHECK(layoutOf(tree, leaf).frame.height == 20.0F);
 }
 
 TEST_CASE("each measured leaf keeps its own context after the storage grows",
@@ -643,7 +712,7 @@ TEST_CASE(
   CHECK(tree.liveNodes() == LEAF_COUNT + 1);
 }
 
-TEST_CASE("percent margin and padding resolve against the parent width",
+TEST_CASE("percent inset and padding resolve against the parent width",
           "[layout][tree]")
 {
   LayoutTree tree;
@@ -658,7 +727,7 @@ TEST_CASE("percent margin and padding resolve against the parent width",
               .has_value());
   REQUIRE(
       tree.setStyle(child,
-                    Style{.margin =
+                    Style{.inset =
                               Edges<Length>{
                                   .left =
                                       Length{.unit = nacar::LengthUnit::percent,

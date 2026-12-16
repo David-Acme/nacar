@@ -65,4 +65,9 @@ inline constexpr ErrorDefinition RASTERIZE_FAILED{
     .code = "font.rasterize-failed",
     .message = "Rasterizing failed, expected the glyph outline to load and "
                "render"};
+
+inline constexpr ErrorDefinition INVALID_SUBPIXEL{
+    .code = "font.invalid-subpixel",
+    .message = "Invalid subpixel position, expected a quarter-pixel offset "
+               "from 0 to 3"};
 }

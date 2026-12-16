@@ -23,7 +23,7 @@ below, and committed.
 | `licenses/conan-graph.txt` | The Conan graph for every profile in `conan/profiles/` and the default profile, Debug and Release (format below). |
 | `licenses/<LicenseRef-...>.txt` | The verbatim text of a `LicenseRef-` term, when one is accepted (see the LicenseRef section). |
 | `docs/THIRD-PARTY-NOTICES.md` | The licence text of each component that ships: one `## <name>` entry per record with use `link` (see "Notices"). |
-| `tests/abi/rust/Cargo.lock` | The Rust crates of the ABI test. Each locked crate needs a record. |
+| `bindings/rust/Cargo.lock` | The Rust workspace. Each locked registry crate (a package with a `source`) needs a record. The workspace members are path packages and need none. |
 
 ## Direct requirements
 
@@ -177,6 +177,10 @@ may exist. Records with use `test` or `data` need no entry.
 
 The notices file must exist; a missing file is an unreadable file error.
 
+## System libraries
+
+A library that the program loads at run time from the operating system, and does not ship, has no record. Examples are ICU, which the locale module loads with `dlopen` on Linux and as `icu.dll` on Windows. The gate reads `conanfile.py` and the committed files only, and such a library is in neither. A change that ships, vendors or links one of them at build time needs a record with use `link` and an entry in `docs/THIRD-PARTY-NOTICES.md`.
+
 ## Allowlists
 
 The licenses accepted for every record are in `licenses/allowlist.txt`. A
@@ -260,10 +264,7 @@ allowlist. The record names that license; the source column leads to the text.
 | Component | Offered | Recorded as |
 |---|---|---|
 | fast_float 8.4.0 | Apache-2.0 OR MIT OR BSL-1.0 | `MIT` |
-| aho-corasick, memchr (Rust) | Unlicense OR MIT | `MIT` |
 | Rust crates with `MIT OR Apache-2.0` | either | `MIT` |
-| rustc-hash, cexpr (Rust) | Apache-2.0 OR MIT | `MIT` |
-| unicode-ident 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | `MIT AND Unicode-3.0` |
 
 ## Data licenses
 

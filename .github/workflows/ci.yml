@@ -32,7 +32,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc-${{ hashFiles('conanfile.py', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc-${{ hashFiles('conanfile.py', 'conan/profiles/*', 'conan/recipes/**') }}
       - name: Install ccache and Conan 2.30.0 in a venv
         run: |
           sudo apt-get update
@@ -52,6 +52,7 @@ jobs:
       - name: Conan install for the debug and clang-debug presets
         run: |
           conan profile detect --force
+          conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
           conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
       - name: Build nacar-gate (debug preset)
         run: |
@@ -89,39 +90,39 @@ jobs:
           - slug: ubuntu-24.04
             runner: ubuntu-24.04
             image: ubuntu:24.04
-            install: apt-get update && apt-get install -y --no-install-recommends build-essential ccache cmake ninja-build python3-venv curl ca-certificates libclang-dev libx11-dev libx11-xcb-dev libfontenc-dev libice-dev libsm-dev libxau-dev libxaw7-dev libxcomposite-dev libxcursor-dev libxdamage-dev libxdmcp-dev libxext-dev libxfixes-dev libxi-dev libxinerama-dev libxkbfile-dev libxmu-dev libxmuu-dev libxpm-dev libxrandr-dev libxrender-dev libxres-dev libxss-dev libxt-dev libxtst-dev libxv-dev libxxf86vm-dev libxcb-glx0-dev libxcb-render0-dev libxcb-render-util0-dev libxcb-xkb-dev libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-sync-dev libxcb-xfixes0-dev libxcb-xinerama0-dev libxcb-dri3-dev uuid-dev libxcb-cursor-dev libxcb-dri2-0-dev libxcb-present-dev libxcb-composite0-dev libxcb-ewmh-dev libxcb-res0-dev $(apt-cache show libxcb-util-dev >/dev/null 2>&1 && echo libxcb-util-dev || echo libxcb-util0-dev) && curl --fail --location --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 --output /tmp/rustup-init https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-unknown-linux-gnu/rustup-init && echo "b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55  /tmp/rustup-init" | sha256sum --check && chmod +x /tmp/rustup-init && /tmp/rustup-init -y --profile minimal --default-toolchain 1.100.1 && export PATH=/root/.cargo/bin:$PATH
+            install: apt-get update && apt-get install -y --no-install-recommends build-essential ccache cmake ninja-build python3-venv curl ca-certificates libclang-dev libicu74 libx11-dev libx11-xcb-dev libfontenc-dev libice-dev libsm-dev libxau-dev libxaw7-dev libxcomposite-dev libxcursor-dev libxdamage-dev libxdmcp-dev libxext-dev libxfixes-dev libxi-dev libxinerama-dev libxkbfile-dev libxmu-dev libxmuu-dev libxpm-dev libxrandr-dev libxrender-dev libxres-dev libxss-dev libxt-dev libxtst-dev libxv-dev libxxf86vm-dev libxcb-glx0-dev libxcb-render0-dev libxcb-render-util0-dev libxcb-xkb-dev libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-sync-dev libxcb-xfixes0-dev libxcb-xinerama0-dev libxcb-dri3-dev uuid-dev libxcb-cursor-dev libxcb-dri2-0-dev libxcb-present-dev libxcb-composite0-dev libxcb-ewmh-dev libxcb-res0-dev $(apt-cache show libxcb-util-dev >/dev/null 2>&1 && echo libxcb-util-dev || echo libxcb-util0-dev) && curl --fail --location --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 --output /tmp/rustup-init https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-unknown-linux-gnu/rustup-init && echo "b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55  /tmp/rustup-init" | sha256sum --check && chmod +x /tmp/rustup-init && /tmp/rustup-init -y --profile minimal --default-toolchain 1.100.1 && export PATH=/root/.cargo/bin:$PATH
           - slug: debian-13
             runner: ubuntu-24.04
             image: debian:13
-            install: apt-get update && apt-get install -y --no-install-recommends build-essential ccache cmake ninja-build python3-venv cargo libclang-dev libx11-dev libx11-xcb-dev libfontenc-dev libice-dev libsm-dev libxau-dev libxaw7-dev libxcomposite-dev libxcursor-dev libxdamage-dev libxdmcp-dev libxext-dev libxfixes-dev libxi-dev libxinerama-dev libxkbfile-dev libxmu-dev libxmuu-dev libxpm-dev libxrandr-dev libxrender-dev libxres-dev libxss-dev libxt-dev libxtst-dev libxv-dev libxxf86vm-dev libxcb-glx0-dev libxcb-render0-dev libxcb-render-util0-dev libxcb-xkb-dev libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-sync-dev libxcb-xfixes0-dev libxcb-xinerama0-dev libxcb-dri3-dev uuid-dev libxcb-cursor-dev libxcb-dri2-0-dev libxcb-present-dev libxcb-composite0-dev libxcb-ewmh-dev libxcb-res0-dev $(apt-cache show libxcb-util-dev >/dev/null 2>&1 && echo libxcb-util-dev || echo libxcb-util0-dev)
+            install: apt-get update && apt-get install -y --no-install-recommends build-essential ccache cmake ninja-build python3-venv cargo libclang-dev libicu76 libx11-dev libx11-xcb-dev libfontenc-dev libice-dev libsm-dev libxau-dev libxaw7-dev libxcomposite-dev libxcursor-dev libxdamage-dev libxdmcp-dev libxext-dev libxfixes-dev libxi-dev libxinerama-dev libxkbfile-dev libxmu-dev libxmuu-dev libxpm-dev libxrandr-dev libxrender-dev libxres-dev libxss-dev libxt-dev libxtst-dev libxv-dev libxxf86vm-dev libxcb-glx0-dev libxcb-render0-dev libxcb-render-util0-dev libxcb-xkb-dev libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-sync-dev libxcb-xfixes0-dev libxcb-xinerama0-dev libxcb-dri3-dev uuid-dev libxcb-cursor-dev libxcb-dri2-0-dev libxcb-present-dev libxcb-composite0-dev libxcb-ewmh-dev libxcb-res0-dev $(apt-cache show libxcb-util-dev >/dev/null 2>&1 && echo libxcb-util-dev || echo libxcb-util0-dev)
           - slug: fedora-43
             runner: ubuntu-24.04
             image: fedora:43
-            install: dnf install -y --setopt=install_weak_deps=False gcc gcc-c++ libstdc++-static make cmake ninja-build ccache python3 which cargo clang-devel libxcb-devel libfontenc-devel libXaw-devel libXcomposite-devel libXcursor-devel libXdmcp-devel libXtst-devel libXinerama-devel libxkbfile-devel libXrandr-devel libXres-devel libXScrnSaver-devel xcb-util-wm-devel xcb-util-image-devel xcb-util-keysyms-devel xcb-util-renderutil-devel libXdamage-devel libXxf86vm-devel libXv-devel xcb-util-devel libuuid-devel xcb-util-cursor-devel
+            install: dnf install -y --setopt=install_weak_deps=False gcc gcc-c++ libstdc++-static make cmake ninja-build ccache python3 which cargo clang-devel libicu libxcb-devel libfontenc-devel libXaw-devel libXcomposite-devel libXcursor-devel libXdmcp-devel libXtst-devel libXinerama-devel libxkbfile-devel libXrandr-devel libXres-devel libXScrnSaver-devel xcb-util-wm-devel xcb-util-image-devel xcb-util-keysyms-devel xcb-util-renderutil-devel libXdamage-devel libXxf86vm-devel libXv-devel xcb-util-devel libuuid-devel xcb-util-cursor-devel
           - slug: archlinux
             runner: ubuntu-24.04
             image: archlinux:latest
-            install: pacman -Syu --noconfirm --needed gcc make cmake ninja ccache python cargo clang libxcb libfontenc libice libsm libxaw libxcomposite libxcursor libxdamage libxdmcp libxtst libxinerama libxkbfile libxrandr libxres libxss xcb-util-wm xcb-util-image xcb-util-keysyms xcb-util-renderutil libxxf86vm libxv xcb-util util-linux-libs xcb-util-cursor
+            install: pacman -Syu --noconfirm --needed gcc make cmake ninja ccache python cargo clang icu libxcb libfontenc libice libsm libxaw libxcomposite libxcursor libxdamage libxdmcp libxtst libxinerama libxkbfile libxrandr libxres libxss xcb-util-wm xcb-util-image xcb-util-keysyms xcb-util-renderutil libxxf86vm libxv xcb-util util-linux-libs xcb-util-cursor
           - slug: opensuse-tumbleweed
             runner: ubuntu-24.04
             image: opensuse/tumbleweed
-            install: for attempt in 1 2 3; do zypper --non-interactive clean --all && zypper --non-interactive refresh && break; if test "$attempt" = 3; then echo 'zypper could not refresh the repositories after 3 attempts' >&2; exit 1; fi; sleep 60; done && zypper --non-interactive install --no-recommends gcc gcc-c++ cmake ninja ccache python3 cargo clang-devel libxcb-devel libfontenc-devel libXaw-devel libXcomposite-devel libXcursor-devel libXdmcp-devel libXtst-devel libXinerama-devel libxkbfile-devel libXrandr-devel libXres-devel libXss-devel xcb-util-wm-devel xcb-util-image-devel xcb-util-keysyms-devel xcb-util-renderutil-devel libXdamage-devel libXxf86vm-devel libXv-devel xcb-util-devel libuuid-devel xcb-util-cursor-devel
+            install: for attempt in 1 2 3; do zypper --non-interactive clean --all && zypper --non-interactive refresh && break; if test "$attempt" = 3; then echo 'zypper could not refresh the repositories after 3 attempts' >&2; exit 1; fi; sleep 60; done && zypper --non-interactive install --no-recommends gcc gcc-c++ cmake ninja ccache python3 cargo clang-devel libicu-devel libxcb-devel libfontenc-devel libXaw-devel libXcomposite-devel libXcursor-devel libXdmcp-devel libXtst-devel libXinerama-devel libxkbfile-devel libXrandr-devel libXres-devel libXss-devel xcb-util-wm-devel xcb-util-image-devel xcb-util-keysyms-devel xcb-util-renderutil-devel libXdamage-devel libXxf86vm-devel libXv-devel xcb-util-devel libuuid-devel xcb-util-cursor-devel
           - slug: ubuntu-24.04
             runner: ubuntu-24.04-arm
             image: ubuntu:24.04
-            install: apt-get update && apt-get install -y --no-install-recommends build-essential ccache cmake ninja-build python3-venv curl ca-certificates libclang-dev libx11-dev libx11-xcb-dev libfontenc-dev libice-dev libsm-dev libxau-dev libxaw7-dev libxcomposite-dev libxcursor-dev libxdamage-dev libxdmcp-dev libxext-dev libxfixes-dev libxi-dev libxinerama-dev libxkbfile-dev libxmu-dev libxmuu-dev libxpm-dev libxrandr-dev libxrender-dev libxres-dev libxss-dev libxt-dev libxtst-dev libxv-dev libxxf86vm-dev libxcb-glx0-dev libxcb-render0-dev libxcb-render-util0-dev libxcb-xkb-dev libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-sync-dev libxcb-xfixes0-dev libxcb-xinerama0-dev libxcb-dri3-dev uuid-dev libxcb-cursor-dev libxcb-dri2-0-dev libxcb-present-dev libxcb-composite0-dev libxcb-ewmh-dev libxcb-res0-dev $(apt-cache show libxcb-util-dev >/dev/null 2>&1 && echo libxcb-util-dev || echo libxcb-util0-dev) && curl --fail --location --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 --output /tmp/rustup-init https://static.rust-lang.org/rustup/archive/1.29.3/aarch64-unknown-linux-gnu/rustup-init && echo "9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282  /tmp/rustup-init" | sha256sum --check && chmod +x /tmp/rustup-init && /tmp/rustup-init -y --profile minimal --default-toolchain 1.100.1 && export PATH=/root/.cargo/bin:$PATH
+            install: apt-get update && apt-get install -y --no-install-recommends build-essential ccache cmake ninja-build python3-venv curl ca-certificates libclang-dev libicu74 libx11-dev libx11-xcb-dev libfontenc-dev libice-dev libsm-dev libxau-dev libxaw7-dev libxcomposite-dev libxcursor-dev libxdamage-dev libxdmcp-dev libxext-dev libxfixes-dev libxi-dev libxinerama-dev libxkbfile-dev libxmu-dev libxmuu-dev libxpm-dev libxrandr-dev libxrender-dev libxres-dev libxss-dev libxt-dev libxtst-dev libxv-dev libxxf86vm-dev libxcb-glx0-dev libxcb-render0-dev libxcb-render-util0-dev libxcb-xkb-dev libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-sync-dev libxcb-xfixes0-dev libxcb-xinerama0-dev libxcb-dri3-dev uuid-dev libxcb-cursor-dev libxcb-dri2-0-dev libxcb-present-dev libxcb-composite0-dev libxcb-ewmh-dev libxcb-res0-dev $(apt-cache show libxcb-util-dev >/dev/null 2>&1 && echo libxcb-util-dev || echo libxcb-util0-dev) && curl --fail --location --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 --output /tmp/rustup-init https://static.rust-lang.org/rustup/archive/1.29.3/aarch64-unknown-linux-gnu/rustup-init && echo "9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282  /tmp/rustup-init" | sha256sum --check && chmod +x /tmp/rustup-init && /tmp/rustup-init -y --profile minimal --default-toolchain 1.100.1 && export PATH=/root/.cargo/bin:$PATH
           - slug: debian-13
             runner: ubuntu-24.04-arm
             image: debian:13
-            install: apt-get update && apt-get install -y --no-install-recommends build-essential ccache cmake ninja-build python3-venv cargo libclang-dev libx11-dev libx11-xcb-dev libfontenc-dev libice-dev libsm-dev libxau-dev libxaw7-dev libxcomposite-dev libxcursor-dev libxdamage-dev libxdmcp-dev libxext-dev libxfixes-dev libxi-dev libxinerama-dev libxkbfile-dev libxmu-dev libxmuu-dev libxpm-dev libxrandr-dev libxrender-dev libxres-dev libxss-dev libxt-dev libxtst-dev libxv-dev libxxf86vm-dev libxcb-glx0-dev libxcb-render0-dev libxcb-render-util0-dev libxcb-xkb-dev libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-sync-dev libxcb-xfixes0-dev libxcb-xinerama0-dev libxcb-dri3-dev uuid-dev libxcb-cursor-dev libxcb-dri2-0-dev libxcb-present-dev libxcb-composite0-dev libxcb-ewmh-dev libxcb-res0-dev $(apt-cache show libxcb-util-dev >/dev/null 2>&1 && echo libxcb-util-dev || echo libxcb-util0-dev)
+            install: apt-get update && apt-get install -y --no-install-recommends build-essential ccache cmake ninja-build python3-venv cargo libclang-dev libicu76 libx11-dev libx11-xcb-dev libfontenc-dev libice-dev libsm-dev libxau-dev libxaw7-dev libxcomposite-dev libxcursor-dev libxdamage-dev libxdmcp-dev libxext-dev libxfixes-dev libxi-dev libxinerama-dev libxkbfile-dev libxmu-dev libxmuu-dev libxpm-dev libxrandr-dev libxrender-dev libxres-dev libxss-dev libxt-dev libxtst-dev libxv-dev libxxf86vm-dev libxcb-glx0-dev libxcb-render0-dev libxcb-render-util0-dev libxcb-xkb-dev libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-sync-dev libxcb-xfixes0-dev libxcb-xinerama0-dev libxcb-dri3-dev uuid-dev libxcb-cursor-dev libxcb-dri2-0-dev libxcb-present-dev libxcb-composite0-dev libxcb-ewmh-dev libxcb-res0-dev $(apt-cache show libxcb-util-dev >/dev/null 2>&1 && echo libxcb-util-dev || echo libxcb-util0-dev)
           - slug: fedora-43
             runner: ubuntu-24.04-arm
             image: fedora:43
-            install: dnf install -y --setopt=install_weak_deps=False gcc gcc-c++ libstdc++-static make cmake ninja-build ccache python3 which cargo clang-devel libxcb-devel libfontenc-devel libXaw-devel libXcomposite-devel libXcursor-devel libXdmcp-devel libXtst-devel libXinerama-devel libxkbfile-devel libXrandr-devel libXres-devel libXScrnSaver-devel xcb-util-wm-devel xcb-util-image-devel xcb-util-keysyms-devel xcb-util-renderutil-devel libXdamage-devel libXxf86vm-devel libXv-devel xcb-util-devel libuuid-devel xcb-util-cursor-devel
+            install: dnf install -y --setopt=install_weak_deps=False gcc gcc-c++ libstdc++-static make cmake ninja-build ccache python3 which cargo clang-devel libicu libxcb-devel libfontenc-devel libXaw-devel libXcomposite-devel libXcursor-devel libXdmcp-devel libXtst-devel libXinerama-devel libxkbfile-devel libXrandr-devel libXres-devel libXScrnSaver-devel xcb-util-wm-devel xcb-util-image-devel xcb-util-keysyms-devel xcb-util-renderutil-devel libXdamage-devel libXxf86vm-devel libXv-devel xcb-util-devel libuuid-devel xcb-util-cursor-devel
           - slug: opensuse-tumbleweed
             runner: ubuntu-24.04-arm
             image: opensuse/tumbleweed
-            install: for attempt in 1 2 3; do zypper --non-interactive clean --all && zypper --non-interactive refresh && break; if test "$attempt" = 3; then echo 'zypper could not refresh the repositories after 3 attempts' >&2; exit 1; fi; sleep 60; done && zypper --non-interactive install --no-recommends gcc gcc-c++ cmake ninja ccache python3 cargo clang-devel libxcb-devel libfontenc-devel libXaw-devel libXcomposite-devel libXcursor-devel libXdmcp-devel libXtst-devel libXinerama-devel libxkbfile-devel libXrandr-devel libXres-devel libXss-devel xcb-util-wm-devel xcb-util-image-devel xcb-util-keysyms-devel xcb-util-renderutil-devel libXdamage-devel libXxf86vm-devel libXv-devel xcb-util-devel libuuid-devel xcb-util-cursor-devel
+            install: for attempt in 1 2 3; do zypper --non-interactive clean --all && zypper --non-interactive refresh && break; if test "$attempt" = 3; then echo 'zypper could not refresh the repositories after 3 attempts' >&2; exit 1; fi; sleep 60; done && zypper --non-interactive install --no-recommends gcc gcc-c++ cmake ninja ccache python3 cargo clang-devel libicu-devel libxcb-devel libfontenc-devel libXaw-devel libXcomposite-devel libXcursor-devel libXdmcp-devel libXtst-devel libXinerama-devel libxkbfile-devel libXrandr-devel libXres-devel libXss-devel xcb-util-wm-devel xcb-util-image-devel xcb-util-keysyms-devel xcb-util-renderutil-devel libXdamage-devel libXxf86vm-devel libXv-devel xcb-util-devel libuuid-devel xcb-util-cursor-devel
     steps:
       - name: Check out the repository (actions/checkout v7.0.1)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -133,12 +134,13 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-${{ runner.arch }}-${{ matrix.slug }}-${{ hashFiles('conanfile.py', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-${{ matrix.slug }}-${{ hashFiles('conanfile.py', 'conan/profiles/*', 'conan/recipes/**') }}
       - name: Build and test the debug preset in ${{ matrix.image }}
         run: |
           docker run --rm --name "$CONTAINER_NAME" \
             -e CONAN_HOME=/conan-home \
             -e DISTRO_INSTALL \
+            -e NACAR_REQUIRE_SYSTEM_LOCALE=1 \
             -v "$GITHUB_WORKSPACE:/work" \
             -v "$RUNNER_TEMP/conan-home:/conan-home" \
             -w /work \
@@ -149,6 +151,7 @@ jobs:
               /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
+              conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
               conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
               cmake --preset debug -DNACAR_TEST_TZ=random
               cmake --build --preset debug --parallel 4
@@ -177,22 +180,24 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-${{ runner.arch }}-clang-${{ hashFiles('conanfile.py', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-clang-${{ hashFiles('conanfile.py', 'conan/profiles/*', 'conan/recipes/**') }}
       - name: Build and test the ${{ matrix.preset }} preset in archlinux:latest
         run: |
           docker run --rm --name "nacar-p8-arch-$PRESET" \
             -e CONAN_HOME=/conan-home \
             -e PRESET \
+            -e NACAR_REQUIRE_SYSTEM_LOCALE=1 \
             -v "$GITHUB_WORKSPACE:/work" \
             -v "$RUNNER_TEMP/conan-home:/conan-home" \
             -w /work \
             archlinux:latest \
             bash -euxo pipefail -c '
-              pacman -Syu --noconfirm --needed gcc make clang cmake ninja ccache python cargo libxcb libfontenc libice libsm libxaw libxcomposite libxcursor libxdamage libxdmcp libxtst libxinerama libxkbfile libxrandr libxres libxss xcb-util-wm xcb-util-image xcb-util-keysyms xcb-util-renderutil libxxf86vm libxv xcb-util util-linux-libs xcb-util-cursor
+              pacman -Syu --noconfirm --needed gcc make clang cmake ninja ccache python cargo icu libxcb libfontenc libice libsm libxaw libxcomposite libxcursor libxdamage libxdmcp libxtst libxinerama libxkbfile libxrandr libxres libxss xcb-util-wm xcb-util-image xcb-util-keysyms xcb-util-renderutil libxxf86vm libxv xcb-util util-linux-libs xcb-util-cursor
               python -m venv /opt/conan
               /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
+              conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
               conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
               cmake --preset "$PRESET" -DNACAR_TEST_TZ=random
               cmake --build --preset "$PRESET" --parallel 4
@@ -215,7 +220,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc-${{ hashFiles('conanfile.py', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc-${{ hashFiles('conanfile.py', 'conan/profiles/*', 'conan/recipes/**') }}
       - name: Install ccache and Conan 2.30.0 in a venv
         run: |
           sudo apt-get update
@@ -235,6 +240,7 @@ jobs:
       - name: Conan install for the coverage preset
         run: |
           conan profile detect --force
+          conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
           conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
       - name: Build the coverage preset
         run: |
@@ -243,6 +249,7 @@ jobs:
       - name: Run the suite and write one profile per process
         env:
           LLVM_PROFILE_FILE: ${{ github.workspace }}/build/coverage/profiles/%p-%m.profraw
+          NACAR_REQUIRE_SYSTEM_LOCALE: 1
         run: |
           mkdir -p build/coverage/profiles
           ctest --preset coverage --parallel 4
@@ -323,7 +330,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-${{ runner.arch }}-clang-${{ hashFiles('conanfile.py', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-clang-${{ hashFiles('conanfile.py', 'conan/profiles/*', 'conan/recipes/**') }}
       - name: Build the fuzz targets and run ctest -L fuzz in archlinux:latest
         run: |
           docker run --rm --name nacar-p8-arch-fuzz \
@@ -334,11 +341,12 @@ jobs:
             -w /work \
             archlinux:latest \
             bash -euxo pipefail -c '
-              pacman -Syu --noconfirm --needed gcc make clang cmake ninja ccache python cargo libxcb libfontenc libice libsm libxaw libxcomposite libxcursor libxdamage libxdmcp libxtst libxinerama libxkbfile libxrandr libxres libxss xcb-util-wm xcb-util-image xcb-util-keysyms xcb-util-renderutil libxxf86vm libxv xcb-util util-linux-libs xcb-util-cursor
+              pacman -Syu --noconfirm --needed gcc make clang cmake ninja ccache python cargo icu libxcb libfontenc libice libsm libxaw libxcomposite libxcursor libxdamage libxdmcp libxtst libxinerama libxkbfile libxrandr libxres libxss xcb-util-wm xcb-util-image xcb-util-keysyms xcb-util-renderutil libxxf86vm libxv xcb-util util-linux-libs xcb-util-cursor
               python -m venv /opt/conan
               /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
+              conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
               conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
               cmake --preset fuzz -DNACAR_FUZZ_SECONDS="$NACAR_FUZZ_SECONDS"
               cmake --build --preset fuzz --target nacar-fuzz --parallel 4
@@ -371,7 +379,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc14-manylinux-${{ hashFiles('conanfile.py', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc14-manylinux-${{ hashFiles('conanfile.py', 'conan/profiles/*', 'conan/recipes/**') }}
       - name: Download appimagetool 1.9.1 (sha256 checked)
         run: |
           dir="$RUNNER_TEMP/appimagetool"
@@ -397,6 +405,7 @@ jobs:
               /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0 cmake==3.31.6 ninja==1.13.2
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
+              conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
               conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20
               cmake --preset release -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DCMAKE_CXX_COMPILER_LAUNCHER= -DNACAR_BUILD_TESTS=OFF "-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc" "-DCMAKE_SHARED_LINKER_FLAGS=-static-libstdc++ -static-libgcc"
               cmake --build --preset release --target nacar-platform-check nacar_capi --parallel 4
@@ -456,7 +465,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc14-manylinux-${{ hashFiles('conanfile.py', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc14-manylinux-${{ hashFiles('conanfile.py', 'conan/profiles/*', 'conan/recipes/**') }}
       - name: Download appimagetool 1.9.1 aarch64 (sha256 checked)
         run: |
           dir="$RUNNER_TEMP/appimagetool"
@@ -482,6 +491,7 @@ jobs:
               /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0 cmake==3.31.6 ninja==1.13.2
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
+              conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
               conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20
               cmake --preset release -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DCMAKE_CXX_COMPILER_LAUNCHER= -DNACAR_BUILD_TESTS=OFF "-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc" "-DCMAKE_SHARED_LINKER_FLAGS=-static-libstdc++ -static-libgcc"
               cmake --build --preset release --target nacar-platform-check nacar_capi --parallel 4

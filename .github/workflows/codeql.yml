@@ -51,7 +51,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/conan-home/p
-          key: conan-${{ runner.os }}-gcc-${{ hashFiles('conanfile.py', 'conan/profiles/*') }}
+          key: conan-${{ runner.os }}-gcc-${{ hashFiles('conanfile.py', 'conan/profiles/*', 'conan/recipes/**') }}
       - name: Install ccache and Conan 2.30.0 in a venv
         if: matrix.build-mode == 'manual'
         run: |
@@ -65,6 +65,7 @@ jobs:
         if: matrix.build-mode == 'manual'
         run: |
           conan profile detect --force
+          conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
           conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
       - name: Build the debug preset for CodeQL (no tests)
         if: matrix.build-mode == 'manual'

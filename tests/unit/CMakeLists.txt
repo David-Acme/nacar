@@ -1,6 +1,16 @@
 nacar_unit_test(NAME base-time SOURCES base-civil-date-test.cc base-civil-time-test.cc base-fixed-zone-test.cc base-instant-test.cc base-manual-clock-test.cc base-system-clock-test.cc base-time-zone-test.cc base-time-tz-source-test.cc base-time-posix-tz-test.cc DEPENDS nacar::base-time nacar::base-time-tzdata)
 nacar_unit_test(NAME base-error SOURCES base-error-test.cc DEPENDS nacar::base-error)
-nacar_unit_test(NAME base-locale SOURCES base-locale-plural-operands-test.cc base-locale-plural-test.cc base-locale-plural-table-test.cc DEPENDS nacar::base-locale)
+nacar_unit_test(NAME base-locale SOURCES base-locale-plural-operands-test.cc base-locale-plural-test.cc base-locale-plural-table-test.cc base-locale-invariant-test.cc base-locale-request-test.cc base-locale-fake-icu-test.cc ../support/fake-icu.cc DEPENDS nacar::base-locale nacar::base-money nacar::base-time)
+target_include_directories(nacar-test-base-locale PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+if(NACAR_PLATFORM MATCHES "^(linux|windows)$")
+  nacar_unit_test(NAME base-locale-system SOURCES base-locale-system-test.cc DEPENDS nacar::base-locale nacar::base-money nacar::base-time TEST_PROPERTIES SKIP_RETURN_CODE 77)
+endif()
+if(NACAR_PLATFORM STREQUAL "linux")
+  nacar_unit_test(NAME base-locale-loader SOURCES base-locale-loader-test.cc DEPENDS nacar::base-locale)
+endif()
+if(NACAR_PLATFORM MATCHES "^(android|macos|ios)$")
+  nacar_unit_test(NAME base-locale-unavailable SOURCES base-locale-unavailable-test.cc DEPENDS nacar::base-locale)
+endif()
 nacar_unit_test(NAME base-locale-samples SOURCES base-locale-plural-samples-test.cc DEPENDS nacar::base-locale)
 nacar_embed_files(TARGET nacar-test-base-locale-samples NAME cldrPluralSampleFiles FILES ${NACAR_PLURALS_DIR}/plurals.xml ${NACAR_PLURALS_DIR}/ordinals.xml)
 nacar_unit_test(NAME tools-plurals SOURCES tools-plurals-test.cc DEPENDS nacar::tools-plurals nacar::base-locale)
@@ -56,6 +66,20 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NACAR_LIBSTDCXX AND NACAR_LIBSTDCXX16)
   target_include_directories(nacar-test-base-time-tzif-oracle PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 endif()
 nacar_unit_test(NAME layout SOURCES layout-yoga-fixtures-test.cc layout-measure-test.cc layout-style-test.cc layout-tree-test.cc DEPENDS nacar::layout)
+nacar_unit_test(NAME scene SOURCES scene-tree-test.cc scene-update-test.cc scene-query-test.cc scene-damage-test.cc DEPENDS nacar::scene)
+nacar_unit_test(NAME scene-property SOURCES scene-property-test.cc ../support/property.cc DEPENDS nacar::scene)
+target_include_directories(nacar-test-scene-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+nacar_unit_test(NAME frame SOURCES frame-display-list-test.cc frame-repaint-test.cc frame-paint-test.cc frame-golden-test.cc ../support/render-canvas.cc DEPENDS nacar::frame nacar::scene nacar::render)
+target_include_directories(nacar-test-frame PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+if(NOT MSVC)
+  target_compile_options(nacar-test-frame PRIVATE -ffp-contract=off)
+endif()
+nacar_embed_files(TARGET nacar-test-frame NAME frameGoldenFiles FILES ${PROJECT_SOURCE_DIR}/tests/data/frame/frame-colour.rgba ${PROJECT_SOURCE_DIR}/tests/data/frame/frame-move.rgba ${PROJECT_SOURCE_DIR}/tests/data/frame/frame-resize.rgba ${PROJECT_SOURCE_DIR}/tests/data/frame/frame-removal.rgba ${PROJECT_SOURCE_DIR}/tests/data/frame/frame-clip.rgba ${PROJECT_SOURCE_DIR}/tests/data/frame/frame-reorder.rgba)
+nacar_unit_test(NAME frame-property SOURCES frame-property-test.cc ../support/property.cc ../support/render-canvas.cc DEPENDS nacar::frame nacar::scene nacar::render)
+target_include_directories(nacar-test-frame-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+if(NOT MSVC)
+  target_compile_options(nacar-test-frame-property PRIVATE -ffp-contract=off)
+endif()
 nacar_unit_test(NAME layout-property SOURCES layout-style-property-test.cc ../support/property.cc DEPENDS nacar::layout)
 target_include_directories(nacar-test-layout-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 if(NACAR_PLATFORM STREQUAL "windows")
@@ -63,6 +87,15 @@ if(NACAR_PLATFORM STREQUAL "windows")
 endif()
 if(NACAR_PLATFORM STREQUAL "android")
   nacar_unit_test(NAME base-time-tz-android SOURCES base-time-tz-source-android-test.cc DEPENDS nacar::base-time)
+endif()
+nacar_unit_test(NAME tools-cli SOURCES tools-cli-manifest-test.cc tools-cli-manifest-shape-test.cc tools-cli-command-test.cc ../support/scratch-directory.cc DEPENDS nacar::tools-cli)
+target_include_directories(nacar-test-tools-cli PRIVATE ${PROJECT_SOURCE_DIR}/tools ${PROJECT_SOURCE_DIR}/tests/support)
+target_compile_definitions(nacar-test-tools-cli PRIVATE
+  NACAR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
+  NACAR_VERSION_MINOR=${PROJECT_VERSION_MINOR}
+  NACAR_VERSION_PATCH=${PROJECT_VERSION_PATCH})
+if(NOT WIN32)
+  target_compile_definitions(nacar-test-tools-cli PRIVATE NACAR_HAS_MKFIFO=1)
 endif()
 nacar_unit_test(NAME base-money-property SOURCES base-money-property-test.cc ../support/property.cc DEPENDS nacar::base-money)
 target_include_directories(nacar-test-base-money-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
@@ -74,12 +107,157 @@ nacar_unit_test(NAME base-id-property SOURCES base-id-property-test.cc ../suppor
 target_include_directories(nacar-test-base-id-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_unit_test(NAME embed-files SOURCES embed-files-test.cc)
 nacar_embed_files(TARGET nacar-test-embed-files NAME embedFixtureFiles FILES ${PROJECT_SOURCE_DIR}/tests/data/embed-fixture/zero-byte.bin ${PROJECT_SOURCE_DIR}/tests/data/embed-fixture/nul-byte.bin)
+nacar_unit_test(NAME render SOURCES render-validate-test.cc render-blend-test.cc render-paint-test.cc render-shadow-test.cc render-damage-test.cc render-math-test.cc render-golden-test.cc render-property-test.cc ../support/render-canvas.cc ../support/property.cc DEPENDS nacar::render)
+target_include_directories(nacar-test-render PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+if(NOT MSVC)
+  target_compile_options(nacar-test-render PRIVATE -ffp-contract=off)
+endif()
+nacar_embed_files(TARGET nacar-test-render NAME renderGoldenFiles FILES ${PROJECT_SOURCE_DIR}/tests/data/render/rect-border.rgba ${PROJECT_SOURCE_DIR}/tests/data/render/rect-linear.rgba ${PROJECT_SOURCE_DIR}/tests/data/render/rect-radial.rgba ${PROJECT_SOURCE_DIR}/tests/data/render/rect-conic.rgba ${PROJECT_SOURCE_DIR}/tests/data/render/shadow.rgba ${PROJECT_SOURCE_DIR}/tests/data/render/mask.rgba ${PROJECT_SOURCE_DIR}/tests/data/render/mixed.rgba)
 nacar_unit_test(NAME compiler-syntax SOURCES compiler-syntax-lexer-test.cc compiler-syntax-line-index-test.cc compiler-syntax-tree-test.cc compiler-syntax-property-test.cc compiler-syntax-switch-test.cc compiler-syntax-parser-test.cc compiler-syntax-parser-recovery-test.cc compiler-syntax-parser-property-test.cc ../support/property.cc DEPENDS nacar::compiler-syntax)
 target_include_directories(nacar-test-compiler-syntax PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_embed_files(TARGET nacar-test-compiler-syntax NAME compilerSyntaxSwitchFiles FILES ${PROJECT_SOURCE_DIR}/tests/data/nac/switch.nac)
-nacar_unit_test(NAME text SOURCES text-font-face-test.cc text-shape-run-test.cc text-shape-golden-test.cc text-rasterize-glyph-test.cc DEPENDS nacar::text nacar::base-text Freetype::Freetype)
+nacar_unit_test(NAME compiler-check SOURCES compiler-check-golden-test.cc compiler-check-literal-test.cc compiler-check-limits-test.cc compiler-check-property-test.cc compiler-check-model-test.cc compiler-check-scope-test.cc compiler-check-access-test.cc compiler-check-duplicate-id-test.cc compiler-check-recovery-test.cc compiler-check-cycle-test.cc ../support/property.cc DEPENDS nacar::compiler-check nacar::compiler-syntax)
+target_include_directories(nacar-test-compiler-check PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+nacar_embed_files(TARGET nacar-test-compiler-check NAME compilerCheckGoldenFiles FILES
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-argument-count.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-argument-count.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-argument-type.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-argument-type.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-binding-cycle.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-binding-cycle.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-component-handler.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-component-handler.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-condition-type.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-condition-type.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-duplicate-binding.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-duplicate-binding.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-duplicate-declaration.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-duplicate-declaration.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-duplicate-id.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-duplicate-id.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-duplicate-names.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-duplicate-names.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-handler-forms.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-handler-forms.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-initializer-and-animate.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-initializer-and-animate.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-malformed-call.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-malformed-call.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-malformed-members.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-malformed-members.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-malformed-top.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-malformed-top.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-member-and-callee.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-member-and-callee.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-misplaced-member.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-misplaced-member.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-missing-unit.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-missing-unit.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-mixed-units.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-mixed-units.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-not-a-value.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-not-a-value.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-not-accessible.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-not-accessible.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-not-callable.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-not-callable.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-number-not-representable.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-number-not-representable.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-operator-types.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-operator-types.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-parse-error-recovery.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-parse-error-recovery.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-scope-component-value.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-scope-component-value.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-scope-id-shadows-property.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-scope-id-shadows-property.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-scope-self-cycle.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-scope-self-cycle.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-state-members.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-state-members.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-state-root-name.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-state-root-name.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-two-way-cycle.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-two-way-cycle.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-two-way-forms.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-two-way-forms.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-two-way-type.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-two-way-type.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-type-mismatch.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-type-mismatch.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-unary-and-conditional.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-unary-and-conditional.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-unknown-element.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-unknown-element.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-unknown-name.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-unknown-name.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-unknown-property.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-unknown-property.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-unknown-signal.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-unknown-signal.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-unknown-type.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-unknown-type.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-unknown-unit.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-unknown-unit.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-unsupported-for.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-unsupported-for.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-write-in.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-write-in.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-write-out.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-write-out.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-write-private.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-write-private.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/proposal-switch.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/proposal-switch.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-comparisons.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-comparisons.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-component-handler.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-component-handler.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-conditional.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-conditional.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-declared.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-declared.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-dependency-sets.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-dependency-sets.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-handler.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-handler.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-import-opaque.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-import-opaque.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-instance-props.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-instance-props.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-minimal.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-minimal.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-models.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-models.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-nested-when.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-nested-when.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-opaque-reads.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-opaque-reads.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-operators.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-operators.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-scope-property-over-import.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-scope-property-over-import.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-scope-root-property.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-scope-root-property.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-state-fields.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-state-fields.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-state.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-state.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-two-way.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-two-way.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-units.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-units.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-when.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-when.nac)
+nacar_unit_test(NAME render-atlas SOURCES render-atlas-shelf-packer-test.cc render-atlas-test.cc DEPENDS nacar::render-atlas)
+nacar_unit_test(NAME render-atlas-property SOURCES render-atlas-property-test.cc ../support/property.cc DEPENDS nacar::render-atlas)
+target_include_directories(nacar-test-render-atlas-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+nacar_unit_test(NAME text SOURCES text-font-face-test.cc text-shape-run-test.cc text-shape-golden-test.cc text-rasterize-glyph-test.cc text-glyph-cache-test.cc DEPENDS nacar::text nacar::base-text nacar::render-atlas Freetype::Freetype)
 target_include_directories(nacar-test-text PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_embed_files(TARGET nacar-test-text NAME textTestFonts FILES ${PROJECT_SOURCE_DIR}/tests/data/fonts/nacar-test-sans.ttf)
+nacar_unit_test(NAME runtime-reactive SOURCES runtime-reactive-builder-test.cc runtime-reactive-graph-test.cc runtime-reactive-bench-test.cc DEPENDS nacar::runtime-reactive)
+nacar_unit_test(NAME runtime-reactive-property SOURCES runtime-reactive-property-test.cc ../support/property.cc DEPENDS nacar::runtime-reactive)
+target_include_directories(nacar-test-runtime-reactive-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 if(NACAR_PLATFORM MATCHES "^(linux|windows|macos)$")
   nacar_unit_test(NAME platform SOURCES platform-start-test.cc platform-window-test.cc platform-events-test.cc platform-wait-test.cc platform-clipboard-test.cc ../support/platform-move.cc DEPENDS nacar::platform)
   target_include_directories(nacar-test-platform PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)

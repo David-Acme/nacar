@@ -1,0 +1,14 @@
+diagnostics 0
+components 1
+c0 Counter private state root=e0 properties=0+2 callables=0+1
+imports 0
+p0 c0 total none length
+p1 c0 doubled none length
+f0 c0 bump action ()
+elements 1
+e0 Counter component c0 c0 root slots=0+2
+bindings 2
+b0 init e0.total [45,46) deps=
+b1 init e0.doubled [78,91) deps=e0.total
+aliases 0
+storage

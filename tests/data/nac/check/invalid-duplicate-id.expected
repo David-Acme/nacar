@@ -1,0 +1,12 @@
+diagnostics 1
+check.duplicate-id 6:13 [80,83)
+components 1
+c0 Card exported root=e0 properties=0+0 callables=0+0
+imports 0
+elements 3
+e0 Card component c0 c0 root slots=0+5
+e1 Rect catalog c0 id=box parent=e0 slots=5+6
+e2 Rect catalog c0 parent=e0 slots=11+6
+bindings 0
+aliases 0
+storage

@@ -13,6 +13,7 @@ class NacarConan(ConanFile):
         self.requires("fast_float/8.4.0")
         self.requires("yoga/3.2.0")
         self.requires("yyjson/0.12.0")
+        self.requires("tomlplusplus/3.5.1")
         self.requires("harfbuzz/15.0.0")
         self.requires("freetype/2.15.0")
         self.test_requires("catch2/3.16.1")

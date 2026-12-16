@@ -1,0 +1,26 @@
+diagnostics 7
+check.misplaced-member 3:5 [61,75)
+check.not-callable 5:20 [108,114)
+check.unknown-signal 8:9 [142,148)
+check.unknown-signal 11:9 [188,195)
+check.not-callable 14:20 [248,253)
+check.not-callable 17:20 [294,301)
+check.not-callable 20:20 [346,358)
+components 1
+c0 Gate exported root=e0 properties=0+0 callables=0+1
+imports 0
+f0 c0 notify callback (value:bool)
+elements 7
+e0 Gate component c0 c0 root slots=0+5
+e1 Toggle catalog c0 parent=e0 slots=5+7
+e2 Toggle catalog c0 parent=e0 slots=12+7
+e3 Rect catalog c0 parent=e0 slots=19+6
+e4 Toggle catalog c0 parent=e0 slots=25+7
+e5 Toggle catalog c0 parent=e0 slots=32+7
+e6 Toggle catalog c0 parent=e0 slots=39+7
+bindings 3
+b0 handler e4.signal0 [248,255) deps=
+b1 handler e5.signal0 [294,307) deps=
+b2 handler e6.signal0 [346,364) deps=
+aliases 0
+storage
