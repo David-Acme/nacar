@@ -270,3 +270,18 @@ TEST_CASE("a paragraph too tall for 32-bit positions is rejected")
   REQUIRE_FALSE(result.has_value());
   CHECK(nacar::is(result.error(), nacar::paragraph_errors::TOO_WIDE));
 }
+
+TEST_CASE("an emergency line takes as many graphemes as fit")
+{
+  auto face = loadFace();
+  const auto text = std::string_view{"supercalifragilistic"};
+  constexpr double WIDTH_PX = 40.0;
+  const auto layout = layoutOf(face, text, WIDTH_PX);
+  const auto lines = layout.lines();
+  REQUIRE(lines.size() >= 2);
+  for (auto index = std::size_t{0}; index + 1 < lines.size(); ++index) {
+    const auto line = lines[index];
+    const auto withNext = text.substr(line.textBegin, lines[index + 1].textBegin + 1 - line.textBegin);
+    CHECK(widthOf(face, withNext) > static_cast<std::int32_t>(WIDTH_PX * 64));
+  }
+}
