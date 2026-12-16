@@ -257,9 +257,9 @@ int main()
   auto deepHits = std::size_t{0};
   auto overlapHits = std::size_t{0};
   auto skippedHits = std::size_t{0};
-  auto deep = buildDeep();
-  auto overlap = buildOverlap(true);
-  auto skipped = buildOverlap(false);
+  const auto deep = buildDeep();
+  const auto overlap = buildOverlap(true);
+  const auto skipped = buildOverlap(false);
 
   const auto footprint = Scene::footprint();
   auto metrics = std::vector<BenchMetric>{

@@ -3,17 +3,17 @@
 #include "scene/geometry.hxx"
 #include "scene/scene.hxx"
 
-#include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
+#include <map>
 #include <nacar/layout/style.hxx>
 #include <nacar/test/seeded-random.hxx>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -51,29 +51,36 @@ struct SceneTestAccess
 
   static bool subtreeEdgesExact(const Scene& scene)
   {
-    auto expected = EMPTY_EDGES;
-    return storedEdgesExact(scene, scene.rootIndex(), expected);
-  }
-
-  static bool storedEdgesExact(const Scene& scene, std::uint32_t index,
-                               Edges& expected)
-  {
-    const auto* node = scene.nodeAt(index);
-    auto below = EMPTY_EDGES;
-    for (auto child = node->firstChild; child != memory::NULL_INDEX;
-         child = scene.nodeAt(child)->next) {
-      auto childEdges = EMPTY_EDGES;
-      if (!storedEdgesExact(scene, child, childEdges)) {
+    auto order = std::vector<std::uint32_t>{};
+    auto pending = std::vector<std::uint32_t>{scene.rootIndex()};
+    while (!pending.empty()) {
+      const auto index = pending.back();
+      pending.pop_back();
+      order.push_back(index);
+      for (auto child = scene.nodeAt(index)->firstChild;
+           child != memory::NULL_INDEX; child = scene.nodeAt(child)->next) {
+        pending.push_back(child);
+      }
+    }
+    auto expected = std::map<std::uint32_t, Edges>{};
+    for (auto position = order.size(); position > 0; --position) {
+      const auto index = order[position - 1];
+      const auto* node = scene.nodeAt(index);
+      auto below = EMPTY_EDGES;
+      for (auto child = node->firstChild; child != memory::NULL_INDEX;
+           child = scene.nodeAt(child)->next) {
+        below = unite(below, expected[child]);
+      }
+      const auto childClip = Scene::childClipOf(*node);
+      const auto reachable =
+          childClip.has_value() ? edgesOf(*childClip) : UNBOUNDED_EDGES;
+      expected[index] = unite(edgesOf(clipped(node->bounds, node->clipFrame())),
+                              intersect(below, reachable));
+      if (node->subtree != expected[index]) {
         return false;
       }
-      below = unite(below, childEdges);
     }
-    const auto childClip = Scene::childClipOf(*node);
-    const auto reachable =
-        childClip.has_value() ? edgesOf(*childClip) : UNBOUNDED_EDGES;
-    expected = unite(edgesOf(clipped(node->bounds, node->clipFrame())),
-                     intersect(below, reachable));
-    return node->subtree == expected;
+    return true;
   }
 };
 }
@@ -189,7 +196,7 @@ std::optional<std::string> createOp(World& world)
     return std::nullopt;
   }
   const auto created =
-      world.scene.createNode(KINDS[world.random.below(KINDS.size())]);
+      world.scene.createNode(KINDS.at(world.random.below(KINDS.size())));
   if (!created.has_value()) {
     return std::string{"createNode failed"};
   }
@@ -316,7 +323,7 @@ std::optional<std::string> mutate(World& world)
                         .has_value(),
                     "setFill");
   }
-  const auto viewport = VIEWPORTS[world.random.below(VIEWPORTS.size())];
+  const auto viewport = VIEWPORTS.at(world.random.below(VIEWPORTS.size()));
   return expectOk(world.scene.update(viewport).has_value(), "update");
 }
 
@@ -346,8 +353,8 @@ Point edgePoint(World& world)
                                        bottom,
                                        stepped(bottom, -1),
                                        stepped(bottom, 1)};
-  return Point{.x = xs[world.random.below(xs.size())],
-               .y = ys[world.random.below(ys.size())]};
+  return Point{.x = xs.at(world.random.below(xs.size())),
+               .y = ys.at(world.random.below(ys.size()))};
 }
 
 std::optional<std::string> sameAnswer(const World& world, Point point)

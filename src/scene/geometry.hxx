@@ -113,7 +113,7 @@ inline Edges edgesOf(const Frame& frame)
                            .top = frame.y,
                            .right = frame.x + frame.width,
                            .bottom = frame.y + frame.height};
-  if (!(edges.left < edges.right && edges.top < edges.bottom)) {
+  if (!(edges.left < edges.right) || !(edges.top < edges.bottom)) {
     return EMPTY_EDGES;
   }
   return edges;
@@ -133,7 +133,7 @@ inline Edges intersect(const Edges& first, const Edges& second)
                             .top = std::max(first.top, second.top),
                             .right = std::min(first.right, second.right),
                             .bottom = std::min(first.bottom, second.bottom)};
-  if (!(common.left < common.right && common.top < common.bottom)) {
+  if (!(common.left < common.right) || !(common.top < common.bottom)) {
     return EMPTY_EDGES;
   }
   return common;

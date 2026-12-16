@@ -2,6 +2,7 @@
 #include "scene/geometry.hxx"
 #include "scene/scene.hxx"
 
+#include <cstdint>
 #include <optional>
 
 namespace nacar::scene
