@@ -17,7 +17,7 @@ p0 c0 count in ?
 f0 c0 pick callback (value:length, value:length)
 elements 2
 e0 Lists component c0 c0 root slots=0+6
-e1 Rect catalog c0 id=first parent=e0 slots=6+6
+e1 Rect catalog c0 id=first parent=e0 slots=6+7
 bindings 0
 aliases 0
 storage

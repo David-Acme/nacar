@@ -14,6 +14,8 @@ inline TypeKind typeKindOf(catalog::PropertyType type)
       return TypeKind::string;
     case catalog::PropertyType::length:
       return TypeKind::length;
+    case catalog::PropertyType::color:
+      return TypeKind::color;
   }
   return TypeKind::unknown;
 }

@@ -16,13 +16,16 @@ enum class PropertyType : std::uint8_t
 {
   boolean,
   string,
-  length
+  length,
+  color
 };
 
 struct CatalogProperty
 {
   std::string_view name;
   PropertyType type = PropertyType::length;
+  std::int64_t defaultNumber = 0;
+  std::string_view defaultText = {};
 };
 
 struct CatalogElement

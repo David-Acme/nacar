@@ -1,5 +1,5 @@
 outcome program
-slots 25
+slots 26
 bindings 4
 before
 s0 length 0
@@ -15,7 +15,7 @@ s9 length 4000000
 s10 length 0
 s11 length 0
 s12 length 0
-s13 length 0
+s13 color #00000000
 s14 length 0
 s15 length 0
 s16 length 0
@@ -25,8 +25,9 @@ s19 length 0
 s20 length 0
 s21 length 0
 s22 length 0
-s23 string "new"
-s24 length 0
+s23 length 0
+s24 string "new"
+s25 length 0
 after
 write s0 length 2000000
 write s1 length 4000000
@@ -39,17 +40,18 @@ write s8 length 18000000
 write s10 length 22000000
 write s11 length 24000000
 write s12 length 26000000
-write s13 length 28000000
+write s13 color #1020304D
 write s14 length 30000000
-write s16 length 34000000
+write s15 length 32000000
 write s17 length 36000000
 write s18 length 38000000
 write s19 length 40000000
 write s20 length 42000000
 write s21 length 44000000
 write s22 length 46000000
-write s24 length 50000000
-changed 0 1 2 3 4 5 7 8 10 11 12 13 14 16 17 18 19 20 21 22 24 15
+write s23 length 48000000
+write s25 length 52000000
+changed 0 1 2 3 4 5 7 8 10 11 12 13 14 15 17 18 19 20 21 22 23 25 16
 s0 length 2000000
 s1 length 4000000
 s2 length 6000000
@@ -63,15 +65,16 @@ s9 length 4000000
 s10 length 22000000
 s11 length 24000000
 s12 length 26000000
-s13 length 28000000
+s13 color #1020304D
 s14 length 30000000
-s15 length 50000000
-s16 length 34000000
+s15 length 32000000
+s16 length 52000000
 s17 length 36000000
 s18 length 38000000
 s19 length 40000000
 s20 length 42000000
 s21 length 44000000
 s22 length 46000000
-s23 string "new"
-s24 length 50000000
+s23 length 48000000
+s24 string "new"
+s25 length 52000000
