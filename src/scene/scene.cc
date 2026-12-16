@@ -231,6 +231,7 @@ Result<void> Scene::setMeasure(NodeHandle node, MeasureFunction measure)
   if (!measuring) {
     return tl::unexpected(measuring.error());
   }
+  measures_.assign(*index, measure);
   nodeAt(*index)->measured = true;
   markLayout(*index);
   return {};

@@ -225,3 +225,27 @@ TEST_CASE("a measure that reports a negative size fails the update",
   REQUIRE_FALSE(updated.has_value());
   CHECK(nacar::is(updated.error(), nacar::layout_errors::INVALID_MEASURE));
 }
+
+TEST_CASE("a reparented measured text node keeps its measure",
+          "[scene][measure]")
+{
+  auto scene = makeScene();
+  auto box = Style{};
+  box.width = points(100.0F);
+  box.height = points(40.0F);
+  box.alignItems = nacar::Align::flexStart;
+  const auto container = addChild(scene, scene.root(), NodeKind::group);
+  REQUIRE(scene.setStyle(container, box).has_value());
+
+  auto sized = Sized{.width = 30.0F, .height = 12.0F};
+  const auto text = addChild(scene, scene.root(), NodeKind::text);
+  REQUIRE(scene.setMeasure(text, measureWith(sized)).has_value());
+  REQUIRE(scene.update(VIEWPORT).has_value());
+  REQUIRE(scene.reparent(text, container).has_value());
+  REQUIRE(scene.update(VIEWPORT).has_value());
+
+  const auto info = scene.info(text);
+  REQUIRE(info.has_value());
+  CHECK(info->frame.width == 30.0F);
+  CHECK(info->frame.height == 12.0F);
+}

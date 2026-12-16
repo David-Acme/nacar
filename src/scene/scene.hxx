@@ -278,6 +278,7 @@ private:
   ComponentTable<Border> borders_;
   ComponentTable<Corners> corners_;
   ComponentTable<std::uint32_t> resources_;
+  ComponentTable<MeasureFunction> measures_;
   std::vector<std::uint32_t> layoutDirty_;
   std::vector<std::uint32_t> paintDirty_;
   std::vector<Frame> pending_;

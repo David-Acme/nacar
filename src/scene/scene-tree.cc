@@ -141,6 +141,7 @@ Result<void> Scene::removeSubtree(NodeHandle handle)
     borders_.erase(node);
     corners_.erase(node);
     resources_.erase(node);
+    measures_.erase(node);
     nodes_.erase(handleOf(node).slot);
   }
   return {};
@@ -213,6 +214,13 @@ Result<void> Scene::moveSubtree(std::uint32_t child, std::uint32_t parent)
     const auto styled = layout_->setStyle(layout, styles[cursor]);
     if (!styled) {
       return tl::unexpected(styled.error());
+    }
+    if (const auto* measure = measures_.find(order[cursor]);
+        measure != nullptr) {
+      const auto measuring = layout_->setMeasure(layout, *measure);
+      if (!measuring) {
+        return tl::unexpected(measuring.error());
+      }
     }
   }
 
