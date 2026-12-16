@@ -2,6 +2,8 @@
 #include "base/locale/locale-icu.hxx"
 #include "base/locale/locale-platform.hxx"
 
+#include <windows.h>
+
 #include <bit>
 #include <cstdint>
 #include <errhandlingapi.h>
