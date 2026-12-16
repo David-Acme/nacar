@@ -5,9 +5,10 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <iostream>
+#include <cstdio>
 #include <nacar/layout/style.hxx>
 #include <ratio>
+#include <sstream>
 #include <utility>
 #include <vector>
 #include <yoga/node/Node.h>
@@ -51,17 +52,17 @@ Built build()
   built.handles.reserve(NODE_COUNT);
   for (auto index = std::size_t{0}; index < NODE_COUNT; ++index) {
     auto node = built.scene.createNode(NodeKind::rect);
-    (void)built.scene.setStyle(*node, sizedStyle(12.0F, 6.0F));
+    static_cast<void>(built.scene.setStyle(*node, sizedStyle(12.0F, 6.0F)));
     const auto parent = built.handles.empty() || index % FAN_OUT == 0
                             ? built.scene.root()
                             : built.handles[(index * 7) % built.handles.size()];
-    (void)built.scene.appendChild(parent, *node);
+    static_cast<void>(built.scene.appendChild(parent, *node));
     built.handles.push_back(*node);
   }
   for (const auto node : built.handles) {
-    (void)built.scene.setFill(node, Color{.red = 1});
+    static_cast<void>(built.scene.setFill(node, Color{.red = 1}));
   }
-  (void)built.scene.update(VIEWPORT);
+  static_cast<void>(built.scene.update(VIEWPORT));
   return built;
 }
 
@@ -92,14 +93,15 @@ int main()
   auto hits = std::vector<double>{};
   for (auto repeat = std::size_t{0}; repeat < REPEATS; ++repeat) {
     colour.push_back(elapsedNanoseconds([&] {
-      (void)scene.setFill(handles[(repeat * 97) % handles.size()],
-                          Color{.red = static_cast<std::uint8_t>(repeat + 2)});
-      (void)scene.update(VIEWPORT);
+      static_cast<void>(
+          scene.setFill(handles[(repeat * 97) % handles.size()],
+                        Color{.red = static_cast<std::uint8_t>(repeat + 2)}));
+      static_cast<void>(scene.update(VIEWPORT));
     }));
     const auto target = repeat % 2U == 0U ? scene.root() : handles[5];
     move.push_back(elapsedNanoseconds([&] {
-      (void)scene.reparent(handles[0], target);
-      (void)scene.update(VIEWPORT);
+      static_cast<void>(scene.reparent(handles[0], target));
+      static_cast<void>(scene.update(VIEWPORT));
     }));
     hits.push_back(elapsedNanoseconds([&] {
       auto hit = std::size_t{0};
@@ -109,18 +111,20 @@ int main()
         hit += scene.hitTest(Point{.x = x, .y = y}).has_value() ? 1U : 0U;
       }
       if (hit == 0U) {
-        std::cout << "no hits\n";
+        std::fputs("no hits\n", stdout);
       }
     }));
   }
   const auto footprint = Scene::footprint();
-  std::cout << "colour-update-ns " << median(colour) << "\n";
-  std::cout << "move-subtree-update-ns " << median(move) << "\n";
-  std::cout << "hit-tests-10k-ns " << median(hits) << "\n";
-  std::cout << "hot-bytes-per-node " << footprint.hotBytesPerNode << "\n";
-  std::cout << "cold-fill-row-bytes " << footprint.fillRowBytes << "\n";
-  std::cout << "cold-sparse-index-bytes-per-slot "
-            << footprint.sparseIndexBytesPerSlot << "\n";
-  std::cout << "yoga-node-bytes " << sizeof(facebook::yoga::Node) << "\n";
+  auto out = std::ostringstream{};
+  out << "colour-update-ns " << median(colour) << "\n";
+  out << "move-subtree-update-ns " << median(move) << "\n";
+  out << "hit-tests-10k-ns " << median(hits) << "\n";
+  out << "hot-bytes-per-node " << footprint.hotBytesPerNode << "\n";
+  out << "cold-fill-row-bytes " << footprint.fillRowBytes << "\n";
+  out << "cold-sparse-index-bytes-per-slot "
+      << footprint.sparseIndexBytesPerSlot << "\n";
+  out << "yoga-node-bytes " << sizeof(facebook::yoga::Node) << "\n";
+  std::fputs(out.str().c_str(), stdout);
   return 0;
 }
