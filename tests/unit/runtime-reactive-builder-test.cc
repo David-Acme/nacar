@@ -57,8 +57,9 @@ TEST_CASE("Sources come first in the order, and a derived cell comes after its "
   CHECK(frozen->binding(top) == 8);
 }
 
-TEST_CASE("A derived cell comes after its deepest input, not after the first one "
-          "it reads")
+TEST_CASE(
+    "A derived cell comes after its deepest input, not after the first one "
+    "it reads")
 {
   auto builder = GraphBuilder{};
   const auto source = builder.addSource();
@@ -107,7 +108,8 @@ TEST_CASE("Inputs and dependents are listed as compressed adjacency in edge "
   const auto at = [&frozen](CellId cell) { return frozen->position(cell); };
   CHECK(listOf(frozen->inputs(at(sum))) ==
         std::vector<std::uint32_t>{at(first), at(second)});
-  CHECK(listOf(frozen->inputs(at(copy))) == std::vector<std::uint32_t>{at(first)});
+  CHECK(listOf(frozen->inputs(at(copy))) ==
+        std::vector<std::uint32_t>{at(first)});
   CHECK(listOf(frozen->inputs(at(first))).empty());
   CHECK(listOf(frozen->dependents(at(first))) ==
         std::vector<std::uint32_t>{at(sum), at(copy)});

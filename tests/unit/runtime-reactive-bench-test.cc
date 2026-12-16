@@ -187,8 +187,7 @@ double medianWriteAndCommitNs(WriteCommitPlan plan)
       const auto source =
           static_cast<CellId>(plan.random.below(plan.sourceCount));
       storage[source] =
-          (storage[source] + 1 + plan.random.between(0, MODULUS - 2)) %
-          MODULUS;
+          (storage[source] + 1 + plan.random.between(0, MODULUS - 2)) % MODULUS;
       if (!plan.graph.begin().has_value()) {
         ++failures;
       }
@@ -229,17 +228,19 @@ double medianEmptyCommitNs(Graph& graph)
 }
 }
 
-TEST_CASE("Benchmark: ten thousand random derived cells, three inputs each, one "
-          "source write per commit",
-          "[.bench]")
+TEST_CASE(
+    "Benchmark: ten thousand random derived cells, three inputs each, one "
+    "source write per commit",
+    "[.bench]")
 {
   auto fixture = randomDag();
   auto evaluator = BenchEvaluator{fixture.inputs, fixture.salts, fixture.cells,
                                   fixture.values};
   auto graph = observedGraph(fixture, evaluator);
   auto random = SeededRandom{BENCH_SEED + 1};
-  const auto median = medianWriteAndCommitNs(
-      WriteCommitPlan{graph, evaluator, random, RANDOM_SOURCES, RANDOM_COMMITS});
+  const auto median =
+      medianWriteAndCommitNs(WriteCommitPlan{graph, evaluator, random,
+                                             RANDOM_SOURCES, RANDOM_COMMITS});
   WARN("random: evaluations per commit: " +
        std::to_string(static_cast<double>(evaluator.evaluations()) /
                       static_cast<double>(RUNS * RANDOM_COMMITS)));
@@ -249,9 +250,10 @@ TEST_CASE("Benchmark: ten thousand random derived cells, three inputs each, one 
                       static_cast<double>(fixture.values.size())));
 }
 
-TEST_CASE("Benchmark: ten thousand derived cells in local fan-out, about twenty "
-          "per source, one source write per commit",
-          "[.bench]")
+TEST_CASE(
+    "Benchmark: ten thousand derived cells in local fan-out, about twenty "
+    "per source, one source write per commit",
+    "[.bench]")
 {
   auto fixture = localFanOut();
   auto evaluator = BenchEvaluator{fixture.inputs, fixture.salts, fixture.cells,

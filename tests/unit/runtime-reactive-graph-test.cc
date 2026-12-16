@@ -520,8 +520,9 @@ TEST_CASE("Two derived cells that read one source share its storage, so no "
   CHECK(net.value(second) == 7);
 }
 
-TEST_CASE("Observing a cell does not change the live bytes, because the observed "
-          "set is one bit per cell")
+TEST_CASE(
+    "Observing a cell does not change the live bytes, because the observed "
+    "set is one bit per cell")
 {
   auto net = Net{};
   const auto source = net.source(1);
@@ -563,8 +564,9 @@ TEST_CASE("A settled cell is not evaluated again in a later transaction whose "
   CHECK(net.evaluations(last) == 1);
 }
 
-TEST_CASE("Changed observed cells come back in level order, not in the order they "
-          "were observed")
+TEST_CASE(
+    "Changed observed cells come back in level order, not in the order they "
+    "were observed")
 {
   auto net = Net{};
   const auto source = net.source(1);

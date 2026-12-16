@@ -27,8 +27,8 @@ bool isSet(const std::vector<std::uint64_t>& bits, std::uint32_t position)
 
 void setBit(std::vector<std::uint64_t>& bits, std::uint32_t position)
 {
-  bits[position / BITS_PER_WORD] |=
-      std::uint64_t{1} << (position % BITS_PER_WORD);
+  bits[position / BITS_PER_WORD] |= std::uint64_t{1}
+                                    << (position % BITS_PER_WORD);
 }
 
 void clearBit(std::vector<std::uint64_t>& bits, std::uint32_t position)
@@ -204,7 +204,8 @@ void Graph::process(std::uint32_t position)
     if (isSet(observed_, position) && isSet(written_, position)) {
       changed_.push_back(frozen_.cell(position));
     }
-  } else {
+  }
+  else {
     if (!evaluator_.evaluate(frozen_.binding(position))) {
       return;
     }

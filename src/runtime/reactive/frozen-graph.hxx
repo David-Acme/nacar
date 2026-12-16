@@ -26,7 +26,10 @@ public:
 
   std::uint32_t position(CellId cell) const noexcept { return position_[cell]; }
 
-  CellId cell(std::uint32_t position) const noexcept { return cellAt_[position]; }
+  CellId cell(std::uint32_t position) const noexcept
+  {
+    return cellAt_[position];
+  }
 
   BindingIndex binding(std::uint32_t position) const noexcept
   {
@@ -35,15 +38,17 @@ public:
 
   std::span<const std::uint32_t> inputs(std::uint32_t position) const noexcept
   {
-    return std::span<const std::uint32_t>{inputs_}.subspan(
-        inputBegin_[position], inputBegin_[position + 1] - inputBegin_[position]);
+    return std::span<const std::uint32_t>{inputs_}
+        .subspan(inputBegin_[position],
+                 inputBegin_[position + 1] - inputBegin_[position]);
   }
 
-  std::span<const std::uint32_t> dependents(std::uint32_t position) const noexcept
+  std::span<const std::uint32_t>
+  dependents(std::uint32_t position) const noexcept
   {
-    return std::span<const std::uint32_t>{dependents_}.subspan(
-        dependentBegin_[position],
-        dependentBegin_[position + 1] - dependentBegin_[position]);
+    return std::span<const std::uint32_t>{dependents_}
+        .subspan(dependentBegin_[position],
+                 dependentBegin_[position + 1] - dependentBegin_[position]);
   }
 
   std::size_t liveBytes() const noexcept
