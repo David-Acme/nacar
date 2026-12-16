@@ -672,6 +672,189 @@ TEST_CASE("a missing notices file is an unreadable file error")
   CHECK(nacar::is(result.error(), nacar::gate_errors::UNREADABLE_FILE));
 }
 
+TEST_CASE("a triple-quoted string or an escape hides no requirement")
+{
+  const auto tree = LicenseTree{};
+  tree.write("conanfile.py", R"PY(from conan import ConanFile
+
+
+class NacarConan(ConanFile):
+    note = """self.requires("gplthing/1.0")
+    \"\"\" with a \\ escape"""
+    quoted = 'it\'s self.requires("gplthing/2.0")'
+    def requirements(self):
+        self.requires("fmt/12.2.1")
+        self.test_requires("catch2/3.16.1")
+)PY");
+
+  CHECK(violationsOf(tree).empty());
+}
+
+TEST_CASE("an unterminated triple-quoted string is reported in conanfile.py")
+{
+  const auto tree = LicenseTree{};
+  tree.write("conanfile.py", "note = \"\"\"never closed\n");
+
+  const auto violations = violationsOf(tree);
+
+  REQUIRE(violations.size() == 1);
+  CHECK(violations.front() ==
+        nacar::gates::Violation{
+            .path = "conanfile.py",
+            .line = 1,
+            .message = "unterminated string literal in conanfile.py"});
+}
+
+TEST_CASE(
+    "a requires call whose string is unterminated is reported as not closed")
+{
+  const auto tree = LicenseTree{};
+  tree.write("conanfile.py", "class NacarConan(ConanFile):\n"
+                             "    def requirements(self):\n"
+                             "        self.requires(\"fmt/12.2.1)\n");
+
+  const auto violations = violationsOf(tree);
+
+  REQUIRE(violations.size() == 1);
+  CHECK(violations.front() ==
+        nacar::gates::Violation{
+            .path = "conanfile.py",
+            .line = 3,
+            .message = "self.requires call is not closed: missing parenthesis "
+                       "or unterminated string"});
+}
+
+TEST_CASE("a nested parenthesis in a requires call is not a plain literal")
+{
+  const auto tree = LicenseTree{};
+  tree.write("conanfile.py", "class NacarConan(ConanFile):\n"
+                             "    def requirements(self):\n"
+                             "        self.requires(pin(\"fmt/12.2.1\"))\n");
+
+  const auto violations = violationsOf(tree);
+
+  REQUIRE(violations.size() == 1);
+  CHECK(violations.front() ==
+        nacar::gates::Violation{
+            .path = "conanfile.py",
+            .line = 3,
+            .message =
+                "self.requires argument must be one plain string literal"});
+}
+
+TEST_CASE("a comment inside a requires call is not a plain literal")
+{
+  const auto tree = LicenseTree{};
+  tree.write("conanfile.py", "class NacarConan(ConanFile):\n"
+                             "    def requirements(self):\n"
+                             "        self.requires(  # pinned\n"
+                             "            \"fmt/12.2.1\")\n");
+
+  const auto violations = violationsOf(tree);
+
+  REQUIRE(violations.size() == 1);
+  CHECK(violations.front() ==
+        nacar::gates::Violation{
+            .path = "conanfile.py",
+            .line = 3,
+            .message =
+                "self.requires argument must be one plain string literal"});
+}
+
+TEST_CASE("a requires call without parentheses is reported")
+{
+  const auto tree = LicenseTree{};
+  tree.write("conanfile.py", "class NacarConan(ConanFile):\n"
+                             "    def requirements(self):\n"
+                             "        self.requires \"fmt/12.2.1\"\n");
+
+  const auto violations = violationsOf(tree);
+
+  REQUIRE(violations.size() == 1);
+  CHECK(violations.front() ==
+        nacar::gates::Violation{
+            .path = "conanfile.py",
+            .line = 3,
+            .message = "self.requires must be called with parentheses"});
+}
+
+TEST_CASE("blanks between a requires name and its parenthesis are allowed")
+{
+  const auto tree = LicenseTree{};
+  tree.write("conanfile.py", "class NacarConan(ConanFile):\n"
+                             "    def requirements(self):\n"
+                             "        self.requires   (\"fmt/12.2.1\")\n"
+                             "        self.test_requires(\"catch2/3.16.1\")\n");
+
+  CHECK(violationsOf(tree).empty());
+}
+
+TEST_CASE("a requirement without a version in conanfile.py is reported")
+{
+  const auto tree = LicenseTree{};
+  tree.write("conanfile.py", "class NacarConan(ConanFile):\n"
+                             "    def requirements(self):\n"
+                             "        self.requires(\"fmt\")\n");
+
+  const auto violations = violationsOf(tree);
+
+  REQUIRE(violations.size() == 1);
+  CHECK(violations.front() ==
+        nacar::gates::Violation{.path = "conanfile.py",
+                                .line = 3,
+                                .message = "requirement needs name/version"});
+}
+
+TEST_CASE("a graph token without a version is reported on its line")
+{
+  const auto tree = LicenseTree{};
+  tree.write("licenses/conan-graph.txt",
+             "linux Debug catch2/3.16.1 fmt\n"
+             "linux Release catch2/3.16.1 fmt/12.2.1\n");
+
+  const auto violations = violationsOf(tree);
+
+  REQUIRE(violations.size() == 1);
+  CHECK(violations.front() ==
+        nacar::gates::Violation{.path = "licenses/conan-graph.txt",
+                                .line = 1,
+                                .message = "fmt is not name/version"});
+}
+
+TEST_CASE("conanfile.txt pins are read only from its requirement sections")
+{
+  const auto tree = LicenseTree{};
+  tree.write("conanfile.txt", "[options]\n"
+                              "shared=False\n"
+                              "\n"
+                              "[requires]\n"
+                              "fmt\n"
+                              "[test_requires]\n"
+                              "catch2/3.16.1\n");
+
+  const auto violations = violationsOf(tree);
+
+  REQUIRE(violations.size() == 1);
+  CHECK(violations.front() ==
+        nacar::gates::Violation{.path = "conanfile.txt",
+                                .line = 5,
+                                .message = "requirement needs name/version"});
+}
+
+TEST_CASE("each licences input that is missing is an unreadable file error")
+{
+  for (const auto* path : {"licenses/third-party.txt",
+                           "licenses/conan-graph.txt", "conanfile.py"}) {
+    const auto tree = LicenseTree{};
+    fs::remove(tree.root() / path);
+
+    const auto result = nacar::gates::checkLicenses(tree.root());
+
+    REQUIRE(!result.has_value());
+    CHECK(nacar::is(result.error(), nacar::gate_errors::UNREADABLE_FILE));
+  }
+}
+
 TEST_CASE("the tree gate runs the licenses check for the licenses name")
 {
   const auto tree = LicenseTree{};
