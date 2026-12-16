@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <nacar/base/error/result.hxx>
 #include <span>
@@ -31,6 +32,7 @@ constexpr const char* RECT_VERTEX_ENTRY = "vertexMain";
 constexpr const char* RECT_FRAGMENT_ENTRY = "fragmentMain";
 constexpr const char* VULKAN_DRIVER = "vulkan";
 constexpr const char* HEADLESS_VIDEO_DRIVER = "offscreen";
+constexpr std::size_t MAX_SDL_BYTES = std::numeric_limits<Uint32>::max();
 
 struct ShaderDrawParametersFeatures
 {
@@ -162,6 +164,9 @@ struct Device::Impl
 
 Result<Device> Device::create(DeviceParameters parameters)
 {
+  if (parameters.uploadCapacity > MAX_SDL_BYTES) {
+    return fail(gpu_errors::INVALID_SIZE);
+  }
   auto impl = std::make_unique<Impl>();
   if (!SDL_WasInit(SDL_INIT_VIDEO)) {
     SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, HEADLESS_VIDEO_DRIVER,
@@ -223,7 +228,7 @@ Device::~Device() = default;
 
 Result<BufferHandle> Device::createBuffer(std::size_t bytes)
 {
-  if (bytes == 0) {
+  if (bytes == 0 || bytes > MAX_SDL_BYTES) {
     return fail(gpu_errors::INVALID_SIZE);
   }
   const auto info = SDL_GPUBufferCreateInfo{
@@ -247,7 +252,9 @@ Result<BufferHandle> Device::createBuffer(std::size_t bytes)
 Result<TextureHandle> Device::createRenderTarget(std::uint32_t width,
                                                  std::uint32_t height)
 {
-  if (width == 0 || height == 0) {
+  if (width == 0 || height == 0 ||
+      static_cast<std::size_t>(height) >
+          MAX_SDL_BYTES / BYTES_PER_PIXEL / width) {
     return fail(gpu_errors::INVALID_SIZE);
   }
   const auto info = SDL_GPUTextureCreateInfo{

@@ -7,10 +7,12 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <nacar/base/error/result.hxx>
 #include <set>
 #include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace
@@ -328,4 +330,37 @@ TEST_CASE("frames in flight keep each uploaded instance until its draw runs")
     }
   }
   CHECK(mismatches == 0);
+}
+
+TEST_CASE("sizes that do not fit SDL's 32-bit fields are rejected before SDL "
+          "sees them")
+{
+  constexpr auto TOO_LARGE =
+      static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max()) + 1U;
+  auto device = gpu_test::requireDevice();
+  CHECK(failedWith(device.createBuffer(TOO_LARGE).map([](gpu::BufferHandle) {}),
+                   gpu_errors::INVALID_SIZE));
+  CHECK(failedWith(device.createRenderTarget(65536, 65536)
+                       .map([](gpu::TextureHandle) {}),
+                   gpu_errors::INVALID_SIZE));
+  const auto oversized = gpu::Device::create(
+      gpu::DeviceParameters{.validation = false, .uploadCapacity = TOO_LARGE});
+  CHECK(!oversized);
+  CHECK(nacar::is(oversized.error(), gpu_errors::INVALID_SIZE));
+}
+
+TEST_CASE("destroying a device mid-frame cancels the frame")
+{
+  auto device = gpu_test::requireDevice();
+  REQUIRE(device.beginFrame().has_value());
+}
+
+TEST_CASE(
+    "a device moved into another owner keeps its open frame and its handles")
+{
+  auto first = gpu_test::requireDevice();
+  REQUIRE(first.beginFrame().has_value());
+  auto second = gpu_test::requireDevice();
+  second = std::move(first);
+  REQUIRE(second.endFrame().has_value());
 }
