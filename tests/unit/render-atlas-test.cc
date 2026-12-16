@@ -1,8 +1,10 @@
 #include "render/atlas/atlas-errors.hxx"
 #include "render/atlas/atlas.hxx"
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <cstddef>
 #include <cstdint>
 #include <nacar/base/error/error-definition.hxx>
 #include <span>
@@ -13,16 +15,35 @@ using nacar::render::Atlas;
 using nacar::render::AtlasBitmap;
 using nacar::render::AtlasConfig;
 using nacar::render::AtlasLocation;
+using nacar::render::AtlasPlotRef;
 using nacar::render::DESKTOP_ATLAS_CONFIG;
 using nacar::render::MOBILE_ATLAS_CONFIG;
 using nacar::render::NO_PAGE;
 
 namespace
 {
+constexpr std::uint32_t PLOT = 512;
+constexpr std::uint32_t SMALL = 10;
+constexpr std::uint32_t TALL = 256;
+constexpr std::uint32_t DESKTOP_PLOTS = 64;
+constexpr std::uint32_t MOBILE_PLOTS = 16;
+constexpr std::uint8_t MARK_FIRST = 3;
+constexpr std::uint8_t MARK_SECOND = 5;
+constexpr std::uint8_t MARK_BIG = 9;
+constexpr auto SINGLE_PLOT =
+    AtlasConfig{.pageSize = 512, .maxPages = 1, .padding = 1, .plotSize = 512};
+
 struct Size
 {
   std::uint32_t width;
   std::uint32_t height;
+};
+
+struct TouchPlan
+{
+  Atlas& atlas;
+  const std::vector<AtlasLocation>& placed;
+  std::vector<std::size_t> skip;
 };
 
 Atlas makeAtlas(const AtlasConfig& config)
@@ -38,352 +59,384 @@ AtlasLocation allocateOk(Atlas& atlas, Size size)
   REQUIRE(location.has_value());
   return location.value();
 }
+
+std::vector<AtlasLocation> fillPlots(Atlas& atlas, std::uint32_t count)
+{
+  auto placed = std::vector<AtlasLocation>{};
+  for (auto index = std::uint32_t{0}; index < count; ++index) {
+    placed.push_back(allocateOk(atlas, Size{.width = PLOT, .height = PLOT}));
+  }
+  return placed;
 }
 
-TEST_CASE("the desktop and mobile presets are valid atlas configurations")
+AtlasPlotRef evictedPlot(Atlas& atlas)
+{
+  const auto victim = atlas.evictLeastRecentlyUsedPlot();
+  REQUIRE(victim.has_value());
+  return victim.value_or(AtlasPlotRef{});
+}
+
+void expectFull(Atlas& atlas, Size size)
+{
+  const auto location = atlas.allocate(size.width, size.height);
+  REQUIRE(!location.has_value());
+  CHECK(nacar::is(location.error(), nacar::render_errors::ATLAS_FULL));
+}
+
+void writeOk(Atlas& atlas, const AtlasLocation& location, std::uint8_t value)
+{
+  const auto pixels =
+      std::vector<std::uint8_t>(static_cast<std::size_t>(location.width) *
+                                    location.height,
+                                value);
+  const auto written =
+      atlas.write(location,
+                  AtlasBitmap{.pitch = location.width, .pixels = pixels});
+  REQUIRE(written.has_value());
+}
+
+void touchExcept(const TouchPlan& plan)
+{
+  for (auto index = std::size_t{0}; index < plan.placed.size(); ++index) {
+    if (std::ranges::find(plan.skip, index) == plan.skip.end()) {
+      plan.atlas.touch(plan.placed[index].page, plan.placed[index].plot);
+    }
+  }
+}
+}
+
+TEST_CASE("the presets are 2048 and 1024 pixel pages of 512 pixel plots")
 {
   CHECK(DESKTOP_ATLAS_CONFIG.pageSize == 2048);
   CHECK(DESKTOP_ATLAS_CONFIG.maxPages == 4);
+  CHECK(DESKTOP_ATLAS_CONFIG.plotSize == 512);
   CHECK(MOBILE_ATLAS_CONFIG.pageSize == 1024);
   CHECK(MOBILE_ATLAS_CONFIG.maxPages == 4);
+  CHECK(MOBILE_ATLAS_CONFIG.plotSize == 512);
   CHECK(Atlas::create(DESKTOP_ATLAS_CONFIG).has_value());
   CHECK(Atlas::create(MOBILE_ATLAS_CONFIG).has_value());
 }
 
-TEST_CASE("the padding defaults to one pixel")
+TEST_CASE("the padding defaults to one pixel and the plot size to 512")
 {
-  const auto config = AtlasConfig{.pageSize = 256, .maxPages = 1};
+  const auto config = AtlasConfig{.pageSize = 2048, .maxPages = 1};
   CHECK(config.padding == 1);
+  CHECK(config.plotSize == 512);
 }
 
 TEST_CASE("the edges of the configuration ranges are accepted")
 {
-  const auto config =
-      GENERATE(AtlasConfig{.pageSize = 256, .maxPages = 1, .padding = 0},
-               AtlasConfig{.pageSize = 4096, .maxPages = 16, .padding = 32},
-               AtlasConfig{.pageSize = 512, .maxPages = 16, .padding = 1});
+  const auto config = GENERATE(AtlasConfig{.pageSize = 256,
+                                           .maxPages = 1,
+                                           .padding = 0,
+                                           .plotSize = 64},
+                               AtlasConfig{.pageSize = 4096,
+                                           .maxPages = 16,
+                                           .padding = 32,
+                                           .plotSize = 1024},
+                               AtlasConfig{.pageSize = 512,
+                                           .maxPages = 16,
+                                           .padding = 1,
+                                           .plotSize = 128},
+                               AtlasConfig{.pageSize = 256,
+                                           .maxPages = 1,
+                                           .padding = 0,
+                                           .plotSize = 256});
   CHECK(Atlas::create(config).has_value());
 }
 
 TEST_CASE("a configuration outside the ranges is rejected")
 {
-  const auto config =
-      GENERATE(AtlasConfig{.pageSize = 0, .maxPages = 4, .padding = 1},
-               AtlasConfig{.pageSize = 128, .maxPages = 4, .padding = 1},
-               AtlasConfig{.pageSize = 255, .maxPages = 4, .padding = 1},
-               AtlasConfig{.pageSize = 300, .maxPages = 4, .padding = 1},
-               AtlasConfig{.pageSize = 4097, .maxPages = 4, .padding = 1},
-               AtlasConfig{.pageSize = 8192, .maxPages = 4, .padding = 1},
-               AtlasConfig{.pageSize = 1024, .maxPages = 0, .padding = 1},
-               AtlasConfig{.pageSize = 1024, .maxPages = 17, .padding = 1},
-               AtlasConfig{.pageSize = 1024, .maxPages = 4, .padding = 33});
+  const auto config = GENERATE(AtlasConfig{.pageSize = 128,
+                                           .maxPages = 1,
+                                           .padding = 1,
+                                           .plotSize = 64},
+                               AtlasConfig{.pageSize = 8192,
+                                           .maxPages = 1,
+                                           .padding = 1,
+                                           .plotSize = 512},
+                               AtlasConfig{.pageSize = 3000,
+                                           .maxPages = 1,
+                                           .padding = 1,
+                                           .plotSize = 512},
+                               AtlasConfig{.pageSize = 2048,
+                                           .maxPages = 0,
+                                           .padding = 1,
+                                           .plotSize = 512},
+                               AtlasConfig{.pageSize = 2048,
+                                           .maxPages = 17,
+                                           .padding = 1,
+                                           .plotSize = 512},
+                               AtlasConfig{.pageSize = 2048,
+                                           .maxPages = 4,
+                                           .padding = 33,
+                                           .plotSize = 512},
+                               AtlasConfig{.pageSize = 2048,
+                                           .maxPages = 4,
+                                           .padding = 1,
+                                           .plotSize = 32},
+                               AtlasConfig{.pageSize = 2048,
+                                           .maxPages = 4,
+                                           .padding = 1,
+                                           .plotSize = 48},
+                               AtlasConfig{.pageSize = 256,
+                                           .maxPages = 1,
+                                           .padding = 1,
+                                           .plotSize = 512},
+                               AtlasConfig{.pageSize = 2048,
+                                           .maxPages = 4,
+                                           .padding = 1,
+                                           .plotSize = 64});
   const auto atlas = Atlas::create(config);
-  REQUIRE_FALSE(atlas.has_value());
+  REQUIRE(!atlas.has_value());
   CHECK(nacar::is(atlas.error(), nacar::render_errors::ATLAS_CONFIG_INVALID));
 }
 
-TEST_CASE("a zero-size request takes no space and creates no page")
+TEST_CASE("an empty atlas holds no pages, plots or pixel bytes")
 {
-  auto atlas = makeAtlas({.pageSize = 256, .maxPages = 2});
-  const auto empty = atlas.allocate(0, 0);
-  REQUIRE(empty.has_value());
-  CHECK(empty.value().page == NO_PAGE);
-  CHECK(empty.value().width == 0);
-  CHECK(empty.value().height == 0);
-  CHECK(atlas.allocate(0, 200).value().width == 0);
-  CHECK(atlas.allocate(200, 0).value().height == 0);
+  auto atlas = makeAtlas(DESKTOP_ATLAS_CONFIG);
   CHECK(atlas.pageCount() == 0);
-  CHECK(atlas.takeUploads().empty());
-  const auto first = allocateOk(atlas, {.width = 1, .height = 1});
-  CHECK(first.page == 0);
-  CHECK(first.x == 0);
-  CHECK(first.y == 0);
+  CHECK(atlas.activePlotCount() == 0);
+  CHECK(atlas.pixelBytes() == 0);
 }
 
-TEST_CASE("a rectangle exactly as large as a page fills it")
+TEST_CASE("the first allocation activates one plot and its pixel storage")
 {
-  auto atlas = makeAtlas({.pageSize = 2048, .maxPages = 1});
-  const auto whole = allocateOk(atlas, {.width = 2048, .height = 2048});
-  CHECK(whole.page == 0);
-  CHECK(whole.x == 0);
-  CHECK(whole.y == 0);
-  CHECK(whole.width == 2048);
-  CHECK(whole.height == 2048);
-  const auto next = atlas.allocate(1, 1);
-  REQUIRE_FALSE(next.has_value());
-  CHECK(nacar::is(next.error(), nacar::render_errors::ATLAS_FULL));
-}
-
-TEST_CASE("a rectangle one pixel larger than a page is too large")
-{
-  auto atlas = makeAtlas({.pageSize = 2048, .maxPages = 4});
-  const auto dimensions =
-      GENERATE(std::pair<std::uint32_t, std::uint32_t>{2049, 1},
-               std::pair<std::uint32_t, std::uint32_t>{1, 2049},
-               std::pair<std::uint32_t, std::uint32_t>{2049, 2049});
-  const auto location = atlas.allocate(dimensions.first, dimensions.second);
-  REQUIRE_FALSE(location.has_value());
-  CHECK(nacar::is(location.error(), nacar::render_errors::ATLAS_TOO_LARGE));
-  CHECK(atlas.pageCount() == 0);
-}
-
-TEST_CASE("a page is created only when the pages in use have no room")
-{
-  auto atlas = makeAtlas({.pageSize = 256, .maxPages = 2});
-  CHECK(atlas.pageCount() == 0);
-  const auto first = allocateOk(atlas, {.width = 256, .height = 256});
-  CHECK(first.page == 0);
+  auto atlas = makeAtlas(DESKTOP_ATLAS_CONFIG);
+  const auto location = allocateOk(atlas, Size{.width = PLOT, .height = PLOT});
+  CHECK(location.page == 0);
+  CHECK(location.plot == 0);
+  CHECK(location.x == 0);
+  CHECK(location.y == 0);
   CHECK(atlas.pageCount() == 1);
-  const auto second = allocateOk(atlas, {.width = 1, .height = 1});
-  CHECK(second.page == 1);
-  CHECK(second.x == 0);
-  CHECK(second.y == 0);
-  CHECK(atlas.pageCount() == 2);
+  CHECK(atlas.activePlotCount() == 1);
+  CHECK(atlas.pixelBytes() == static_cast<std::size_t>(PLOT) * PLOT);
 }
 
-TEST_CASE("the atlas reports full when every page is full")
+TEST_CASE("a zero-size request gets no page and activates nothing")
 {
-  auto atlas = makeAtlas({.pageSize = 256, .maxPages = 2});
-  REQUIRE(atlas.allocate(256, 256).has_value());
-  REQUIRE(atlas.allocate(256, 256).has_value());
-  const auto location = atlas.allocate(1, 1);
-  REQUIRE_FALSE(location.has_value());
-  CHECK(nacar::is(location.error(), nacar::render_errors::ATLAS_FULL));
-  CHECK(atlas.pageCount() == 2);
+  auto atlas = makeAtlas(DESKTOP_ATLAS_CONFIG);
+  const auto location = atlas.allocate(0, SMALL);
+  REQUIRE(location.has_value());
+  CHECK(location->page == NO_PAGE);
+  CHECK(location->width == 0);
+  CHECK(atlas.pageCount() == 0);
+  CHECK(atlas.activePlotCount() == 0);
 }
 
-TEST_CASE("a cleared page is free again from its origin")
+TEST_CASE("a request larger than one plot is too large even when a page could "
+          "hold it")
 {
-  auto atlas = makeAtlas({.pageSize = 256, .maxPages = 1});
-  REQUIRE(atlas.allocate(256, 256).has_value());
-  REQUIRE_FALSE(atlas.allocate(1, 1).has_value());
-  REQUIRE(atlas.clearPage(0).has_value());
-  const auto reused = allocateOk(atlas, {.width = 256, .height = 256});
-  CHECK(reused.page == 0);
-  CHECK(reused.x == 0);
-  CHECK(reused.y == 0);
-}
-
-TEST_CASE("clearing a page that is not in use is rejected")
-{
-  auto atlas = makeAtlas({.pageSize = 256, .maxPages = 2});
-  const auto page = GENERATE(std::uint32_t{0}, std::uint32_t{1}, NO_PAGE);
-  const auto cleared = atlas.clearPage(page);
-  REQUIRE_FALSE(cleared.has_value());
-  CHECK(nacar::is(cleared.error(), nacar::render_errors::ATLAS_INVALID_PAGE));
-  REQUIRE(atlas.allocate(1, 1).has_value());
-  CHECK_FALSE(atlas.clearPage(1).has_value());
-  CHECK(atlas.clearPage(0).has_value());
-}
-
-TEST_CASE("write copies the rows of the bitmap into the page")
-{
-  auto atlas = makeAtlas({.pageSize = 256, .maxPages = 1});
-  const auto location = allocateOk(atlas, {.width = 3, .height = 2});
-  const auto pixels = std::vector<std::uint8_t>{1, 2, 3, 9, 9, 4, 5, 6, 9, 9};
-  REQUIRE(atlas.write(location, AtlasBitmap{.pitch = 5, .pixels = pixels})
-              .has_value());
-  const auto uploads = atlas.takeUploads();
-  REQUIRE(uploads.size() == 1);
-  CHECK(uploads[0].pitch == 256);
-  CHECK(uploads[0].pixels.size() == 256U * 256U);
-  CHECK(uploads[0].pixels[0] == 1);
-  CHECK(uploads[0].pixels[2] == 3);
-  CHECK(uploads[0].pixels[3] == 0);
-  CHECK(uploads[0].pixels[256] == 4);
-  CHECK(uploads[0].pixels[258] == 6);
-  CHECK(uploads[0].pixels[259] == 0);
-}
-
-TEST_CASE("a bitmap of exactly the required length is accepted")
-{
-  auto atlas = makeAtlas({.pageSize = 256, .maxPages = 1});
-  const auto location = allocateOk(atlas, {.width = 4, .height = 3});
-  const auto pixels = std::vector<std::uint8_t>(2 * 7 + 4, 7);
-  CHECK(atlas.write(location, AtlasBitmap{.pitch = 7, .pixels = pixels})
-            .has_value());
-}
-
-TEST_CASE("a zero-size write is accepted and changes nothing")
-{
-  auto atlas = makeAtlas({.pageSize = 256, .maxPages = 1});
-  const auto empty = atlas.allocate(0, 0);
-  REQUIRE(empty.has_value());
-  CHECK(atlas.write(empty.value(), AtlasBitmap{.pitch = 0, .pixels = {}})
-            .has_value());
-  CHECK(atlas.takeUploads().empty());
-}
-
-TEST_CASE("a write that leaves its page or lacks pixels is rejected")
-{
-  auto atlas = makeAtlas({.pageSize = 256, .maxPages = 1});
-  REQUIRE(atlas.allocate(1, 1).has_value());
-  const auto pixels = std::vector<std::uint8_t>(64, 1);
-  const auto rejected = [&atlas](const AtlasLocation& location,
-                                 const AtlasBitmap& bitmap) {
-    const auto written = atlas.write(location, bitmap);
-    return !written.has_value() &&
-           nacar::is(written.error(),
-                     nacar::render_errors::ATLAS_INVALID_WRITE);
-  };
-  CHECK(rejected(AtlasLocation{.page = 0,
-                               .x = 250,
-                               .y = 0,
-                               .width = 10,
-                               .height = 1},
-                 AtlasBitmap{.pitch = 10, .pixels = pixels}));
-  CHECK(rejected(AtlasLocation{.page = 0,
-                               .x = 0,
-                               .y = 250,
-                               .width = 1,
-                               .height = 10},
-                 AtlasBitmap{.pitch = 1, .pixels = pixels}));
-  CHECK(rejected(AtlasLocation{.page = 1,
-                               .x = 0,
-                               .y = 0,
-                               .width = 1,
-                               .height = 1},
-                 AtlasBitmap{.pitch = 1, .pixels = pixels}));
-  CHECK(rejected(AtlasLocation{.page = NO_PAGE,
-                               .x = 0,
-                               .y = 0,
-                               .width = 1,
-                               .height = 1},
-                 AtlasBitmap{.pitch = 1, .pixels = pixels}));
-  CHECK(rejected(AtlasLocation{.page = 0,
-                               .x = 0,
-                               .y = 0,
-                               .width = 4,
-                               .height = 4},
-                 AtlasBitmap{.pitch = 3, .pixels = pixels}));
-  CHECK(rejected(
-      AtlasLocation{.page = 0, .x = 0, .y = 0, .width = 4, .height = 4},
-      AtlasBitmap{.pitch = 4,
-                  .pixels = std::span<const std::uint8_t>{pixels}.first(15)}));
-  CHECK(atlas.takeUploads().empty());
-}
-
-TEST_CASE("the dirty rectangle of a page is the union of its writes")
-{
-  auto atlas = makeAtlas({.pageSize = 256, .maxPages = 1});
-  REQUIRE(atlas.allocate(1, 1).has_value());
-  const auto pixels = std::vector<std::uint8_t>(64, 5);
-  REQUIRE(atlas
-              .write(AtlasLocation{.page = 0,
-                                   .x = 0,
-                                   .y = 0,
-                                   .width = 2,
-                                   .height = 2},
-                     AtlasBitmap{.pitch = 2, .pixels = pixels})
-              .has_value());
-  REQUIRE(atlas
-              .write(AtlasLocation{.page = 0,
-                                   .x = 10,
-                                   .y = 5,
-                                   .width = 3,
-                                   .height = 1},
-                     AtlasBitmap{.pitch = 3, .pixels = pixels})
-              .has_value());
-  const auto uploads = atlas.takeUploads();
-  REQUIRE(uploads.size() == 1);
-  CHECK(uploads[0].dirty.x == 0);
-  CHECK(uploads[0].dirty.y == 0);
-  CHECK(uploads[0].dirty.width == 13);
-  CHECK(uploads[0].dirty.height == 6);
-}
-
-TEST_CASE("takeUploads resets the dirty state of every page")
-{
-  auto atlas = makeAtlas({.pageSize = 256, .maxPages = 1});
-  const auto location = allocateOk(atlas, {.width = 4, .height = 4});
-  REQUIRE(atlas
-              .write(location,
-                     AtlasBitmap{.pitch = 4,
-                                 .pixels = std::vector<std::uint8_t>(16, 1)})
-              .has_value());
-  CHECK(atlas.takeUploads().size() == 1);
-  CHECK(atlas.takeUploads().empty());
-}
-
-TEST_CASE("a page that was allocated but not written reports no upload")
-{
-  auto atlas = makeAtlas({.pageSize = 256, .maxPages = 2});
-  REQUIRE(atlas.allocate(256, 256).has_value());
-  REQUIRE(atlas.allocate(4, 4).has_value());
-  CHECK(atlas.takeUploads().empty());
+  auto atlas = makeAtlas(DESKTOP_ATLAS_CONFIG);
+  const auto size = GENERATE(Size{.width = PLOT + 1, .height = 1},
+                             Size{.width = 1, .height = PLOT + 1},
+                             Size{.width = 600, .height = 600});
+  const auto location = atlas.allocate(size.width, size.height);
+  REQUIRE(!location.has_value());
+  CHECK(nacar::is(location.error(), nacar::render_errors::ATLAS_TOO_LARGE));
+  CHECK(atlas.activePlotCount() == 0);
 }
 
 TEST_CASE(
-    "a page reports one upload per frame however many glyphs were written")
+    "plots of a page are activated in index order with plot-local origins")
 {
-  auto atlas = makeAtlas({.pageSize = 256, .maxPages = 1});
-  const auto pixels = std::vector<std::uint8_t>(16, 2);
-  for (auto index = 0U; index < 100U; ++index) {
-    const auto location = allocateOk(atlas, {.width = 4, .height = 4});
-    REQUIRE(atlas.write(location, AtlasBitmap{.pitch = 4, .pixels = pixels})
-                .has_value());
-  }
-  const auto uploads = atlas.takeUploads();
-  REQUIRE(uploads.size() == 1);
-  CHECK(uploads[0].page == 0);
+  auto atlas = makeAtlas(DESKTOP_ATLAS_CONFIG);
+  const auto first = allocateOk(atlas, Size{.width = PLOT, .height = PLOT});
+  CHECK(first.plot == 0);
+  const auto second = allocateOk(atlas, Size{.width = PLOT, .height = PLOT});
+  const auto third = allocateOk(atlas, Size{.width = PLOT, .height = PLOT});
+  const auto rest = fillPlots(atlas, 2);
+  CHECK(second.plot == 1);
+  CHECK(second.x == PLOT);
+  CHECK(second.y == 0);
+  CHECK(third.plot == 2);
+  CHECK(third.x == 2 * PLOT);
+  CHECK(rest[0].plot == 3);
+  CHECK(rest[1].plot == 4);
+  CHECK(rest[1].x == 0);
+  CHECK(rest[1].y == PLOT);
 }
 
-TEST_CASE("every page with writes reports its own upload in page order")
+TEST_CASE("a miss lands in the most recently used plot that has room")
 {
-  auto atlas = makeAtlas({.pageSize = 256, .maxPages = 3});
-  const auto pixels = std::vector<std::uint8_t>(4, 3);
-  for (const auto page :
-       {std::uint32_t{0}, std::uint32_t{1}, std::uint32_t{2}}) {
-    REQUIRE(atlas.allocate(256, 256).has_value());
-    REQUIRE(atlas
-                .write(AtlasLocation{.page = page,
-                                     .x = 0,
-                                     .y = 0,
-                                     .width = 2,
-                                     .height = 2},
-                       AtlasBitmap{.pitch = 2, .pixels = pixels})
-                .has_value());
-  }
-  const auto uploads = atlas.takeUploads();
-  REQUIRE(uploads.size() == 3);
-  CHECK(uploads[0].page == 0);
-  CHECK(uploads[1].page == 1);
-  CHECK(uploads[2].page == 2);
+  auto atlas = makeAtlas(DESKTOP_ATLAS_CONFIG);
+  allocateOk(atlas, Size{.width = PLOT, .height = TALL});
+  allocateOk(atlas, Size{.width = PLOT, .height = TALL});
+  const auto miss = allocateOk(atlas, Size{.width = SMALL, .height = SMALL});
+  CHECK(miss.plot == 1);
+  CHECK(miss.x == PLOT);
+  CHECK(miss.y == TALL + 1);
 }
 
-TEST_CASE("clearing a page drops its pending upload")
+TEST_CASE("a full desktop atlas has 64 plots and refuses the next request")
 {
-  auto atlas = makeAtlas({.pageSize = 256, .maxPages = 1});
-  const auto location = allocateOk(atlas, {.width = 4, .height = 4});
-  REQUIRE(atlas
-              .write(location,
-                     AtlasBitmap{.pitch = 4,
-                                 .pixels = std::vector<std::uint8_t>(16, 1)})
-              .has_value());
-  REQUIRE(atlas.clearPage(0).has_value());
+  auto atlas = makeAtlas(DESKTOP_ATLAS_CONFIG);
+  const auto placed = fillPlots(atlas, DESKTOP_PLOTS);
+  CHECK(placed.size() == DESKTOP_PLOTS);
+  CHECK(atlas.pageCount() == 4);
+  CHECK(atlas.activePlotCount() == DESKTOP_PLOTS);
+  CHECK(atlas.pixelBytes() ==
+        static_cast<std::size_t>(DESKTOP_PLOTS) * PLOT * PLOT);
+  expectFull(atlas, Size{.width = SMALL, .height = SMALL});
+}
+
+TEST_CASE("a full mobile atlas has 16 plots and refuses the next request")
+{
+  auto atlas = makeAtlas(MOBILE_ATLAS_CONFIG);
+  const auto placed = fillPlots(atlas, MOBILE_PLOTS);
+  CHECK(placed.size() == MOBILE_PLOTS);
+  CHECK(atlas.pixelBytes() ==
+        static_cast<std::size_t>(MOBILE_PLOTS) * PLOT * PLOT);
+  expectFull(atlas, Size{.width = PLOT, .height = PLOT});
+}
+
+TEST_CASE("the plot with the oldest stamp is evicted, not the lowest index")
+{
+  auto atlas = makeAtlas(MOBILE_ATLAS_CONFIG);
+  const auto placed = fillPlots(atlas, MOBILE_PLOTS);
+  atlas.beginFrame();
+  touchExcept(TouchPlan{.atlas = atlas, .placed = placed, .skip = {12}});
+  atlas.beginFrame();
+  touchExcept(TouchPlan{.atlas = atlas, .placed = placed, .skip = {12, 3}});
+  const auto victim = evictedPlot(atlas);
+  CHECK(victim.page == placed[12].page);
+  CHECK(victim.plot == placed[12].plot);
+  CHECK(victim.generation == 1);
+}
+
+TEST_CASE("within a page the plot used longest ago is evicted, not the most "
+          "recent one")
+{
+  auto atlas = makeAtlas(MOBILE_ATLAS_CONFIG);
+  const auto placed = fillPlots(atlas, MOBILE_PLOTS);
+  atlas.beginFrame();
+  atlas.touch(placed[0].page, placed[0].plot);
+  atlas.beginFrame();
+  const auto victim = evictedPlot(atlas);
+  CHECK(victim.page == placed[1].page);
+  CHECK(victim.plot == placed[1].plot);
+}
+
+TEST_CASE("a plot used in the current frame is never evicted")
+{
+  auto atlas = makeAtlas(SINGLE_PLOT);
+  allocateOk(atlas, Size{.width = SMALL, .height = SMALL});
+  CHECK(!atlas.evictLeastRecentlyUsedPlot().has_value());
+  atlas.beginFrame();
+  CHECK(atlas.evictLeastRecentlyUsedPlot().has_value());
+  CHECK(!atlas.evictLeastRecentlyUsedPlot().has_value());
+}
+
+TEST_CASE("the generation of a plot increases on every eviction")
+{
+  auto atlas = makeAtlas(SINGLE_PLOT);
+  allocateOk(atlas, Size{.width = SMALL, .height = SMALL});
+  CHECK(atlas.plotGeneration(0, 0) == 0);
+  atlas.beginFrame();
+  const auto first = evictedPlot(atlas);
+  CHECK(first.generation == 1);
+  CHECK(atlas.plotGeneration(0, 0) == 1);
+  const auto refilled =
+      allocateOk(atlas, Size{.width = SMALL, .height = SMALL});
+  CHECK(refilled.page == 0);
+  CHECK(refilled.plot == 0);
+  CHECK(refilled.x == 0);
+  atlas.beginFrame();
+  const auto second = evictedPlot(atlas);
+  CHECK(second.generation == 2);
+}
+
+TEST_CASE("an evicted plot keeps its pixel storage for reuse")
+{
+  auto atlas = makeAtlas(SINGLE_PLOT);
+  allocateOk(atlas, Size{.width = SMALL, .height = SMALL});
+  const auto bytes = atlas.pixelBytes();
+  atlas.beginFrame();
+  CHECK(atlas.evictLeastRecentlyUsedPlot().has_value());
+  allocateOk(atlas, Size{.width = SMALL, .height = SMALL});
+  CHECK(atlas.pixelBytes() == bytes);
+  CHECK(atlas.activePlotCount() == 1);
+}
+
+TEST_CASE("evicting a dirty plot drops its pending upload")
+{
+  auto atlas = makeAtlas(SINGLE_PLOT);
+  const auto location =
+      allocateOk(atlas, Size{.width = SMALL, .height = SMALL});
+  writeOk(atlas, location, MARK_FIRST);
+  atlas.beginFrame();
+  REQUIRE(atlas.evictLeastRecentlyUsedPlot().has_value());
   CHECK(atlas.takeUploads().empty());
 }
 
-TEST_CASE("a cleared page reports only the writes made after the clear")
+TEST_CASE("a write outside its plot, short pixels or a bad index is rejected")
 {
-  auto atlas = makeAtlas({.pageSize = 256, .maxPages = 1});
-  const auto first = allocateOk(atlas, {.width = 4, .height = 4});
-  REQUIRE(
-      atlas
-          .write(first, AtlasBitmap{.pitch = 4,
-                                    .pixels = std::vector<std::uint8_t>(16, 1)})
-          .has_value());
-  REQUIRE(atlas.clearPage(0).has_value());
-  const auto second = allocateOk(atlas, {.width = 1, .height = 1});
-  REQUIRE(
-      atlas
-          .write(second, AtlasBitmap{.pitch = 1,
-                                     .pixels = std::vector<std::uint8_t>(1, 2)})
-          .has_value());
+  auto atlas = makeAtlas(DESKTOP_ATLAS_CONFIG);
+  const auto location =
+      allocateOk(atlas, Size{.width = SMALL, .height = SMALL});
+  auto outside = location;
+  outside.x = PLOT - 2;
+  const auto pixels =
+      std::vector<std::uint8_t>(static_cast<std::size_t>(SMALL) * SMALL,
+                                MARK_FIRST);
+  const auto crossing =
+      atlas.write(outside, AtlasBitmap{.pitch = SMALL, .pixels = pixels});
+  REQUIRE(!crossing.has_value());
+  CHECK(nacar::is(crossing.error(), nacar::render_errors::ATLAS_INVALID_WRITE));
+  const auto shortPixels =
+      atlas.write(location,
+                  AtlasBitmap{.pitch = SMALL,
+                              .pixels = std::span<const std::uint8_t>{}});
+  REQUIRE(!shortPixels.has_value());
+  CHECK(nacar::is(shortPixels.error(),
+                  nacar::render_errors::ATLAS_INVALID_WRITE));
+  auto badPage = location;
+  badPage.page = 9;
+  const auto page =
+      atlas.write(badPage, AtlasBitmap{.pitch = SMALL, .pixels = pixels});
+  REQUIRE(!page.has_value());
+  CHECK(nacar::is(page.error(), nacar::render_errors::ATLAS_INVALID_PAGE));
+  auto badPlot = location;
+  badPlot.plot = 99;
+  const auto plot =
+      atlas.write(badPlot, AtlasBitmap{.pitch = SMALL, .pixels = pixels});
+  REQUIRE(!plot.has_value());
+  CHECK(nacar::is(plot.error(), nacar::render_errors::ATLAS_INVALID_PAGE));
+}
+
+TEST_CASE("uploads carry one entry per dirty plot with its origin, dirty rect "
+          "and stride")
+{
+  auto atlas = makeAtlas(DESKTOP_ATLAS_CONFIG);
+  const auto first = allocateOk(atlas, Size{.width = SMALL, .height = SMALL});
+  const auto second = allocateOk(atlas, Size{.width = SMALL, .height = SMALL});
+  writeOk(atlas, first, MARK_FIRST);
+  writeOk(atlas, second, MARK_SECOND);
+  const auto big = allocateOk(atlas, Size{.width = PLOT, .height = PLOT});
+  writeOk(atlas, big, MARK_BIG);
   const auto uploads = atlas.takeUploads();
-  REQUIRE(uploads.size() == 1);
+  REQUIRE(uploads.size() == 2);
+  CHECK(uploads[0].page == 0);
+  CHECK(uploads[0].originX == 0);
+  CHECK(uploads[0].originY == 0);
   CHECK(uploads[0].dirty.x == 0);
   CHECK(uploads[0].dirty.y == 0);
-  CHECK(uploads[0].dirty.width == 1);
-  CHECK(uploads[0].dirty.height == 1);
+  CHECK(uploads[0].dirty.width == 2 * SMALL + 1);
+  CHECK(uploads[0].dirty.height == SMALL);
+  CHECK(uploads[0].pitch == PLOT);
+  CHECK(uploads[0].pixels.size() == static_cast<std::size_t>(PLOT) * PLOT);
+  CHECK(uploads[0].pixels[0] == MARK_FIRST);
+  CHECK(uploads[0].pixels[second.x - uploads[0].originX] == MARK_SECOND);
+  CHECK(uploads[1].originX == PLOT);
+  CHECK(uploads[1].dirty.width == PLOT);
+  CHECK(uploads[1].dirty.height == PLOT);
+  CHECK(uploads[1].pixels[0] == MARK_BIG);
+  CHECK(atlas.takeUploads().empty());
+}
+
+TEST_CASE("takeUploads is empty when no plot was written")
+{
+  auto atlas = makeAtlas(DESKTOP_ATLAS_CONFIG);
+  allocateOk(atlas, Size{.width = SMALL, .height = SMALL});
+  CHECK(atlas.takeUploads().empty());
 }

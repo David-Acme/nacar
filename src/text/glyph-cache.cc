@@ -22,7 +22,8 @@ namespace
 {
 constexpr std::uint8_t EMPTY_PAGE = 0xFF;
 constexpr std::size_t MIN_SLOTS = 64;
-constexpr std::uint64_t AREA_PER_SLOT = 256;
+constexpr std::size_t SLOTS_PER_PLOT = 1024;
+constexpr std::size_t MAX_TABLE_SLOTS = std::size_t{1} << 16U;
 constexpr std::size_t LOAD_LIMIT_NUMERATOR = 3;
 constexpr std::size_t LOAD_LIMIT_DENOMINATOR = 4;
 constexpr double SIZE_UNITS_PER_PIXEL = 64.0;
@@ -62,12 +63,22 @@ CachedGlyph toCached(const GlyphCacheEntry& entry)
                                  entry.page == EMPTY_PAGE
                                      ? render::NO_PAGE
                                      : static_cast<std::uint32_t>(entry.page),
+                             .plot = entry.plot,
                              .x = entry.x,
                              .y = entry.y,
                              .width = entry.width,
                              .height = entry.height},
                      .bearingX = entry.bearingX,
                      .bearingY = entry.bearingY};
+}
+
+std::size_t slotsFor(std::uint32_t activePlots)
+{
+  auto slots = MIN_SLOTS;
+  while (slots < static_cast<std::size_t>(activePlots) * SLOTS_PER_PLOT) {
+    slots *= 2;
+  }
+  return slots;
 }
 }
 
@@ -77,23 +88,17 @@ Result<GlyphCache> GlyphCache::create(const render::AtlasConfig& config)
   if (!atlas.has_value()) {
     return tl::unexpected<Error>{atlas.error()};
   }
-  const auto area = static_cast<std::uint64_t>(config.maxPages) *
-                    config.pageSize * config.pageSize;
-  auto slots = MIN_SLOTS;
-  while (static_cast<std::uint64_t>(slots) * AREA_PER_SLOT < area) {
-    slots *= 2;
-  }
-  return GlyphCache{std::move(atlas).value(), slots};
+  return GlyphCache{std::move(atlas).value()};
 }
 
-GlyphCache::GlyphCache(render::Atlas&& atlas, std::size_t slotCount)
-    : atlas_{std::move(atlas)}, slots_(slotCount), mask_{slotCount - 1}
+GlyphCache::GlyphCache(render::Atlas&& atlas)
+    : atlas_{std::move(atlas)}, slots_(MIN_SLOTS), mask_{MIN_SLOTS - 1}
 {
 }
 
 void GlyphCache::beginFrame() noexcept
 {
-  ++frame_;
+  atlas_.beginFrame();
 }
 
 std::optional<CachedGlyph> GlyphCache::lookup(const GlyphKey& key)
@@ -104,7 +109,7 @@ std::optional<CachedGlyph> GlyphCache::lookup(const GlyphKey& key)
   }
   const auto& entry = slots_[index];
   if (entry.page != EMPTY_PAGE) {
-    std::span{pageFrame_}[entry.page] = frame_;
+    atlas_.touch(entry.page, entry.plot);
   }
   return toCached(entry);
 }
@@ -124,6 +129,7 @@ Result<CachedGlyph> GlyphCache::lookupOrRasterize(FontFace& face,
   if (!bitmap.has_value()) {
     return tl::unexpected<Error>{bitmap.error()};
   }
+  ++rasterizations_;
   if (const auto room = makeTableRoom(); !room.has_value()) {
     return tl::unexpected<Error>{room.error()};
   }
@@ -138,12 +144,14 @@ Result<CachedGlyph> GlyphCache::lookupOrRasterize(FontFace& face,
                       .bearingX = bitmap->bearingX,
                       .bearingY = bitmap->bearingY,
                       .page = EMPTY_PAGE,
+                      .plot = 0,
                       .subpixel = static_cast<std::uint8_t>(key.subpixel),
                       .occupied = 1};
   if (bitmap->width == 0 || bitmap->height == 0) {
     insert(entry);
     return toCached(entry);
   }
+  const auto activeBefore = atlas_.activePlotCount();
   auto location = allocateSpace(bitmap->width, bitmap->height);
   if (!location.has_value()) {
     return tl::unexpected<Error>{location.error()};
@@ -155,12 +163,15 @@ Result<CachedGlyph> GlyphCache::lookupOrRasterize(FontFace& face,
   if (!written.has_value()) {
     return tl::unexpected<Error>{written.error()};
   }
-  std::span{pageFrame_}[location->page] = frame_;
   entry.page = static_cast<std::uint8_t>(location->page);
+  entry.plot = static_cast<std::uint8_t>(location->plot);
   entry.x = static_cast<std::uint16_t>(location->x);
   entry.y = static_cast<std::uint16_t>(location->y);
   entry.width = static_cast<std::uint16_t>(location->width);
   entry.height = static_cast<std::uint16_t>(location->height);
+  if (atlas_.activePlotCount() != activeBefore) {
+    growForActivePlots();
+  }
   insert(entry);
   return toCached(entry);
 }
@@ -185,9 +196,14 @@ std::size_t GlyphCache::slotCount() const noexcept
   return slots_.size();
 }
 
-std::uint64_t GlyphCache::pageEvictions() const noexcept
+std::uint64_t GlyphCache::plotEvictions() const noexcept
 {
-  return evictions_;
+  return plotEvictions_;
+}
+
+std::uint64_t GlyphCache::rasterizations() const noexcept
+{
+  return rasterizations_;
 }
 
 std::size_t GlyphCache::findSlot(const GlyphKey& key) const
@@ -202,22 +218,23 @@ std::size_t GlyphCache::findSlot(const GlyphKey& key) const
   return slots_.size();
 }
 
-void GlyphCache::insert(const GlyphCacheEntry& entry)
+void GlyphCache::place(const GlyphCacheEntry& entry)
 {
   auto index = static_cast<std::size_t>(hashKey(keyOf(entry))) & mask_;
   while (slots_[index].occupied != 0) {
     index = (index + 1) & mask_;
   }
   slots_[index] = entry;
+}
+
+void GlyphCache::insert(const GlyphCacheEntry& entry)
+{
+  place(entry);
   ++count_;
-  if (entry.page != EMPTY_PAGE) {
-    ++std::span{pageEntries_}[entry.page];
-  }
 }
 
 void GlyphCache::eraseAt(std::size_t index)
 {
-  const auto page = slots_[index].page;
   auto hole = index;
   auto probe = (index + 1) & mask_;
   while (slots_[probe].occupied != 0) {
@@ -233,16 +250,14 @@ void GlyphCache::eraseAt(std::size_t index)
   }
   slots_[hole].occupied = 0;
   --count_;
-  if (page != EMPTY_PAGE) {
-    --std::span{pageEntries_}[page];
-  }
 }
 
-void GlyphCache::dropPage(std::uint32_t page)
+void GlyphCache::dropPlot(std::uint32_t page, std::uint32_t plot)
 {
   auto index = std::size_t{0};
   while (index < slots_.size()) {
-    if (slots_[index].occupied != 0 && slots_[index].page == page) {
+    if (slots_[index].occupied != 0 && slots_[index].page == page &&
+        slots_[index].plot == plot) {
       eraseAt(index);
     }
     else {
@@ -251,40 +266,48 @@ void GlyphCache::dropPage(std::uint32_t page)
   }
 }
 
-bool GlyphCache::evictLeastRecentlyUsedPage()
+bool GlyphCache::evictLeastRecentlyUsedPlot()
 {
-  const auto entries = std::span{pageEntries_};
-  const auto stamps = std::span{pageFrame_};
-  auto chosen = render::NO_PAGE;
-  auto oldest = std::uint64_t{0};
-  for (auto page = std::uint32_t{0}; page < atlas_.pageCount(); ++page) {
-    if (entries[page] == 0 || stamps[page] == frame_) {
-      continue;
-    }
-    if (chosen == render::NO_PAGE || stamps[page] < oldest) {
-      chosen = page;
-      oldest = stamps[page];
-    }
-  }
-  if (chosen == render::NO_PAGE) {
+  const auto victim = atlas_.evictLeastRecentlyUsedPlot();
+  if (!victim.has_value()) {
     return false;
   }
-  if (!atlas_.clearPage(chosen).has_value()) {
-    return false;
-  }
-  dropPage(chosen);
-  stamps[chosen] = 0;
-  ++evictions_;
+  dropPlot(victim->page, victim->plot);
+  ++plotEvictions_;
   return true;
+}
+
+void GlyphCache::growForActivePlots()
+{
+  const auto wanted = slotsFor(atlas_.activePlotCount());
+  if (wanted > slots_.size()) {
+    rehash(wanted);
+  }
+}
+
+void GlyphCache::rehash(std::size_t slots)
+{
+  const auto previous =
+      std::exchange(slots_, std::vector<GlyphCacheEntry>(slots));
+  mask_ = slots - 1;
+  for (const auto& entry : previous) {
+    if (entry.occupied != 0) {
+      place(entry);
+    }
+  }
 }
 
 Result<void> GlyphCache::makeTableRoom()
 {
   while (count_ * LOAD_LIMIT_DENOMINATOR >=
          slots_.size() * LOAD_LIMIT_NUMERATOR) {
-    if (!evictLeastRecentlyUsedPage()) {
+    if (evictLeastRecentlyUsedPlot()) {
+      continue;
+    }
+    if (slots_.size() >= MAX_TABLE_SLOTS) {
       return fail(text_errors::GLYPH_CACHE_FULL);
     }
+    rehash(slots_.size() * 2);
   }
   return {};
 }
@@ -295,7 +318,7 @@ Result<render::AtlasLocation> GlyphCache::allocateSpace(std::uint32_t width,
   auto location = atlas_.allocate(width, height);
   if (!location.has_value() &&
       nacar::is(location.error(), render_errors::ATLAS_FULL)) {
-    if (!evictLeastRecentlyUsedPage()) {
+    if (!evictLeastRecentlyUsedPlot()) {
       return fail(text_errors::GLYPH_CACHE_FULL);
     }
     location = atlas_.allocate(width, height);

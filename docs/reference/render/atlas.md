@@ -5,72 +5,126 @@ namespace `nacar::render`, layer L2. It depends on nothing outside `base-error`.
 It is private for now. It holds 8-bit coverage (R8) pages that the glyph cache
 and, later, icons write into. Proposal §14.2 asks for one alpha atlas shared by
 glyphs and icons, at device pixel size, with 4 subpixel positions. This module
-is the allocator and the page store. It does not know about fonts.
+is the allocator, the eviction unit and the page store. It does not know about fonts.
 
-## Config and presets
+## Model: pages of plots
 
-`AtlasConfig{pageSize, maxPages, padding}` is checked by `Atlas::create`:
+A page is a square of `pageSize` pixels, split into a grid of square plots of
+`plotSize` pixels. The plot is the unit that is allocated, evicted and uploaded.
+Each plot has its own shelf packer in plot-local coordinates, a last-used frame,
+a use sequence number, a generation, its CPU pixel bytes and one dirty rectangle.
+
+The design follows Skia's `GrDrawOpAtlas` and Graphite's `DrawAtlas` (see
+Sources): plots in a grid, a plot locator of page, plot and generation, a
+generation that changes on eviction, and "in use this frame" decided by a stamp.
+
+`AtlasConfig{pageSize, maxPages, padding = 1, plotSize = 512}` is checked by
+`Atlas::create`:
 
 | Field | Range | Error |
 |---|---|---|
 | `pageSize` | power of two, 256 to 4096 | `render.atlas-config-invalid` |
 | `maxPages` | 1 to 16 (`MAX_ATLAS_PAGES`) | `render.atlas-config-invalid` |
 | `padding` | 0 to 32 | `render.atlas-config-invalid` |
+| `plotSize` | power of two, 64 to `pageSize` | `render.atlas-config-invalid` |
+| `pageSize / plotSize` | at most 4 (so at most 16 plots per page) | `render.atlas-config-invalid` |
 
-Two presets:
+Presets:
 
-| Preset | Page | Pages | Worst case pixels |
-|---|---|---|---|
-| `DESKTOP_ATLAS_CONFIG` `{2048, 4, 1}` | 4 MiB | 4 | 16 MiB |
-| `MOBILE_ATLAS_CONFIG` `{1024, 4, 1}` | 1 MiB | 4 | 4 MiB |
+| Preset | Page | Plots per page | Pages | Plots | Pixel bytes if all active |
+|---|---|---|---|---|---|
+| `DESKTOP_ATLAS_CONFIG` `{2048, 4, 1, 512}` | 2048 px | 16 | 4 | 64 | 16 MiB |
+| `MOBILE_ATLAS_CONFIG` `{1024, 4, 1, 512}` | 1024 px | 4 | 4 | 16 | 4 MiB |
 
-Pages are allocated on first use, so resident memory follows use and the cap
-bounds the worst case. The worst case matters against the budgets in proposal
-§22: RSS for "hello world" is at most 15 MB on desktop and 25 MB on Android
-mid-low. A desktop atlas with every page touched (16 MiB, plus the 2 MiB glyph
-table) is over the desktop budget on its own. The 4-page cap is a judgement
-that this only happens under heavy text. It is listed as an open decision.
+### Why 512 px plots
 
-## Shelf packer
+- A plot is the eviction and upload unit, so it trades eviction granularity
+  against bookkeeping. 512 gives 16 plots per 2048 px page and 4 per 1024 px page,
+  the same count per page on both presets.
+- A plot of 512 x 512 R8 is 256 KiB. A hello-world UI touches one plot, not a
+  whole 4 MiB page. Measured RSS is in the glyph cache page.
+- 256 px plots would need 64 per desktop page, above the cap of 16 that keeps the
+  per-page arrays small. 1024 px plots cost 1 MiB for the first glyph, which is
+  the wrong trade against the §22 hello-world budget.
+- A glyph whose bitmap is larger than one plot is refused (see Largest glyph).
+  512 accepts the text sizes the measured sets use (600 px letters are 437 px
+  tall and at most 402 px wide). Only 256 and 1024 were compared on paper; they
+  were not measured, because 256 is excluded by the cap above.
 
-`ShelfPacker` is one page's allocator. It follows the bucketed shelf idea from
-WebRender (see Sources):
+### Largest glyph
 
-- A rectangle's height is rounded up to a bucket, `ceil(h / 4) * 4`
-  (`BUCKET_STEP = 4`). Rectangles of similar height share shelves, so one
-  tall glyph does not waste the rows of many short ones.
-- A rectangle goes on the first open shelf of its bucket with room for its width
-  and height. If there is none, a new shelf opens at the next free row. Shelves
-  open top to bottom.
-- `padding` pixels separate rectangles on a shelf and shelves from each other.
-  No padding is added after the last rectangle at the page edge. A rectangle
-  must satisfy `x + w <= pageSize` and `y + h <= pageSize`.
-- A zero or oversized request is refused by the packer. `Atlas::allocate`
-  handles those cases first.
+The largest bitmap the atlas accepts is `plotSize x plotSize`, that is 512 x 512.
+A larger request is `render.atlas-too-large`. Glyphs that large (very large
+display text) are out of scope for this module; see Not decided.
 
-The allocator never returns overlapping or out-of-bounds rectangles. Seeded
-property tests check this (see Tests).
+## Allocation
 
-## Atlas
+`allocate(width, height)` returns `Result<AtlasLocation>`:
 
-- `allocate(width, height)` returns `Result<AtlasLocation>`. A zero-size request
-  returns `NO_PAGE` with no space used. A request larger than a page is
-  `render.atlas-too-large`. Otherwise it is first fit over the pages in use. A
-  new page opens only when the pages in use have no room and `maxPages` allows.
-  If nothing fits it is `render.atlas-full`.
-- `write(location, AtlasBitmap{pitch, pixels})` copies rows into the page. It
-  checks the location against the page bounds, `pitch >= width`, and
-  `pixels.size() == (height - 1) * pitch + width`. A bad write is
-  `render.atlas-invalid-write`. The check does not prove the location was
-  allocated; that is the caller's contract.
-- Each page keeps one dirty rectangle, the union of its writes. `takeUploads()`
-  returns at most one `AtlasUpload` per page, in page order, from a fixed array
-  of 16 entries. It resets the dirty state. It does not allocate.
-- `clearPage(page)` resets the page's packer and dirty state. Pixel bytes are not
-  zeroed. The glyph cache drops every location on that page first, so no stale
-  pixel is read. A page index past the page count is `render.atlas-invalid-page`.
+1. A zero-size request returns `NO_PAGE` and activates nothing.
+2. A request with a side larger than `plotSize` is `render.atlas-too-large`.
+3. Active pages in index order. Within a page, active plots in recency order,
+   most recently used first. The first plot with room takes the rectangle, and
+   that plot is touched.
+4. Never-used plots of active pages, in index order. Activating a plot allocates
+   its pixel bytes once (`plotSize²`, zeroed). It is kept for reuse.
+5. A new page, if fewer than `maxPages` exist. Its plot 0 is activated.
+6. Otherwise `render.atlas-full`. The glyph cache then evicts a plot and retries.
 
-Only whole pages are freed. There is no per-rectangle free (see Not decided).
+Steps 3 and 4 are why misses land in the hot plots and cold plots stay cold. A
+test shows a miss going to the most recently used plot that has room, not to
+the lowest index. An index-order variant fails it (see Tests).
+
+## Eviction
+
+`evictLeastRecentlyUsedPlot()` returns the plot to reuse, or `nullopt` if every
+active plot was used in the current frame. A plot is a candidate only when its
+last-used frame is older than the current frame.
+
+- Within each page, the candidate is the least recently used plot, by use sequence.
+- Across pages, the candidate with the oldest last-used frame wins. Ties go to the
+  lower page index.
+- The victim's packer is reset, its dirty state is cleared, its generation
+  increases by one, and it is touched. The touch makes it used in the current
+  frame, so one frame cannot evict the same plot twice. Its pixel bytes are kept.
+
+The glyph cache drops the victim's entries (see the glyph cache page). The atlas
+does not know about glyphs.
+
+Exact global LRU, by use sequence across all pages, was measured and rejected. On
+the churn case (two sets of 9 glyphs alternating, union 18 plots on a 16-plot
+atlas) it re-rasterized every glyph in every frame: 9.00 per frame against 3.04
+for the per-page policy above. Its ordering loses the frame-level tie that keeps
+part of the working set. This is recorded here so nobody reverts to it without
+measuring the churn case again.
+
+## Use and recency
+
+`touch(page, plot)` stamps the plot's last-used frame and takes a new use
+sequence number. It does not move anything in a list. Allocation sorts the plots
+of a page by use sequence at the moment of a miss. A miss is far rarer than a
+hit, so the cost is paid only when needed. A hit costs two stores.
+
+## Writes and uploads
+
+- `write(location, AtlasBitmap{pitch, pixels})` checks that the location lies in its
+  plot, that `pitch >= width`, and that `pixels.size() >= (height - 1) * pitch + width`.
+  It copies rows into the plot's bytes and widens the plot's dirty rectangle to
+  cover the write. A bad write is `render.atlas-invalid-write`. A page or plot index
+  out of range is `render.atlas-invalid-page`.
+- `takeUploads()` returns one `AtlasUpload` per dirty plot, in page and plot
+  order. Each has the page, the plot's origin in the page, the plot-local dirty
+  rectangle, a pitch equal to `plotSize`, and a view of the plot's bytes. It clears
+  the dirty state. It does not allocate. Writes into two plots never merge.
+- Evicting a dirty plot clears its dirty state, so the pending upload is dropped.
+
+## Table sizes and memory
+
+`pixelBytes()` is `activePlots × plotSize²`. A page is created on first use, and
+its plots' packers are created with it. A plot's pixel bytes are allocated when the
+plot is first activated, not at page creation. Each packer reserves `plotSize / 4`
+shelf records (128 for 512 px). A shelf record is 12 bytes, so the reservation is
+1.5 KiB per plot and 24 KiB per 16-plot page.
 
 ## Errors
 
@@ -78,59 +132,117 @@ Only whole pages are freed. There is no per-rectangle free (see Not decided).
 `render.atlas-invalid-page`, `render.atlas-invalid-write`, defined in
 `render/atlas/atlas-errors.hxx` as `render_errors::*`.
 
+## Shelf packer
+
+`ShelfPacker` is one plot's allocator, in plot-local coordinates:
+
+- A rectangle's height is rounded up to a bucket, `ceil(h / 4) * 4`
+  (`BUCKET_STEP = 4`). Rectangles of similar height share shelves.
+- A rectangle goes on the first open shelf of its bucket with room. Otherwise a
+  new shelf opens at the next free row.
+- `padding` pixels separate rectangles on a shelf and shelves from each other.
+  No padding follows the last rectangle at the plot edge. A rectangle satisfies
+  `x + w <= size` and `y + h <= size`.
+- `reset()` empties the packer and keeps its capacity.
+
+Seeded property tests check that placed rectangles never overlap or leave their
+plot, and keep the padding (see Tests).
+
 ## Measured
 
-Release build, `-O2 -DNDEBUG`, GCC, median of 5 runs. Machine load was 15 to 35
-on 16 cores during the runs. See the glyph cache page for the lookup numbers.
+Release build, GCC, `-O2 -DNDEBUG`. Five process runs, each process the median of
+its own timed repeats; the value below is the median of the five processes.
+The machine was shared, with load between 13 and 22 on 16 cores. See the glyph
+cache page for the lookup numbers.
 
-- Occupancy as the brief defines it (used ÷ page area) after inserting every glyph of
-  `tests/data/fonts/nacar-test-sans.ttf` at 12, 14, 16, 24 and 32 px with all four
-  subpixel buckets (8,560 keys, 979,334 px of glyph bitmaps):
-  - desktop: one page in use, density 23.35 %. The set does not fill a 2048 px page,
-    so the literal figure is below the 70 % target. This is a property of the set and
-    the preset, not of the packer.
-  - mobile: two pages in use, literal figure 46.70 %, also below the 70 % target.
-    Page 0 is 74.12 % dense (777,171 px) and page 1 holds the remaining 19.28 %
-    (202,163 px).
-  - Page 0, which took most of the glyphs, is 74.12 % dense. That is the density of the
-    fuller page for this set. It is not a guaranteed figure for a full page.
-- Allocation (per glyph bitmap, median of 5 runs): `allocate` + `write` 282 ns
-  (range 203 to 305 ns across runs, final series at commit 61aec18).
-  Rasterizing dominates the miss path (see the glyph cache page).
+- Occupancy at eviction (plot density when it is taken, 512 px, three passes of a
+  key stream of glyphs 0 to 427, sizes 12 to 48 px, four subpixel buckets; 63,048
+  lookups per pass, three passes per preset): desktop 124 plot evictions, median
+  plot density 78.5 %, mean 73.5 %, 73.4 % of evictions at or above 70 %. Mobile
+  254 evictions, median 79.3 %, mean 67.4 %, 74.8 % at or above 70 %. Target: median
+  at or above 70 %, met on both presets. The mean is below 70 % on mobile.
+- Cause of each of those evictions: 101 of the 124 desktop evictions and 123 of the
+  254 mobile evictions were forced by the glyph table's load limit (1024 slots per
+  plot, 768 entries per plot) while the atlas still had room. The other 23 and 131
+  were atlas-full. So for small glyphs the table, not the atlas, is the binding
+  limit, and the occupancy figures above understate what the atlas holds. See the
+  glyph cache page for the table sizing experiment.
+- Whole atlas at eviction time (all plot bytes in use ÷ active plots, averaged over
+  the evictions): 68.3 % desktop, 64.8 % mobile.
+- Old figure, same insertion set (8,560 keys: glyphs 0 to 427 at 12, 14, 16, 24, 32 px,
+  four subpixel buckets; 979,334 px of bitmaps). The page-model report gave used ÷
+  area of the pages in use: 23.35 % (desktop, one 2048 px page), 46.70 % (mobile,
+  two 1024 px pages), and page 0 at 74.12 %. New figures for the same set, run with
+  the same bitmaps (979,334 px, identical): six active plots on both presets.
+  Used ÷ area of the active plots: 62.26 %. Median plot density: 65.0 % desktop,
+  71.4 % mobile. Used ÷ area of the whole atlas: 5.8 % desktop (of 64 plots) and
+  23.3 % mobile (of 16). The new per-plot figure is the comparable one, because
+  the denominator is the plots in use, as the old figure's was the pages in use.
+- Churn, 400 frames, two sets of 9 glyphs alternating (each glyph at 620 or 640 px,
+  one plot each; union 18 plots on a 16-plot mobile atlas; each set uses 34 % of
+  the atlas pixels): 0 `text.glyph-cache-full`, 1,201 plot evictions (301.76 per 100
+  frames), 3.04 re-rasterizations per frame on average over the run.
+- Burst, one frame of 17 glyphs on mobile: 16 accepted, the 17th is
+  `text.glyph-cache-full`, with no evictions. That is the correct result.
+- Allocation (the miss path, plot-level): not separately timed in this series; the
+  glyph cache page gives the whole miss path.
 
 ## Tests
 
-- `render-atlas` (37 cases): presets and ranges, zero size, exact page size, one
-  pixel too large, lazy page creation, full, `clearPage` and reuse, invalid page,
-  writes (copy, exact length, zero size, invalid writes), dirty union, `takeUploads`
-  reset and order, a cleared page reporting only later writes.
-- `render-atlas-property` (2 cases): seeded random requests, up to 200 per case.
-  `PACKER_SEED = 0x5EED0001` checks the packer and `ATLAS_SEED = 0x5EED0002` checks
-  the atlas. Both check no overlap, padding between rectangles, and bounds.
-- `render-atlas-shelf-packer` cases, in the same binary, cover the bucket
-  rounding, the flush bottom edge, and the three-rectangle padding case.
-
-Coverage and mutants are in the report, not repeated here.
+- `render-atlas` (36 cases, 343 assertions, including the shelf packer cases):
+  presets and ranges, defaults, zero size, one plot too large, lazy activation,
+  index-order activation, the miss placed in the most recently used plot with room,
+  the full desktop atlas (64 plots) and mobile (16), eviction by oldest stamp,
+  eviction within a page by least recent use (not the most recent plot),
+  current-frame plots never evicted, generation bumps, pixel storage kept after
+  eviction, a dirty plot's upload dropped on eviction, write bounds and invalid
+  writes, uploads per dirty plot with origin, dirty rectangle, stride and bytes,
+  and `takeUploads` when nothing was written.
+- `render-atlas-property` (2 cases, seeded): `PACKER_SEED = 0x5EED0001` checks the
+  packer; `ATLAS_SEED = 0x5EED0002` replays up to 300 random operations (allocate,
+  begin frame, touch, evict) against a model. The model checks that rectangles lie
+  in their plot, keep the padding within a plot, that a plot used this frame is not
+  evicted, that the victim has the oldest stamp, that generations advance, and
+  that active plot counts and pixel bytes agree.
 
 ## Sources
 
-- Mozilla, "Improving texture atlas allocation in WebRender" (2021-02-04),
-  bucketed shelves, buckets freed only when all their rectangles are, poor for large
-  items: https://mozillagfx.wordpress.com/2021/02/04/improving-texture-atlas-allocation-in-webrender/
+- Skia, `src/gpu/graphite/DrawAtlas.cpp` at commit f7ff1808d82c4807788ded2a2260152d7596a4d1.
+  Plot grid per page, plot locator (page, plot, generation), per-page list with use
+  moved to the front, the allocation order, and eviction only of plots not used in
+  the current flush. Read in full:
+  https://skia.googlesource.com/skia/+/f7ff1808d82c4807788ded2a2260152d7596a4d1/src/gpu/graphite/DrawAtlas.cpp?format=TEXT
+- Skia, `src/gpu/ganesh/GrDrawOpAtlas.h` at the same commit. Generation bumped on
+  eviction, glyph entries store the generation, `setLastUseToken` moves a plot to the
+  front. Read in full:
+  https://skia.googlesource.com/skia/+/f7ff1808d82c4807788ded2a2260152d7596a4d1/src/gpu/ganesh/GrDrawOpAtlas.h?format=TEXT
+- Mozilla, "Improving texture atlas allocation in WebRender" (2021-02-04), bucketed
+  shelves: https://mozillagfx.wordpress.com/2021/02/04/improving-texture-atlas-allocation-in-webrender/
 - Servo WebRender, `texture_pack::BucketedShelfAllocator` documentation:
   https://doc.servo.org/webrender/texture_pack/struct.BucketedShelfAllocator.html
-- stb_rect_pack.h, skyline packing, MIT or Unlicense (public domain). Read for the
-  comparison only; not used: https://github.com/nothings/stb/blob/master/stb_rect_pack.h
-- Internal: proposal §9.3 and §22 (budgets), §14.2 (shared alpha atlas, 4
-  subpixel positions).
+- stb_rect_pack.h, MIT or Unlicense. Read for comparison only, not used:
+  https://github.com/nothings/stb/blob/master/stb_rect_pack.h
+- Internal: proposal §9.3 and §22 (budgets), §14.2 (shared alpha atlas, 4 subpixel
+  positions).
 
-No third-party code is used. The allocator is written for this module, and there
-is no new dependency.
+The plot model was taken from the Skia sources above. The code is written for
+this module. There is no third-party code and no new dependency.
+
+## Known limits
+
+- A plot is taken whole. Freeing a rectangle inside a plot is not supported.
+- A glyph bitmap larger than one plot is refused.
+- A frame whose glyphs need more plots than the atlas holds fails with
+  `text.glyph-cache-full`, because a plot used in the current frame is never
+  evicted. Its glyphs are not dropped half way through.
 
 ## Not decided
 
 - Colour emoji pages (COLR, CBDT, sbix). An RGBA page or a second atlas is not
   designed. Proposal §14.2 says coverage is checked in S2.
 - SDF text. A distance-field page format is not designed.
-- Per-rectangle free. The allocator frees whole pages only. Under a working set
-  that rotates through sizes, this is the limit measured in the glyph cache page.
+- Per-rectangle free inside a plot, or a plot size other than 512 chosen by
+  measurement (256 is excluded by the cap of 16 plots per page; 1024 was not
+  measured).
+- Glyphs larger than one plot. The largest accepted bitmap is 512 x 512; a larger
+  glyph needs a separate path (tiling, or a direct upload), not designed here.

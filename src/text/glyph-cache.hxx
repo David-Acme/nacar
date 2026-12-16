@@ -3,7 +3,6 @@
 #include "render/atlas/atlas.hxx"
 #include "text/font-face.hxx"
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <nacar/base/error/result.hxx>
@@ -40,6 +39,7 @@ struct GlyphCacheEntry
   std::int32_t bearingX;
   std::int32_t bearingY;
   std::uint8_t page;
+  std::uint8_t plot;
   std::uint8_t subpixel;
   std::uint8_t occupied;
 };
@@ -59,16 +59,20 @@ public:
   const render::Atlas& atlas() const noexcept;
   std::size_t entryCount() const noexcept;
   std::size_t slotCount() const noexcept;
-  std::uint64_t pageEvictions() const noexcept;
+  std::uint64_t plotEvictions() const noexcept;
+  std::uint64_t rasterizations() const noexcept;
 
 private:
-  GlyphCache(render::Atlas&& atlas, std::size_t slotCount);
+  explicit GlyphCache(render::Atlas&& atlas);
 
   std::size_t findSlot(const GlyphKey& key) const;
+  void place(const GlyphCacheEntry& entry);
   void insert(const GlyphCacheEntry& entry);
   void eraseAt(std::size_t index);
-  void dropPage(std::uint32_t page);
-  bool evictLeastRecentlyUsedPage();
+  void dropPlot(std::uint32_t page, std::uint32_t plot);
+  bool evictLeastRecentlyUsedPlot();
+  void growForActivePlots();
+  void rehash(std::size_t slots);
   Result<void> makeTableRoom();
   Result<render::AtlasLocation> allocateSpace(std::uint32_t width,
                                               std::uint32_t height);
@@ -77,9 +81,7 @@ private:
   std::vector<GlyphCacheEntry> slots_;
   std::size_t count_{0};
   std::size_t mask_;
-  std::uint64_t frame_{1};
-  std::array<std::uint64_t, render::MAX_ATLAS_PAGES> pageFrame_{};
-  std::array<std::uint32_t, render::MAX_ATLAS_PAGES> pageEntries_{};
-  std::uint64_t evictions_{0};
+  std::uint64_t plotEvictions_{0};
+  std::uint64_t rasterizations_{0};
 };
 }
