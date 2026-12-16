@@ -107,3 +107,56 @@ unit = "ms"
 budget = 150
 margin_percent = 0
 platforms = ["linux"]
+
+[[budget]]
+name = "scene-instructions"
+spec = "relative: instructions of nacar-bench-scene under Valgrind cachegrind, head against base built in the same job (ADR 0033)"
+kind = "instructions"
+target = "nacar-bench-scene"
+unit = "count"
+margin_percent = 0.1
+platforms = ["linux"]
+
+[[budget]]
+name = "scene-colour-update-wall"
+spec = "relative: wall clock of colour-update-ns, interleaved runs, Mann-Whitney U (ADR 0033)"
+kind = "wall-clock"
+target = "nacar-bench-scene"
+metric = "colour-update-ns"
+unit = "ns"
+margin_percent = 5
+alpha = 0.0025
+platforms = ["linux"]
+
+[[budget]]
+name = "scene-move-subtree-wall"
+spec = "relative: wall clock of move-subtree-update-ns, interleaved runs, Mann-Whitney U (ADR 0033)"
+kind = "wall-clock"
+target = "nacar-bench-scene"
+metric = "move-subtree-update-ns"
+unit = "ns"
+margin_percent = 5
+alpha = 0.0025
+platforms = ["linux"]
+
+[[budget]]
+name = "scene-hit-tests-wall"
+spec = "relative: wall clock of hit-tests-10k-ns, interleaved runs, Mann-Whitney U (ADR 0033)"
+kind = "wall-clock"
+target = "nacar-bench-scene"
+metric = "hit-tests-10k-ns"
+unit = "ns"
+margin_percent = 5
+alpha = 0.0025
+platforms = ["linux"]
+
+[[budget]]
+name = "scene-layout-pass-wall"
+spec = "relative: wall clock of layout-pass-ns, interleaved runs, Mann-Whitney U (ADR 0033)"
+kind = "wall-clock"
+target = "nacar-bench-scene"
+metric = "layout-pass-ns"
+unit = "ns"
+margin_percent = 5
+alpha = 0.0025
+platforms = ["linux"]
