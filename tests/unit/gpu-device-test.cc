@@ -362,11 +362,13 @@ TEST_CASE("sizes that do not fit SDL's 32-bit fields are rejected before SDL "
   CHECK(nacar::is(oversized.error(), gpu_errors::INVALID_SIZE));
 }
 
-TEST_CASE("without a Vulkan driver device creation reports gpu.device-unavailable",
-          "[no-driver]")
+TEST_CASE(
+    "without a Vulkan driver device creation reports gpu.device-unavailable",
+    "[no-driver]")
 {
   if (std::getenv("NACAR_GPU_NO_DRIVER") == nullptr) {
-    SKIP("only the gpu-device-no-driver test points the Vulkan loader at no driver");
+    SKIP("only the gpu-device-no-driver test points the Vulkan loader at no "
+         "driver");
   }
   const auto device =
       gpu::Device::create(gpu::DeviceParameters{.validation = false});
