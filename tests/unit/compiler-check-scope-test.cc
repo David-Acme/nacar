@@ -1,4 +1,3 @@
-#include "compiler/check/check-errors.hxx"
 #include "compiler/check/check.hxx"
 #include "compiler/check/element-catalog.hxx"
 #include "compiler/syntax/parser.hxx"

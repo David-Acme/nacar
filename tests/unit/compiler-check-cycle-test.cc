@@ -2,7 +2,6 @@
 #include "compiler/syntax/parser.hxx"
 
 #include <catch2/catch_test_macros.hpp>
-#include <cstddef>
 #include <nacar/base/error/result.hxx>
 #include <string>
 #include <string_view>
