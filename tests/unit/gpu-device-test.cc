@@ -1,13 +1,16 @@
 #include "gpu-test-support.hxx"
 #include "gpu/device.hxx"
 #include "gpu/gpu-errors.hxx"
+#include "gpu/rect-instance.hxx"
 
 #include <array>
+#include <bit>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <set>
 #include <span>
@@ -24,6 +27,7 @@ namespace gpu_test = nacar::gpu_test;
 constexpr std::uint32_t WIDTH = 37;
 constexpr std::uint32_t HEIGHT = 17;
 constexpr int CHANNEL_TOLERANCE = 1;
+constexpr std::size_t BYTES_PER_PIXEL = 4;
 
 gpu::RectInstance emptyInstance()
 {
@@ -47,6 +51,11 @@ readTarget(gpu::Device& device, gpu::TextureHandle target, std::size_t bytes)
 std::uint8_t unitToByte(float unit)
 {
   return static_cast<std::uint8_t>(std::lround(unit * 255.0F));
+}
+
+std::size_t bytesFor(std::uint32_t width, std::uint32_t height)
+{
+  return static_cast<std::size_t>(width) * height * BYTES_PER_PIXEL;
 }
 }
 
@@ -92,7 +101,7 @@ TEST_CASE("headless device clears a target and reads back every pixel")
               .has_value());
   REQUIRE(device.endFrame().has_value());
 
-  const auto pixels = readTarget(device, *target, WIDTH * HEIGHT * 4U);
+  const auto pixels = readTarget(device, *target, bytesFor(WIDTH, HEIGHT));
   for (std::size_t index = 0; index < pixels.size(); index += 4) {
     REQUIRE(std::abs(pixels[index] - unitToByte(0.25F)) <= CHANNEL_TOLERANCE);
     REQUIRE(std::abs(pixels[index + 1] - unitToByte(0.5F)) <=
@@ -146,7 +155,7 @@ TEST_CASE("released and default handles are stale and never crash")
                    gpu_errors::STALE_HANDLE));
   REQUIRE(device.endFrame().has_value());
 
-  auto pixels = std::vector<std::uint8_t>(4 * 4 * 4);
+  auto pixels = std::vector<std::uint8_t>(bytesFor(4, 4));
   CHECK(failedWith(device.readback(gpu::TextureHandle{}, pixels),
                    gpu_errors::STALE_HANDLE));
   REQUIRE(device.release(*target).has_value());
@@ -165,7 +174,7 @@ TEST_CASE("frame calls out of order report gpu.frame-state")
   auto pipeline = device.createPipeline(gpu::PipelineKind::rect);
   REQUIRE(pipeline.has_value());
   const auto instance = emptyInstance();
-  auto pixels = std::vector<std::uint8_t>(4 * 4 * 4);
+  auto pixels = std::vector<std::uint8_t>(bytesFor(4, 4));
 
   CHECK(failedWith(device.uploadRects(*instances, std::span{&instance, 1}),
                    gpu_errors::FRAME_STATE));
@@ -226,10 +235,10 @@ TEST_CASE("readback needs a span that holds the whole target")
   auto device = gpu_test::requireDevice();
   auto target = device.createRenderTarget(8, 8);
   REQUIRE(target.has_value());
-  auto undersized = std::vector<std::uint8_t>(8 * 8 * 4 - 1);
+  auto undersized = std::vector<std::uint8_t>(bytesFor(8, 8) - 1);
   CHECK(failedWith(device.readback(*target, undersized),
                    gpu_errors::BUFFER_TOO_SMALL));
-  auto exact = std::vector<std::uint8_t>(8 * 8 * 4);
+  auto exact = std::vector<std::uint8_t>(bytesFor(8, 8));
   REQUIRE(device.readback(*target, exact).has_value());
 }
 
@@ -260,7 +269,7 @@ TEST_CASE("ten frames in flight each read back their own clear colour")
                 })
                 .has_value());
     REQUIRE(device.endFrame().has_value());
-    const auto pixels = readTarget(device, *target, WIDTH * HEIGHT * 4U);
+    const auto pixels = readTarget(device, *target, bytesFor(WIDTH, HEIGHT));
     REQUIRE(std::abs(pixels[0] - unitToByte(level)) <= CHANNEL_TOLERANCE);
     REQUIRE(std::abs(pixels[1] - unitToByte(1.0F - level)) <=
             CHANNEL_TOLERANCE);
@@ -370,7 +379,7 @@ TEST_CASE("releasing a target that was read back frees its download buffer")
   auto device = gpu_test::requireDevice();
   auto target = device.createRenderTarget(4, 4);
   REQUIRE(target.has_value());
-  auto pixels = std::vector<std::uint8_t>(4U * 4U * 4U);
+  auto pixels = std::vector<std::uint8_t>(bytesFor(4, 4));
   REQUIRE(device.readback(*target, pixels).has_value());
   REQUIRE(device.release(*target).has_value());
   CHECK(failedWith(device.release(*target), gpu_errors::STALE_HANDLE));
@@ -386,7 +395,9 @@ TEST_CASE("an empty upload is a no-op and a pipeline kind outside the enum is "
   REQUIRE(device.uploadRects(*buffer, std::span<const gpu::RectInstance>{})
               .has_value());
   REQUIRE(device.endFrame().has_value());
-  CHECK(failedWith(device.createPipeline(static_cast<gpu::PipelineKind>(255))
+  CHECK(failedWith(device
+                       .createPipeline(std::bit_cast<gpu::PipelineKind>(
+                           static_cast<std::uint8_t>(255U)))
                        .map([](gpu::PipelineHandle) {}),
                    gpu_errors::SHADER_UNAVAILABLE));
 }

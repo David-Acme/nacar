@@ -5,7 +5,6 @@
 #include "render/display-list.hxx"
 
 #include <algorithm>
-#include <array>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
@@ -25,7 +24,7 @@ constexpr std::uint32_t WIDTH = 64;
 constexpr std::uint32_t HEIGHT = 48;
 constexpr int TOLERANCE = 2;
 
-using Pixel = std::array<int, 4>;
+using Pixel = std::vector<int>;
 
 gpu::Float4 float4(float x, float y, float z, float w)
 {
@@ -109,7 +108,7 @@ Pixel pixelOf(const std::vector<std::uint8_t>& pixels, std::uint32_t x,
 void requireMatchesReference(const render::DisplayList& list)
 {
   auto canvas = support::makeCanvas(WIDTH, HEIGHT);
-  std::fill(canvas.pixels.begin(), canvas.pixels.end(), std::byte{0});
+  std::ranges::fill(canvas.pixels, std::byte{0});
   REQUIRE(support::paintWhole(list, canvas).has_value());
   const auto gpuPixels = renderOnGpu(list);
   REQUIRE(gpuPixels.size() == canvas.pixels.size());

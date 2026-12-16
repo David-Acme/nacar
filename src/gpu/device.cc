@@ -1,20 +1,29 @@
 #include "gpu/device.hxx"
 
+#include "base/memory/slot-map.hxx"
+#include "embedded-file.hxx"
 #include "gpu/gpu-errors.hxx"
 #include "gpu/rect-instance.hxx"
 #include "gpuShaders.hxx"
 
-#include <SDL3/SDL.h>
+#include <SDL3/SDL_error.h>
 #include <SDL3/SDL_gpu.h>
+#include <SDL3/SDL_hints.h>
+#include <SDL3/SDL_init.h>
+#include <SDL3/SDL_properties.h>
+#include <SDL3/SDL_stdinc.h>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <span>
 #include <string_view>
+#include <tl/expected.hpp>
+#include <utility>
 #include <vector>
 
 namespace nacar::gpu
@@ -81,13 +90,6 @@ const nacar::test::EmbeddedFile* findShader(std::string_view name)
   }
   return nullptr;
 }
-
-std::vector<std::uint32_t> wordsOf(std::span<const std::uint8_t> bytes)
-{
-  auto words = std::vector<std::uint32_t>(bytes.size() / sizeof(std::uint32_t));
-  std::memcpy(words.data(), bytes.data(), words.size() * sizeof(std::uint32_t));
-  return words;
-}
 }
 
 struct Device::Impl
@@ -95,12 +97,12 @@ struct Device::Impl
   bool videoStarted = false;
   SDL_GPUDevice* device = nullptr;
   std::size_t uploadCapacity = 0;
-  std::array<Frame, FRAMES_IN_FLIGHT> frames{};
+  std::vector<Frame> frames = std::vector<Frame>(FRAMES_IN_FLIGHT);
   std::size_t frameIndex = 0;
   SDL_GPUCommandBuffer* commands = nullptr;
-  memory::SlotMap<BufferRecord> buffers{};
-  memory::SlotMap<TextureRecord> textures{};
-  memory::SlotMap<PipelineRecord> pipelines{};
+  memory::SlotMap<BufferRecord> buffers;
+  memory::SlotMap<TextureRecord> textures;
+  memory::SlotMap<PipelineRecord> pipelines;
 
   ~Impl()
   {
@@ -114,7 +116,7 @@ struct Device::Impl
       SDL_CancelGPUCommandBuffer(commands);
     }
     SDL_WaitForGPUIdle(device);
-    for (auto& frame : frames) {
+    for (const auto& frame : frames) {
       if (frame.fence != nullptr) {
         SDL_ReleaseGPUFence(device, frame.fence);
       }
@@ -148,7 +150,7 @@ struct Device::Impl
 
   Frame& currentFrame() { return frames[frameIndex % FRAMES_IN_FLIGHT]; }
 
-  Result<void> waitForSlot(Frame& frame)
+  Result<void> waitForSlot(Frame& frame) const
   {
     if (frame.fence == nullptr) {
       return {};
@@ -293,13 +295,13 @@ Result<PipelineHandle> Device::createPipeline(PipelineKind kind)
   if (file->bytes.size() % sizeof(std::uint32_t) != 0) {
     return fail(gpu_errors::SHADER_UNAVAILABLE, "rect.spv is not whole words");
   }
-  const auto code = wordsOf(file->bytes);
-  const auto* const codeBytes = reinterpret_cast<const Uint8*>(code.data());
-  const auto codeSize = code.size() * sizeof(std::uint32_t);
+  const auto code =
+      std::vector<std::uint8_t>(file->bytes.begin(), file->bytes.end());
+  const auto codeSize = code.size();
 
   auto vertexInfo = SDL_GPUShaderCreateInfo{};
   vertexInfo.code_size = codeSize;
-  vertexInfo.code = codeBytes;
+  vertexInfo.code = code.data();
   vertexInfo.entrypoint = RECT_VERTEX_ENTRY;
   vertexInfo.format = SDL_GPU_SHADERFORMAT_SPIRV;
   vertexInfo.stage = SDL_GPU_SHADERSTAGE_VERTEX;
@@ -312,7 +314,7 @@ Result<PipelineHandle> Device::createPipeline(PipelineKind kind)
 
   auto fragmentInfo = SDL_GPUShaderCreateInfo{};
   fragmentInfo.code_size = codeSize;
-  fragmentInfo.code = codeBytes;
+  fragmentInfo.code = code.data();
   fragmentInfo.entrypoint = RECT_FRAGMENT_ENTRY;
   fragmentInfo.format = SDL_GPU_SHADERFORMAT_SPIRV;
   fragmentInfo.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
@@ -367,7 +369,7 @@ Result<PipelineHandle> Device::createPipeline(PipelineKind kind)
 
 Result<void> Device::release(BufferHandle handle)
 {
-  auto* const record = impl_->buffers.find(handle.slot);
+  const auto* const record = impl_->buffers.find(handle.slot);
   if (record == nullptr) {
     return fail(gpu_errors::STALE_HANDLE);
   }
@@ -378,7 +380,7 @@ Result<void> Device::release(BufferHandle handle)
 
 Result<void> Device::release(TextureHandle handle)
 {
-  auto* const record = impl_->textures.find(handle.slot);
+  const auto* const record = impl_->textures.find(handle.slot);
   if (record == nullptr) {
     return fail(gpu_errors::STALE_HANDLE);
   }
@@ -392,7 +394,7 @@ Result<void> Device::release(TextureHandle handle)
 
 Result<void> Device::release(PipelineHandle handle)
 {
-  auto* const record = impl_->pipelines.find(handle.slot);
+  const auto* const record = impl_->pipelines.find(handle.slot);
   if (record == nullptr) {
     return fail(gpu_errors::STALE_HANDLE);
   }
@@ -425,7 +427,7 @@ Result<void> Device::uploadRects(BufferHandle buffer,
   if (impl_->commands == nullptr) {
     return fail(gpu_errors::FRAME_STATE, "uploadRects needs an open frame");
   }
-  auto* const record = impl_->buffers.find(buffer.slot);
+  const auto* const record = impl_->buffers.find(buffer.slot);
   if (record == nullptr) {
     return fail(gpu_errors::STALE_HANDLE);
   }
@@ -471,9 +473,9 @@ Result<void> Device::drawRects(const RectPassParameters& pass)
   if (impl_->commands == nullptr) {
     return fail(gpu_errors::FRAME_STATE, "drawRects needs an open frame");
   }
-  auto* const target = impl_->textures.find(pass.target.slot);
-  auto* const pipeline = impl_->pipelines.find(pass.pipeline.slot);
-  auto* const instances = impl_->buffers.find(pass.instances.slot);
+  const auto* const target = impl_->textures.find(pass.target.slot);
+  const auto* const pipeline = impl_->pipelines.find(pass.pipeline.slot);
+  const auto* const instances = impl_->buffers.find(pass.instances.slot);
   if (target == nullptr || pipeline == nullptr || instances == nullptr) {
     return fail(gpu_errors::STALE_HANDLE);
   }
@@ -588,7 +590,7 @@ Result<void> Device::readback(TextureHandle texture,
   if (!waited) {
     return fail(gpu_errors::BACKEND_FAILURE, SDL_GetError());
   }
-  auto* const mapped =
+  const auto* const mapped =
       SDL_MapGPUTransferBuffer(impl_->device, record->download, false);
   if (mapped == nullptr) {
     return fail(gpu_errors::BACKEND_FAILURE, SDL_GetError());

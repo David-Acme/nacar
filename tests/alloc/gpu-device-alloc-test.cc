@@ -3,7 +3,7 @@
 #include "gpu/device.hxx"
 #include "gpu/rect-instance.hxx"
 
-#include <SDL3/SDL.h>
+#include <SDL3/SDL_stdinc.h>
 #include <atomic>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -53,14 +53,12 @@ void countedSdlFree(void* memory)
   std::free(memory);
 }
 
-const bool SDL_ALLOCATOR_HOOKED =
-    SDL_SetMemoryFunctions(countedSdlMalloc, countedSdlCalloc,
-                           countedSdlRealloc, countedSdlFree);
-
 gpu::RectInstance rectAt(std::uint32_t index)
 {
-  const auto column = static_cast<float>(index % 40U) * 30.0F;
-  const auto row = static_cast<float>(index / 40U) * 20.0F;
+  const auto columnIndex = index % 40U;
+  const auto rowIndex = index / 40U;
+  const auto column = static_cast<float>(columnIndex) * 30.0F;
+  const auto row = static_cast<float>(rowIndex) * 20.0F;
   return gpu::RectInstance{
       .box = gpu::Float4{.x = column, .y = row, .z = 28.0F, .w = 18.0F},
       .radii = gpu::Float4{.x = 4.0F, .y = 4.0F, .z = 4.0F, .w = 4.0F},
@@ -97,7 +95,8 @@ bool frame(gpu::Device& device, gpu::TextureHandle target,
 
 TEST_CASE("steady-state GPU frames allocate nothing from the C++ or SDL heap")
 {
-  REQUIRE(SDL_ALLOCATOR_HOOKED);
+  REQUIRE(SDL_SetMemoryFunctions(countedSdlMalloc, countedSdlCalloc,
+                                 countedSdlRealloc, countedSdlFree));
   auto device =
       gpu_test::requireDevice(gpu::DeviceParameters{.validation = false});
   auto target = device.createRenderTarget(WIDTH, HEIGHT);
