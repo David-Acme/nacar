@@ -1,10 +1,11 @@
 #include "compiler/syntax/parser.hxx"
 #include "compiler/syntax/syntax-errors.hxx"
 #include "compiler/syntax/syntax-tree.hxx"
+#include "compiler/syntax/token-kind.hxx"
 
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
-#include <cstdint>
+#include <nacar/base/error/error-definition.hxx>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -36,7 +37,7 @@ std::size_t countDiagnostics(const ParseOutput& output,
   return count;
 }
 
-std::string kindName(NodeKind kind)
+std::string_view kindName(NodeKind kind)
 {
   switch (kind) {
     case NodeKind::tokenList:
@@ -95,38 +96,60 @@ std::string kindName(NodeKind kind)
   return "unknown";
 }
 
-std::string shapeOf(const SyntaxNode& node)
+std::vector<SyntaxNode> childNodes(const SyntaxNode& node)
 {
-  auto inside = std::string{};
+  auto nodes = std::vector<SyntaxNode>{};
   for (const auto& child : node.children()) {
-    if (!std::holds_alternative<SyntaxNode>(child)) {
+    if (std::holds_alternative<SyntaxNode>(child)) {
+      nodes.push_back(std::get<SyntaxNode>(child));
+    }
+  }
+  return nodes;
+}
+
+std::string shapeOf(const SyntaxNode& root)
+{
+  auto out = std::string{};
+  auto pending = std::vector<std::variant<SyntaxNode, char>>{root};
+  while (!pending.empty()) {
+    const auto item = pending.back();
+    pending.pop_back();
+    if (std::holds_alternative<char>(item)) {
+      out += std::get<char>(item);
       continue;
     }
-    if (!inside.empty()) {
-      inside += ",";
+    const auto& node = std::get<SyntaxNode>(item);
+    out += kindName(node.kind());
+    const auto children = childNodes(node);
+    if (children.empty()) {
+      continue;
     }
-    inside += shapeOf(std::get<SyntaxNode>(child));
-  }
-  auto out = kindName(node.kind());
-  if (!inside.empty()) {
-    out += "(" + inside + ")";
+    out += '(';
+    pending.emplace_back(')');
+    for (auto index = children.size(); index-- > 0;) {
+      pending.emplace_back(children[index]);
+      if (index > 0) {
+        pending.emplace_back(',');
+      }
+    }
   }
   return out;
 }
 
-std::vector<std::string> errorNodeTexts(const SyntaxNode& node)
+std::vector<std::string> errorNodeTexts(const SyntaxNode& root)
 {
   auto texts = std::vector<std::string>{};
-  for (const auto& child : node.children()) {
-    if (!std::holds_alternative<SyntaxNode>(child)) {
-      continue;
+  auto pending = std::vector<SyntaxNode>{root};
+  while (!pending.empty()) {
+    const auto node = pending.back();
+    pending.pop_back();
+    if (node.kind() == NodeKind::error) {
+      texts.push_back(node.text());
     }
-    const auto& inner = std::get<SyntaxNode>(child);
-    if (inner.kind() == NodeKind::error) {
-      texts.push_back(inner.text());
+    const auto children = childNodes(node);
+    for (auto index = children.size(); index-- > 0;) {
+      pending.push_back(children[index]);
     }
-    const auto nested = errorNodeTexts(inner);
-    texts.insert(texts.end(), nested.begin(), nested.end());
   }
   return texts;
 }
@@ -147,7 +170,7 @@ std::string parenthesizedProperty(std::size_t opening, std::size_t closing)
 {
   auto source = std::string{"component A {\n  property x: bool = "};
   source += std::string(opening, '(');
-  source += "1";
+  source += '1';
   source += std::string(closing, ')');
   source += "\n}\n";
   return source;

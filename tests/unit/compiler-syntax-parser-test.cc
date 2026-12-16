@@ -1,10 +1,9 @@
 #include "compiler/syntax/parser.hxx"
 #include "compiler/syntax/syntax-tree.hxx"
+#include "compiler/syntax/token-kind.hxx"
 #include "compilerSyntaxSwitchFiles.hxx"
 
 #include <catch2/catch_test_macros.hpp>
-#include <cstddef>
-#include <cstdint>
 #include <span>
 #include <string>
 #include <string_view>
@@ -18,7 +17,7 @@ using nacar::syntax::NodeKind;
 using nacar::syntax::ParseOutput;
 using nacar::syntax::SyntaxNode;
 
-std::string kindName(NodeKind kind)
+std::string_view kindName(NodeKind kind)
 {
   switch (kind) {
     case NodeKind::tokenList:
@@ -77,21 +76,42 @@ std::string kindName(NodeKind kind)
   return "unknown";
 }
 
-std::string shapeOf(const SyntaxNode& node)
+std::vector<SyntaxNode> childNodes(const SyntaxNode& node)
 {
-  auto inside = std::string{};
+  auto nodes = std::vector<SyntaxNode>{};
   for (const auto& child : node.children()) {
-    if (!std::holds_alternative<SyntaxNode>(child)) {
+    if (std::holds_alternative<SyntaxNode>(child)) {
+      nodes.push_back(std::get<SyntaxNode>(child));
+    }
+  }
+  return nodes;
+}
+
+std::string shapeOf(const SyntaxNode& root)
+{
+  auto out = std::string{};
+  auto pending = std::vector<std::variant<SyntaxNode, char>>{root};
+  while (!pending.empty()) {
+    const auto item = pending.back();
+    pending.pop_back();
+    if (std::holds_alternative<char>(item)) {
+      out += std::get<char>(item);
       continue;
     }
-    if (!inside.empty()) {
-      inside += ",";
+    const auto& node = std::get<SyntaxNode>(item);
+    out += kindName(node.kind());
+    const auto children = childNodes(node);
+    if (children.empty()) {
+      continue;
     }
-    inside += shapeOf(std::get<SyntaxNode>(child));
-  }
-  auto out = kindName(node.kind());
-  if (!inside.empty()) {
-    out += "(" + inside + ")";
+    out += '(';
+    pending.emplace_back(')');
+    for (auto index = children.size(); index-- > 0;) {
+      pending.emplace_back(children[index]);
+      if (index > 0) {
+        pending.emplace_back(',');
+      }
+    }
   }
   return out;
 }

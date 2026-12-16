@@ -9,12 +9,10 @@
 #include <cstdint>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace
 {
-using nacar::syntax::ParseOutput;
 using nacar::test_support::hexBytes;
 using nacar::test_support::PropertySpec;
 using nacar::test_support::Random;
@@ -56,7 +54,7 @@ std::vector<std::string> grammarPieces()
       "0",
       "1.5",
       "\"s\"",
-      "\"a\\\\b\"",
+      R"("a\\b")",
       "\"open",
       ":",
       "<=>",
