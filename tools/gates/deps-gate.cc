@@ -32,13 +32,14 @@ struct LayerRow
   int level = 0;
 };
 
-constexpr auto LAYER_TABLE = std::array<LayerRow, 21>{
+constexpr auto LAYER_TABLE = std::array<LayerRow, 22>{
     LayerRow{.folder = "base/async", .layer = "base", .level = -1},
     LayerRow{.folder = "base/error", .layer = "base", .level = -1},
     LayerRow{.folder = "base/id", .layer = "base", .level = -1},
     LayerRow{.folder = "base/json", .layer = "base", .level = -1},
     LayerRow{.folder = "base/locale", .layer = "base", .level = -1},
     LayerRow{.folder = "base/log", .layer = "base", .level = -1},
+    LayerRow{.folder = "base/memory", .layer = "base", .level = -1},
     LayerRow{.folder = "base/money", .layer = "base", .level = -1},
     LayerRow{.folder = "base/text", .layer = "base", .level = -1},
     LayerRow{.folder = "base/time", .layer = "base", .level = -1},
