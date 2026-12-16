@@ -42,4 +42,9 @@ inline constexpr ErrorDefinition
     NOT_A_BOUNDARY{.code = "text.paragraph.not-a-boundary",
                    .message = "Not a caret position, expected the start of a "
                               "grapheme cluster or the end of the text"};
+
+inline constexpr ErrorDefinition
+    NOT_LAID_OUT{.code = "text.paragraph.not-laid-out",
+                 .message = "Layout not laid out, expected a successful "
+                            "layoutParagraph call first"};
 }

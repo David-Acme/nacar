@@ -99,6 +99,8 @@ right edge in RTL. The caret at the end of the text sits at the trailing edge of
 the last grapheme. In an empty paragraph it sits at the origin of the first line.
 An offset that is not a grapheme boundary is `text.paragraph.not-a-boundary`.
 An offset past the end is `text.paragraph.offset-out-of-range`.
+A layout with no lines (never laid out, or its last `layoutParagraph` call failed)
+has no carets: `caretPosition` returns `text.paragraph.not-laid-out`.
 
 A boundary at the end of a line and at the start of the next line is one offset,
 so it has one caret, on the next line.
@@ -109,7 +111,7 @@ The line is the one that contains `y`, clamped to the first and the last line. T
 result is the boundary whose caret is nearest in x. Each boundary of the line counts,
 and the line's end counts as one more candidate. On a tie the later candidate wins.
 Points left of or right of the text return the nearest edge. An empty paragraph
-returns 0.
+returns 0. A layout with no lines returns 0 too.
 
 ### Selection
 
@@ -132,6 +134,7 @@ text). An empty range returns no rectangles.
 | `text.paragraph.bidi-failed` | SheenBidi cannot create the paragraph or a line. |
 | `text.paragraph.offset-out-of-range` | A caret or selection offset is past the text, or a selection is reversed. |
 | `text.paragraph.not-a-boundary` | A caret or selection offset is inside a grapheme. |
+| `text.paragraph.not-laid-out` | A caret is asked of a layout with no lines: it was never laid out, or its last `layoutParagraph` call failed. |
 
 A size that `fontScaleFromPixels` rejects returns that font error (`font.invalid-size`).
 

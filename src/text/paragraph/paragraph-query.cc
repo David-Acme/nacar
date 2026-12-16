@@ -50,6 +50,9 @@ Caret caretAt(const ParagraphLayout& layout, std::int32_t x, std::uint32_t line)
 
 Result<Caret> caretPosition(const ParagraphLayout& layout, std::size_t offset)
 {
+  if (layout.lines().empty()) {
+    return fail(paragraph_errors::NOT_LAID_OUT);
+  }
   if (offset > layout.textSize()) {
     return fail(paragraph_errors::OFFSET_OUT_OF_RANGE);
   }
@@ -71,6 +74,9 @@ Result<Caret> caretPosition(const ParagraphLayout& layout, std::size_t offset)
 std::size_t hitTest(const ParagraphLayout& layout, LayoutPoint point)
 {
   const auto lines = layout.lines();
+  if (lines.empty()) {
+    return 0;
+  }
   const auto lineHeight = layout.lineHeight();
   auto lineIndex = std::size_t{0};
   if (lineHeight > 0 && point.y > 0) {

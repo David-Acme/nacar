@@ -3,6 +3,7 @@
 #include "text/font-face.hxx"
 #include "text/paragraph/paragraph-errors.hxx"
 #include "text/paragraph/paragraph-layout.hxx"
+#include "text/paragraph/paragraph-query.hxx"
 #include "text/paragraph/paragraph-types.hxx"
 
 #include <array>
@@ -269,6 +270,39 @@ TEST_CASE("a paragraph too tall for 32-bit positions is rejected")
   const auto result = nacar::text::layoutParagraph(params, layout);
   REQUIRE_FALSE(result.has_value());
   CHECK(nacar::is(result.error(), nacar::paragraph_errors::TOO_WIDE));
+}
+
+TEST_CASE("a layout that was never laid out has no caret")
+{
+  const auto layout = nacar::text::ParagraphLayout{};
+  const auto caret = nacar::text::caretPosition(layout, 0);
+  REQUIRE_FALSE(caret.has_value());
+  CHECK(nacar::is(caret.error(), nacar::paragraph_errors::NOT_LAID_OUT));
+}
+
+TEST_CASE("hit testing a layout that was never laid out returns offset 0")
+{
+  const auto layout = nacar::text::ParagraphLayout{};
+  CHECK(nacar::text::hitTest(layout,
+                             nacar::text::LayoutPoint{.x = 7, .y = 50}) == 0);
+}
+
+TEST_CASE(
+    "a selection in a layout that was never laid out is empty or out of range")
+{
+  const auto layout = nacar::text::ParagraphLayout{};
+  const auto empty =
+      nacar::text::selectionRects(layout,
+                                  nacar::text::SelectionRange{.begin = 0,
+                                                              .end = 0});
+  REQUIRE(empty.has_value());
+  CHECK(empty->empty());
+  const auto past =
+      nacar::text::selectionRects(layout,
+                                  nacar::text::SelectionRange{.begin = 0,
+                                                              .end = 1});
+  REQUIRE_FALSE(past.has_value());
+  CHECK(nacar::is(past.error(), nacar::paragraph_errors::OFFSET_OUT_OF_RANGE));
 }
 
 TEST_CASE("an emergency line takes as many graphemes as fit")
