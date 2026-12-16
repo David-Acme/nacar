@@ -266,6 +266,28 @@ TEST_CASE("a fallback font covers Hebrew, Arabic, CJK and emoji code points")
   }
 }
 
+#ifdef NACAR_FONT_PRIVATE_FAMILIES_HIDDEN
+TEST_CASE("findFont does not offer a private system family such as .SF NS")
+{
+  auto fonts = FontDiscovery{openPlatformBackend()};
+  auto probe = FontFile{};
+  if (!systemFontsAvailable(fonts.systemUiFont(FontQuery{}, probe))) {
+    SKIP("this platform has no system UI font through its backend");
+  }
+
+  auto file = FontFile{};
+  const auto result = fonts.findFont(FontQuery{.family = ".SF NS",
+                                               .locale = {},
+                                               .weight = REGULAR_WEIGHT,
+                                               .slant = Slant::upright,
+                                               .stretch = REGULAR_STRETCH},
+                                     file);
+
+  REQUIRE(!result.has_value());
+  CHECK(is(result.error(), NO_MATCH));
+}
+#endif
+
 #ifdef NACAR_FONT_FACE_NAMES
 TEST_CASE(
     "each face of an installed collection is found by its own family name")
@@ -306,14 +328,20 @@ TEST_CASE(
     }
     CAPTURE(index, family);
     auto found = FontFile{};
-    REQUIRE(fonts
-                .findFont(FontQuery{.family = family,
-                                    .locale = {},
-                                    .weight = REGULAR_WEIGHT,
-                                    .slant = Slant::upright,
-                                    .stretch = REGULAR_STRETCH},
-                          found)
-                .has_value());
+    const auto lookup = fonts.findFont(FontQuery{.family = family,
+                                                 .locale = {},
+                                                 .weight = REGULAR_WEIGHT,
+                                                 .slant = Slant::upright,
+                                                 .stretch = REGULAR_STRETCH},
+                                       found);
+#ifdef NACAR_FONT_PRIVATE_FAMILIES_HIDDEN
+    if (family.starts_with('.')) {
+      REQUIRE(!lookup.has_value());
+      CHECK(is(lookup.error(), NO_MATCH));
+      continue;
+    }
+#endif
+    REQUIRE(lookup.has_value());
     const auto& foundBytes = cachedFontFile(files, found.path);
     const auto foundFace = FontFace::load(foundBytes, found.faceIndex);
     REQUIRE(foundFace.has_value());
