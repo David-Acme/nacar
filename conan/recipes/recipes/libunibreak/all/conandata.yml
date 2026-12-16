@@ -1,0 +1,4 @@
+sources:
+  "8.0.1":
+    url: "https://github.com/adah1972/libunibreak/archive/refs/tags/libunibreak_8_0_1.tar.gz"
+    sha256: "96e9074daf1f45ae9ddf461b5a9801991a6fe8b2025ea786486e0e023c34a2c5"

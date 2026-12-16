@@ -66,6 +66,8 @@ find_package(yoga REQUIRED)
 find_package(yyjson REQUIRED)
 find_package(harfbuzz REQUIRED)
 find_package(freetype REQUIRED)
+find_package(SheenBidi REQUIRED)
+find_package(libunibreak REQUIRED)
 find_package(Threads REQUIRED)
 
 if(NACAR_BUILD_TESTS)

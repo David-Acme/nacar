@@ -16,6 +16,8 @@ class NacarConan(ConanFile):
         self.requires("tomlplusplus/3.5.1")
         self.requires("harfbuzz/15.0.0")
         self.requires("freetype/2.15.0")
+        self.requires("sheenbidi/3.1.0")
+        self.requires("libunibreak/8.0.1")
         self.test_requires("catch2/3.16.1")
         if self.settings.os in ("Linux", "Windows", "Macos"):
             self.requires("sdl/3.4.16")
