@@ -6,6 +6,9 @@ class NacarConan(ConanFile):
     settings = "os", "arch", "compiler", "build_type"
     generators = "CMakeDeps", "CMakeToolchain"
 
+    def build_requirements(self):
+        self.tool_requires("slang/2026.24.1")
+
     def requirements(self):
         self.requires("tl-expected/1.2.0")
         self.requires("fmt/12.2.1")
