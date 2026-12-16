@@ -235,11 +235,33 @@ means.
   `j % 500`, so one write reaches about 20 cells.
 - (c) Empty: a `begin` and a `commit` with no write, on the graph of (b).
 
-The process used release, with the conan release toolchain. Five processes per case were
-run before and after, interleaved (before, after, before, ...). The load average of the
-machine was about 33 on 16 vCPUs during the runs, so the absolute numbers are inflated and
-the ratios are the useful figures. "Before" is the first round of this module (commit
-`0e49019`).
+The process used release, with the conan release toolchain. Each case runs in five
+processes, and each process reports the median of its five timed runs. The tables give the
+median of those five process medians, and the range across the five processes.
+
+Case (a) prints two numbers. "Graph + evaluator" is the commit with the benchmark evaluator.
+"Graph only" replays the results that a recording pass logged, so the graph does the same
+work with no evaluator. The replay fails the test if it does not consume exactly the logged
+results.
+
+Budget at this commit, measured with the benchmark as committed here:
+
+| Measure | Target | Median of 5 | Range of 5 |
+|---|---|---|---|
+| (a) graph + evaluator, ns per write and commit | at most 0.3 ms | 293,428 | 283,774 to 321,691 |
+| (a) graph only, ns per write and commit | reported | 150,901 | 148,624 to 154,510 |
+| (b) local, ns per write and commit | at most 5 µs | 853 | 774 to 1,067 |
+| (c) empty begin and commit, ns | reported | 5.97 | 5.75 to 8.98 |
+| (a) live bytes per cell | at most 52.72 | 52.43 | the same in every run |
+
+Load of these runs: the 1-minute load average, read from `/proc/loadavg` before and after
+each process, was 13.2 to 13.6 on 16 vCPUs. The 5-minute average was about 20.5 and the
+15-minute about 22.7. At this load, (a) graph + evaluator meets 0.3 ms at the median and
+misses it at the top of its range. The graph alone takes about 0.15 ms. (b) meets 5 µs.
+
+The figures below were taken at a load of about 33, so they are not comparable with the
+budget table. "Before" is the first round of this module (commit `0e49019`). Five processes
+per case were run before and after, interleaved (before, after, before, ...).
 
 | Case | Before (median of 5) | After (median of 5) | Range after |
 |---|---|---|---|
@@ -247,9 +269,9 @@ the ratios are the useful figures. "Before" is the first round of this module (c
 | (b) local, ns per write and commit | 44,050 | 1,755 | 1,698 to 1,917 |
 | (c) empty begin and commit, ns | 9.6 | 13.2 | 12.5 to 13.5 |
 
-The targets from the brief are: (a) at most 0.3 ms, not met (0.59 ms); (b) at most 5 µs,
-met (1.75 µs); (c) reported. The empty commit is slower by about 3.6 ns. Its cost is still
-O(1): it clears an empty list and returns.
+At that load (a) was 0.59 ms, above the target, and (b) was 1.75 µs, below it. The empty
+commit was about 3.6 ns slower than before. Its cost is still O(1): it clears an empty list
+and returns.
 
 Live bytes per cell for (a): 52.43 with capacity counted (before: 52.72 with the old
 element-count measure; after with the same element-count measure: 48.05). The table above
@@ -261,8 +283,10 @@ gives 20 bytes per cell plus 8 bytes per edge (about 3 edges per cell here, so 2
 Each measured commit is split in two with a recording evaluator. The benchmark evaluator
 runs once and writes its results to a log. The same commits are then replayed with an
 evaluator that returns the logged results, so the graph does the same work with no
-evaluator cost. The difference is the cost of the benchmark evaluator. The split is from
-three interleaved runs under the same load.
+evaluator cost. The difference is the cost of the benchmark evaluator. The split below is from three
+interleaved runs of a lab copy at a load of about 30. The committed benchmark now reports the
+same split for case (a), in the budget table above, at a lower load, so the two are not
+comparable.
 
 | Version | Record (graph + bench evaluator), ms | Replay (graph only), ms | Evaluator, ms |
 |---|---|---|---|
@@ -298,8 +322,9 @@ Experiments that did not change the result:
   in the random case. Not kept.
 - Removing the libstdc++ assertions from the graph's translation unit (`-U_GLIBCXX_ASSERTIONS`,
   scratch build only): the graph's replay cost fell from about 270 to 210 microseconds, about
-  25%. The project builds with `-D_GLIBCXX_ASSERTIONS`. Whether to keep that hardening on the
-  graph's hot path is the owner's decision. It is not changed here.
+  25% of the graph-only path, at a load of about 30. The project keeps `-D_GLIBCXX_ASSERTIONS`
+  on. That is the project's hardening posture, and the owner decided to keep it on at this
+  cost. The flag is not changed here.
 
 Mutation checks: 18 mutants of the algorithm were applied one at a time to the debug build.
 Seventeen were killed by a test (one of them by a timeout). The one that survived is a
@@ -329,3 +354,5 @@ These choices are provisional. The owner decides them in ADR 0024 (its Open item
   (Open, "Change format") says the two formats must agree.
 - Read cost: a derived read walks the ancestor closure on each call. A cache of the closure
   would remove that cost but adds state to keep consistent. Not decided.
+- Eager cone walk not measured: the write is lazy, as argued in "Transactions and reads". An
+  eager walk at write time was not implemented, so its cost was not measured.
