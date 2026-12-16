@@ -4,8 +4,10 @@
 #include <nacar/base/error/result.hxx>
 #include <nacar/base/json/json-errors.hxx>
 #include <nacar/base/json/json.hxx>
+#include <nacar/base/json/writer.hxx>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace
 {
@@ -163,4 +165,19 @@ TEST_CASE("parse rejects text one byte larger than the maximum size")
   const auto text = std::string(nacar::json::MAX_INPUT_BYTES - 1, ' ') + "12";
   REQUIRE(text.size() == nacar::json::MAX_INPUT_BYTES + 1);
   CHECK(rejectedWith(text, errors::TOO_LARGE));
+}
+
+TEST_CASE("a parsed document can be move assigned over another document")
+{
+  auto target = nacar::json::parse("1");
+  auto source = nacar::json::parse("[2]");
+  REQUIRE(target.has_value());
+  REQUIRE(source.has_value());
+  *target = std::move(*source);
+
+  auto writer = nacar::json::Writer{};
+  writer.value(target->root());
+  const auto written = writer.finish();
+  REQUIRE(written.has_value());
+  CHECK(*written == "[2]");
 }
