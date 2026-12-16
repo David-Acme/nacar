@@ -282,18 +282,22 @@ it. Windows under Wine was not timed.
 ## Test results
 
 Each build below was built in full with zero warnings, then its full ctest was
-run. The tree was the branch with this module's changes on top of `42acd7b`.
+run. The tree was commit `5a0c5d1`, which contains the module's changes and the
+fix for the clang-tidy findings of `6306478`.
 
 | Build | Warnings | ctest |
 | --- | --- | --- |
-| gcc debug (`build/debug`) | 0 warnings | 2380 of 2380 passed |
-| clang debug (`build/clang-debug`) | 0 warnings | 2380 of 2380 passed; tidy 0 findings |
-| asan, ASan and UBSan (`build/asan`) | 0 warnings | 2380 of 2380 passed |
-| release (`build/release-fd`) | 0 warnings | 2380 of 2380 passed |
-| MinGW x86_64 under Wine (`build/mingw-fd`) | 0 warnings | 2173 of 2173 passed |
-| Android x86_64 on emulator-5580 (`build/android-fd`) | 0 warnings | 2101 of 2101 passed |
+| gcc debug (`build/debug`) | 0 warnings | 2383 of 2383 passed |
+| clang debug (`build/clang-debug`) | 0 warnings | 2383 of 2383 passed; tidy 0 findings |
+| asan, ASan and UBSan (`build/asan`) | 0 warnings | 2383 of 2383 passed, no LeakSanitizer suppression |
+| release (`build/release-fd`) | 0 warnings | 2383 of 2383 passed |
+| MinGW x86_64 under Wine (`build/mingw-fd`) | 0 warnings | 2173 of 2173 passed; 14 skipped, none font-related |
+| Android x86_64 on emulator-5580 (`build/android-fd`) | 0 warnings | 2101 of 2101 passed; 1 skipped, a CLI FIFO test |
 
-The Windows tests run under Wine, not on Windows. The Android tests ran on the
+The same tree also passes the eight `nacar-gate` gates (`comments`, `banned`,
+`layout`, `log-content`, `licenses`, `abi`, `deps`, `includes`), the format check
+(466 files clean) and the Apple syntax check for macOS and iOS (no output). The
+Windows tests run under Wine, not on Windows. The Android tests ran on the
 emulator; the Catch2 output of the real-backend tests showed no skip or warning:
 the system UI font (4 assertions), fallback for Hebrew, Arabic, CJK and emoji
 (8), `findFont` with no match (2), `findFont` returns the named family (5), the
