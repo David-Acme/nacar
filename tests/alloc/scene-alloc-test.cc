@@ -5,6 +5,8 @@
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
+#include <cstdint>
+#include <memory>
 #include <nacar/layout/layout-tree.hxx>
 #include <nacar/layout/style.hxx>
 #include <optional>
@@ -75,6 +77,18 @@ std::size_t hitAll(const Scene& scene, std::size_t round)
   }
   return hits;
 }
+}
+
+TEST_CASE("the allocation counter sees a heap allocation in this binary",
+          "[scene][alloc]")
+{
+  const auto before = nacar::test::allocationCount();
+
+  const auto block = std::make_unique<std::uint64_t>(1U);
+  const std::uint64_t* volatile sink = block.get();
+
+  CHECK(nacar::test::allocationCount() - before >= 1U);
+  CHECK(sink == block.get());
 }
 
 TEST_CASE("steady-state paint changes, hit tests and paint walks allocate "
