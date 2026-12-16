@@ -21,7 +21,9 @@ bool hasOutline(FT_Face face)
 {
   const auto count = static_cast<FT_UInt>(face->num_glyphs);
   for (auto glyph = FT_UInt{0}; glyph < count; ++glyph) {
-    if (FT_Load_Glyph(face, glyph, FT_LOAD_NO_SCALE) == 0 &&
+    if (FT_Load_Glyph(face, glyph,
+                      FT_LOAD_NO_SCALE | FT_LOAD_NO_HINTING |
+                          FT_LOAD_NO_BITMAP) == 0 &&
         face->glyph->outline.n_points > 0) {
       return true;
     }

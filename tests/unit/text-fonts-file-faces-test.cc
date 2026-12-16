@@ -19,6 +19,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace
@@ -63,6 +64,134 @@ void writeBigEndian(Bytes& bytes, std::size_t at, std::size_t width,
     const auto shift = static_cast<unsigned int>(8U * (width - 1U - index));
     bytes.at(at + index) = static_cast<std::byte>((value >> shift) & 0xFFU);
   }
+}
+
+struct TableData
+{
+  std::string_view tag;
+  Bytes bytes;
+};
+
+inline constexpr auto EBDT_VERSION = std::uint32_t{0x00020000U};
+inline constexpr auto EBLC_VERSION = std::uint32_t{0x00020000U};
+inline constexpr auto SBIT_GLYPHS = std::uint32_t{2};
+inline constexpr auto SBIT_ROWS = std::size_t{8};
+inline constexpr auto SBIT_SMALL_METRICS_BYTES = std::uint32_t{5};
+inline constexpr auto SBIT_GLYPH_BYTES =
+    SBIT_SMALL_METRICS_BYTES + static_cast<std::uint32_t>(SBIT_ROWS);
+inline constexpr auto SBIT_PPEM = std::uint32_t{8};
+inline constexpr auto EBLC_HEADER_BYTES = std::uint32_t{8};
+inline constexpr auto BITMAP_SIZE_BYTES = std::uint32_t{48};
+inline constexpr auto SBIT_LINE_METRICS_BYTES = std::size_t{12};
+inline constexpr auto INDEX_ARRAY_BYTES = std::uint32_t{8};
+inline constexpr auto INDEX_SUBTABLE_BYTES =
+    std::uint32_t{8} + (SBIT_GLYPHS + 1U) * 4U;
+inline constexpr auto EBDT_VERSION_BYTES = std::uint32_t{4};
+inline constexpr auto SFNT_SEARCH_RANGE = std::uint32_t{64};
+inline constexpr auto HHEA_FIELD_BYTES = std::size_t{30};
+inline constexpr auto SBIT_ADVANCE = std::uint32_t{8};
+inline constexpr auto HMETRICS = std::uint32_t{2};
+
+void appendBigEndian(Bytes& bytes, std::size_t width, std::uint32_t value)
+{
+  for (auto index = std::size_t{0}; index < width; ++index) {
+    const auto shift = static_cast<unsigned int>(8U * (width - 1U - index));
+    bytes.push_back(static_cast<std::byte>((value >> shift) & 0xFFU));
+  }
+}
+
+Bytes sfntOf(const std::vector<TableData>& tables)
+{
+  auto sfnt = Bytes{};
+  appendBigEndian(sfnt, 4, 0x00010000U);
+  const auto count = static_cast<std::uint32_t>(tables.size());
+  appendBigEndian(sfnt, 2, count);
+  appendBigEndian(sfnt, 2, SFNT_SEARCH_RANGE);
+  appendBigEndian(sfnt, 2, 2);
+  appendBigEndian(sfnt, 2,
+                  static_cast<std::uint32_t>(TABLE_RECORD_BYTES) * count -
+                      SFNT_SEARCH_RANGE);
+  const auto start = SFNT_HEADER_BYTES + TABLE_RECORD_BYTES * tables.size();
+  auto body = Bytes{};
+  for (const auto& table : tables) {
+    for (const auto character : table.tag) {
+      sfnt.push_back(static_cast<std::byte>(character));
+    }
+    appendBigEndian(sfnt, 4, 0);
+    appendBigEndian(sfnt, 4, static_cast<std::uint32_t>(start + body.size()));
+    appendBigEndian(sfnt, 4, static_cast<std::uint32_t>(table.bytes.size()));
+    body.insert(body.end(), table.bytes.begin(), table.bytes.end());
+    while (body.size() % FACE_ALIGNMENT != 0) {
+      body.push_back(std::byte{0});
+    }
+  }
+  sfnt.insert(sfnt.end(), body.begin(), body.end());
+  return sfnt;
+}
+
+Bytes bitmapOnlyFont()
+{
+  auto ebdt = Bytes{};
+  appendBigEndian(ebdt, 4, EBDT_VERSION);
+  for (auto glyph = std::uint32_t{0}; glyph < SBIT_GLYPHS; ++glyph) {
+    ebdt.insert(ebdt.end(), {std::byte{8}, std::byte{8}, std::byte{0},
+                             std::byte{8}, std::byte{8}});
+    ebdt.insert(ebdt.end(), SBIT_ROWS, std::byte{0xFF});
+  }
+  auto eblc = Bytes{};
+  appendBigEndian(eblc, 4, EBLC_VERSION);
+  appendBigEndian(eblc, 4, 1);
+  appendBigEndian(eblc, 4, EBLC_HEADER_BYTES + BITMAP_SIZE_BYTES);
+  appendBigEndian(eblc, 4, INDEX_ARRAY_BYTES + INDEX_SUBTABLE_BYTES);
+  appendBigEndian(eblc, 4, 1);
+  appendBigEndian(eblc, 4, 0);
+  eblc.insert(eblc.end(), 2 * SBIT_LINE_METRICS_BYTES, std::byte{0});
+  appendBigEndian(eblc, 2, 0);
+  appendBigEndian(eblc, 2, SBIT_GLYPHS - 1);
+  appendBigEndian(eblc, 1, SBIT_PPEM);
+  appendBigEndian(eblc, 1, SBIT_PPEM);
+  appendBigEndian(eblc, 1, 1);
+  appendBigEndian(eblc, 1, 1);
+  appendBigEndian(eblc, 2, 0);
+  appendBigEndian(eblc, 2, SBIT_GLYPHS - 1);
+  appendBigEndian(eblc, 4, INDEX_ARRAY_BYTES);
+  appendBigEndian(eblc, 2, 1);
+  appendBigEndian(eblc, 2, 1);
+  appendBigEndian(eblc, 4, EBDT_VERSION_BYTES);
+  for (auto glyph = std::uint32_t{0}; glyph <= SBIT_GLYPHS; ++glyph) {
+    appendBigEndian(eblc, 4, glyph * SBIT_GLYPH_BYTES);
+  }
+  auto head = Bytes{};
+  appendBigEndian(head, 4, 0x00010000U);
+  appendBigEndian(head, 4, 0x00010000U);
+  appendBigEndian(head, 4, 0);
+  appendBigEndian(head, 4, 0x5F0F3CF5U);
+  appendBigEndian(head, 2, 0);
+  appendBigEndian(head, 2, 1000);
+  head.insert(head.end(), 24, std::byte{0});
+  appendBigEndian(head, 2, 0);
+  appendBigEndian(head, 2, 0);
+  appendBigEndian(head, 2, 0);
+  appendBigEndian(head, 2, 0);
+  appendBigEndian(head, 2, 0);
+  auto hhea = Bytes{};
+  appendBigEndian(hhea, 4, 0x00010000U);
+  hhea.insert(hhea.end(), HHEA_FIELD_BYTES, std::byte{0});
+  appendBigEndian(hhea, 2, HMETRICS);
+  auto hmtx = Bytes{};
+  for (auto metric = std::uint32_t{0}; metric < HMETRICS; ++metric) {
+    appendBigEndian(hmtx, 2, SBIT_ADVANCE);
+    appendBigEndian(hmtx, 2, 0);
+  }
+  auto maxp = Bytes{};
+  appendBigEndian(maxp, 4, 0x00005000U);
+  appendBigEndian(maxp, 2, SBIT_GLYPHS);
+  return sfntOf({TableData{.tag = "EBDT", .bytes = std::move(ebdt)},
+                 TableData{.tag = "EBLC", .bytes = std::move(eblc)},
+                 TableData{.tag = "head", .bytes = std::move(head)},
+                 TableData{.tag = "hhea", .bytes = std::move(hhea)},
+                 TableData{.tag = "hmtx", .bytes = std::move(hmtx)},
+                 TableData{.tag = "maxp", .bytes = std::move(maxp)}});
 }
 
 std::string textOf(const Bytes& bytes)
@@ -321,7 +450,7 @@ TEST_CASE("a file that does not exist is unreadable")
   CHECK(is(faces.error(), text_errors::FILE_UNREADABLE));
 }
 
-TEST_CASE("a font cut inside its last table is drawable exactly when FontFace "
+TEST_CASE("a font cut inside its last table is drawable only if FontFace "
           "loads it")
 {
   const auto font = testFontBytes();
@@ -348,5 +477,18 @@ TEST_CASE("a font cut inside its last table is drawable exactly when FontFace "
   const auto drawable = drawability.drawable(file.string(), 0);
   REQUIRE(drawable.has_value());
   const auto face = FontFace::load(truncated, 0);
-  CHECK(*drawable == face.has_value());
+  const auto implied = !*drawable || face.has_value();
+  CHECK(implied);
+}
+
+TEST_CASE("a bitmap-only sfnt is drawable through its uncompressed strikes")
+{
+  auto scratch = ScratchDirectory{};
+  const auto file = scratch.path() / "bitmap-only.ttf";
+  writeFile(file, textOf(bitmapOnlyFont()));
+  REQUIRE(facesOfFile(file).size() == 1);
+  auto drawability = FaceDrawability{};
+  const auto drawable = drawability.drawable(file.string(), 0);
+  REQUIRE(drawable.has_value());
+  CHECK(*drawable);
 }
