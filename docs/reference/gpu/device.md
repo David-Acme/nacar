@@ -130,10 +130,10 @@ the lavapipe frames of that leak still match the module pattern, so the leak is 
 The four GPU test binaries (device, device-fault, render, device-alloc) compile the hook
 `__lsan_default_suppressions` from `tests/support/gpu-lsan-suppressions.cc`. Its patterns name modules only:
 `leak:libvulkan.so.1` and `leak:libvulkan_lvp.so`. No SDL or thread-start frame is suppressed, so a leak made in a
-thread that a test starts is reported. In the final runs each binary had one suppressed leak (128 bytes) under a
-module pattern in "Suppressions used": `libvulkan_lvp.so` in three binaries and `libvulkan.so.1` in `gpu-device`. LeakSanitizer
-credits each suppressed leak to one pattern, so the two can be counted in different binaries. An environment variable
-was not used: `nacar_unit_test` forwards one `ENVIRONMENT` value per test.
+thread that a test starts is reported. In the final run each binary had one suppressed leak (128 bytes), and
+"Suppressions used" credited it to `libvulkan_lvp.so`. In an earlier run of the same pin, `gpu-device` credited its leak to
+`libvulkan.so.1` instead, so the credited name is not stable across runs. An environment variable was not used: `nacar_unit_test` forwards one
+`ENVIRONMENT` value per test.
 
 Coverage: the four GPU test binaries cover 96.98% of `src/gpu/device.cc` lines (449 of 463), 93.28% of its branches
 (125 of 134) and 97.31% of its regions. Before the fault-injection binary, the same tree gave 88.55% and 77.61%; at
