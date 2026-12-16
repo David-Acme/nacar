@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string_view>
 #include <vector>
 
@@ -13,4 +14,5 @@ struct BenchMetric
 };
 
 bool writeBenchMetrics(const std::vector<BenchMetric>& metrics);
+std::uint64_t peakResidentBytes();
 }

@@ -23,6 +23,7 @@ using nacar::reactive::Graph;
 using nacar::reactive::GraphBuilder;
 using nacar::test::SeededRandom;
 using nacar::test_support::BenchMetric;
+using nacar::test_support::peakResidentBytes;
 using nacar::test_support::writeBenchMetrics;
 
 constexpr auto BENCH_SEED = std::uint64_t{20261611};
@@ -389,7 +390,11 @@ TEST_CASE("Benchmark: a commit with no writes on the local fan-out graph",
   const auto emptyNs = medianEmptyCommitNs(graph);
   WARN("empty: median ns per begin and commit: " + std::to_string(emptyNs));
   CHECK(evaluator.evaluations() == 0);
-  CHECK(writeBenchMetrics({BenchMetric{.name = "empty-begin-commit-ns",
-                                       .value = emptyNs,
-                                       .unit = "ns"}}));
+  CHECK(writeBenchMetrics(
+      {BenchMetric{.name = "empty-begin-commit-ns",
+                   .value = emptyNs,
+                   .unit = "ns"},
+       BenchMetric{.name = "peak-rss",
+                   .value = static_cast<double>(peakResidentBytes()),
+                   .unit = "bytes"}}));
 }

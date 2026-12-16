@@ -26,6 +26,7 @@ using nacar::scene::Point;
 using nacar::scene::Scene;
 using nacar::scene::Viewport;
 using nacar::test_support::BenchMetric;
+using nacar::test_support::peakResidentBytes;
 using nacar::test_support::writeBenchMetrics;
 
 constexpr auto NODE_COUNT = std::size_t{10000};
@@ -119,7 +120,7 @@ int main()
     }));
   }
   const auto footprint = Scene::footprint();
-  const auto metrics = std::vector<BenchMetric>{
+  auto metrics = std::vector<BenchMetric>{
       BenchMetric{.name = "colour-update-ns",
                   .value = median(colour),
                   .unit = "ns"},
@@ -143,6 +144,11 @@ int main()
                   .value = static_cast<double>(sizeof(facebook::yoga::Node)),
                   .unit = "bytes"},
   };
+  if (const auto peak = peakResidentBytes(); peak > 0) {
+    metrics.push_back(BenchMetric{.name = "peak-rss",
+                                  .value = static_cast<double>(peak),
+                                  .unit = "bytes"});
+  }
   auto out = std::ostringstream{};
   for (const auto& metric : metrics) {
     out << metric.name << " " << metric.value << "\n";
