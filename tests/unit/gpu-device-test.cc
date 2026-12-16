@@ -364,3 +364,29 @@ TEST_CASE(
   second = std::move(first);
   REQUIRE(second.endFrame().has_value());
 }
+
+TEST_CASE("releasing a target that was read back frees its download buffer")
+{
+  auto device = gpu_test::requireDevice();
+  auto target = device.createRenderTarget(4, 4);
+  REQUIRE(target.has_value());
+  auto pixels = std::vector<std::uint8_t>(4U * 4U * 4U);
+  REQUIRE(device.readback(*target, pixels).has_value());
+  REQUIRE(device.release(*target).has_value());
+  CHECK(failedWith(device.release(*target), gpu_errors::STALE_HANDLE));
+}
+
+TEST_CASE("an empty upload is a no-op and a pipeline kind outside the enum is "
+          "rejected")
+{
+  auto device = gpu_test::requireDevice();
+  auto buffer = device.createBuffer(sizeof(gpu::RectInstance));
+  REQUIRE(buffer.has_value());
+  REQUIRE(device.beginFrame().has_value());
+  REQUIRE(device.uploadRects(*buffer, std::span<const gpu::RectInstance>{})
+              .has_value());
+  REQUIRE(device.endFrame().has_value());
+  CHECK(failedWith(device.createPipeline(static_cast<gpu::PipelineKind>(255))
+                       .map([](gpu::PipelineHandle) {}),
+                   gpu_errors::SHADER_UNAVAILABLE));
+}
