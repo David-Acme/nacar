@@ -65,4 +65,18 @@ inline constexpr ErrorDefinition
 inline constexpr ErrorDefinition
     TOO_LARGE{.code = "emit.too-large",
               .message = "The model is larger than the bytecode format allows"};
+
+inline constexpr ErrorDefinition
+    INCONSISTENT_INPUT{.code = "emit.inconsistent-input",
+                       .message = "The checked model does not match the parsed "
+                                  "source"};
+
+inline constexpr ErrorDefinition
+    MALFORMED_TREE{.code = "emit.malformed-tree",
+                   .message = "A syntax node does not have the shape the "
+                              "emitter expects"};
+
+inline constexpr ErrorDefinition
+    TOO_DEEP{.code = "emit.too-deep",
+             .message = "An expression nests deeper than the parser allows"};
 }

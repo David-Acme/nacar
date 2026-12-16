@@ -50,10 +50,11 @@ private:
   using ConstantKey = std::tuple<std::uint8_t, std::int64_t, std::string>;
   using OwnerKey = std::pair<std::uint32_t, std::string_view>;
 
-  Result<void> checkInput() const;
-  Result<void> buildTables();
-  void indexMembers(const check::Cursor& node,
-                    std::vector<check::Cursor>& conditions);
+  Result<void> checkInput();
+  Result<void> checkModel() const;
+  Result<void> checkNesting(const check::Cursor& root) const;
+  void buildTables();
+  void indexMembers(const check::Cursor& root);
   Result<void> buildSlotTypes();
   Result<void> markWriters();
   Result<void> emitBindings();
@@ -110,6 +111,7 @@ private:
   std::map<OwnerKey, std::uint32_t> propertyOwner_;
   std::vector<std::optional<check::Cursor>> members_;
   std::vector<std::vector<check::Cursor>> conditions_;
+  std::vector<check::Cursor> conditionStack_;
   std::vector<vm::ValueType> slotTypes_;
   std::vector<bool> hasAssignment_;
   vm::Program program_;

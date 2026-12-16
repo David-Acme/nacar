@@ -2,6 +2,7 @@
 
 #include "compiler/check/check.hxx"
 #include "compiler/check/checker.hxx"
+#include "compiler/check/element-catalog.hxx"
 #include "compiler/check/green-walk.hxx"
 #include "compiler/emit/emit-errors.hxx"
 #include "compiler/syntax/parser.hxx"
@@ -26,6 +27,11 @@ namespace nacar::emit
 namespace
 {
 constexpr auto INSTRUCTION_BYTES = std::uint32_t{8};
+
+Result<void> inconsistent(std::string_view detail)
+{
+  return fail(emit_errors::INCONSISTENT_INPUT, std::string{detail});
+}
 }
 
 Result<vm::Program> emitProgram(const syntax::ParseOutput& parsed,
@@ -46,9 +52,7 @@ Result<vm::Program> Emitter::run()
   if (auto checked = checkInput(); !checked) {
     return tl::unexpected(checked.error());
   }
-  if (auto tables = buildTables(); !tables) {
-    return tl::unexpected(tables.error());
-  }
+  buildTables();
   if (auto slots = buildSlotTypes(); !slots) {
     return tl::unexpected(slots.error());
   }
@@ -64,7 +68,7 @@ Result<vm::Program> Emitter::run()
   return std::move(program_);
 }
 
-Result<void> Emitter::checkInput() const
+Result<void> Emitter::checkInput()
 {
   if (!parsed_.diagnostics.empty()) {
     return fail(emit_errors::PARSE_ERRORS,
@@ -76,12 +80,151 @@ Result<void> Emitter::checkInput() const
                 std::to_string(checked_.diagnostics.size()) +
                     " checker diagnostics");
   }
+  source_ = parsed_.tree.root().text();
+  return checkModel();
+}
+
+Result<void> Emitter::checkModel() const
+{
+  if (model_.bindings.size() > vm::MAX_BINDINGS) {
+    return fail(emit_errors::TOO_LARGE, "more than bindings allowed");
+  }
+  const auto size = source_.size();
+  const auto fits = [size](check::Span span) {
+    return span.begin <= size && span.length <= size - span.begin;
+  };
+  const auto elements = model_.elements.size();
+  const auto components = model_.components.size();
+  const auto catalog = check::catalogElements();
+  for (const auto& span : model_.imports) {
+    if (!fits(span)) {
+      return inconsistent("an import name is outside the source");
+    }
+  }
+  for (const auto& info : model_.components) {
+    if (!fits(info.name)) {
+      return inconsistent("a component name is outside the source");
+    }
+    if (static_cast<std::uint64_t>(info.firstProperty) + info.propertyCount >
+        model_.properties.size()) {
+      return inconsistent("a component's properties are out of range");
+    }
+  }
+  for (const auto& info : model_.properties) {
+    if (!fits(info.name)) {
+      return inconsistent("a property name is outside the source");
+    }
+  }
+  auto slots = std::uint64_t{0};
+  for (const auto& info : model_.elements) {
+    if (info.component >= components) {
+      return inconsistent("an element has no component");
+    }
+    if (info.id.length != 0 && !fits(info.id)) {
+      return inconsistent("an element id is outside the source");
+    }
+    if (info.type.kind == check::ElementKind::catalog) {
+      if (info.type.index >= catalog.size()) {
+        return inconsistent("an element's catalog index is out of range");
+      }
+      if (static_cast<std::size_t>(info.slotCount) !=
+          catalog[info.type.index].properties.size()) {
+        return inconsistent("an element's slot count differs from its catalog "
+                            "entry");
+      }
+    }
+    if (info.type.kind == check::ElementKind::component) {
+      if (info.type.index >= components) {
+        return inconsistent("an element's component type is out of range");
+      }
+      const auto& declared = model_.components[info.type.index];
+      if (info.slotCount !=
+          check::itemBase(declared.kind == check::ComponentKind::state) +
+              declared.propertyCount) {
+        return inconsistent("an element's slot count differs from its "
+                            "component");
+      }
+    }
+    const auto root = model_.components[info.component].root;
+    if (root >= elements || model_.elements[root].component != info.component ||
+        model_.elements[root].type.kind != check::ElementKind::component ||
+        model_.elements[root].type.index != info.component) {
+      return inconsistent(
+          "a component's root is not its own component element");
+    }
+    if (info.firstSlot != slots) {
+      return inconsistent("an element's first slot does not follow the "
+                          "previous element");
+    }
+    slots += info.slotCount;
+    if (slots > vm::MAX_SLOTS) {
+      return fail(emit_errors::TOO_LARGE, "more than slots allowed");
+    }
+  }
+  if (model_.storage.size() != slots) {
+    return inconsistent("the storage table does not cover every slot");
+  }
+  for (const auto group : model_.storage) {
+    if (group >= slots) {
+      return inconsistent("a storage group is outside the slots");
+    }
+  }
+  auto dependencies = std::uint64_t{0};
+  for (const auto& info : model_.bindings) {
+    if (!fits(info.span)) {
+      return inconsistent("a binding span is outside the source");
+    }
+    if (info.element >= elements) {
+      return inconsistent("a binding has no element");
+    }
+    if (info.target != check::OPAQUE_PROPERTY &&
+        info.target >= model_.elements[info.element].slotCount) {
+      return inconsistent("a binding target is outside its element");
+    }
+    if (static_cast<std::uint64_t>(info.firstDependency) +
+            info.dependencyCount >
+        model_.dependencyList.size()) {
+      return inconsistent("a binding's dependencies are out of range");
+    }
+    dependencies += info.dependencyCount;
+    if (dependencies > vm::MAX_DEPENDENCIES) {
+      return fail(emit_errors::TOO_LARGE, "more than dependencies allowed");
+    }
+  }
+  for (const auto& dependency : model_.dependencyList) {
+    if (dependency.element >= elements) {
+      return inconsistent("a dependency has no element");
+    }
+    if (dependency.property != check::OPAQUE_PROPERTY &&
+        dependency.property >= model_.elements[dependency.element].slotCount) {
+      return inconsistent("a dependency property is outside its element");
+    }
+  }
   return {};
 }
 
-Result<void> Emitter::buildTables()
+Result<void> Emitter::checkNesting(const check::Cursor& root) const
 {
-  source_ = parsed_.tree.root().text();
+  auto pending = std::vector<std::pair<check::Cursor, std::size_t>>{};
+  pending.emplace_back(root, std::size_t{1});
+  while (!pending.empty()) {
+    const auto [node, depth] = pending.back();
+    pending.pop_back();
+    if (depth > syntax::MAX_NESTING_DEPTH) {
+      return fail(emit_errors::TOO_DEEP);
+    }
+    auto children = check::ChildStream{node};
+    while (!children.done()) {
+      if (const auto child = children.next(); check::isNode(child)) {
+        pending.emplace_back(child, depth + 1);
+      }
+    }
+  }
+  return {};
+}
+
+void Emitter::buildTables()
+{
   for (auto element = std::uint32_t{0}; element < model_.elements.size();
        ++element) {
     const auto& info = model_.elements[element];
@@ -110,18 +253,23 @@ Result<void> Emitter::buildTables()
   }
   members_.assign(model_.bindings.size(), std::nullopt);
   conditions_.assign(model_.bindings.size(), {});
-  auto conditions = std::vector<check::Cursor>{};
-  indexMembers(check::Cursor{.element = parsed_.tree.root().green(),
-                             .offset = 0},
-               conditions);
-  return {};
+  indexMembers(
+      check::Cursor{.element = parsed_.tree.root().green(), .offset = 0});
 }
 
-void Emitter::indexMembers(const check::Cursor& node,
-                           std::vector<check::Cursor>& conditions)
+void Emitter::indexMembers(const check::Cursor& root)
 {
-  auto children = check::ChildStream{node};
-  while (!children.done()) {
+  auto frames = std::vector<std::pair<check::ChildStream, bool>>{};
+  frames.emplace_back(check::ChildStream{root}, false);
+  while (!frames.empty()) {
+    auto& [children, opened] = frames.back();
+    if (children.done()) {
+      if (opened) {
+        conditionStack_.pop_back();
+      }
+      frames.pop_back();
+      continue;
+    }
     const auto child = children.next();
     if (!check::isNode(child)) {
       continue;
@@ -131,22 +279,17 @@ void Emitter::indexMembers(const check::Cursor& node,
       const auto found = bindingAt_.find(check::spanOf(child).begin);
       if (found != bindingAt_.end()) {
         members_[found->second] = child;
-        conditions_[found->second] = conditions;
+        conditions_[found->second] = conditionStack_;
       }
     }
+    auto condition = false;
     if (kind == syntax::NodeKind::whenBlock) {
-      const auto condition = check::firstExpression(child);
-      if (condition) {
-        conditions.push_back(*condition);
-      }
-      indexMembers(child, conditions);
-      if (condition) {
-        conditions.pop_back();
+      if (const auto expression = check::firstExpression(child)) {
+        conditionStack_.push_back(*expression);
+        condition = true;
       }
     }
-    else {
-      indexMembers(child, conditions);
-    }
+    frames.emplace_back(check::ChildStream{child}, condition);
   }
 }
 
@@ -234,11 +377,19 @@ Result<void> Emitter::emitBinding(std::uint32_t binding)
   const auto target = slotTypes_[group];
   const auto& member = members_[binding];
   if (!member) {
-    return fail(emit_errors::UNRESOLVED_NAME, detailOf(info.span));
+    return fail(emit_errors::INCONSISTENT_INPUT, detailOf(info.span));
   }
   const auto expression = check::firstExpression(*member);
   if (!expression) {
-    return fail(emit_errors::UNRESOLVED_NAME, detailOf(info.span));
+    return fail(emit_errors::INCONSISTENT_INPUT, detailOf(info.span));
+  }
+  if (auto nested = checkNesting(*expression); !nested) {
+    return tl::unexpected(nested.error());
+  }
+  for (const auto& condition : conditions_[binding]) {
+    if (auto nested = checkNesting(condition); !nested) {
+      return tl::unexpected(nested.error());
+    }
   }
   const auto begin = static_cast<std::uint32_t>(program_.code.size());
   depth_ = 0;
@@ -281,9 +432,6 @@ Result<void> Emitter::emitBinding(std::uint32_t binding)
     emitDefault(target);
     patch(toEnd, here());
   }
-  if (depth_ != 1) {
-    return fail(emit_errors::TYPE_MISMATCH, detailOf(info.span));
-  }
   if (std::cmp_greater(maxDepth_, vm::MAX_STACK_DEPTH)) {
     return fail(emit_errors::STACK_TOO_DEEP, detailOf(info.span));
   }
@@ -317,20 +465,11 @@ void Emitter::emitDefault(vm::ValueType type)
 
 Result<void> Emitter::checkLimits() const
 {
-  if (slotTypes_.size() > vm::MAX_SLOTS) {
-    return fail(emit_errors::TOO_LARGE, "more than slots allowed");
-  }
-  if (program_.bindings.size() > vm::MAX_BINDINGS) {
-    return fail(emit_errors::TOO_LARGE, "more than bindings allowed");
-  }
   if (program_.constants.size() > vm::MAX_CONSTANTS) {
     return fail(emit_errors::TOO_LARGE, "more than constants allowed");
   }
   if (program_.code.size() > vm::MAX_CODE_INSTRUCTIONS) {
     return fail(emit_errors::TOO_LARGE, "more than instructions allowed");
-  }
-  if (program_.dependencies.size() > vm::MAX_DEPENDENCIES) {
-    return fail(emit_errors::TOO_LARGE, "more than dependencies allowed");
   }
   return {};
 }

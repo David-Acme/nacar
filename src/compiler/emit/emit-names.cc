@@ -149,29 +149,23 @@ Emitter::Name Emitter::resolveHead(std::uint32_t element, std::string_view text)
 Result<Emitter::Name> Emitter::resolveMember(const Name& current,
                                              std::string_view text)
 {
-  switch (current.kind) {
-    case Name::Kind::element: {
-      if (isOpaque(current.element)) {
-        return Name{.kind = Name::Kind::opaque, .element = current.element};
-      }
-      const auto found = findProperty(current.element, text);
-      if (!found) {
-        return fail(emit_errors::UNRESOLVED_NAME, std::string{text});
-      }
-      return Name{.kind = Name::Kind::property,
-                  .element = current.element,
-                  .local = found->first,
-                  .type = found->second};
-    }
-    case Name::Kind::property:
-      return fail(emit_errors::UNRESOLVED_NAME, std::string{text});
-    case Name::Kind::none:
-    case Name::Kind::opaque:
-    case Name::Kind::importedValue:
-    case Name::Kind::componentValue:
-      return current;
+  if (current.kind == Name::Kind::property) {
+    return fail(emit_errors::UNRESOLVED_NAME, std::string{text});
   }
-  return current;
+  if (current.kind != Name::Kind::element) {
+    return current;
+  }
+  if (isOpaque(current.element)) {
+    return Name{.kind = Name::Kind::opaque, .element = current.element};
+  }
+  const auto found = findProperty(current.element, text);
+  if (!found) {
+    return fail(emit_errors::UNRESOLVED_NAME, std::string{text});
+  }
+  return Name{.kind = Name::Kind::property,
+              .element = current.element,
+              .local = found->first,
+              .type = found->second};
 }
 
 Result<Emitter::Name> Emitter::resolvePath(std::uint32_t element,

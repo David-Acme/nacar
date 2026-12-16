@@ -12,7 +12,12 @@ has parse or checker diagnostics, so every program it returns was accepted by th
 ## Pipeline
 
 1. `checkInput`: parse diagnostics give `emit.parse-errors`; checker diagnostics give
-   `emit.checker-errors`.
+   `emit.checker-errors`. The model is then checked against the source and against itself:
+   every span, index and count must fall inside its table, the source, or the program limits.
+   A component's root must be its own component element, which is what lets name lookup
+   treat the root as a component without checking its kind again. A violation gives
+   `emit.inconsistent-input`, or `emit.too-large` for a count limit. The check runs before
+   any table is built, so no index is used unchecked.
 2. `buildTables`: maps each identifier and property to its owner, and each binding span to
    its binding.
 3. `buildSlotTypes`: one `ValueType` per slot. A slot whose checker type has no runtime
@@ -91,8 +96,13 @@ byte limits, and the blob decoder and the verifier check every limit again.
 | `MAX_STACK_DEPTH` | 64 |
 | `MAX_BLOB_BYTES` | 16 MiB |
 
-Source nesting is bounded by the parser at 96, so `emit.stack-too-deep` cannot be reached
-from source. The check stays so that the emitter fails safely if that bound changes.
+The parser counts one nesting level for each body, expression, binary or unary operator, and
+parenthesis, up to 96. A source expression reaches at most 95 levels below its root, so the
+emitter's `emit.too-deep` check, which allows 96, never refuses it. The operand stack grows
+only when a right operand is parenthesized, and each such step costs two parser levels, so a
+source expression stays under `MAX_STACK_DEPTH`. Both `emit.too-deep` and
+`emit.stack-too-deep` are therefore reached only by a hand-built tree. The calibration test in
+`compiler-emit-input-test.cc` emits every accepted source shape at its deepest.
 
 ## Errors
 
@@ -110,6 +120,9 @@ from source. The check stays so that the emitter fails safely if that bound chan
 | `emit.type-mismatch` | An expression does not have the type its target requires. |
 | `emit.duplicate-writer` | Two initializers write one group. |
 | `emit.stack-too-deep` | An expression needs more than `MAX_STACK_DEPTH` values. Not reachable from source. |
+| `emit.too-deep` | An expression tree nests more than 96 levels below its root. Not reachable from source. |
+| `emit.inconsistent-input` | The model names a span, index or count that the source or its own tables do not hold. Reached only by a hand-built or mutated pair. |
+| `emit.malformed-tree` | A tree node has a shape the emitter does not accept: a missing or extra child, a token that is not valid for the node, or a non-expression operand. Reached only by a hand-built tree. |
 | `emit.too-large` | A limit above was exceeded. |
 
 ## Judgment calls

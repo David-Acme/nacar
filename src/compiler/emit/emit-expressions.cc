@@ -1,5 +1,4 @@
 #include "compiler/check/check.hxx"
-#include "compiler/check/checker.hxx"
 #include "compiler/check/green-walk.hxx"
 #include "compiler/check/number-literal.hxx"
 #include "compiler/emit/emit-errors.hxx"
@@ -15,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <tl/expected.hpp>
+#include <vector>
 
 namespace nacar::emit
 {
@@ -27,28 +27,49 @@ struct BinaryParts
   std::optional<check::Cursor> right;
 };
 
+bool isBinaryOperator(syntax::TokenKind kind)
+{
+  switch (kind) {
+    case syntax::TokenKind::plus:
+    case syntax::TokenKind::minus:
+    case syntax::TokenKind::star:
+    case syntax::TokenKind::slash:
+    case syntax::TokenKind::less:
+    case syntax::TokenKind::lessEqual:
+    case syntax::TokenKind::greater:
+    case syntax::TokenKind::greaterEqual:
+    case syntax::TokenKind::equalEqual:
+    case syntax::TokenKind::bangEqual:
+    case syntax::TokenKind::ampAmp:
+    case syntax::TokenKind::pipePipe:
+      return true;
+    default:
+      return false;
+  }
+}
+
+std::vector<check::Cursor> childrenOf(const check::Cursor& node)
+{
+  auto children = std::vector<check::Cursor>{};
+  auto stream = check::ChildStream{node};
+  while (!stream.done()) {
+    children.push_back(stream.next());
+  }
+  return children;
+}
+
 BinaryParts binaryParts(const check::Cursor& node)
 {
   auto parts = BinaryParts{};
-  auto children = check::ChildStream{node};
-  while (!children.done()) {
-    const auto child = children.next();
-    if (check::isToken(child)) {
-      if (!parts.op) {
-        parts.op = check::tokenKindOf(child);
-      }
-      continue;
-    }
-    if (!check::isExpressionKind(check::nodeKindOf(child))) {
-      continue;
-    }
-    if (!parts.op && !parts.left) {
-      parts.left = child;
-    }
-    else if (parts.op && !parts.right) {
-      parts.right = child;
-    }
+  const auto children = childrenOf(node);
+  if (children.size() != 3 || !check::isNode(children[0]) ||
+      !check::isToken(children[1]) || !check::isNode(children[2]) ||
+      !isBinaryOperator(check::tokenKindOf(children[1]))) {
+    return parts;
   }
+  parts.left = children[0];
+  parts.op = check::tokenKindOf(children[1]);
+  parts.right = children[2];
   return parts;
 }
 
@@ -61,17 +82,17 @@ struct UnaryParts
 UnaryParts unaryParts(const check::Cursor& node)
 {
   auto parts = UnaryParts{};
-  auto children = check::ChildStream{node};
-  while (!children.done()) {
-    const auto child = children.next();
-    if (check::isToken(child) && !parts.op) {
-      parts.op = check::tokenKindOf(child);
-    }
-    else if (!check::isToken(child) && !parts.operand &&
-             check::isExpressionKind(check::nodeKindOf(child))) {
-      parts.operand = child;
-    }
+  const auto children = childrenOf(node);
+  if (children.size() != 2 || !check::isToken(children[0]) ||
+      !check::isNode(children[1])) {
+    return parts;
   }
+  const auto op = check::tokenKindOf(children[0]);
+  if (op != syntax::TokenKind::bang && op != syntax::TokenKind::minus) {
+    return parts;
+  }
+  parts.op = op;
+  parts.operand = children[1];
   return parts;
 }
 
@@ -85,24 +106,40 @@ struct ConditionalParts
 ConditionalParts conditionalParts(const check::Cursor& node)
 {
   auto parts = ConditionalParts{};
-  auto* part = &parts.condition;
-  auto children = check::ChildStream{node};
-  while (!children.done()) {
-    const auto child = children.next();
-    if (check::isToken(child)) {
-      if (check::tokenKindOf(child) == syntax::TokenKind::question) {
-        part = &parts.thenPart;
-      }
-      else if (check::tokenKindOf(child) == syntax::TokenKind::colon) {
-        part = &parts.elsePart;
-      }
-      continue;
-    }
-    if (check::isExpressionKind(check::nodeKindOf(child)) && !*part) {
-      *part = child;
-    }
+  const auto children = childrenOf(node);
+  if (children.size() != 5 || !check::isNode(children[0]) ||
+      !check::isToken(children[1]) ||
+      check::tokenKindOf(children[1]) != syntax::TokenKind::question ||
+      !check::isNode(children[2]) || !check::isToken(children[3]) ||
+      check::tokenKindOf(children[3]) != syntax::TokenKind::colon ||
+      !check::isNode(children[4])) {
+    return parts;
   }
+  parts.condition = children[0];
+  parts.thenPart = children[2];
+  parts.elsePart = children[4];
   return parts;
+}
+
+std::optional<check::Cursor> parenInner(const check::Cursor& node)
+{
+  const auto children = childrenOf(node);
+  if (children.size() != 3 || !check::isToken(children[0]) ||
+      check::tokenKindOf(children[0]) != syntax::TokenKind::leftParen ||
+      !check::isNode(children[1]) || !check::isToken(children[2]) ||
+      check::tokenKindOf(children[2]) != syntax::TokenKind::rightParen) {
+    return std::nullopt;
+  }
+  return children[1];
+}
+
+std::optional<check::Cursor> literalToken(const check::Cursor& node)
+{
+  const auto children = childrenOf(node);
+  if (children.size() != 1 || !check::isToken(children[0])) {
+    return std::nullopt;
+  }
+  return children[0];
 }
 
 bool isUnit(check::Type type)
@@ -137,10 +174,7 @@ check::Type arithmeticResult(check::Type left, check::Type right)
 
 check::Type branchResult(check::Type then, check::Type otherwise)
 {
-  if (then.kind == check::TypeKind::unknown) {
-    return otherwise;
-  }
-  if (otherwise.kind == check::TypeKind::unknown || then == otherwise) {
+  if (then == otherwise) {
     return then;
   }
   if (isZero(then) && isUnit(otherwise)) {
@@ -171,20 +205,29 @@ Result<check::Type> Emitter::typeOf(std::uint32_t element,
 {
   switch (check::nodeKindOf(node)) {
     case syntax::NodeKind::literal: {
-      auto children = check::ChildStream{node};
-      const auto token = children.next();
-      switch (check::tokenKindOf(token)) {
+      const auto token = literalToken(node);
+      if (!token) {
+        return fail(emit_errors::MALFORMED_TREE);
+      }
+      switch (check::tokenKindOf(*token)) {
         case syntax::TokenKind::keywordTrue:
         case syntax::TokenKind::keywordFalse:
           return check::Type{.kind = check::TypeKind::boolean};
         case syntax::TokenKind::string:
+          if (check::tokenTextOf(*token).size() < 2) {
+            return fail(emit_errors::MALFORMED_TREE);
+          }
           return check::Type{.kind = check::TypeKind::string};
         default:
           break;
       }
-      const auto text = check::tokenTextOf(token);
-      const auto split = text.size() - static_cast<std::size_t>(
-                                           check::tokenOf(token).unitLength());
+      const auto text = check::tokenTextOf(*token);
+      const auto unit =
+          static_cast<std::size_t>(check::tokenOf(*token).unitLength());
+      if (unit > text.size()) {
+        return fail(emit_errors::MALFORMED_TREE);
+      }
+      const auto split = text.size() - unit;
       const auto number =
           check::classifyNumber(text.substr(0, split), text.substr(split));
       switch (number.cls) {
@@ -204,6 +247,9 @@ Result<check::Type> Emitter::typeOf(std::uint32_t element,
       if (!name) {
         return tl::unexpected(name.error());
       }
+      if (name->kind == Name::Kind::none) {
+        return fail(emit_errors::UNRESOLVED_NAME);
+      }
       if (name->kind != Name::Kind::property) {
         return fail(name->kind == Name::Kind::opaque ||
                             name->kind == Name::Kind::importedValue
@@ -219,7 +265,7 @@ Result<check::Type> Emitter::typeOf(std::uint32_t element,
     case syntax::NodeKind::unaryExpr: {
       const auto parts = unaryParts(node);
       if (!parts.op || !parts.operand) {
-        return fail(emit_errors::UNRESOLVED_NAME);
+        return fail(emit_errors::MALFORMED_TREE);
       }
       if (*parts.op == syntax::TokenKind::bang) {
         return check::Type{.kind = check::TypeKind::boolean};
@@ -229,16 +275,16 @@ Result<check::Type> Emitter::typeOf(std::uint32_t element,
     case syntax::NodeKind::binaryExpr:
       return typeOfBinary(element, node);
     case syntax::NodeKind::parenExpr: {
-      const auto inner = check::firstExpression(node);
+      const auto inner = parenInner(node);
       if (!inner) {
-        return fail(emit_errors::UNRESOLVED_NAME);
+        return fail(emit_errors::MALFORMED_TREE);
       }
       return typeOf(element, *inner);
     }
     case syntax::NodeKind::conditionalExpr: {
       const auto parts = conditionalParts(node);
       if (!parts.thenPart || !parts.elsePart) {
-        return fail(emit_errors::UNRESOLVED_NAME);
+        return fail(emit_errors::MALFORMED_TREE);
       }
       auto thenType = typeOf(element, *parts.thenPart);
       if (!thenType) {
@@ -253,7 +299,7 @@ Result<check::Type> Emitter::typeOf(std::uint32_t element,
     case syntax::NodeKind::callExpr:
       return fail(emit_errors::CALL_NOT_BUILT);
     default:
-      return fail(emit_errors::UNRESOLVED_NAME);
+      return fail(emit_errors::MALFORMED_TREE);
   }
 }
 
@@ -262,7 +308,7 @@ Result<check::Type> Emitter::typeOfBinary(std::uint32_t element,
 {
   const auto parts = binaryParts(node);
   if (!parts.op || !parts.left || !parts.right) {
-    return fail(emit_errors::UNRESOLVED_NAME);
+    return fail(emit_errors::MALFORMED_TREE);
   }
   auto left = typeOf(element, *parts.left);
   if (!left) {
@@ -303,9 +349,9 @@ Result<vm::ValueType> Emitter::emitExpression(std::uint32_t element,
     case syntax::NodeKind::binaryExpr:
       return emitBinary(element, node, context);
     case syntax::NodeKind::parenExpr: {
-      const auto inner = check::firstExpression(node);
+      const auto inner = parenInner(node);
       if (!inner) {
-        return fail(emit_errors::UNRESOLVED_NAME);
+        return fail(emit_errors::MALFORMED_TREE);
       }
       return emitExpression(element, *inner, context);
     }
@@ -314,22 +360,24 @@ Result<vm::ValueType> Emitter::emitExpression(std::uint32_t element,
     case syntax::NodeKind::callExpr:
       return fail(emit_errors::CALL_NOT_BUILT);
     default:
-      return fail(emit_errors::UNRESOLVED_NAME);
+      return fail(emit_errors::MALFORMED_TREE);
   }
 }
 
 Result<vm::ValueType> Emitter::emitLiteral(const check::Cursor& node,
                                            vm::ValueType context)
 {
-  auto children = check::ChildStream{node};
-  const auto token = children.next();
-  switch (check::tokenKindOf(token)) {
+  const auto token = literalToken(node);
+  if (!token) {
+    return fail(emit_errors::MALFORMED_TREE);
+  }
+  switch (check::tokenKindOf(*token)) {
     case syntax::TokenKind::keywordTrue:
     case syntax::TokenKind::keywordFalse:
       push(vm::Opcode::pushConstant, vm::ValueType::boolean,
            constantIndex(
                vm::Constant{.type = vm::ValueType::boolean,
-                            .number = check::tokenKindOf(token) ==
+                            .number = check::tokenKindOf(*token) ==
                                               syntax::TokenKind::keywordTrue
                                           ? 1
                                           : 0,
@@ -337,7 +385,10 @@ Result<vm::ValueType> Emitter::emitLiteral(const check::Cursor& node,
            1);
       return vm::ValueType::boolean;
     case syntax::TokenKind::string: {
-      const auto text = check::tokenTextOf(token);
+      const auto text = check::tokenTextOf(*token);
+      if (text.size() < 2) {
+        return fail(emit_errors::MALFORMED_TREE);
+      }
       push(vm::Opcode::pushConstant, vm::ValueType::string,
            constantIndex(
                vm::Constant{.type = vm::ValueType::string,
@@ -349,9 +400,13 @@ Result<vm::ValueType> Emitter::emitLiteral(const check::Cursor& node,
     default:
       break;
   }
-  const auto text = check::tokenTextOf(token);
-  const auto split = text.size() - static_cast<std::size_t>(
-                                       check::tokenOf(token).unitLength());
+  const auto text = check::tokenTextOf(*token);
+  const auto unit =
+      static_cast<std::size_t>(check::tokenOf(*token).unitLength());
+  if (unit > text.size()) {
+    return fail(emit_errors::MALFORMED_TREE);
+  }
+  const auto split = text.size() - unit;
   const auto number =
       check::classifyNumber(text.substr(0, split), text.substr(split));
   if (number.cls == check::NumberClass::zero) {
@@ -390,6 +445,9 @@ Result<vm::ValueType> Emitter::emitName(std::uint32_t element,
   if (!name) {
     return tl::unexpected(name.error());
   }
+  if (name->kind == Name::Kind::none) {
+    return fail(emit_errors::UNRESOLVED_NAME);
+  }
   if (name->kind != Name::Kind::property) {
     return fail(name->kind == Name::Kind::opaque ||
                         name->kind == Name::Kind::importedValue
@@ -411,13 +469,16 @@ Result<vm::ValueType> Emitter::emitUnary(std::uint32_t element,
 {
   const auto parts = unaryParts(node);
   if (!parts.op || !parts.operand) {
-    return fail(emit_errors::UNRESOLVED_NAME);
+    return fail(emit_errors::MALFORMED_TREE);
   }
   if (*parts.op == syntax::TokenKind::bang) {
     auto operand =
         emitExpression(element, *parts.operand, vm::ValueType::boolean);
     if (!operand) {
       return tl::unexpected(operand.error());
+    }
+    if (*operand != vm::ValueType::boolean) {
+      return fail(emit_errors::TYPE_MISMATCH);
     }
     push(vm::Opcode::logicalNot, vm::ValueType::boolean, 0, 0);
     return vm::ValueType::boolean;
@@ -444,7 +505,7 @@ Result<vm::ValueType> Emitter::emitBinary(std::uint32_t element,
 {
   const auto parts = binaryParts(node);
   if (!parts.op || !parts.left || !parts.right) {
-    return fail(emit_errors::UNRESOLVED_NAME);
+    return fail(emit_errors::MALFORMED_TREE);
   }
   auto leftType = typeOf(element, *parts.left);
   if (!leftType) {
@@ -547,7 +608,7 @@ Result<vm::ValueType> Emitter::emitConditional(std::uint32_t element,
 {
   const auto parts = conditionalParts(node);
   if (!parts.condition || !parts.thenPart || !parts.elsePart) {
-    return fail(emit_errors::UNRESOLVED_NAME);
+    return fail(emit_errors::MALFORMED_TREE);
   }
   auto thenType = typeOf(element, *parts.thenPart);
   if (!thenType) {
@@ -566,6 +627,9 @@ Result<vm::ValueType> Emitter::emitConditional(std::uint32_t element,
   if (!condition) {
     return tl::unexpected(condition.error());
   }
+  if (*condition != vm::ValueType::boolean) {
+    return fail(emit_errors::TYPE_MISMATCH);
+  }
   push(vm::Opcode::jumpIfFalse, vm::ValueType::boolean, 0, -1);
   const auto toElse = here() - 1;
   const auto base = depth_;
@@ -580,6 +644,9 @@ Result<vm::ValueType> Emitter::emitConditional(std::uint32_t element,
   auto elseValue = emitExpression(element, *parts.elsePart, *type);
   if (!elseValue) {
     return tl::unexpected(elseValue.error());
+  }
+  if (*elseValue != *type) {
+    return fail(emit_errors::TYPE_MISMATCH);
   }
   patch(toEnd, here());
   return *type;
