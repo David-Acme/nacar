@@ -99,6 +99,34 @@ CfOwned<CFStringRef> stringOf(std::string_view text)
                               kCFStringEncodingUTF8, false)};
 }
 
+CfOwned<CTFontRef> familyBase(std::string_view family)
+{
+  if (family.empty()) {
+    return CfOwned<CTFontRef>{
+        CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, 0.0, nullptr)};
+  }
+  const auto name = stringOf(family);
+  if (!name) {
+    return CfOwned<CTFontRef>{nullptr};
+  }
+  auto keys = std::array<const void*, 1>{kCTFontFamilyNameAttribute};
+  auto values = std::array<const void*, 1>{name.get()};
+  const auto attributes = CfOwned<CFDictionaryRef>{
+      CFDictionaryCreate(kCFAllocatorDefault, keys.data(), values.data(), 1,
+                         &kCFTypeDictionaryKeyCallBacks,
+                         &kCFTypeDictionaryValueCallBacks)};
+  if (!attributes) {
+    return CfOwned<CTFontRef>{nullptr};
+  }
+  const auto descriptor = CfOwned<CTFontDescriptorRef>{
+      CTFontDescriptorCreateWithAttributes(attributes.get())};
+  if (!descriptor) {
+    return CfOwned<CTFontRef>{nullptr};
+  }
+  return CfOwned<CTFontRef>{
+      CTFontCreateWithFontDescriptor(descriptor.get(), 0.0, nullptr)};
+}
+
 CfOwned<CFTypeRef> copyAttribute(CTFontDescriptorRef descriptor,
                                  CFStringRef key)
 {
@@ -279,11 +307,11 @@ public:
                              std::vector<FontFile>& out) override
   {
     out.clear();
-    const auto family = stringOf(query.primaryFamily);
-    const auto base = CfOwned<CTFontRef>{
-        query.primaryFamily.empty()
-            ? CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, 0.0, nullptr)
-            : CTFontCreateWithName(family.get(), 0.0, nullptr)};
+    if (!isValidUtf8(query.primaryFamily)) {
+      return fail(text_errors::INVALID_QUERY,
+                  "the primary family must be UTF-8");
+    }
+    const auto base = familyBase(query.primaryFamily);
     if (!base) {
       return fail(text_errors::LOOKUP_FAILED, "no base font for the fallback");
     }
@@ -293,6 +321,10 @@ public:
         continue;
       }
       const auto encoded = stringOf(text);
+      if (!encoded) {
+        return fail(text_errors::LOOKUP_FAILED,
+                    "CFStringCreateWithBytes returned null");
+      }
       const auto font = CfOwned<CTFontRef>{
           CTFontCreateForString(base.get(), encoded.get(),
                                 CFRangeMake(0,

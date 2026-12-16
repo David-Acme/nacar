@@ -140,6 +140,7 @@ jobs:
             -e CONAN_HOME=/conan-home \
             -e DISTRO_INSTALL \
             -e NACAR_REQUIRE_SYSTEM_LOCALE=1 \
+            -e NACAR_REQUIRE_SYSTEM_FONTS=1 \
             -v "$GITHUB_WORKSPACE:/work" \
             -v "$RUNNER_TEMP/conan-home:/conan-home" \
             -w /work \
@@ -186,6 +187,7 @@ jobs:
             -e CONAN_HOME=/conan-home \
             -e PRESET \
             -e NACAR_REQUIRE_SYSTEM_LOCALE=1 \
+            -e NACAR_REQUIRE_SYSTEM_FONTS=1 \
             -v "$GITHUB_WORKSPACE:/work" \
             -v "$RUNNER_TEMP/conan-home:/conan-home" \
             -w /work \
@@ -248,6 +250,7 @@ jobs:
         env:
           LLVM_PROFILE_FILE: ${{ github.workspace }}/build/coverage/profiles/%p-%m.profraw
           NACAR_REQUIRE_SYSTEM_LOCALE: 1
+          NACAR_REQUIRE_SYSTEM_FONTS: 1
         run: |
           mkdir -p build/coverage/profiles
           ctest --preset coverage --parallel 4

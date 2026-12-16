@@ -70,7 +70,7 @@ jobs:
           api-level: 35
           target: default
           arch: x86_64
-          script: PATH="$ANDROID_HOME/platform-tools:$PATH" NACAR_ANDROID_SERIAL=emulator-5554 NACAR_ANDROID_RUN_ID=ci ctest --preset android-x86_64-debug -j 1 --timeout 300 || true
+          script: PATH="$ANDROID_HOME/platform-tools:$PATH" NACAR_ANDROID_SERIAL=emulator-5554 NACAR_ANDROID_RUN_ID=ci NACAR_REQUIRE_SYSTEM_FONTS=1 ctest --preset android-x86_64-debug -j 1 --timeout 300 || true
       - name: Compare the Android test failures with the expected list
         run: |
           failed=build/android-x86_64-debug/Testing/Temporary/LastTestsFailed.log
@@ -213,6 +213,7 @@ jobs:
         timeout-minutes: 120
         env:
           NACAR_REQUIRE_SYSTEM_LOCALE: 1
+          NACAR_REQUIRE_SYSTEM_FONTS: 1
         run: ctest --preset "$PRESET" -j 1 --timeout 300 || true
       - name: Compare the Wine test failures with the expected list
         run: |
@@ -332,6 +333,7 @@ jobs:
         shell: pwsh
         env:
           NACAR_REQUIRE_SYSTEM_LOCALE: 1
+          NACAR_REQUIRE_SYSTEM_FONTS: 1
         run: ctest --preset $env:PRESET --parallel 4 --timeout 600
 
   macos:
@@ -399,6 +401,8 @@ jobs:
           cmake --build --preset "$PRESET" --parallel 4 -- -k 0
       - name: Run the tests
         timeout-minutes: 60
+        env:
+          NACAR_REQUIRE_SYSTEM_FONTS: 1
         run: ctest --preset "$PRESET" --parallel 4 --timeout 600
 
   ios-simulator:
@@ -450,6 +454,8 @@ jobs:
           xcrun simctl bootstatus "$udid" -b
       - name: Run the tests in the simulator
         timeout-minutes: 60
+        env:
+          NACAR_REQUIRE_SYSTEM_FONTS: 1
         run: ctest --preset ios-simulator-debug --parallel 4 --timeout 600
 
   ios-device:

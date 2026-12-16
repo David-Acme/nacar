@@ -209,12 +209,21 @@ released. The file links `CoreFoundation` and `CoreText` (`src/text/fonts/CMakeL
   face has the family, the file of the UI font itself is returned.
 - `findFont`: the shared ranking, as on Linux and Android. An empty family is
   `text.no-match`.
-- `fallbackFonts`: `CTFontCreateWithName` with the primary family (the UI font when
-  it is empty) is the base. For each code point, `CTFontCreateForString` gives the
-  font Core Text chooses. A font is kept only when `CTFontCopyCharacterSet` covers
-  the code point, and each file is listed once, in order. The locale is not passed
-  to Core Text. Its fallback follows the user's language list, so the locale does
-  not change the result on this platform.
+- `fallbackFonts`: the base is built from a family descriptor, not from
+  `CTFontCreateWithName`, because that function matches PostScript names first and
+  returns Helvetica when nothing matches. The primary family is put in a dictionary
+  under `kCTFontFamilyNameAttribute`, which `CTFontDescriptorCreateWithAttributes`
+  turns into a descriptor. `CTFontCreateWithFontDescriptor` gives the base; the UI
+  font is the base when the family is empty. A primary family that is not valid
+  UTF-8 is `text.invalid-query`. A primary family that is not installed is not an
+  error: Core Text returns its best match, the same as fontconfig's substitution on
+  Linux, DirectWrite's base-family lookup on Windows and the primary-first ranking on
+  Android. For each code point, `CTFontCreateForString` gives the font Core Text
+  chooses. A font is kept only when `CTFontCopyCharacterSet` covers the code point,
+  and each file is listed once, in order. The locale is not passed to Core Text. Its
+  fallback follows the user's language list, so the locale does not change the
+  result on this platform. The substitute chosen for an uninstalled family was not
+  observed on a device.
 
 Sources:
 
@@ -222,8 +231,15 @@ Sources:
   https://github.com/phracker/MacOSX-SDKs: `CoreText.framework/Versions/A/Headers/`
   `CTFont.h`, `CTFontCollection.h`, `CTFontDescriptor.h`, `CTFontManager.h`,
   `CTFontTraits.h`, and `CoreFoundation.framework/Versions/A/Headers/` `CFString.h`,
-  `CFURL.h`. The signatures and the availability macros were read from these. The
-  11.3 SDK marks none of the functions used here as deprecated.
+  `CFURL.h`, `CFDictionary.h`. The signatures and the availability macros were read
+  from these. The 11.3 SDK marks none of the functions used here as deprecated.
+- Family descriptor: `CTFontCreateWithFontDescriptor` and
+  `CTFontDescriptorCreateWithAttributes` in `CTFont.h` and `CTFontDescriptor.h`. The
+  `kCTFontNameAttribute` comment in `CTFontDescriptor.h` says a name is tried as a
+  PostScript name, then as a family name, then as a display name, and that an
+  unspecified name defaults to "Helvetica". That is the reason `CTFontCreateWithName`
+  is not used for a family. The family-descriptor advice is from WWDC 2012 session
+  226; that video was not fetched.
 - Core Text Functions index: https://developer.apple.com/documentation/coretext/core-text-functions.
   The pages of the individual functions were not fetched.
 - NSFontWeight values, from Chromium `ui/gfx/platform_font_mac.mm`:
@@ -333,6 +349,70 @@ with 0 findings; format (466 files clean); the 8 gates, all exit 0. MinGW under 
 (a private prefix) ran 45 of 45 selected tests, and Android on emulator-5580 ran 44 of
 44. The selection is every test in the text-fonts binaries built for that platform, by
 name, so a name shared by two binaries counts twice.
+
+Round D re-run, on this commit's tree. Each build of the debug and clang-debug
+presets was cleaned and rebuilt in full. Each text-fonts binary was run on its own,
+with `LSAN_OPTIONS` unset.
+
+| Build | Warnings | Result |
+| --- | --- | --- |
+| gcc debug (`build/debug`) | 0 | five binaries pass: text-fonts 109 assertions, ranking 31, system 59, fontconfig 96, alloc 9 |
+| clang debug (`build/clang-debug`) | 0 | the same five pass; tidy target 0 errors |
+| asan (`build/asan`) | 0 | the same five pass |
+| release (`build/release-fd`) | 0 | the same five pass |
+| MinGW x86_64 under Wine (`build/mingw-fd`), private prefix | 0 | 45 of 45 pass, 0 skipped, with `NACAR_REQUIRE_SYSTEM_FONTS=1` |
+| Android x86_64 on emulator-5580 (`build/android-fd`) | 0 | 44 of 44 pass, 0 skipped, with `NACAR_REQUIRE_SYSTEM_FONTS=1` forwarded by the launcher |
+
+Format: 466 files clean. The eight gates exit 0. The Apple syntax check and the
+Apple tidy run for macOS and iOS exit 0 with no output.
+
+## System font test gate
+
+`tests/unit/text-fonts-system-test.cc` reads `NACAR_REQUIRE_SYSTEM_FONTS`. Each test
+asks the backend for the system UI font first. When that fails and the variable is
+`1`, the test fails. When the variable is unset, the test is skipped, so a broken
+backend on a host without fonts passes. Each discovered Catch test carries
+`SKIP_RETURN_CODE 4` (`ctest --show-only=json-v1`), the code Catch2 returns when every
+case is skipped, so ctest reports a skip and not a failure.
+
+Where CI sets it, to `1`, in every job whose host has a system font set:
+
+- `.github/workflows/platforms.yml`: `android-emulator` (in the `ctest` script),
+  `mingw-wine` (the Wine test step), `windows` (`windows-msvc` and `clang-cl`, through
+  the matrix), `macos` (both runners) and `ios-simulator`.
+- `.github/workflows/ci.yml`: `distributions` (the four Linux rows, which install
+  fontconfig and font packages), `sanitizers` (archlinux, `ttf-dejavu` and
+  `wqy-microhei`) and `coverage` (apt installs the font packages).
+
+The variable is not set in `fuzz` (it runs only `ctest -L fuzz`), `manylinux` (no
+ctest), `ios-device` (build only) or the gates job (no tests).
+
+Why: with the variable unset, a backend that cannot open or find a font is reported
+as skipped, so the platform passes. The `|| true` test steps of `mingw-wine` and
+`android-emulator` are followed by a compare step against the expected-failure list,
+so a required failure shows there as a new failure.
+
+Forwarding to devices: `cmake/nacar-run-ios-simulator.cmake` lists the variable with
+`TZ` and passes it as `SIMCTL_CHILD_NACAR_REQUIRE_SYSTEM_FONTS`.
+`cmake/nacar-run-android.cmake` passes it as `NACAR_REQUIRE_SYSTEM_FONTS='1'` in the
+device command. Both were checked with fake `xcrun` and `adb` on `PATH`: the value is
+present when set and absent when unset. The shims are not a device.
+
+MinGW under Wine: the DirectWrite backend works in a fresh private prefix. The Wine
+build was 11.23 (wow64). `wineboot --init` created an empty prefix, and then
+`nacar-test-text-fonts-system.exe` passed all 5 test cases (57 assertions) with
+`NACAR_REQUIRE_SYSTEM_FONTS=1` and again without it. The variable is therefore set in
+the `mingw-wine` step. The shared Wine prefix was not used.
+
+Linux proof, fontconfig 2.18.3, the debug build, through ctest:
+
+| Run | Variable | fontconfig configuration | Result |
+| --- | --- | --- | --- |
+| 1 | `1` | system (`fc-list` lists 1003 fonts) | 5 of 5 passed, exit 0 |
+| 2 | `1` | `FONTCONFIG_FILE` naming a file with no font directory (`fc-list` lists 0) | 5 of 5 failed, exit 8 |
+| 3 | unset | the same no-font file | 5 skipped, exit 0 |
+
+fontconfig honours `FONTCONFIG_FILE`: the font count changes from 1003 to 0 with it set.
 
 ## Not decided
 
