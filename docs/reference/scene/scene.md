@@ -144,22 +144,27 @@ reserved count. Unit tests pin the cap of `MAX_DAMAGE_RECTS` under many moved no
 
 `nacar-bench-scene` times 10,000 nodes in a fan-out tree, and a six-level tree of 976 nodes for the nested layout pass.
 Each figure is the median of five runs in release, with the stock and the patched Yoga interleaved, on a shared 16-core
-host. The load average during the runs was 14 to 24. The range of each figure across the five runs is in brackets. The
+host. The load average during the runs was 20 to 31. The range of each figure across the five runs is in brackets. The
 ranges overlap for every timing, so the table does not show a timing change from the patch. The allocation counts above
 are the measured effect. `layout-pass-ns` is one `setStyle` and one `update`, averaged over 300 passes in each run; it
 walks every node, so its time includes the scene walk.
 
 | Measure | Stock Yoga 3.2.0 | Local patch `yoga/3.2.0-nacar.1` |
 | --- | --- | --- |
-| Colour update of one node (`colour-update-ns`) | 1633 ns [1353 to 2023] | 1744 ns [1523 to 1923] |
-| Move a subtree under another parent, with its layout pass (`move-subtree-update-ns`) | 52.0 ms [28.9 to 52.6] | 52.1 ms [28.4 to 55.1] |
-| 10,000 hit tests, linear scan (`hit-tests-10k-ns`) | 2.37 s [1.46 to 2.63] | 2.55 s [1.49 to 5.63] |
-| One layout pass, flat tree (`layout-pass-ns`) | 1.43 ms [0.95 to 2.13] | 2.03 ms [1.28 to 2.17] |
-| One layout pass, nested tree (`nested-layout-pass-ns`) | 124 us [73 to 127] | 123 us [115 to 129] |
+| Colour update of one node (`colour-update-ns`) | 1753 ns [1413 to 2024] | 1754 ns [1613 to 2044] |
+| Move a subtree under another parent, with its layout pass (`move-subtree-update-ns`) | 52.9 ms [52.5 to 54.7] | 53.2 ms [52.3 to 54.4] |
+| 10,000 hit tests, linear scan (`hit-tests-10k-ns`) | 2.34 s [2.27 to 2.40] | 2.39 s [2.30 to 2.49] |
+| One layout pass, flat tree (`layout-pass-ns`) | 2.17 ms [2.05 to 2.61] | 2.21 ms [2.05 to 2.32] |
+| One layout pass, nested tree (`nested-layout-pass-ns`) | 136 us [132 to 142] | 135 us [134 to 137] |
 | Hot bytes per node (`hot-bytes-per-node`) | 88 B | 88 B |
 | Cold fill row (`cold-fill-row-bytes`) | 12 B | 12 B |
 | Cold sparse index per slot (`cold-sparse-index-bytes-per-slot`) | 4 B | 4 B |
 | Yoga node, `sizeof(facebook::yoga::Node)` (`yoga-node-bytes`) | 584 B | 608 B |
+
+Peak resident memory of the bench process, which builds the 10,000-node scene, was 14.2 to 14.4 MiB on stock Yoga and
+14.7 MiB on the patch (two runs each, `ru_maxrss`). The patch adds about 0.4 MiB, roughly 45 bytes per node: the 24 B
+list object and the pointer storage of each container's list. This is the whole process, not the scene alone, so it is
+not the scene budget.
 
 ## Not decided
 
