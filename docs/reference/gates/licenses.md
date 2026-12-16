@@ -28,11 +28,12 @@ below, and committed.
 ## Direct requirements
 
 The gate reads `conanfile.py` with its own scanner (no Python is run). It skips
-comments and string literals, finds every `self.requires` and `self.test_requires`
-token followed by `(`, and reads the argument up to the matching `)`. The
-argument must be one plain string literal such as `"fmt/12.2.1"`: no prefix, no
-backslash, no second argument, no implicit concatenation, and no variable. Any
-other form fails and names the line:
+comments and string literals, finds every `self.requires`, `self.test_requires`
+and `self.tool_requires` token followed by `(`, and reads the argument up to the
+matching `)`. The argument must be one plain string literal such as
+`"fmt/12.2.1"`: no prefix, no backslash, no second argument, no implicit
+concatenation, and no variable. Any other form fails and names the line, with
+the call name as written in the source (`self.tool_requires`, for example):
 
 - `self.requires argument must be one plain string literal`
 - `self.requires must be called with parentheses`
@@ -43,6 +44,9 @@ other form fails and names the line:
 A requirement inside an `if` branch is still a direct requirement. It must
 appear with the same version in at least one profile's graph line, so a
 requirement that exists only on Windows is checked against the Windows profiles.
+A `self.tool_requires` requirement must appear as a `tool:name/version` token in
+at least one profile's graph line. The same pin without the `tool:` prefix does
+not count, because it names a host package.
 
 `conanfile.txt` is read only when the file exists, under the same rule.
 
@@ -58,7 +62,8 @@ The default profile is written as `default`. A package of the host context is
 written as `name/version`. A package of the build context (a Conan tool
 requirement) is written as `tool:name/version`. The gate checks that each
 `name/version` pin has a record (below) and that each direct requirement
-appears in some line. It validates the `tool:` tokens for shape only, because
+appears in some line; a `self.tool_requires` requirement is looked up among the
+`tool:` tokens. The other `tool:` tokens are validated for shape only, because
 build-context packages have no record (see "What the gate does not cover").
 
 Every profile in `conan/profiles/` needs a Debug line and a Release line, and
@@ -104,7 +109,8 @@ has no record.
 
 The regeneration command marks a node with the `tool:` prefix when its Conan
 `context` is `build`. The gate reads only the marker, so a new tool requirement
-needs no gate change and no entry in a list of names.
+needs no entry in a list of names. It does need its `self.tool_requires` line in
+`conanfile.py` and a regenerated graph that carries its `tool:` token.
 
 Every profile and build type:
 
@@ -161,8 +167,9 @@ The gate fails when:
 - A Conan package in the graph, or a locked Cargo crate, has no record with the
   same name and version. A record for a name the graph or the lock does not
   contain is also reported.
-- A direct requirement is missing from the graph, or a profile in
-  `conan/profiles/` has no Debug or no Release line.
+- A direct requirement is missing from the graph, or a `self.tool_requires`
+  requirement has no `tool:` token in the graph. A profile in `conan/profiles/`
+  with no Debug or no Release line also fails.
 - A file under `tests/data/` has no record that covers it.
 - A record with use `link` has no `## <name>` heading in `docs/THIRD-PARTY-NOTICES.md`.
 
@@ -283,12 +290,13 @@ allowlist. The record names that license; the source column leads to the text.
 
 A branch that adds a dependency updates four things, in this order:
 
-1. `conanfile.py`: add `self.requires("name/version")` (or `self.test_requires`)
-   with the exact pin, as one plain string literal, inside the `if` branch that
-   needs it, if any.
+1. `conanfile.py`: add `self.requires("name/version")` (or `self.test_requires`,
+   or `self.tool_requires` for a build tool) with the exact pin, as one plain
+   string literal, inside the `if` branch that needs it, if any.
 2. `licenses/conan-graph.txt`: regenerate it with the command in "Regenerating
    the graph", and commit the whole file. A package that the build context
-   brings in appears with the `tool:` prefix and needs no record.
+   brings in appears with the `tool:` prefix and needs no record. A
+   `self.tool_requires` line needs its `tool:` token in this file.
 3. The licence: read it in the upstream source. Take the archive that
    `conandata.yml` names, check its `sha256`, and read the license file in it;
    or read the file at the upstream tag. Check the text against the SPDX

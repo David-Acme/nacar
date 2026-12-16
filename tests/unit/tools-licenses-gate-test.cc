@@ -29,6 +29,18 @@ class NacarConan(ConanFile):
         self.requires("fmt/12.2.1")
         self.test_requires("catch2/3.16.1")
 )PY"};
+constexpr auto TOOL_CONANFILE =
+    std::string_view{R"PY(from conan import ConanFile
+
+
+class NacarConan(ConanFile):
+    def requirements(self):
+        self.requires("fmt/12.2.1")
+        self.test_requires("catch2/3.16.1")
+
+    def build_requirements(self):
+        self.tool_requires("slang/2026.24.1")
+)PY"};
 constexpr auto GOOD_GRAPH =
     std::string_view{"linux Debug catch2/3.16.1 fmt/12.2.1\n"
                      "linux Release catch2/3.16.1 fmt/12.2.1\n"};
@@ -421,6 +433,59 @@ TEST_CASE("a tool package with a malformed name is reported")
 
   CHECK(reports(violationsOf(tree), "licenses/conan-graph.txt",
                 "tool:cmake is not name/version"));
+}
+
+TEST_CASE("a tool_requires listed as a tool in the graph needs no record")
+{
+  const auto tree = LicenseTree{};
+  tree.write("conanfile.py", TOOL_CONANFILE);
+  tree.write("licenses/conan-graph.txt",
+             "linux Debug catch2/3.16.1 fmt/12.2.1 tool:slang/2026.24.1\n"
+             "linux Release catch2/3.16.1 fmt/12.2.1 tool:slang/2026.24.1\n");
+
+  CHECK(violationsOf(tree).empty());
+}
+
+TEST_CASE("a tool_requires missing from the graph as a tool is reported")
+{
+  const auto tree = LicenseTree{};
+  tree.write("conanfile.py", TOOL_CONANFILE);
+
+  CHECK(reports(violationsOf(tree), "conanfile.py",
+                "tool_requires slang/2026.24.1, which conan-graph.txt does not "
+                "list as tool:slang/2026.24.1"));
+}
+
+TEST_CASE("a host line in the graph does not satisfy a tool_requires")
+{
+  const auto tree = LicenseTree{};
+  tree.write("conanfile.py", TOOL_CONANFILE);
+  tree.write("licenses/conan-graph.txt",
+             "linux Debug catch2/3.16.1 fmt/12.2.1 slang/2026.24.1\n"
+             "linux Release catch2/3.16.1 fmt/12.2.1 slang/2026.24.1\n");
+
+  CHECK(reports(violationsOf(tree), "conanfile.py",
+                "tool_requires slang/2026.24.1, which conan-graph.txt does not "
+                "list as tool:slang/2026.24.1"));
+}
+
+TEST_CASE("a tool_requires argument that is not a plain literal names the call")
+{
+  const auto tree = LicenseTree{};
+  tree.write("conanfile.py", "class NacarConan(ConanFile):\n"
+                             "    def build_requirements(self):\n"
+                             "        self.tool_requires(SLANG)\n");
+
+  const auto violations = violationsOf(tree);
+
+  REQUIRE(violations.size() == 1);
+  CHECK(
+      violations.front() ==
+      nacar::gates::Violation{
+          .path = "conanfile.py",
+          .line = 3,
+          .message =
+              "self.tool_requires argument must be one plain string literal"});
 }
 
 TEST_CASE("a profile without a Release graph is reported")

@@ -67,14 +67,14 @@ constexpr auto CARGO_SOURCE_PREFIX = std::string_view{"source = "};
 constexpr auto SELF_NAME = std::string_view{"self"};
 constexpr auto REQUIRES_NAME = std::string_view{"requires"};
 constexpr auto TEST_REQUIRES_NAME = std::string_view{"test_requires"};
+constexpr auto TOOL_REQUIRES_NAME = std::string_view{"tool_requires"};
 constexpr auto PIN_MESSAGE = std::string_view{"requirement needs name/version"};
-constexpr auto CALL_LITERAL_MESSAGE =
-    std::string_view{"self.requires argument must be one plain string literal"};
-constexpr auto CALL_PARENTHESES_MESSAGE =
-    std::string_view{"self.requires must be called with parentheses"};
-constexpr auto CALL_CLOSE_MESSAGE = std::string_view{
-    "self.requires call is not closed: missing parenthesis or unterminated "
-    "string"};
+constexpr auto CALL_LITERAL_SUFFIX =
+    std::string_view{" argument must be one plain string literal"};
+constexpr auto CALL_PARENTHESES_SUFFIX =
+    std::string_view{" must be called with parentheses"};
+constexpr auto CALL_CLOSE_SUFFIX = std::string_view{
+    " call is not closed: missing parenthesis or unterminated string"};
 constexpr auto STRING_MESSAGE =
     std::string_view{"unterminated string literal in conanfile.py"};
 constexpr auto TEST_ONLY_MESSAGE =
@@ -305,6 +305,7 @@ struct GraphLine
   std::string profile;
   std::string buildType;
   std::vector<Pin> pins;
+  std::vector<Pin> tools;
 };
 
 struct Locked
@@ -318,6 +319,7 @@ struct Requirement
 {
   std::string path;
   Pin pin;
+  bool tool = false;
 };
 
 class LicenseChecker
@@ -526,13 +528,18 @@ private:
       auto entry = GraphLine{.line = line.number,
                              .profile = tokens[0],
                              .buildType = tokens[1],
-                             .pins = {}};
+                             .pins = {},
+                             .tools = {}};
       for (auto index = std::size_t{2}; index < tokens.size(); ++index) {
         if (startsWith(tokens[index], TOOL_PREFIX)) {
-          if (!parsePin(tokens[index].substr(TOOL_PREFIX.size()))) {
+          const auto tool = parsePin(tokens[index].substr(TOOL_PREFIX.size()));
+          if (!tool) {
             add(Violation{.path = std::string{GRAPH_PATH},
                           .line = line.number,
                           .message = tokens[index] + " is not name/version"});
+          }
+          else {
+            entry.tools.push_back(*tool);
           }
           continue;
         }
@@ -579,8 +586,9 @@ private:
         }
         ++index;
         const auto attribute = readIdentifier(text, index);
-        if (attribute == REQUIRES_NAME || attribute == TEST_REQUIRES_NAME) {
-          index = readRequiresCall(text, start, index);
+        if (attribute == REQUIRES_NAME || attribute == TEST_REQUIRES_NAME ||
+            attribute == TOOL_REQUIRES_NAME) {
+          index = readRequiresCall(text, start, index, attribute);
         }
       }
       else {
@@ -590,25 +598,26 @@ private:
   }
 
   std::size_t readRequiresCall(std::string_view text, std::size_t start,
-                               std::size_t afterName)
+                               std::size_t afterName, std::string_view call)
   {
     const auto line = lineAt(text, start);
+    const auto callName = std::string{SELF_NAME} + "." + std::string{call};
     auto open = afterName;
     while (open < text.size() && (text[open] == ' ' || text[open] == '\t')) {
       ++open;
     }
     if (open >= text.size() || text[open] != '(') {
-      addConanfilePy(line, CALL_PARENTHESES_MESSAGE);
+      addConanfilePy(line, callName + std::string{CALL_PARENTHESES_SUFFIX});
       return afterName;
     }
     const auto close = findClosingParenthesis(text, open + 1);
     if (close == std::string_view::npos) {
-      addConanfilePy(line, CALL_CLOSE_MESSAGE);
+      addConanfilePy(line, callName + std::string{CALL_CLOSE_SUFFIX});
       return text.size();
     }
     const auto literal = plainLiteral(text.substr(open + 1, close - open - 1));
     if (!literal) {
-      addConanfilePy(line, CALL_LITERAL_MESSAGE);
+      addConanfilePy(line, callName + std::string{CALL_LITERAL_SUFFIX});
       return close + 1;
     }
     auto pin = parsePin(*literal);
@@ -617,8 +626,9 @@ private:
       return close + 1;
     }
     pin->line = line;
-    direct_.push_back(
-        Requirement{.path = std::string{CONANFILE_PY_PATH}, .pin = *pin});
+    direct_.push_back(Requirement{.path = std::string{CONANFILE_PY_PATH},
+                                  .pin = *pin,
+                                  .tool = call == TOOL_REQUIRES_NAME});
     return close + 1;
   }
 
@@ -686,10 +696,11 @@ private:
     });
   }
 
-  bool graphHas(const Pin& wanted) const
+  bool graphHas(const Pin& wanted, bool tool) const
   {
-    return std::ranges::any_of(graph_, [&wanted](const GraphLine& entry) {
-      return std::ranges::any_of(entry.pins, [&wanted](const Pin& pin) {
+    return std::ranges::any_of(graph_, [&](const GraphLine& entry) {
+      const auto& pins = tool ? entry.tools : entry.pins;
+      return std::ranges::any_of(pins, [&wanted](const Pin& pin) {
         return pin.name == wanted.name && pin.version == wanted.version;
       });
     });
@@ -698,12 +709,18 @@ private:
   void checkDirect()
   {
     for (const auto& requirement : direct_) {
-      if (!graphHas(requirement.pin)) {
+      if (!graphHas(requirement.pin, requirement.tool)) {
+        const auto pin = requirement.pin.name + "/" + requirement.pin.version;
         add(Violation{.path = requirement.path,
                       .line = requirement.pin.line,
-                      .message = "requires " + requirement.pin.name + "/" +
-                                 requirement.pin.version +
-                                 ", which conan-graph.txt does not list"});
+                      .message = requirement.tool
+                                     ? "tool_requires " + pin +
+                                           ", which conan-graph.txt does not "
+                                           "list as tool:" +
+                                           pin
+                                     : "requires " + pin +
+                                           ", which conan-graph.txt does not "
+                                           "list"});
       }
     }
   }
