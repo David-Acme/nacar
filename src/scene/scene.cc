@@ -237,6 +237,35 @@ Result<void> Scene::setMeasure(NodeHandle node, MeasureFunction measure)
   return {};
 }
 
+Result<void> Scene::setPaintExtent(NodeHandle node, PaintExtent extent)
+{
+  const auto index = indexOf(node);
+  if (!index) {
+    return tl::unexpected(index.error());
+  }
+  if (nodeAt(*index)->kind != NodeKind::text) {
+    return fail(scene_errors::WRONG_KIND);
+  }
+  if (extent.callback == nullptr) {
+    return fail(scene_errors::INVALID_EXTENT);
+  }
+  extents_.assign(*index, extent);
+  markPaint(*index);
+  return {};
+}
+
+Presentation Scene::presentationOf(std::uint32_t index) const
+{
+  const auto* node = nodeAt(index);
+  auto presentation = Presentation{.shown = node->shown,
+                                   .bounds = node->bounds,
+                                   .clip = node->clipFrame()};
+  if (const auto* ink = inks_.find(index); ink != nullptr) {
+    presentation.ink = *ink;
+  }
+  return presentation;
+}
+
 Result<NodeInfo> Scene::info(NodeHandle node) const
 {
   const auto index = indexOf(node);

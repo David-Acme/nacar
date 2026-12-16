@@ -107,8 +107,7 @@ Result<void> Scene::removeSubtree(NodeHandle handle)
   auto order = std::vector<std::uint32_t>{};
   collectSubtree(*index, order);
   for (const auto node : order) {
-    const auto* removed = nodeAt(node);
-    addDamage(pending_, paintedArea(removed->presentation()));
+    addDamage(pending_, paintedArea(presentationOf(node)));
     markDisplay(node);
   }
   displayShape_ = true;
@@ -142,6 +141,8 @@ Result<void> Scene::removeSubtree(NodeHandle handle)
     corners_.erase(node);
     resources_.erase(node);
     measures_.erase(node);
+    extents_.erase(node);
+    inks_.erase(node);
     nodes_.erase(handleOf(node).slot);
   }
   return {};
@@ -188,9 +189,8 @@ Result<void> Scene::moveSubtree(std::uint32_t child, std::uint32_t parent)
   }
   if (!isAttached(parent)) {
     for (const auto node : order) {
-      auto* moved = nodeAt(node);
-      addDamage(pending_, paintedArea(moved->presentation()));
-      moved->shown = false;
+      addDamage(pending_, paintedArea(presentationOf(node)));
+      nodeAt(node)->shown = false;
     }
   }
 

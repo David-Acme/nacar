@@ -37,6 +37,11 @@ inline constexpr ErrorDefinition
                   .message = "A paint value is NaN, infinite or out of range"};
 
 inline constexpr ErrorDefinition
+    INVALID_EXTENT{.code = "scene.invalid-extent",
+                   .message = "The paint extent function is empty, or it "
+                              "returned a non-finite extent"};
+
+inline constexpr ErrorDefinition
     INVALID_VIEWPORT{.code = "scene.invalid-viewport",
                      .message = "The viewport width and height must be finite "
                                 "and not negative"};

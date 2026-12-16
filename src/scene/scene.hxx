@@ -88,6 +88,15 @@ struct NodeInfo
   std::optional<std::uint32_t> resource;
 };
 
+using PaintExtentCallback = Result<Frame> (*)(void* context,
+                                              const Frame& frame);
+
+struct PaintExtent
+{
+  PaintExtentCallback callback = nullptr;
+  void* context = nullptr;
+};
+
 struct UpdateCounters
 {
   std::size_t layoutPasses = 0;
@@ -150,6 +159,7 @@ public:
   Result<void> setCorners(NodeHandle node, Corners corners);
   Result<void> setResource(NodeHandle node, std::uint32_t resource);
   Result<void> setMeasure(NodeHandle node, MeasureFunction measure);
+  Result<void> setPaintExtent(NodeHandle node, PaintExtent extent);
 
   Result<NodeInfo> info(NodeHandle node) const;
   Result<std::span<const Frame>> update(const Viewport& viewport);
@@ -203,13 +213,6 @@ private:
       hasClip = value.has_value();
       clip = value.value_or(Frame{});
     }
-
-    Presentation presentation() const
-    {
-      return Presentation{.shown = shown,
-                          .bounds = bounds,
-                          .clip = clipFrame()};
-    }
   };
 
   static_assert(sizeof(Node) + memory::SlotMap<Node>::overheadPerSlot() <=
@@ -237,6 +240,9 @@ private:
   std::uint32_t following(std::uint32_t top, std::uint32_t index) const;
   std::uint32_t afterSubtree(std::uint32_t top, std::uint32_t index) const;
   static std::optional<Frame> childClipOf(const Node& node);
+
+  Presentation presentationOf(std::uint32_t index) const;
+  Result<void> refreshInk(std::uint32_t index, bool stale);
 
   void markLayout(std::uint32_t index);
   void markLayoutSubtree(std::uint32_t index);
@@ -267,7 +273,7 @@ private:
   Result<void> moveSubtree(std::uint32_t child, std::uint32_t parent);
 
   Result<void> refreshNode(std::uint32_t index);
-  void refreshPaintDirty();
+  Result<void> refreshPaintDirty();
 
   memory::SlotMap<Node> nodes_;
   std::vector<std::uint32_t> generations_;
@@ -279,6 +285,8 @@ private:
   ComponentTable<Corners> corners_;
   ComponentTable<std::uint32_t> resources_;
   ComponentTable<MeasureFunction> measures_;
+  ComponentTable<PaintExtent> extents_;
+  ComponentTable<Frame> inks_;
   std::vector<std::uint32_t> layoutDirty_;
   std::vector<std::uint32_t> paintDirty_;
   std::vector<Frame> pending_;
