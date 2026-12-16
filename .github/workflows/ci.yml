@@ -227,7 +227,7 @@ jobs:
       - name: Install ccache from the Ubuntu archive
         uses: ./.github/actions/ubuntu-packages
         with:
-          packages: ccache
+          packages: ccache fonts-wqy-microhei
       - name: Install Conan 2.30.0 in a venv
         run: |
           python3 -m venv "$RUNNER_TEMP/conan-venv"
