@@ -1,7 +1,7 @@
 # nacar CLI
 
 Binary `nacar`, built from `tools/cli/` (library `nacar::tools-cli`, plus
-`tools/cli/main.cc`). It reads `nacar.toml` with toml++ 3.4.0 (MIT), which is
+`tools/cli/main.cc`). It reads `nacar.toml` with toml++ 3.5.1 (MIT), which is
 linked only into the CLI.
 
 ## Commands
