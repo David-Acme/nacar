@@ -1,0 +1,28 @@
+{
+  "data": [
+    {
+      "files": [
+        {
+          "filename": "/nacar-fixture/src/base/time/instant.cc",
+          "summary": {
+            "branches": {"count": 1, "covered": 1, "notcovered": 0, "percent": 100.0},
+            "lines": {"count": 1, "covered": 1, "percent": 100.0}
+          }
+        },
+        {
+          "filename": "/nacar-fixture/src/base/time/civil.cc",
+          "summary": {
+            "branches": {"count": 100, "covered": 100, "notcovered": 0, "percent": 100.0},
+            "lines": {"count": 100, "covered": 89, "percent": 89.0}
+          }
+        }
+      ],
+      "totals": {
+        "branches": {"count": 101, "covered": 101, "notcovered": 0, "percent": 100.0},
+        "lines": {"count": 101, "covered": 90, "percent": 89.1}
+      }
+    }
+  ],
+  "type": "llvm.coverage.json.export",
+  "version": "3.1.0"
+}

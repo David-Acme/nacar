@@ -1,6 +1,6 @@
-#include "file-tree.hxx"
+#include "gates/file-tree.hxx"
 
-#include "gate-errors.hxx"
+#include "gates/gate-errors.hxx"
 
 #include <algorithm>
 #include <filesystem>

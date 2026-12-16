@@ -1,12 +1,14 @@
+#include "graphemeBreakTestFiles.hxx"
+
 #include <algorithm>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
-#include <fstream>
 #include <nacar/base/text/grapheme.hxx>
 #include <nacar/base/text/utf8.hxx>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -132,8 +134,11 @@ TEST_CASE("utf8proc implements the Unicode version of the committed "
 
 TEST_CASE("graphemes matches every line of GraphemeBreakTest 18.0.0")
 {
-  auto file = std::ifstream{NACAR_GRAPHEME_BREAK_TEST_FILE};
-  REQUIRE(file.is_open());
+  const auto files = nacar::test::graphemeBreakTestFiles();
+  REQUIRE(files.size() == 1);
+  CHECK(files[0].name == "GraphemeBreakTest-18.0.0.txt");
+  auto file = std::istringstream{
+      std::string{files[0].bytes.begin(), files[0].bytes.end()}};
 
   auto checked = std::size_t{0};
   auto line = std::string{};

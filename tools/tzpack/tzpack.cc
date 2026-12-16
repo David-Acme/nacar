@@ -1,7 +1,7 @@
-#include "tzpack.hxx"
+#include "tzpack/tzpack.hxx"
 
 #include "base/time/tz-source.hxx"
-#include "pack-errors.hxx"
+#include "tzpack/pack-errors.hxx"
 
 #include <algorithm>
 #include <array>

@@ -132,6 +132,18 @@ The libc++ branch is not exercised in this repository yet, because no libc++
 headers are installed; the libstdc++ branch is exercised by `hardening-bounds`
 in every preset.
 
+## bugprone-bitwise-pointer-cast (excluded in src/text only)
+
+The text module hands `std::byte` spans to HarfBuzz (`const char*`) and FreeType
+(`const FT_Byte*`), so one pointer conversion per API is unavoidable. The only
+form the baseline accepts is `std::bit_cast`: `reinterpret_cast` is rejected by
+`cppcoreguidelines-pro-type-reinterpret-cast`, and a cast through `void*` by
+`bugprone-casting-through-void`. This check flags `std::bit_cast` between
+pointers and recommends `reinterpret_cast`, so it is disabled by
+`src/text/.clang-tidy` (`InheritParentConfig: true`) and nowhere else. Reactivate
+it if the text module stops converting byte pointers, for example by owning a
+copy of the font data.
+
 ## Consequences
 
 Any new exclusion or tuned option is added here in the same change, with its
