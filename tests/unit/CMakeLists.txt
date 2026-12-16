@@ -16,6 +16,10 @@ file(GLOB NACAR_JSON_SUITE_FILES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/tests/d
 list(SORT NACAR_JSON_SUITE_FILES)
 nacar_embed_files(TARGET nacar-test-base-json NAME jsonTestSuiteFiles FILES ${NACAR_JSON_SUITE_FILES})
 nacar_unit_test(NAME base-log SOURCES base-log-test.cc DEPENDS nacar::base-log)
+nacar_unit_test(NAME base-memory SOURCES base-memory-arena-test.cc base-memory-slot-map-test.cc base-memory-spsc-channel-test.cc base-memory-frame-arenas-test.cc DEPENDS nacar::base-memory)
+nacar_unit_test(NAME base-memory-property SOURCES base-memory-property-test.cc ../support/property.cc DEPENDS nacar::base-memory)
+target_include_directories(nacar-test-base-memory-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+nacar_unit_test(NAME base-memory-stress SOURCES base-memory-stress-test.cc DEPENDS nacar::base-memory Threads::Threads)
 nacar_unit_test(NAME base-log-platform-sink SOURCES base-log-platform-sink-test.cc DEPENDS nacar::base-log)
 nacar_unit_test(NAME capi SOURCES capi-app-test.cc DEPENDS nacar::runtime)
 target_compile_definitions(nacar-test-capi PRIVATE
