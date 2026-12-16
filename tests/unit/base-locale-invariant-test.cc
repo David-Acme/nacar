@@ -11,6 +11,7 @@
 #include <nacar/base/money/money.hxx>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace
@@ -298,4 +299,44 @@ TEST_CASE("invariant formatting rejects an unsupported skeleton")
                       .skeleton = "hms"});
   REQUIRE(!rejected.has_value());
   CHECK(is(rejected.error(), UNSUPPORTED_SKELETON));
+}
+
+TEST_CASE("invariant numbers pad the fraction up to the minimum digits")
+{
+  CHECK(textOf(
+            invariantNumber(NumberRequest{.locale = localeOf("en"),
+                                          .value = {.mantissa = 15, .scale = 1},
+                                          .minFractionDigits = 2,
+                                          .maxFractionDigits = 2})) == "1.50");
+}
+
+TEST_CASE("invariant percent refuses a value that does not fit in 64 bits")
+{
+  const auto formatter = nacar::openInvariantLocaleFormatter();
+  const auto refused = formatter.formatPercent(
+      NumberRequest{.locale = localeOf("en"),
+                    .value = {.mantissa =
+                                  std::numeric_limits<std::int64_t>::max(),
+                              .scale = 0}});
+  REQUIRE(!refused.has_value());
+  CHECK(is(refused.error(), nacar::locale_errors::FORMAT_FAILED));
+}
+
+TEST_CASE("invariant percent refuses a percent with more digits than asked")
+{
+  const auto formatter = nacar::openInvariantLocaleFormatter();
+  const auto refused = formatter.formatPercent(
+      NumberRequest{.locale = localeOf("en"),
+                    .value = {.mantissa = 12345, .scale = 5},
+                    .maxFractionDigits = 2});
+  REQUIRE(!refused.has_value());
+  CHECK(is(refused.error(), UNROUNDED_VALUE));
+}
+
+TEST_CASE("a formatter can be move-assigned")
+{
+  auto first = nacar::openInvariantLocaleFormatter();
+  auto second = nacar::openInvariantLocaleFormatter();
+  second = std::move(first);
+  CHECK(second.backendName() == "invariant");
 }
