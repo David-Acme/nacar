@@ -377,7 +377,8 @@ TEST_CASE("an empty platforms.android table is valid with no min-sdk")
   REQUIRE(result.has_value());
   const auto android = result->platforms.android;
   REQUIRE(android.has_value());
-  CHECK_FALSE(android->minSdk.has_value());
+  CHECK_FALSE(
+      android.value_or(nacar::cli::AndroidSection{}).minSdk.has_value());
 }
 
 TEST_CASE("an iOS major version too large for 64 bits is still at least 16")
