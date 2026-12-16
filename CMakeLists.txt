@@ -75,7 +75,7 @@ endif()
 
 add_subdirectory(src)
 add_subdirectory(tools)
-install(TARGETS nacar_runtime LIBRARY DESTINATION lib RUNTIME DESTINATION bin ARCHIVE DESTINATION lib)
+install(TARGETS nacar_capi LIBRARY DESTINATION lib RUNTIME DESTINATION bin ARCHIVE DESTINATION lib)
 
 enable_testing()
 if(NACAR_BUILD_TESTS)
@@ -95,4 +95,8 @@ if(NACAR_RUN_CLANG_TIDY)
     COMMAND ${NACAR_RUN_CLANG_TIDY} -p ${CMAKE_BINARY_DIR} -quiet "^${NACAR_TIDY_SOURCE}/(src|tools|tests|examples)/"
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
     VERBATIM)
+  get_property(NACAR_EMBED_TARGETS GLOBAL PROPERTY NACAR_EMBED_TARGETS)
+  if(NACAR_EMBED_TARGETS)
+    add_dependencies(tidy ${NACAR_EMBED_TARGETS})
+  endif()
 endif()

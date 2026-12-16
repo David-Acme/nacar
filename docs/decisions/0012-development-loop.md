@@ -1,6 +1,6 @@
 # 0012. Development loop: relaunch for C++, live reload for .nac
 
-Status: Proposed, 2026-12-15. Result of spike S6 for the development loop. Windows and macOS notification latency and a quiet-machine rerun stay open. Measurements and commands: `docs/spikes/s6-devloop.md`.
+Status: Accepted, 2026-12-15 (owner). Result of spike S6 for the development loop. Windows and macOS notification latency and a quiet-machine rerun stay open. Measurements and commands: `docs/spikes/s6-devloop.md`.
 
 ## Context
 

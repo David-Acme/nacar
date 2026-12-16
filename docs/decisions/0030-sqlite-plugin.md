@@ -1,6 +1,6 @@
 # 0030. The `sqlite` plugin: one writer, readers, and `watch`
 
-Status: Proposed, 2026-12-15. Draft from proposal §7.1, §7.2, §7.5, §17.3, §17.4, §17.5, §19.1, §23 and Appendix A, and from SQLite's own documentation. The owner accepts or changes it. Numbering: proposal Appendix C calls this topic 0022; this repository numbers it 0030 in writing order. The plugin rules are in [0029](0029-plugins-by-flag.md).
+Status: Accepted, 2026-12-15 (owner). Draft from proposal §7.1, §7.2, §7.5, §17.3, §17.4, §17.5, §19.1, §23 and Appendix A, and from SQLite's own documentation. Numbering: proposal Appendix C calls this topic 0022; this repository numbers it 0030 in writing order. The plugin rules are in [0029](0029-plugins-by-flag.md).
 
 ## Context
 
@@ -25,7 +25,7 @@ Alternatives the proposal discusses (§17.5): SQLiteCpp (MIT), which the proposa
 1. Packaging. SQLite is vendored in the plugin. Its licence is public domain, declared as `license = "blessing"` in `plugin.toml` (§17.3). Platforms are Windows, macOS, Linux, Android and iOS (§17.3).
 2. Threads. One writer thread owns one connection. Each reader owns its own connection (§17.5). Every connection is opened with `SQLITE_OPEN_NOMUTEX`. The wrapper keeps each connection on one thread at a time. That is the rule the proposal states (§17.5) and SQLite's multi-thread mode requires.
 3. Journal. The journal mode is WAL (§17.5). Readers and the writer do not block each other, and there is one writer (§17.5). The database must be on a local filesystem. A network filesystem is not supported (SQLite, WAL page).
-4. Pragmas. Each connection sets `journal_mode=WAL`, `synchronous=NORMAL`, `busy_timeout`, `foreign_keys=ON`, `temp_store=MEMORY`, a bounded `mmap_size`, and a periodic `wal_checkpoint(TRUNCATE)` (§17.5). The values not given here are in Open.
+4. Pragmas. Each connection sets `journal_mode=WAL`, `synchronous=NORMAL` by default, `busy_timeout`, `foreign_keys=ON`, `temp_store=MEMORY`, a bounded `mmap_size`, and a periodic `wal_checkpoint(TRUNCATE)` (§17.5). Decided by the owner on 2026-12-15: `synchronous=NORMAL` is the default, and `FULL` is an option. With `NORMAL`, the latest committed transactions can roll back after a power failure (SQLite WAL, see Context). The values not given here are in Open.
 5. Schema. `database/schema.sql` is applied at every start. Migrations are additive and protected (§17.5, §24.2).
 6. Statements. Each connection caches prepared statements, keyed by the query constant. Queries live in `*-query.hxx` files, with UPPER_SNAKE names (§17.5, `RULES.md`).
 7. Async API. Reads return `nacar::Task<nacar::Result<T>>`. A read runs on a reader connection through `database_.read(...)`, as in the §17.5 example (`EventRepository::findById`).
@@ -46,7 +46,6 @@ Alternatives the proposal discusses (§17.5): SQLiteCpp (MIT), which the proposa
 
 - Change source for `watch`. The proposal uses `sqlite3_update_hook` (§17.5). The hook belongs to one connection. If the writer is the only connection that changes data, the hook on the writer can see the writes, but readers' `LiveModel`s need to be told. If readers are to see writes made on other connections, a `PRAGMA data_version` check can detect that a commit happened, but it does not say which rows changed. Choose the mechanism and test it with one writer and several readers.
 - What a range diff is for a row set: the hook gives a table name and a rowid, not the row. The proposal does not say how the model learns the new rows.
-- Durability. `synchronous=NORMAL` can roll back the latest committed transactions after a power failure. The proposal chooses it and does not mention this. The owner decides whether to accept that or use `FULL`.
 - Values: reader count, `busy_timeout`, the `mmap_size` bound and the checkpoint interval. The proposal gives none of them.
 - Network filesystems. The proposal says WAL does not work on them. It does not say whether the plugin refuses such a path, or only documents it.
 - Write API. §17.5 shows `database_.read` only. The write call, and the transaction API, are not described.

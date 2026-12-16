@@ -1,6 +1,6 @@
 # 0003. libFuzzer entry point name
 
-Status: accepted, 2026-12-14.
+Status: Accepted, 2026-12-14.
 
 ## Context
 

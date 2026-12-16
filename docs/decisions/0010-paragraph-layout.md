@@ -1,9 +1,9 @@
-# 0010. Paragraph layout: own pipeline on HarfBuzz and ICU, native fonts and IME
+# 0010. Paragraph layout: own pipeline on HarfBuzz, FreeType, SheenBidi and libunibreak, native fonts and IME
 
-Status: proposed, 2026-12-15. Result of spike S2
-(`docs/spikes/s2-text.md`). The owner accepts or changes it. Numbering: the
-proposal's Appendix C lists 0010 for another decision and 0016 for the text
-stack; this draft keeps 0010 as the brief asks (see the spike report, section 9).
+Status: Accepted, 2026-12-15 (owner). Result of spike S2
+(`docs/spikes/s2-text.md`). Numbering: the proposal's Appendix C lists 0010 for
+another decision and 0016 for the text stack; this record keeps 0010 as the brief
+asks (see the spike report, section 9).
 
 ## Context
 
@@ -45,17 +45,36 @@ lookup and composing-region calls through `Layout` and `InputConnection`. The
 Core Text caret API and the AppKit `NSTextInputClient` rectangle could not be
 read from Apple's pages, so they are unverified (spike report, section 6).
 
+The libraries of the decision, checked on 2026-12-15 (sources in the last
+  section). SheenBidi 3.1.0 is the newest release; its notes say "Updated Unicode
+  data to Unicode 18.0.0". Its README claims no UAX #9 revision and no conformance
+  test. libunibreak 8.0.1 is the newest release; its NEWS for 8.0 says "Update line
+  breaking to conform to Unicode 17.0 (UAX #14 Revision 55)". The libunibreak README
+  does not mention a Thai or other dictionary. HarfBuzz 15.2.0 is a shaping engine. Its
+  README does not claim bidi reordering or line breaking, and it does not implement
+  font hinting. FreeType 2.15.0 was released on 12 October 2026. ICU 79.1 is the
+  newest ICU release. The Conan Center pages
+  for SheenBidi and libunibreak return not found.
+
 ## Decision
 
-Proposed:
+Decided by the owner on 2026-12-15: the paragraph layout follows the stack of
+proposal section 5.1, layer L3 (HarfBuzz, FreeType, SheenBidi, libunibreak and
+nacar's own paragraph layout). ICU is not used for paragraph layout. ADR 0007 is
+unchanged and still uses a system ICU for locale formatting. The reason is the
+size measured in S2: the S2 prototype, which links ICU, is 5.4 MB stripped and
+needs ICU's 33 MB data file. The desktop budget of proposal section 22 for the
+hello-world core binary is 4 MB. The pipeline below replaces the ICU pipeline of
+the draft.
 
 1. nacar lays out paragraphs itself, on every platform. The pipeline is
-   - itemization by script and by bidi level (ICU `uscript_getScript`, `ubidi`);
+   - itemization by script (the script property from HarfBuzz's Unicode functions)
+     and by bidi level (SheenBidi, UAX #9);
    - shaping of each run with HarfBuzz (native font functions, not hb-ft);
-   - line breaking with ICU's UAX #14 iterator (`ubrk`), greedy fitting, zero-width
-     hanging whitespace;
-   - visual reordering per line (UAX #9 rule L2) and right alignment of RTL
-     paragraphs;
+   - line breaking with libunibreak (UAX #14), greedy fitting, zero-width hanging
+     whitespace;
+   - visual reordering per line (SheenBidi, UAX #9 rule L2) and right alignment of
+     RTL paragraphs;
    - grapheme boundaries with utf8proc; one caret per grapheme boundary, one hit
      test that returns the nearest grapheme boundary, selection rectangles built
      from cells;
@@ -70,19 +89,22 @@ Proposed:
      AppKit text input protocol on Apple, to be verified);
    - system font discovery.
 3. Libraries and licences:
-   - HarfBuzz (Old MIT), ICU (Unicode License; the cjdict data is BSD), FreeType
-     (FreeType License or GPLv2; the FreeType License is chosen), utf8proc (MIT);
-   - not used: fribidi (LGPL-2.1 or later), libunibreak (zlib), SheenBidi
-     (Apache-2.0). ICU covers bidi, line breaking and script data, so one engine
-     covers all three;
-   - ICU data is shipped with the application and is filtered to the break
-     iterators and locales in use. The filter is not yet defined.
+   - HarfBuzz (the upstream COPYING file reads "Old MIT"; the proposal and Conan
+     Center say MIT), FreeType (the FreeType Licence is chosen), SheenBidi
+     (Apache-2.0), libunibreak (zlib/libpng), utf8proc (MIT, with the Unicode data
+     licence). Their notices belong in `docs/THIRD-PARTY-NOTICES.md`, which has an
+     entry for utf8proc only;
+   - not used: ICU (see the reason above; its Unicode License V3 is on the
+     allowlist of proposal section 23) and fribidi (LGPL-2.1 or later);
+   - SheenBidi and libunibreak are not on Conan Center. The repository will carry
+     local Conan recipes for them. The recipes are not part of this record.
 4. Conditions, to be met before S3 and S4 rely on the layout model:
    - ligature carets: read GDEF ligature caret positions (HarfBuzz
      `hb_ot_layout_get_ligature_carets`) so that caret positions inside a
      ligature match the font. The corpus comparison is re-run after this change;
-   - Thai: choose the dictionary policy (ICU as now, or libthai) against a
-     reference segmentation;
+   - Thai dictionary segmentation (Open). ICU provided it, and none of the four
+     libraries above is documented to have one. The dictionary source is chosen
+     against a reference segmentation;
    - hit tests: keep the grapheme-boundary convention, and the nearest edge for
      points outside the line;
    - emoji: keep one glyph per ZWJ sequence when the font has it, and test a
@@ -96,7 +118,8 @@ Positive:
 
 - One caret, hit-test and selection model on every platform. Cross-platform tests
   check one implementation, not four.
-- Speed and memory measured better than Pango's on the one platform measured.
+- Speed and memory were measured better than Pango's on the one platform measured,
+  with the ICU prototype (see Negative).
 - Font fallback and IME are integrated by adapters that query the layout model, so
   the platform layout engines carry no state.
 
@@ -105,10 +128,10 @@ Negative:
 - nacar owns bidi, line-breaking and ligature-caret correctness. The conditions in
   the Decision (item 4) must be closed before the layout module is used for
   editing.
-- ICU's static archives total 16.3 MB (libicuuc.a and libicui18n.a, before
-  linking), and its data file is 33 MB before filtering. Shipping and filtering it
-  is a build and packaging task. The filter is not defined yet, and the filtered
-  size is not measured.
+- The S2 corpus results (line breaks, caret and hit-test counts, speed and memory)
+  were measured with ICU's bidi and line breaking. They do not describe the stack
+  of this decision until they are measured again with SheenBidi and libunibreak.
+  The size of the new stack in the binary is not measured.
 - The prototype is about 1,100 lines of C++ (excluding the comparison tools).
   Productizing it needs the conditions above, and it does not yet cover every
   script in the proposal.
@@ -167,15 +190,41 @@ Standards:
 - UAX #9, Unicode Bidirectional Algorithm, section 3.4 (rule L2):
   https://www.unicode.org/reports/tr9/
 
-Components and licences:
+Components and licences (checked on 2026-12-15 unless a date is given):
 
+- Proposal section 5.1 (layer L3), section 22 (binary budget) and section 23
+  (licence allowlist), in the owner's research notes (read-only):
+  `propuesta-nacar-v2-cpp.md`.
 - HarfBuzz COPYING ("Old MIT"): https://github.com/harfbuzz/harfbuzz/blob/main/COPYING
+- HarfBuzz NEWS (15.2.0, 20 November 2026): https://raw.githubusercontent.com/harfbuzz/harfbuzz/main/NEWS
+- HarfBuzz README (shaping engine; font hinting not implemented):
+  https://raw.githubusercontent.com/harfbuzz/harfbuzz/main/README.md
+- HarfBuzz on Conan Center (15.2.0, licence MIT): https://conan.io/center/recipes/harfbuzz
+- FreeType licences (FreeType Licence and GPLv2): https://freetype.org/license.html
+- FreeType 2.15.0, released 12 October 2026: https://freetype.org/index.html
+- SheenBidi README (lightweight UBA implementation): https://raw.githubusercontent.com/Tehreer/SheenBidi/master/README.md
+- SheenBidi LICENSE (Apache License 2.0): https://raw.githubusercontent.com/Tehreer/SheenBidi/master/LICENSE
+- SheenBidi release notes, v3.1.0 (Unicode 18.0.0; the page omits the year) and v3.0.0
+  (Unicode 17.0.0): https://github.com/Tehreer/SheenBidi/releases/tag/v3.1.0
+- SheenBidi on Conan Center: not found: https://conan.io/center/recipes/sheenbidi
+- libunibreak LICENCE (zlib/libpng): https://raw.githubusercontent.com/adah1972/libunibreak/master/LICENCE
+- libunibreak README (UAX #14 and UAX #29, Unicode 17.0):
+  https://raw.githubusercontent.com/adah1972/libunibreak/master/README.md
+- libunibreak NEWS (8.0: UAX #14 Revision 55): https://raw.githubusercontent.com/adah1972/libunibreak/master/NEWS
+- libunibreak releases (8.0.1 marked Latest, 16 November; the page omits the year):
+  https://github.com/adah1972/libunibreak/releases
+- libunibreak size, a distribution build and not a nacar measurement: Arch Linux
+  package libunibreak 7.0-1, installed size 157.0 KB: https://archlinux.org/packages/extra/x86_64/libunibreak/
+- libunibreak on Conan Center: not found: https://conan.io/center/recipes/libunibreak
+- ICU LICENSE (Unicode License V3): https://raw.githubusercontent.com/unicode-org/icu/main/LICENSE
+- ICU releases (release-79.1 marked Latest, 22 October; the page omits the year):
+  https://github.com/unicode-org/icu/releases
+- ICU on Conan Center (79.1, licence Unicode-3.0): https://conan.io/center/recipes/icu
+- ICU 78.3 and CLDR 48.2, 31 March 2026: https://blog.unicode.org/2026/03/unicode-icu-783-and-cldr-482-released.html
+- ICU dictionary-based break iteration (Thai): https://unicode-org.github.io/icu/userguide/boundaryanalysis/
 - ICU4C LICENSE (Unicode license agreement; release 72-1 read):
   https://github.com/unicode-org/icu/blob/release-72-1/icu4c/LICENSE
-- FreeType licences: https://freetype.org/license.html
 - utf8proc README (MIT "expat"): https://github.com/JuliaStrings/utf8proc
-- SheenBidi (Apache-2.0): https://github.com/Tehreer/SheenBidi
-- libunibreak (zlib/libpng): https://github.com/adah1972/libunibreak
 - fribidi (LGPL-2.1 or later): https://github.com/fribidi/fribidi
 
 Background (from search results, not fetched in full):

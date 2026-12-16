@@ -1,6 +1,6 @@
 # 0001. clang-tidy baseline and the [[nodiscard]] policy
 
-Status: accepted, 2026-12-14.
+Status: Accepted, 2026-12-14.
 
 ## Context
 
@@ -143,6 +143,18 @@ pointers and recommends `reinterpret_cast`, so it is disabled by
 `src/text/.clang-tidy` (`InheritParentConfig: true`) and nowhere else. Reactivate
 it if the text module stops converting byte pointers, for example by owning a
 copy of the font data.
+
+## misc-no-recursion (excluded in src/compiler/syntax only)
+
+ADR 0022 decision 6 asks for a hand-written recursive descent parser, and that
+design is recursive by nature. The check flags every function on a recursive
+call chain, so it would reject the parser design itself. The stack is bounded
+by the nesting limit instead: `MAX_NESTING_DEPTH` (96, in
+`src/compiler/syntax/parser.hxx`) is checked on every recursive entry, which is
+the expression, unary, and block bodies of components, `when` and `for`. Binary
+operator levels recurse at most six deep. The exclusion is applied by
+`src/compiler/syntax/.clang-tidy` (`InheritParentConfig: true`) and nowhere else.
+Reactivate it for a module that recurses without such a bound.
 
 ## Consequences
 

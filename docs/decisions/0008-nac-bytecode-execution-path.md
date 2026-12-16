@@ -1,6 +1,6 @@
 # 0008. One execution path for .nac: bytecode in dev and release
 
-Status: Proposed, 2026-12-15. Evidence: spike S3, `docs/spikes/s3-lang.md`.
+Status: Accepted, 2026-12-15 (owner). Evidence: spike S3, `docs/spikes/s3-lang.md`.
 
 ## Context
 
@@ -27,8 +27,8 @@ one headless Linux desktop, with the machine under load from other processes:
 
 Numbering: the brief for spike S3 assigns this record number 0008. Proposal
 Appendix C lists 0008 as "Sintaxis y tipos de `.nac`" and 0010 as "Un solo camino de
-ejecución (resultado de S3)". This draft keeps 0008 as assigned. The numbers must be
-reconciled before acceptance.
+ejecución (resultado de S3)". This record keeps 0008 as assigned. The numbers are still to be
+reconciled; the owner's acceptance of 2026-12-15 did not decide them.
 
 ## Decision
 

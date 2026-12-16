@@ -1,6 +1,6 @@
 # 0025. Instanced render primitives, per-instance clip and analytic antialiasing
 
-Status: Proposed, 2026-12-15. Draft from proposal §2.1, §11.1, §11.2, §12 and §17.4, and from spike S1 (`docs/spikes/s1-render.md`). The owner accepts or changes it. Numbering: proposal Appendix C calls this topic 0014; this repository numbers it 0025 in writing order. [0009](0009-gpu-backend.md) decides the GPU backend and nothing about the primitives. This ADR does not restate it.
+Status: Accepted, 2026-12-15 (owner). Draft from proposal §2.1, §11.1, §11.2, §12 and §17.4, and from spike S1 (`docs/spikes/s1-render.md`). Numbering: proposal Appendix C calls this topic 0014; this repository numbers it 0025 in writing order. [0009](0009-gpu-backend.md) decides the GPU backend and nothing about the primitives. This ADR does not restate it.
 
 ## Context
 

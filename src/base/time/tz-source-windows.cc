@@ -1,5 +1,6 @@
 #include "base/time/tz-source-windows.hxx"
 
+#include "base/time/environment.hxx"
 #include "base/time/tz-source.hxx"
 
 #include <windows.h>

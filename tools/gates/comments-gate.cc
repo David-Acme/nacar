@@ -1,8 +1,8 @@
-#include "comments-gate.hxx"
+#include "gates/comments-gate.hxx"
 
-#include "source-files.hxx"
-#include "source-scanner.hxx"
-#include "violation.hxx"
+#include "gates/source-files.hxx"
+#include "gates/source-scanner.hxx"
+#include "gates/violation.hxx"
 
 #include <cstddef>
 #include <string>

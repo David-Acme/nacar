@@ -1,0 +1,1 @@
+fmt | 12.2.1 | MIT | link | conan | https://example.org/fmt/LICENSE

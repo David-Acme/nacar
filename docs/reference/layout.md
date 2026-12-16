@@ -1,7 +1,7 @@
 # nacar::layout
 
 Module `layout`: `include/nacar/layout/{layout-errors,layout-tree,measure,style}.hxx` and `src/layout/`.
-Its public headers do not include Yoga. The engine is Yoga 3.2.0 from Conan Center (`yoga/3.2.0` in `conanfile.txt`,
+Its public headers do not include Yoga. The engine is Yoga 3.2.0 from Conan Center (`yoga/3.2.0` in `conanfile.py`,
 MIT), linked privately by `src/layout/`.
 
 ## LayoutTree
@@ -34,6 +34,12 @@ Every operation returns `nacar::Result<T>` and never throws. Errors are listed b
 - `aspectRatio` is `std::optional<float>`. When set it must be finite and greater than zero. Yoga treats zero as
   automatic, so nacar rejects zero instead.
 - `border` is in points only.
+- An `automatic` length takes no value, so its `value` must be 0. Any other value is rejected with
+  `layout.unsupported-value` on that field.
+
+`style(node)` returns what `setStyle` stored, field by field. The module keeps no copy of the style: it reads the
+values back from the Yoga node. The one exception is the unit of `gap`, which Yoga does not return, so the node keeps
+the unit of each gap (a few bits). Each node costs one Yoga node and one 32-byte slot of the tree's storage.
 
 ## Margin
 
@@ -69,9 +75,15 @@ so it differs from that section. The difference is open for review.
 
 ## Measure
 
-A leaf node takes a measure function with `setMeasure(node, measure)`. The function receives a `MeasureRequest` with a
-width and a height `Constraint`, each with a `MeasureMode` (`exactly`, `atMost` or `undefined`) and a `points` value,
-and returns a `Size`. A node with a measure function cannot have children.
+A leaf node takes a measure function with `setMeasure(node, measure)`. A `MeasureFunction` is a plain struct with
+`callback`, a `MeasureCallback` (`Size (*)(void* context, const MeasureRequest& request)`), and `context`, a `void*`
+that the module passes to `callback` unchanged. The request holds a width and a height `Constraint`, each with a
+`MeasureMode` (`exactly`, `atMost` or `undefined`) and a `points` value. A node with a measure function cannot have
+children.
+
+A `callback` that is null is an empty function, and `setMeasure` rejects it with `INVALID_MEASURE`. The caller owns
+`context` and must keep it alive while the node has this measure function: until `setMeasure` replaces it, or the node
+is removed. The module does not allocate for a measure function.
 
 A measure result that is negative or not finite makes `compute` return `INVALID_MEASURE`.
 
@@ -124,5 +136,5 @@ Errors are `nacar::layout_errors` definitions. Each style or option failure list
 | `NEGATIVE` | `layout.negative` | a negative value where only non-negative values are allowed |
 | `NOT_POSITIVE` | `layout.not-positive` | a value that must be greater than zero |
 | `UNSUPPORTED_UNIT` | `layout.unsupported-unit` | `automatic` where the field does not allow it |
-| `UNSUPPORTED_VALUE` | `layout.unsupported-value` | an enum value that is known but not valid for that field |
+| `UNSUPPORTED_VALUE` | `layout.unsupported-value` | an enum value that is known but not valid for that field, or a value other than 0 on `automatic` |
 | `UNKNOWN_VALUE` | `layout.unknown-value` | an enum value or unit outside its range |

@@ -322,3 +322,76 @@ TEST_CASE(
   CHECK(tokenAt(tree->root(), 1).text() == "b");
   CHECK(tokenAt(tree->root(), 2).kind() == TokenKind::eof);
 }
+
+TEST_CASE("a checkpoint lets a node wrap the children added after it")
+{
+  auto builder = TreeBuilder{};
+  builder.startNode(NodeKind::tokenList);
+  builder.token(identifier("a"));
+  const auto position = builder.checkpoint();
+  CHECK(position == 1);
+  builder.token(identifier("b"));
+  builder.startNodeAt(position, NodeKind::binaryExpr);
+  builder.token(identifier("c"));
+  builder.finishNode();
+  builder.finishNode();
+  const auto tree = builder.finish();
+  REQUIRE(tree.has_value());
+  CHECK(tree->root().text() == "abc");
+  const auto children = tree->root().children();
+  REQUIRE(children.size() == 2);
+  REQUIRE(std::holds_alternative<SyntaxNode>(children[1]));
+  const auto& wrapped = std::get<SyntaxNode>(children[1]);
+  CHECK(wrapped.kind() == NodeKind::binaryExpr);
+  CHECK(wrapped.text() == "bc");
+}
+
+TEST_CASE("a checkpoint can wrap an earlier node to make left-nested trees")
+{
+  auto builder = TreeBuilder{};
+  builder.startNode(NodeKind::tokenList);
+  const auto position = builder.checkpoint();
+  builder.token(identifier("a"));
+  builder.startNodeAt(position, NodeKind::binaryExpr);
+  builder.token(identifier("b"));
+  builder.finishNode();
+  const auto wrapping = builder.checkpoint();
+  CHECK(wrapping == 1);
+  builder.startNodeAt(position, NodeKind::binaryExpr);
+  builder.token(identifier("c"));
+  builder.finishNode();
+  builder.finishNode();
+  const auto tree = builder.finish();
+  REQUIRE(tree.has_value());
+  CHECK(tree->root().text() == "abc");
+  const auto children = tree->root().children();
+  REQUIRE(children.size() == 1);
+  const auto& outer = std::get<SyntaxNode>(children[0]);
+  CHECK(outer.kind() == NodeKind::binaryExpr);
+  const auto outerChildren = outer.children();
+  REQUIRE(outerChildren.size() == 2);
+  CHECK(std::get<SyntaxNode>(outerChildren[0]).kind() == NodeKind::binaryExpr);
+}
+
+TEST_CASE("a checkpoint past the open node's children fails at finish")
+{
+  auto builder = TreeBuilder{};
+  builder.startNode(NodeKind::tokenList);
+  builder.token(identifier("a"));
+  builder.startNodeAt(5, NodeKind::binaryExpr);
+  builder.finishNode();
+  builder.finishNode();
+  const auto tree = builder.finish();
+  REQUIRE_FALSE(tree.has_value());
+  CHECK(nacar::is(tree.error(), nacar::syntax_errors::UNBALANCED_BUILDER));
+}
+
+TEST_CASE("a checkpoint wrap with no open node fails at finish")
+{
+  auto builder = TreeBuilder{};
+  builder.startNodeAt(0, NodeKind::binaryExpr);
+  builder.finishNode();
+  const auto tree = builder.finish();
+  REQUIRE_FALSE(tree.has_value());
+  CHECK(nacar::is(tree.error(), nacar::syntax_errors::UNBALANCED_BUILDER));
+}

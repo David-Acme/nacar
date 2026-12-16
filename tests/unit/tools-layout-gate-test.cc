@@ -1,7 +1,8 @@
+#include "gates/layout-gate.hxx"
+#include "gates/violation.hxx"
+
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
-#include <gates/layout-gate.hxx>
-#include <gates/violation.hxx>
 #include <string_view>
 #include <vector>
 

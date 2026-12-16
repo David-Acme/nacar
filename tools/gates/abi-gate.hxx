@@ -1,6 +1,6 @@
 #pragma once
 
-#include "violation.hxx"
+#include "gates/violation.hxx"
 
 #include <cstddef>
 #include <filesystem>

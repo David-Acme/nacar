@@ -1,4 +1,5 @@
 nacar_module(NAME tools-plurals SOURCES plurals.cc plural-rules.cc DEPENDS nacar::base-locale nacar::base-error fmt::fmt)
+target_include_directories(nacar_tools_plurals PUBLIC ${PROJECT_SOURCE_DIR}/tools)
 
 add_executable(nacar-plurals main.cc)
 target_link_libraries(nacar-plurals PRIVATE nacar::tools-plurals)
