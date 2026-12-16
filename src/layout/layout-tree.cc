@@ -1,6 +1,7 @@
 #include "layout/input-check.hxx"
 #include "layout/yoga-style.hxx"
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -24,17 +25,19 @@ namespace
 {
 constexpr auto UNDEFINED_VALUE = std::numeric_limits<float>::quiet_NaN();
 
+static_assert(YGMeasureModeUndefined == 0 && YGMeasureModeExactly == 1 &&
+              YGMeasureModeAtMost == 2);
+
+inline constexpr auto MEASURE_MODES = std::to_array<MeasureMode>(
+    {MeasureMode::undefined, MeasureMode::exactly, MeasureMode::atMost});
+
 Constraint constraintOf(YGMeasureMode mode, float points)
 {
-  switch (mode) {
-    case YGMeasureModeExactly:
-      return Constraint{.mode = MeasureMode::exactly, .points = points};
-    case YGMeasureModeAtMost:
-      return Constraint{.mode = MeasureMode::atMost, .points = points};
-    case YGMeasureModeUndefined:
-      return Constraint{};
+  const auto measured = MEASURE_MODES.at(static_cast<std::size_t>(mode));
+  if (measured == MeasureMode::undefined) {
+    return Constraint{};
   }
-  return Constraint{};
+  return Constraint{.mode = measured, .points = points};
 }
 
 bool isValidSize(Size size)

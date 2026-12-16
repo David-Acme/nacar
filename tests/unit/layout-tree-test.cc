@@ -1,3 +1,4 @@
+#include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -9,12 +10,16 @@
 #include <nacar/layout/layout-tree.hxx>
 #include <nacar/layout/measure.hxx>
 #include <nacar/layout/style.hxx>
+#include <utility>
 #include <vector>
+#include <yoga/YGNode.h>
+#include <yoga/event/event.h>
 
 using nacar::ChildPlacement;
 using nacar::ComputeOptions;
 using nacar::Display;
 using nacar::Edges;
+using nacar::FlexDirection;
 using nacar::LayoutTree;
 using nacar::Length;
 using nacar::MeasureFunction;
@@ -62,6 +67,99 @@ Size flakyMeasure(void* context, const MeasureRequest&)
   }
   return fixedSize(10.0F, 20.0F);
 }
+
+struct SizedLeaf
+{
+  Size size;
+};
+
+Size sizedLeaf(void* context, const MeasureRequest&)
+{
+  return static_cast<SizedLeaf*>(context)->size;
+}
+
+struct RowNodes
+{
+  NodeId root;
+  NodeId first;
+  NodeId second;
+};
+
+RowNodes buildRow(LayoutTree& tree, SizedLeaf& first, SizedLeaf& second)
+{
+  const auto root = tree.createNode();
+  const auto firstNode = tree.createNode();
+  const auto secondNode = tree.createNode();
+  REQUIRE(tree.setStyle(root, Style{.flexDirection = FlexDirection::row})
+              .has_value());
+  REQUIRE(
+      tree.insertChild(
+              ChildPlacement{.parent = root, .child = firstNode, .index = 0})
+          .has_value());
+  REQUIRE(
+      tree.insertChild(
+              ChildPlacement{.parent = root, .child = secondNode, .index = 1})
+          .has_value());
+  REQUIRE(tree.setMeasure(firstNode, MeasureFunction{.callback = sizedLeaf,
+                                                     .context = &first})
+              .has_value());
+  REQUIRE(tree.setMeasure(secondNode, MeasureFunction{.callback = sizedLeaf,
+                                                      .context = &second})
+              .has_value());
+  return RowNodes{.root = root, .first = firstNode, .second = secondNode};
+}
+
+struct GrowRowNodes
+{
+  NodeId root;
+  NodeId leaf;
+  NodeId grow;
+};
+
+GrowRowNodes buildGrowRow(LayoutTree& tree, SizedLeaf& leaf)
+{
+  const auto root = tree.createNode();
+  const auto leafNode = tree.createNode();
+  const auto growNode = tree.createNode();
+  REQUIRE(tree.setStyle(root, Style{.flexDirection = FlexDirection::row})
+              .has_value());
+  REQUIRE(tree.insertChild(
+                  ChildPlacement{.parent = root, .child = leafNode, .index = 0})
+              .has_value());
+  REQUIRE(tree.insertChild(
+                  ChildPlacement{.parent = root, .child = growNode, .index = 1})
+              .has_value());
+  REQUIRE(tree.setStyle(growNode, Style{.flexGrow = 1.0F}).has_value());
+  REQUIRE(tree.setMeasure(leafNode, MeasureFunction{.callback = sizedLeaf,
+                                                    .context = &leaf})
+              .has_value());
+  return GrowRowNodes{.root = root, .leaf = leafNode, .grow = growNode};
+}
+
+struct YogaNodeCount
+{
+  YogaNodeCount()
+  {
+    facebook::yoga::Event::reset();
+    facebook::yoga::Event::subscribe([this](YGNodeConstRef,
+                                            facebook::yoga::Event::Type type,
+                                            facebook::yoga::Event::Data) {
+      if (type == facebook::yoga::Event::NodeAllocation) {
+        live += 1;
+      }
+      else if (type == facebook::yoga::Event::NodeDeallocation) {
+        live -= 1;
+      }
+    });
+  }
+  ~YogaNodeCount() { facebook::yoga::Event::reset(); }
+  YogaNodeCount(const YogaNodeCount&) = delete;
+  YogaNodeCount& operator=(const YogaNodeCount&) = delete;
+  YogaNodeCount(YogaNodeCount&&) = delete;
+  YogaNodeCount& operator=(YogaNodeCount&&) = delete;
+
+  int live = 0;
+};
 }
 
 TEST_CASE("insertChild rejects an unknown node", "[layout][tree][errors]")
@@ -271,6 +369,121 @@ TEST_CASE("a measure that failed is called again on the next compute",
   CHECK(flaky.calls > callsAfterFirst);
   CHECK(layoutOf(tree, leaf).frame.width == 10.0F);
   CHECK(layoutOf(tree, leaf).frame.height == 20.0F);
+}
+
+TEST_CASE(
+    "compute after a failed measure matches a fresh tree once the measure "
+    "is fixed",
+    "[layout][tree][errors]")
+{
+  auto first = SizedLeaf{.size = fixedSize(-1.0F, 1.0F)};
+  auto second = SizedLeaf{.size = fixedSize(30.0F, 12.0F)};
+  LayoutTree recovered;
+  const auto built = buildRow(recovered, first, second);
+  const auto options = ComputeOptions{.root = built.root,
+                                      .availableWidth = 100.0F,
+                                      .availableHeight = 50.0F};
+
+  const auto failed = recovered.compute(options);
+  REQUIRE_FALSE(failed.has_value());
+  CHECK(nacar::is(failed.error(), nacar::layout_errors::INVALID_MEASURE));
+
+  first.size = fixedSize(20.0F, 8.0F);
+  REQUIRE(recovered.compute(options).has_value());
+
+  auto freshFirst = SizedLeaf{.size = fixedSize(20.0F, 8.0F)};
+  auto freshSecond = SizedLeaf{.size = fixedSize(30.0F, 12.0F)};
+  LayoutTree fresh;
+  const auto expected = buildRow(fresh, freshFirst, freshSecond);
+  REQUIRE(fresh
+              .compute(ComputeOptions{.root = expected.root,
+                                      .availableWidth = 100.0F,
+                                      .availableHeight = 50.0F})
+              .has_value());
+
+  CHECK(layoutOf(recovered, built.first).frame.width == 20.0F);
+  CHECK(layoutOf(recovered, built.second).frame.x == 20.0F);
+  const auto pairs = std::array<std::pair<NodeId, NodeId>, 3>{
+      {{built.root, expected.root},
+       {built.first, expected.first},
+       {built.second, expected.second}}};
+  for (const auto& [actualNode, wantedNode] : pairs) {
+    const auto actual = layoutOf(recovered, actualNode).frame;
+    const auto wanted = layoutOf(fresh, wantedNode).frame;
+    CHECK(actual.x == wanted.x);
+    CHECK(actual.y == wanted.y);
+    CHECK(actual.width == wanted.width);
+    CHECK(actual.height == wanted.height);
+  }
+}
+
+TEST_CASE("a flex-grow sibling matches a fresh tree after a failed measure is "
+          "fixed, for every kind of invalid size",
+          "[layout][tree][errors]")
+{
+  const auto invalidSizes = std::array<Size, 5>{{
+      fixedSize(-1.0F, 1.0F),
+      fixedSize(1.0F, -1.0F),
+      fixedSize(std::numeric_limits<float>::quiet_NaN(), 1.0F),
+      fixedSize(1.0F, std::numeric_limits<float>::quiet_NaN()),
+      fixedSize(std::numeric_limits<float>::infinity(), 1.0F),
+  }};
+  for (const auto invalid : invalidSizes) {
+    auto leaf = SizedLeaf{.size = invalid};
+    LayoutTree recovered;
+    const auto built = buildGrowRow(recovered, leaf);
+    const auto options = ComputeOptions{.root = built.root,
+                                        .availableWidth = 100.0F,
+                                        .availableHeight = 50.0F};
+
+    const auto failed = recovered.compute(options);
+    REQUIRE_FALSE(failed.has_value());
+    CHECK(nacar::is(failed.error(), nacar::layout_errors::INVALID_MEASURE));
+    REQUIRE_FALSE(recovered.compute(options).has_value());
+
+    leaf.size = fixedSize(20.0F, 8.0F);
+    REQUIRE(recovered.compute(options).has_value());
+
+    auto freshLeaf = SizedLeaf{.size = fixedSize(20.0F, 8.0F)};
+    LayoutTree fresh;
+    const auto expected = buildGrowRow(fresh, freshLeaf);
+    REQUIRE(fresh
+                .compute(ComputeOptions{.root = expected.root,
+                                        .availableWidth = 100.0F,
+                                        .availableHeight = 50.0F})
+                .has_value());
+
+    const auto pairs =
+        std::array<std::pair<NodeId, NodeId>, 3>{{{built.root, expected.root},
+                                                  {built.leaf, expected.leaf},
+                                                  {built.grow, expected.grow}}};
+    for (const auto& [actualNode, wantedNode] : pairs) {
+      const auto actual = layoutOf(recovered, actualNode).frame;
+      const auto wanted = layoutOf(fresh, wantedNode).frame;
+      CHECK(actual.x == wanted.x);
+      CHECK(actual.y == wanted.y);
+      CHECK(actual.width == wanted.width);
+      CHECK(actual.height == wanted.height);
+    }
+  }
+}
+
+TEST_CASE("destroying a tree frees every Yoga node it created",
+          "[layout][tree]")
+{
+  const auto nodes = YogaNodeCount{};
+  auto first = SizedLeaf{.size = fixedSize(10.0F, 5.0F)};
+  auto second = SizedLeaf{.size = fixedSize(20.0F, 5.0F)};
+  {
+    LayoutTree tree;
+    const auto built = buildRow(tree, first, second);
+    REQUIRE(tree.compute(ComputeOptions{.root = built.root,
+                                        .availableWidth = 100.0F,
+                                        .availableHeight = 50.0F})
+                .has_value());
+    CHECK(nodes.live == 3);
+  }
+  CHECK(nodes.live == 0);
 }
 
 TEST_CASE("each measured leaf keeps its own context after the storage grows",
@@ -769,4 +982,181 @@ TEST_CASE("baseline items, space-evenly content and scroll overflow lay out",
 
   CHECK(layoutOf(tree, child).frame.width ==
         Catch::Approx(10.0).margin(1e-4).epsilon(0));
+}
+
+TEST_CASE("a measure that reports a zero width lays out with zero width",
+          "[layout][tree]")
+{
+  LayoutTree tree;
+  const auto root = tree.createNode();
+  const auto leaf = tree.createNode();
+  REQUIRE(tree.insertChild(
+                  ChildPlacement{.parent = root, .child = leaf, .index = 0})
+              .has_value());
+  REQUIRE(tree.setMeasure(leaf,
+                          MeasureFunction{.callback =
+                                              [](void*, const MeasureRequest&) {
+                                                return fixedSize(0.0F, 4.0F);
+                                              }})
+              .has_value());
+  REQUIRE(tree.compute(ComputeOptions{.root = root}).has_value());
+
+  const auto layout = layoutOf(tree, leaf);
+  CHECK(layout.frame.width == Catch::Approx(0.0).margin(1e-4).epsilon(0));
+  CHECK(layout.frame.height == Catch::Approx(4.0).margin(1e-4).epsilon(0));
+}
+
+TEST_CASE("a measure that reports an infinite height is rejected",
+          "[layout][tree][errors]")
+{
+  LayoutTree tree;
+  const auto root = tree.createNode();
+  const auto leaf = tree.createNode();
+  REQUIRE(tree.insertChild(
+                  ChildPlacement{.parent = root, .child = leaf, .index = 0})
+              .has_value());
+  REQUIRE(tree.setMeasure(leaf,
+                          MeasureFunction{
+                              .callback =
+                                  [](void*, const MeasureRequest&) {
+                                    return fixedSize(
+                                        1.0F,
+                                        std::numeric_limits<float>::infinity());
+                                  }})
+              .has_value());
+  const auto result = tree.compute(ComputeOptions{.root = root});
+
+  REQUIRE_FALSE(result.has_value());
+  CHECK(nacar::is(result.error(), nacar::layout_errors::INVALID_MEASURE));
+}
+
+TEST_CASE("a measure without a width constraint receives the undefined mode",
+          "[layout][tree]")
+{
+  struct RecordedRequest
+  {
+    bool called = false;
+    nacar::MeasureMode widthMode = nacar::MeasureMode::exactly;
+  };
+  auto recorded = RecordedRequest{};
+  LayoutTree tree;
+  const auto root = tree.createNode();
+  const auto leaf = tree.createNode();
+  REQUIRE(tree.insertChild(
+                  ChildPlacement{.parent = root, .child = leaf, .index = 0})
+              .has_value());
+  REQUIRE(
+      tree.setMeasure(leaf,
+                      MeasureFunction{.callback =
+                                          [](void* context,
+                                             const MeasureRequest& request) {
+                                            auto* seen =
+                                                static_cast<RecordedRequest*>(
+                                                    context);
+                                            seen->called = true;
+                                            seen->widthMode =
+                                                request.width.mode;
+                                            return fixedSize(1.0F, 1.0F);
+                                          },
+                                      .context = &recorded})
+          .has_value());
+  REQUIRE(tree.compute(ComputeOptions{.root = root}).has_value());
+
+  CHECK(recorded.called);
+  CHECK(recorded.widthMode == nacar::MeasureMode::undefined);
+}
+
+TEST_CASE("a node id one past the last slot is unknown",
+          "[layout][tree][errors]")
+{
+  LayoutTree tree;
+  const auto root = tree.createNode();
+  REQUIRE(tree.style(root).has_value());
+
+  const NodeId next{.slot = 1, .generation = 1};
+  const auto read = tree.style(next);
+  REQUIRE_FALSE(read.has_value());
+  CHECK(nacar::is(read.error(), nacar::layout_errors::INVALID_NODE));
+
+  const auto set = tree.setStyle(next, Style{});
+  REQUIRE_FALSE(set.has_value());
+  CHECK(nacar::is(set.error(), nacar::layout_errors::INVALID_NODE));
+}
+
+TEST_CASE("setMeasure marks a leaf dirty again after it was laid out",
+          "[layout][tree][dirty]")
+{
+  LayoutTree tree;
+  const auto root = tree.createNode();
+  const auto leaf = tree.createNode();
+  REQUIRE(tree.insertChild(
+                  ChildPlacement{.parent = root, .child = leaf, .index = 0})
+              .has_value());
+  REQUIRE(tree.setMeasure(leaf,
+                          MeasureFunction{.callback =
+                                              [](void*, const MeasureRequest&) {
+                                                return fixedSize(10.0F, 10.0F);
+                                              }})
+              .has_value());
+  REQUIRE(tree.compute(ComputeOptions{.root = root}).has_value());
+  REQUIRE_FALSE(tree.isDirty(leaf).value());
+
+  REQUIRE(tree.setMeasure(leaf,
+                          MeasureFunction{.callback =
+                                              [](void*, const MeasureRequest&) {
+                                                return fixedSize(20.0F, 20.0F);
+                                              }})
+              .has_value());
+  CHECK(tree.isDirty(leaf).value());
+}
+
+TEST_CASE("padding and border are read back for each side", "[layout][tree]")
+{
+  LayoutTree tree;
+  const auto root = tree.createNode();
+  const auto child = tree.createNode();
+  REQUIRE(tree.insertChild(
+                  ChildPlacement{.parent = root, .child = child, .index = 0})
+              .has_value());
+  REQUIRE(
+      tree.setStyle(child,
+                    Style{.padding =
+                              Edges<Length>{.left = Length{.value = 1.0F},
+                                            .top = Length{.value = 2.0F},
+                                            .right = Length{.value = 4.0F},
+                                            .bottom = Length{.value = 8.0F}},
+                          .border = Edges<float>{.left = 16.0F,
+                                                 .top = 32.0F,
+                                                 .right = 64.0F,
+                                                 .bottom = 128.0F}})
+          .has_value());
+  REQUIRE(tree.compute(ComputeOptions{.root = root}).has_value());
+
+  const auto layout = layoutOf(tree, child);
+  CHECK(layout.padding.left == Catch::Approx(1.0).margin(1e-4).epsilon(0));
+  CHECK(layout.padding.top == Catch::Approx(2.0).margin(1e-4).epsilon(0));
+  CHECK(layout.padding.right == Catch::Approx(4.0).margin(1e-4).epsilon(0));
+  CHECK(layout.padding.bottom == Catch::Approx(8.0).margin(1e-4).epsilon(0));
+  CHECK(layout.border.left == Catch::Approx(16.0).margin(1e-4).epsilon(0));
+  CHECK(layout.border.top == Catch::Approx(32.0).margin(1e-4).epsilon(0));
+  CHECK(layout.border.right == Catch::Approx(64.0).margin(1e-4).epsilon(0));
+  CHECK(layout.border.bottom == Catch::Approx(128.0).margin(1e-4).epsilon(0));
+}
+
+TEST_CASE("markDirty rejects an id that is not in the tree",
+          "[layout][tree][errors]")
+{
+  LayoutTree tree;
+  const auto root = tree.createNode();
+  REQUIRE(tree.setMeasure(root,
+                          MeasureFunction{.callback =
+                                              [](void*, const MeasureRequest&) {
+                                                return fixedSize(1.0F, 1.0F);
+                                              }})
+              .has_value());
+  const NodeId unknown{.slot = 99, .generation = 1};
+
+  const auto result = tree.markDirty(unknown);
+  REQUIRE_FALSE(result.has_value());
+  CHECK(nacar::is(result.error(), nacar::layout_errors::INVALID_NODE));
 }

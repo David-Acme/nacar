@@ -329,3 +329,62 @@ TEST_CASE("the three plugin value forms keep their type")
   REQUIRE(options.values.size() == 1);
   CHECK(options.values.at("usage") == "Para avisarte");
 }
+
+TEST_CASE("plugin names may contain digits and hyphens after the first letter")
+{
+  const auto result =
+      parseManifest(std::string{MINIMAL} + "[plugins]\nsqlite3 = true\n"
+                                           "my-plugin = true\n");
+  REQUIRE(result.has_value());
+  REQUIRE(result->plugins.size() == 2);
+  CHECK(result->plugins[0].name == "my-plugin");
+  CHECK(result->plugins[1].name == "sqlite3");
+}
+
+TEST_CASE("a plugin name must start with a lower-case letter")
+{
+  const auto issues = issuesOf(std::string{MINIMAL} +
+                               "[plugins]\n1sqlite = true\n-sqlite = true\n");
+  REQUIRE(issues.size() == 2);
+  CHECK(hasIssue(issues, "plugins.1sqlite",
+                 nacar::cli_errors::INVALID_PLUGIN_NAME));
+  CHECK(hasIssue(issues, "plugins.-sqlite",
+                 nacar::cli_errors::INVALID_PLUGIN_NAME));
+}
+
+TEST_CASE("an empty plugin name is an invalid plugin name")
+{
+  const auto issues =
+      issuesOf(std::string{MINIMAL} + "[plugins]\n\"\" = true\n");
+  REQUIRE(issues.size() == 1);
+  CHECK(
+      hasIssue(issues, "plugins.\"\"", nacar::cli_errors::INVALID_PLUGIN_NAME));
+}
+
+TEST_CASE("a boolean plugin set to false keeps the false value")
+{
+  const auto result =
+      parseManifest(std::string{MINIMAL} + "[plugins]\nsqlite = false\n");
+  REQUIRE(result.has_value());
+  REQUIRE(result->plugins.size() == 1);
+  CHECK_FALSE(std::get<bool>(result->plugins[0].setting));
+}
+
+TEST_CASE("an empty platforms.android table is valid with no min-sdk")
+{
+  const auto result =
+      parseManifest(std::string{MINIMAL} + "[platforms.android]\n");
+  REQUIRE(result.has_value());
+  const auto android = result->platforms.android;
+  REQUIRE(android.has_value());
+  CHECK_FALSE(
+      android.value_or(nacar::cli::AndroidSection{}).minSdk.has_value());
+}
+
+TEST_CASE("an iOS major version too large for 64 bits is still at least 16")
+{
+  const auto result = parseManifest(
+      std::string{MINIMAL} +
+      "[platforms.ios]\nmin-version = \"99999999999999999999999.0\"\n");
+  CHECK(result.has_value());
+}
