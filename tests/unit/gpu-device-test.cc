@@ -266,3 +266,66 @@ TEST_CASE("ten frames in flight each read back their own clear colour")
     REQUIRE(pixels.back() == 255);
   }
 }
+
+TEST_CASE("frames in flight keep each uploaded instance until its draw runs")
+{
+  constexpr std::uint32_t COLUMNS = 64;
+  constexpr std::uint32_t ROWS = 4;
+  auto device = gpu_test::requireDevice();
+  auto target = device.createRenderTarget(COLUMNS, ROWS);
+  REQUIRE(target.has_value());
+  auto pipeline = device.createPipeline(gpu::PipelineKind::rect);
+  REQUIRE(pipeline.has_value());
+  auto buffer = device.createBuffer(sizeof(gpu::RectInstance));
+  REQUIRE(buffer.has_value());
+  for (auto column = std::uint32_t{0}; column < COLUMNS; ++column) {
+    REQUIRE(device.beginFrame().has_value());
+    const auto instance = gpu::RectInstance{
+        .box = gpu::Float4{.x = static_cast<float>(column),
+                           .y = 0.0F,
+                           .z = 1.0F,
+                           .w = static_cast<float>(ROWS)},
+        .radii = gpu::Float4{},
+        .fill = gpu::Float4{.x = static_cast<float>(column + 1U) /
+                                 static_cast<float>(COLUMNS),
+                            .y = 0.0F,
+                            .z = 0.0F,
+                            .w = 1.0F},
+        .border = gpu::Float4{},
+        .clip = gpu::Float4{.x = 0.0F,
+                            .y = 0.0F,
+                            .z = static_cast<float>(COLUMNS),
+                            .w = static_cast<float>(ROWS)},
+        .clipRadii = gpu::Float4{},
+        .params = gpu::Float4{},
+    };
+    REQUIRE(device
+                .uploadRects(*buffer,
+                             std::span<const gpu::RectInstance>{&instance, 1})
+                .has_value());
+    REQUIRE(device
+                .drawRects(gpu::RectPassParameters{
+                    .target = *target,
+                    .pipeline = *pipeline,
+                    .instances = *buffer,
+                    .count = 1,
+                    .clear = column == 0,
+                    .clearColor = {},
+                })
+                .has_value());
+    REQUIRE(device.endFrame().has_value());
+  }
+  auto pixels =
+      std::vector<std::uint8_t>(static_cast<std::size_t>(COLUMNS) * ROWS * 4U);
+  REQUIRE(device.readback(*target, pixels).has_value());
+  auto mismatches = 0;
+  for (auto column = std::uint32_t{0}; column < COLUMNS; ++column) {
+    const auto offset = static_cast<std::size_t>(column) * 4U;
+    const auto expected = static_cast<int>((column + 1U) * 255U / COLUMNS);
+    const auto actual = static_cast<int>(pixels[offset]);
+    if (std::abs(actual - expected) > 2 || pixels[offset + 3] != 255) {
+      ++mismatches;
+    }
+  }
+  CHECK(mismatches == 0);
+}
