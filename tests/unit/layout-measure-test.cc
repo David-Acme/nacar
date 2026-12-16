@@ -19,6 +19,7 @@ using nacar::Direction;
 using nacar::FlexDirection;
 using nacar::LayoutTree;
 using nacar::Length;
+using nacar::MeasureFunction;
 using nacar::MeasureMode;
 using nacar::MeasureRequest;
 using nacar::NodeId;
@@ -153,9 +154,11 @@ TEST_CASE("yoga fixture contains_inner_text_fixed_width from "
                                      .width = Length{.value = 100.0F}})
               .has_value());
   REQUIRE(tree.setMeasure(child,
-                          [](const MeasureRequest& request) {
-                            return intrinsicSize(LOREM, request);
-                          })
+                          MeasureFunction{
+                              .callback =
+                                  [](void*, const MeasureRequest& request) {
+                                    return intrinsicSize(LOREM, request);
+                                  }})
               .has_value());
   REQUIRE(
       tree.compute(ComputeOptions{.root = root, .direction = Direction::ltr})
@@ -211,9 +214,11 @@ TEST_CASE("yoga fixture contains_inner_text_no_width_no_height from "
   REQUIRE(tree.setStyle(child, Style{.flexDirection = FlexDirection::row})
               .has_value());
   REQUIRE(tree.setMeasure(child,
-                          [](const MeasureRequest& request) {
-                            return intrinsicSize(LOREM, request);
-                          })
+                          MeasureFunction{
+                              .callback =
+                                  [](void*, const MeasureRequest& request) {
+                                    return intrinsicSize(LOREM, request);
+                                  }})
               .has_value());
   REQUIRE(
       tree.compute(ComputeOptions{.root = root, .direction = Direction::ltr})
@@ -258,9 +263,11 @@ TEST_CASE("yoga fixture contains_inner_text_max_width from YGIntrinsicSizeTest "
                                      .maxWidth = Length{.value = 100.0F}})
               .has_value());
   REQUIRE(tree.setMeasure(child,
-                          [](const MeasureRequest& request) {
-                            return intrinsicSize(LOREM, request);
-                          })
+                          MeasureFunction{
+                              .callback =
+                                  [](void*, const MeasureRequest& request) {
+                                    return intrinsicSize(LOREM, request);
+                                  }})
               .has_value());
   REQUIRE(
       tree.compute(ComputeOptions{.root = root, .direction = Direction::ltr})
@@ -298,12 +305,17 @@ TEST_CASE("measure receives exactly mode for a fixed width",
   REQUIRE(tree.setStyle(child, Style{.width = Length{.value = 100.0F}})
               .has_value());
   std::optional<MeasureRequest> seen;
-  REQUIRE(tree.setMeasure(child,
-                          [&seen](const MeasureRequest& request) {
-                            seen = request;
-                            return Size{.width = 100.0F, .height = 20.0F};
-                          })
-              .has_value());
+  REQUIRE(
+      tree.setMeasure(child,
+                      MeasureFunction{
+                          .callback =
+                              [](void* context, const MeasureRequest& request) {
+                                *static_cast<std::optional<MeasureRequest>*>(
+                                    context) = request;
+                                return Size{.width = 100.0F, .height = 20.0F};
+                              },
+                          .context = &seen})
+          .has_value());
   REQUIRE(tree.compute(ComputeOptions{.root = root}).has_value());
   REQUIRE(seen.has_value());
   const auto request = seen.value_or(MeasureRequest{});
@@ -324,14 +336,15 @@ TEST_CASE("compute rejects a measure that returns a NaN size",
   REQUIRE(tree.insertChild(
                   ChildPlacement{.parent = root, .child = child, .index = 0})
               .has_value());
-  REQUIRE(
-      tree.setMeasure(child,
-                      [](const MeasureRequest&) {
-                        return Size{.width =
-                                        std::numeric_limits<float>::quiet_NaN(),
-                                    .height = 1.0F};
-                      })
-          .has_value());
+  REQUIRE(tree.setMeasure(child,
+                          MeasureFunction{
+                              .callback =
+                                  [](void*, const MeasureRequest&) {
+                                    return Size{.width = std::numeric_limits<
+                                                    float>::quiet_NaN(),
+                                                .height = 1.0F};
+                                  }})
+              .has_value());
   const auto result = tree.compute(ComputeOptions{.root = root});
   REQUIRE_FALSE(result.has_value());
   CHECK(nacar::is(result.error(), nacar::layout_errors::INVALID_MEASURE));
