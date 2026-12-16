@@ -171,7 +171,8 @@ std::uint64_t fnv1a(const std::vector<std::uint8_t>& bytes)
 
 FontFace loadTestFace()
 {
-  auto face = FontFace::load(nacar::test::textTestFontBytes(), 0);
+  auto face = FontFace::load(nacar::test::textTestFontBytes(),
+                             nacar::text::fonts::FontFile{});
   REQUIRE(face.has_value());
   return std::move(face).value();
 }
@@ -336,7 +337,7 @@ TEST_CASE(
 TEST_CASE("a glyph whose outline data is corrupt is an error")
 {
   const auto bytes = testFontWithCorruptGlyph(GLYPH_A);
-  auto face = FontFace::load(bytes, 0);
+  auto face = FontFace::load(bytes, nacar::text::fonts::FontFile{});
   REQUIRE(face.has_value());
   const auto bitmap = rasterize(RasterizeGlyphParams{.face = face.value(),
                                                      .glyphId = GLYPH_A,

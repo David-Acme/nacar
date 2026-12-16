@@ -1,19 +1,26 @@
 #include "text/font-face.hxx"
 
 #include "text/font-errors.hxx"
+#include "text/fonts/font-query.hxx"
 
+#include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <freetype/freetype.h>
+#include <freetype/ftmm.h>
 #include <freetype/fttypes.h>
+#include <harfbuzz/hb-ot.h>
 #include <harfbuzz/hb.h>
 #include <limits>
 #include <memory>
 #include <nacar/base/error/result.hxx>
+#include <optional>
 #include <span>
 #include <utility>
+#include <vector>
 
 namespace nacar::text
 {
@@ -23,11 +30,32 @@ constexpr auto MAX_DATA_BYTES =
     std::uint64_t{std::numeric_limits<std::int32_t>::max()};
 constexpr double SCALE_PER_PIXEL = 64.0;
 constexpr double MAX_FONT_SIZE_PX = 4096.0;
+constexpr double FIXED_ONE = 65536.0;
 
 struct HarfBuzzBlobDeleter
 {
   void operator()(hb_blob_t* blob) const noexcept { hb_blob_destroy(blob); }
 };
+
+struct HarfBuzzFaceDeleter
+{
+  void operator()(hb_face_t* face) const noexcept { hb_face_destroy(face); }
+};
+
+struct FreeTypeMastersDeleter
+{
+  FT_Library library = nullptr;
+
+  void operator()(FT_MM_Var* masters) const noexcept
+  {
+    FT_Done_MM_Var(library, masters);
+  }
+};
+
+using HarfBuzzBlobHandle = std::unique_ptr<hb_blob_t, HarfBuzzBlobDeleter>;
+using HarfBuzzFaceHandle = std::unique_ptr<hb_face_t, HarfBuzzFaceDeleter>;
+using FreeTypeMastersHandle =
+    std::unique_ptr<FT_MM_Var, FreeTypeMastersDeleter>;
 
 const char* asChars(std::span<const std::byte> bytes)
 {
@@ -37,6 +65,109 @@ const char* asChars(std::span<const std::byte> bytes)
 const FT_Byte* asFtBytes(std::span<const std::byte> bytes)
 {
   return std::bit_cast<const FT_Byte*>(bytes.data());
+}
+
+struct VariationTarget
+{
+  FT_Library library;
+  FT_Face face;
+  hb_font_t* font;
+  const fonts::FontFile& file;
+};
+
+std::optional<std::size_t> axisPosition(const FT_MM_Var* masters,
+                                        std::uint32_t tag)
+{
+  for (auto index = std::size_t{0}; index < masters->num_axis; ++index) {
+    if (masters->axis[index].tag == tag) {
+      return index;
+    }
+  }
+  return std::nullopt;
+}
+
+Result<void> validateAxes(const FT_MM_Var* masters, const fonts::FontFile& file)
+{
+  for (auto index = std::size_t{0}; index < file.axisCount; ++index) {
+    const auto& requested = file.axes[index];
+    if (!std::isfinite(requested.value)) {
+      return fail(font_errors::INVALID_AXIS_VALUE);
+    }
+    if (!axisPosition(masters, requested.tag)) {
+      return fail(font_errors::UNKNOWN_AXIS);
+    }
+    for (auto earlier = std::size_t{0}; earlier < index; ++earlier) {
+      if (file.axes[earlier].tag == requested.tag) {
+        return fail(font_errors::DUPLICATE_AXIS);
+      }
+    }
+  }
+  return {};
+}
+
+Result<void> applyNamedInstance(const VariationTarget& target)
+{
+  if (target.file.namedInstance == 0) {
+    return {};
+  }
+  if (FT_Set_Named_Instance(target.face, target.file.namedInstance) != 0) {
+    return fail(font_errors::VARIATION_FAILED);
+  }
+  hb_font_set_var_named_instance(target.font, target.file.namedInstance - 1U);
+  return {};
+}
+
+Result<void> applyAxisValues(const VariationTarget& target)
+{
+  if (target.file.axisCount == 0) {
+    return {};
+  }
+  if (!FT_HAS_MULTIPLE_MASTERS(target.face)) {
+    return fail(font_errors::UNKNOWN_AXIS);
+  }
+  auto* mastersRaw = static_cast<FT_MM_Var*>(nullptr);
+  if (FT_Get_MM_Var(target.face, &mastersRaw) != 0) {
+    return fail(font_errors::VARIATION_FAILED);
+  }
+  const auto masters =
+      FreeTypeMastersHandle{mastersRaw,
+                            FreeTypeMastersDeleter{.library = target.library}};
+  if (auto valid = validateAxes(masters.get(), target.file); !valid) {
+    return valid;
+  }
+
+  const auto count = static_cast<FT_UInt>(masters->num_axis);
+  auto coordinates = std::vector<FT_Fixed>(count);
+  if (FT_Get_Var_Design_Coordinates(target.face, count, coordinates.data()) !=
+      0) {
+    return fail(font_errors::VARIATION_FAILED);
+  }
+
+  auto variations = std::array<hb_variation_t, fonts::MAX_FONT_AXES>{};
+  for (auto index = std::size_t{0}; index < target.file.axisCount; ++index) {
+    const auto& requested = target.file.axes[index];
+    const auto position = *axisPosition(masters.get(), requested.tag);
+    const auto& axis = masters->axis[position];
+    const auto clamped =
+        std::clamp(static_cast<double>(requested.value),
+                   static_cast<double>(axis.minimum) / FIXED_ONE,
+                   static_cast<double>(axis.maximum) / FIXED_ONE);
+    coordinates[position] =
+        static_cast<FT_Fixed>(std::lround(clamped * FIXED_ONE));
+    variations[index] =
+        hb_variation_t{.tag = requested.tag,
+                       .value = static_cast<float>(
+                           static_cast<double>(coordinates[position]) /
+                           FIXED_ONE)};
+  }
+
+  if (FT_Set_Var_Design_Coordinates(target.face, count, coordinates.data()) !=
+      0) {
+    return fail(font_errors::VARIATION_FAILED);
+  }
+  hb_font_set_variations(target.font, variations.data(),
+                         static_cast<unsigned int>(target.file.axisCount));
+  return {};
 }
 }
 
@@ -56,7 +187,7 @@ void HarfBuzzFontDeleter::operator()(hb_font_t* font) const noexcept
 }
 
 Result<FontFace> FontFace::load(std::span<const std::byte> bytes,
-                                std::uint32_t faceIndex)
+                                const fonts::FontFile& file)
 {
   if (bytes.empty()) {
     return fail(font_errors::EMPTY_DATA);
@@ -65,15 +196,23 @@ Result<FontFace> FontFace::load(std::span<const std::byte> bytes,
     return fail(font_errors::DATA_TOO_LARGE);
   }
 
-  const auto blob = std::unique_ptr<hb_blob_t, HarfBuzzBlobDeleter>(
+  const auto blob = HarfBuzzBlobHandle(
       hb_blob_create(asChars(bytes), static_cast<unsigned int>(bytes.size()),
                      HB_MEMORY_MODE_READONLY, nullptr, nullptr));
   const auto faces = hb_face_count(blob.get());
   if (faces == 0) {
     return fail(font_errors::NOT_A_FONT);
   }
-  if (faceIndex >= faces) {
+  if (file.faceIndex > fonts::FACE_INDEX_MASK || file.faceIndex >= faces) {
     return fail(font_errors::FACE_INDEX_OUT_OF_RANGE);
+  }
+  if (file.axisCount > fonts::MAX_FONT_AXES) {
+    return fail(font_errors::TOO_MANY_AXES);
+  }
+
+  auto hbFace = HarfBuzzFaceHandle(hb_face_create(blob.get(), file.faceIndex));
+  if (file.namedInstance > hb_ot_var_get_named_instance_count(hbFace.get())) {
+    return fail(font_errors::NAMED_INSTANCE_OUT_OF_RANGE);
   }
 
   FT_Library library = nullptr;
@@ -85,14 +224,22 @@ Result<FontFace> FontFace::load(std::span<const std::byte> bytes,
   FT_Face face = nullptr;
   if (FT_New_Memory_Face(library, asFtBytes(bytes),
                          static_cast<FT_Long>(bytes.size()),
-                         static_cast<FT_Long>(faceIndex), &face) != 0) {
+                         static_cast<FT_Long>(file.faceIndex), &face) != 0) {
     return fail(font_errors::NOT_A_FONT);
   }
   auto faceHandle = FreeTypeFaceHandle(face);
 
-  auto hbFace = hb_face_create(blob.get(), faceIndex);
-  auto fontHandle = HarfBuzzFontHandle(hb_font_create(hbFace));
-  hb_face_destroy(hbFace);
+  auto fontHandle = HarfBuzzFontHandle(hb_font_create(hbFace.get()));
+  const auto target = VariationTarget{.library = library,
+                                      .face = face,
+                                      .font = fontHandle.get(),
+                                      .file = file};
+  if (auto named = applyNamedInstance(target); !named) {
+    return tl::unexpected(named.error());
+  }
+  if (auto axes = applyAxisValues(target); !axes) {
+    return tl::unexpected(axes.error());
+  }
 
   return FontFace{FontHandles{.library = std::move(libraryHandle),
                               .face = std::move(faceHandle),

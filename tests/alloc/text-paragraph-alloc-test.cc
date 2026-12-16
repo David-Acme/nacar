@@ -148,7 +148,8 @@ bool anyAllocation(const RelayoutAllocations& allocations)
 
 TEST_CASE("the first layout of a fresh paragraph allocates, as a control")
 {
-  auto face = nacar::text::FontFace::load(fontBytes(), 0);
+  auto face =
+      nacar::text::FontFace::load(fontBytes(), nacar::text::fonts::FontFile{});
   REQUIRE(face.has_value());
   auto layout = nacar::text::ParagraphLayout{};
   const auto before = nacar::test::allocationCount();
@@ -159,7 +160,8 @@ TEST_CASE("the first layout of a fresh paragraph allocates, as a control")
 
 TEST_CASE("relayout at another width allocates no C++ heap memory")
 {
-  auto face = nacar::text::FontFace::load(fontBytes(), 0);
+  auto face =
+      nacar::text::FontFace::load(fontBytes(), nacar::text::fonts::FontFile{});
   REQUIRE(face.has_value());
   auto layout = nacar::text::ParagraphLayout{};
   REQUIRE(layoutAt(face.value(), NARROW_PX, layout));
@@ -180,7 +182,8 @@ TEST_CASE("relayout at another width allocates no C++ heap memory")
 
 TEST_CASE("relayout after a failed layout allocates no system memory")
 {
-  auto face = nacar::text::FontFace::load(fontBytes(), 0);
+  auto face =
+      nacar::text::FontFace::load(fontBytes(), nacar::text::fonts::FontFile{});
   REQUIRE(face.has_value());
   auto layout = nacar::text::ParagraphLayout{};
   REQUIRE(layoutAt(face.value(), NARROW_PX, layout));
@@ -207,7 +210,8 @@ TEST_CASE("relayout after a failed layout allocates no system memory")
 TEST_CASE(
     "relayout of a one-line paragraph makes no system allocation after warm-up")
 {
-  auto face = nacar::text::FontFace::load(fontBytes(), 0);
+  auto face =
+      nacar::text::FontFace::load(fontBytes(), nacar::text::fonts::FontFile{});
   REQUIRE(face.has_value());
   auto layout = nacar::text::ParagraphLayout{};
   const auto widths = std::array{WIDE_PX, NARROW_PX};
@@ -223,7 +227,8 @@ TEST_CASE(
 TEST_CASE("relayout of a five-line paragraph makes no system allocation after "
           "warm-up")
 {
-  auto face = nacar::text::FontFace::load(fontBytes(), 0);
+  auto face =
+      nacar::text::FontFace::load(fontBytes(), nacar::text::fonts::FontFile{});
   REQUIRE(face.has_value());
   auto layout = nacar::text::ParagraphLayout{};
   const auto widths = std::array{FIVE_LINE_PX};
@@ -240,7 +245,8 @@ TEST_CASE("relayout of a five-line paragraph makes no system allocation after "
 TEST_CASE("relayout of a forty-line paragraph makes no system allocation after "
           "warm-up")
 {
-  auto face = nacar::text::FontFace::load(fontBytes(), 0);
+  auto face =
+      nacar::text::FontFace::load(fontBytes(), nacar::text::fonts::FontFile{});
   REQUIRE(face.has_value());
   auto layout = nacar::text::ParagraphLayout{};
   auto forty = std::string{};
@@ -261,7 +267,8 @@ TEST_CASE("relayout of a forty-line paragraph makes no system allocation after "
 TEST_CASE("relayout of a mixed bidi paragraph makes no system allocation after "
           "warm-up")
 {
-  auto face = nacar::text::FontFace::load(fontBytes(), 0);
+  auto face =
+      nacar::text::FontFace::load(fontBytes(), nacar::text::fonts::FontFile{});
   REQUIRE(face.has_value());
   auto layout = nacar::text::ParagraphLayout{};
   const auto widths = std::array{NARROW_PX, WIDE_PX};
@@ -277,7 +284,8 @@ TEST_CASE("relayout of a mixed bidi paragraph makes no system allocation after "
 TEST_CASE(
     "relayout across many widths makes no system allocation after warm-up")
 {
-  auto face = nacar::text::FontFace::load(fontBytes(), 0);
+  auto face =
+      nacar::text::FontFace::load(fontBytes(), nacar::text::fonts::FontFile{});
   REQUIRE(face.has_value());
   auto layout = nacar::text::ParagraphLayout{};
   const auto widths = std::array{200.0, 240.0, 320.0, 400.0, 480.0, 560.0};
@@ -292,7 +300,8 @@ TEST_CASE(
 
 TEST_CASE("a cold thread's first layout makes system allocations, as a control")
 {
-  auto face = nacar::text::FontFace::load(fontBytes(), 0);
+  auto face =
+      nacar::text::FontFace::load(fontBytes(), nacar::text::fonts::FontFile{});
   REQUIRE(face.has_value());
   auto allocated = std::size_t{0};
   auto ok = false;
@@ -310,7 +319,8 @@ TEST_CASE("a cold thread's first layout makes system allocations, as a control")
 TEST_CASE("the pool limit is the only boundary: below it a relayout allocates "
           "nothing, above it only large blocks")
 {
-  auto face = nacar::text::FontFace::load(fontBytes(), 0);
+  auto face =
+      nacar::text::FontFace::load(fontBytes(), nacar::text::fonts::FontFile{});
   REQUIRE(face.has_value());
   auto layout = nacar::text::ParagraphLayout{};
   auto below = std::size_t{1};
@@ -342,7 +352,8 @@ TEST_CASE("destroying every layout and face leaves only the blocks cached on "
           "this thread outstanding")
 {
   {
-    auto face = nacar::text::FontFace::load(fontBytes(), 0);
+    auto face = nacar::text::FontFace::load(fontBytes(),
+                                            nacar::text::fonts::FontFile{});
     REQUIRE(face.has_value());
     auto wide = nacar::text::ParagraphLayout{};
     auto narrow = nacar::text::ParagraphLayout{};

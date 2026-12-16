@@ -9,13 +9,23 @@
 
 namespace nacar::test
 {
-inline std::span<const std::byte> textTestFontBytes()
+inline std::span<const std::byte> textTestFontBytes(std::string_view name)
 {
   for (const auto& file : textTestFonts()) {
-    if (file.name == "nacar-test-sans.ttf") {
+    if (file.name == name) {
       return std::as_bytes(file.bytes);
     }
   }
   return {};
+}
+
+inline std::span<const std::byte> textTestFontBytes()
+{
+  return textTestFontBytes("nacar-test-sans.ttf");
+}
+
+inline std::span<const std::byte> textVariableTestFontBytes()
+{
+  return textTestFontBytes("nacar-test-variable.ttf");
 }
 }

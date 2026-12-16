@@ -66,7 +66,7 @@ GlyphKey churnKey(std::uint32_t index)
 
 FontFace loadTestFace()
 {
-  auto face = FontFace::load(testFontBytes(), 0);
+  auto face = FontFace::load(testFontBytes(), nacar::text::fonts::FontFile{});
   REQUIRE(face.has_value());
   return std::move(face).value();
 }

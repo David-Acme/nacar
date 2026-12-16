@@ -72,7 +72,9 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
   const auto faceIndex =
       static_cast<std::uint32_t>(data[0]) % FACE_INDEX_MODULUS;
   const auto bytes = std::as_bytes(std::span{data + 1, size - 1});
-  auto face = nacar::text::FontFace::load(bytes, faceIndex);
+  auto file = nacar::text::fonts::FontFile{};
+  file.faceIndex = faceIndex;
+  auto face = nacar::text::FontFace::load(bytes, file);
   if (!face) {
     require(
         nacar::is(face.error(), nacar::font_errors::EMPTY_DATA) ||

@@ -167,7 +167,7 @@ TEST_CASE("the system UI font is a file that the font loader accepts")
 
   REQUIRE(std::filesystem::exists(file.path));
   const auto bytes = readFontFile(file.path);
-  const auto face = FontFace::load(bytes, file.faceIndex);
+  const auto face = FontFace::load(bytes, file);
   INFO(describeLoad(file.path, bytes, face));
   CHECK(face.has_value());
 }
@@ -182,7 +182,7 @@ TEST_CASE(
     SKIP("this platform has no system UI font through its backend");
   }
   const auto systemBytes = readFontFile(systemFile.path);
-  const auto systemFace = FontFace::load(systemBytes, systemFile.faceIndex);
+  const auto systemFace = FontFace::load(systemBytes, systemFile);
   INFO(describeLoad(systemFile.path, systemBytes, systemFace));
   REQUIRE(systemFace.has_value());
   const auto family = familyNameOf(*systemFace);
@@ -199,7 +199,7 @@ TEST_CASE(
               .has_value());
 
   const auto bytes = readFontFile(found.path);
-  const auto face = FontFace::load(bytes, found.faceIndex);
+  const auto face = FontFace::load(bytes, found);
   REQUIRE(face.has_value());
   CHECK(familyNameOf(*face) == family);
 }
@@ -252,7 +252,7 @@ TEST_CASE("a fallback font covers Hebrew, Arabic, CJK and emoji code points")
     auto failedLoads = std::string{};
     for (const auto& candidate : candidates) {
       const auto bytes = readFontFile(candidate.path);
-      const auto face = FontFace::load(bytes, candidate.faceIndex);
+      const auto face = FontFace::load(bytes, candidate);
       if (!face.has_value()) {
         failedLoads += describeLoad(candidate.path, bytes, face) + "; ";
       }
@@ -290,7 +290,7 @@ TEST_CASE(
 
   auto files = FontBytesByPath{};
   const auto& bytes = cachedFontFile(files, collection->path);
-  const auto first = FontFace::load(bytes, 0);
+  const auto first = FontFace::load(bytes, FontFile{});
   INFO(describeLoad(collection->path, bytes, first));
   REQUIRE(first.has_value());
   const auto faces =
@@ -298,7 +298,9 @@ TEST_CASE(
   REQUIRE(faces > 1);
 
   for (auto index = 0U; index < faces; ++index) {
-    const auto face = FontFace::load(bytes, index);
+    auto indexed = FontFile{};
+    indexed.faceIndex = index;
+    const auto face = FontFace::load(bytes, indexed);
     REQUIRE(face.has_value());
     const auto family = familyNameOf(*face);
     if (family.empty()) {
@@ -315,7 +317,7 @@ TEST_CASE(
                           found)
                 .has_value());
     const auto& foundBytes = cachedFontFile(files, found.path);
-    const auto foundFace = FontFace::load(foundBytes, found.faceIndex);
+    const auto foundFace = FontFace::load(foundBytes, found);
     REQUIRE(foundFace.has_value());
     CHECK(familyNameOf(*foundFace) == family);
   }
