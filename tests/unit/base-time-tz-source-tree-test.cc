@@ -25,6 +25,9 @@ using nacar::tz_detail::currentSystemZone;
 using nacar::tz_detail::currentZoneNameIn;
 using nacar::tz_detail::exactZoneFile;
 using nacar::tz_detail::LOCALTIME_IS_FILE;
+using nacar::tz_detail::MAX_SEARCH_ENTRIES;
+using nacar::tz_detail::MAX_TZIF_FILE_SIZE;
+using nacar::tz_detail::readZoneFile;
 using nacar::tz_detail::systemZoneData;
 using nacar::tz_detail::SystemZoneForm;
 using nacar::tz_detail::ZoneEnvironment;
@@ -32,7 +35,6 @@ using nacar::tz_detail::ZoneEnvironment;
 constexpr std::string_view LONDON_DATA = "TZif2 London";
 constexpr std::string_view TOKYO_DATA = "TZif2 Tokyo";
 constexpr std::string_view ZONEINFO = "usr/share/zoneinfo";
-constexpr std::size_t MAX_TZIF_FILE_SIZE = std::size_t{1024} * 1024;
 
 void linkLocaltime(const std::filesystem::path& root,
                    const std::filesystem::path& target)
@@ -595,4 +597,60 @@ TEST_CASE("TZ takes precedence over a localtime regular file")
       currentSystemZone({.root = scratch.path(), .tz = std::string{"UTC+3"}});
   REQUIRE(zone.has_value());
   CHECK(zone->form == SystemZoneForm::rule);
+}
+
+TEST_CASE("readZoneFile reads a file of exactly the cap")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "exact", std::string(MAX_TZIF_FILE_SIZE, 'x'));
+  const auto bytes = readZoneFile(scratch.path() / "exact");
+  REQUIRE(bytes.has_value());
+  CHECK(bytes->size() == MAX_TZIF_FILE_SIZE);
+}
+
+TEST_CASE("readZoneFile rejects a file one byte over the cap as invalid TZif")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "over", std::string(MAX_TZIF_FILE_SIZE + 1, 'x'));
+  const auto bytes = readZoneFile(scratch.path() / "over");
+  REQUIRE_FALSE(bytes.has_value());
+  CHECK(is(bytes.error(), INVALID_TZIF));
+}
+
+#if defined(__linux__) && !defined(__ANDROID__)
+TEST_CASE(
+    "TZ naming a procfs file reads at most the cap and fails as invalid TZif")
+{
+  const auto zone =
+      currentSystemZone({.tz = std::string{"/proc/self/pagemap"}});
+  REQUIRE_FALSE(zone.has_value());
+  CHECK(is(zone.error(), INVALID_TZIF));
+}
+#endif
+
+TEST_CASE("localtime search names a zone found within the entry limit")
+{
+  const auto scratch = ScratchDirectory{};
+  for (auto index = std::size_t{0}; index + 1 < MAX_SEARCH_ENTRIES; ++index) {
+    writeFile(scratch.path() / ZONEINFO / ("A" + std::to_string(index)), "x");
+  }
+  writeFile(scratch.path() / ZONEINFO / "Zulu", LONDON_DATA);
+  writeFile(scratch.path() / "etc/localtime", LONDON_DATA);
+  const auto zone = currentSystemZone({.root = scratch.path()});
+  REQUIRE(zone.has_value());
+  CHECK(zone->name == "Zulu");
+}
+
+TEST_CASE(
+    "localtime search falls back to the localtime name past the entry limit")
+{
+  const auto scratch = ScratchDirectory{};
+  for (auto index = std::size_t{0}; index <= MAX_SEARCH_ENTRIES; ++index) {
+    writeFile(scratch.path() / ZONEINFO / ("A" + std::to_string(index)), "x");
+  }
+  writeFile(scratch.path() / ZONEINFO / "Zulu", LONDON_DATA);
+  writeFile(scratch.path() / "etc/localtime", LONDON_DATA);
+  const auto zone = currentSystemZone({.root = scratch.path()});
+  REQUIRE(zone.has_value());
+  CHECK(zone->name == "/etc/localtime");
 }

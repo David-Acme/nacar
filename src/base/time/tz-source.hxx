@@ -2,6 +2,7 @@
 
 #include "base/time/environment.hxx"
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <nacar/base/error/error-definition.hxx>
@@ -15,6 +16,8 @@
 namespace nacar::tz_detail
 {
 inline constexpr std::string_view ZONEINFO_MARKER = "zoneinfo/";
+inline constexpr std::size_t MAX_TZIF_FILE_SIZE = std::size_t{1024} * 1024;
+inline constexpr std::size_t MAX_SEARCH_ENTRIES = 4096;
 inline constexpr ErrorDefinition LOCALTIME_IS_FILE{
     .code = "time.localtime-is-file",
     .message = "The current zone is the regular file /etc/localtime"};

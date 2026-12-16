@@ -32,7 +32,7 @@ namespace
 constexpr std::size_t MAX_ZONE_NAME_SIZE = 39;
 constexpr std::size_t MAX_COMPONENT_SIZE = 14;
 constexpr std::size_t MAX_LINK_HOPS = 8;
-constexpr std::uintmax_t MAX_TZIF_FILE_SIZE = std::uintmax_t{1024} * 1024;
+constexpr std::size_t READ_CHUNK_SIZE = 8192;
 constexpr std::string_view UTC_ZONE_NAME = "UTC";
 constexpr std::string_view LOCALTIME_ZONE_NAME = "/etc/localtime";
 constexpr auto SKIPPED_SEARCH_NAMES =
@@ -177,14 +177,17 @@ std::string canonicalZoneName(const std::filesystem::path& zoneinfo,
   return name;
 }
 
-std::vector<std::filesystem::path>
-sortedEntries(const std::filesystem::path& directory)
+std::optional<std::vector<std::filesystem::path>>
+sortedEntries(const std::filesystem::path& directory, std::size_t limit)
 {
   auto entries = std::vector<std::filesystem::path>{};
   auto error = std::error_code{};
   auto iterator = std::filesystem::directory_iterator{directory, error};
   const auto end = std::filesystem::directory_iterator{};
   while (!error && iterator != end) {
+    if (entries.size() == limit) {
+      return std::nullopt;
+    }
     entries.push_back(iterator->path());
     iterator.increment(error);
   }
@@ -198,8 +201,21 @@ searchZoneinfo(const std::filesystem::path& zoneinfo,
                std::span<const std::uint8_t> bytes)
 {
   auto error = std::error_code{};
-  auto pending = sortedEntries(directory);
-  std::ranges::reverse(pending);
+  auto listed = std::size_t{0};
+  auto pending = std::vector<std::filesystem::path>{};
+  const auto list = [&](const std::filesystem::path& from) {
+    auto entries = sortedEntries(from, MAX_SEARCH_ENTRIES - listed);
+    if (!entries) {
+      return false;
+    }
+    listed += entries->size();
+    std::ranges::reverse(*entries);
+    pending.insert(pending.end(), entries->begin(), entries->end());
+    return true;
+  };
+  if (!list(directory)) {
+    return std::nullopt;
+  }
   while (!pending.empty()) {
     const auto entry = pending.back();
     pending.pop_back();
@@ -210,9 +226,9 @@ searchZoneinfo(const std::filesystem::path& zoneinfo,
     }
     if (std::filesystem::is_directory(
             std::filesystem::symlink_status(entry, error))) {
-      auto children = sortedEntries(entry);
-      std::ranges::reverse(children);
-      pending.insert(pending.end(), children.begin(), children.end());
+      if (!list(entry)) {
+        return std::nullopt;
+      }
       continue;
     }
     if (!std::filesystem::is_regular_file(entry, error) ||
@@ -307,9 +323,25 @@ readZoneFile(const std::filesystem::path& file)
   if (!stream) {
     return fail(time_errors::TZDATA_UNAVAILABLE, file.string());
   }
-  const auto contents = std::string{std::istreambuf_iterator<char>{stream},
-                                    std::istreambuf_iterator<char>{}};
-  return std::vector<std::uint8_t>(contents.begin(), contents.end());
+  auto contents = std::vector<std::uint8_t>{};
+  auto chunk = std::array<char, READ_CHUNK_SIZE>{};
+  while (contents.size() <= MAX_TZIF_FILE_SIZE) {
+    stream.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+    const auto count = static_cast<std::size_t>(stream.gcount());
+    for (auto index = std::size_t{0}; index < count; ++index) {
+      contents.push_back(static_cast<std::uint8_t>(chunk[index]));
+    }
+    if (stream.eof()) {
+      break;
+    }
+    if (stream.fail()) {
+      return fail(time_errors::TZDATA_UNAVAILABLE, file.string());
+    }
+  }
+  if (contents.size() > MAX_TZIF_FILE_SIZE) {
+    return fail(time_errors::INVALID_TZIF, file.string());
+  }
+  return contents;
 }
 
 namespace

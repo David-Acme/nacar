@@ -65,7 +65,10 @@ Without `TZ`, each platform reports its own setting. On Linux a `/etc/localtime`
 its zone from its target. A regular-file `/etc/localtime` gives its own bytes, and its name is the
 first zone file in the zoneinfo directory with identical bytes, found the way OpenJDK finds it, and
 mapped to its canonical name through `tzdata.zi` when that file lists it. When no zone file matches,
-the name is `/etc/localtime`. ADR 0005 has the details.
+the name is `/etc/localtime`. The search lists at most 4096 entries in all, directories included. A
+directory that would take the count past that stops the search, and the name is `/etc/localtime`. A
+zone file read here, including the packed tzdata on Android, is read under the 1 MiB limit. ADR 0005
+has the details.
 
 Once a zone is found, it is kept for the whole process.
 

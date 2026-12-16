@@ -75,7 +75,8 @@ open.
   directory (`TZDIR` when it is set and readable, else `/usr/share/zoneinfo`)
   whose bytes are identical,
   found depth first in name order and skipping `posix`, `right`, `localtime`,
-  `posixrules` and `Factory` at any depth. OpenJDK's `findZoneinfoFile` takes
+  `posixrules` and `Factory` at any depth. The walk lists at most 4096 entries in all,
+  directories included, so a `TZDIR` of `/` cannot walk the whole file system. OpenJDK's `findZoneinfoFile` takes
   the first match in `readdir` order, which differs between file systems; nacar
   sorts each directory so that the name is the same everywhere. The OpenJDK
   source checked for this record skips hidden names, `ROC`, `posixrules` and
