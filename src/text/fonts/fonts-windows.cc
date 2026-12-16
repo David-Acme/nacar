@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <dwrite.h>
 #include <dwrite_2.h>
+#include <dwrite_3.h>
 #include <memory>
 #include <nacar/base/error/result.hxx>
 #include <string>
@@ -161,6 +162,42 @@ DWRITE_FONT_STRETCH stretchOf(std::uint16_t percent)
   return static_cast<DWRITE_FONT_STRETCH>(best + 1);
 }
 
+std::uint32_t openTypeTag(DWRITE_FONT_AXIS_TAG tag)
+{
+  const auto value = static_cast<std::uint32_t>(tag);
+  return ((value & 0xFFU) << 24U) | ((value & 0xFF00U) << 8U) |
+         ((value >> 8U) & 0xFF00U) | (value >> 24U);
+}
+
+Result<void> axesOf(IDWriteFontFace* face, FontFile& out)
+{
+  auto* face5Raw = static_cast<IDWriteFontFace5*>(nullptr);
+  if (auto ok = checked(face->QueryInterface(__uuidof(IDWriteFontFace5),
+                                             std::bit_cast<void**>(&face5Raw)),
+                        "IDWriteFontFace::QueryInterface IDWriteFontFace5");
+      !ok) {
+    return ok;
+  }
+  const auto face5 = adopt(face5Raw);
+
+  const auto count = face5->GetFontAxisValueCount();
+  if (count > MAX_FONT_AXES) {
+    return fail(text_errors::TOO_MANY_AXES);
+  }
+  auto values = std::array<DWRITE_FONT_AXIS_VALUE, MAX_FONT_AXES>{};
+  if (auto ok = checked(face5->GetFontAxisValues(values.data(), count),
+                        "IDWriteFontFace5::GetFontAxisValues");
+      !ok) {
+    return ok;
+  }
+  out.axisCount = static_cast<std::uint8_t>(count);
+  for (auto index = UINT32{0}; index < count; ++index) {
+    out.axes[index] = FontAxisValue{.tag = openTypeTag(values[index].axisTag),
+                                    .value = values[index].value};
+  }
+  return {};
+}
+
 Result<void> fileOf(IDWriteFont* font, FontFile& out)
 {
   auto* faceRaw = static_cast<IDWriteFontFace*>(nullptr);
@@ -229,9 +266,8 @@ Result<void> fileOf(IDWriteFont* font, FontFile& out)
     return ok;
   }
   wide.resize(length);
-  out.path = toUtf8(wide);
-  out.faceIndex = face->GetIndex();
-  return {};
+  out = FontFile{.path = toUtf8(wide), .faceIndex = face->GetIndex()};
+  return axesOf(face.get(), out);
 }
 
 class CodePointSource final : public IDWriteTextAnalysisSource
@@ -440,7 +476,10 @@ public:
       }
       const auto mapped = adopt(mappedRaw);
       auto candidate = FontFile{};
-      if (!fileOf(mapped.get(), candidate)) {
+      if (auto found = fileOf(mapped.get(), candidate); !found) {
+        if (is(found.error(), text_errors::TOO_MANY_AXES)) {
+          return found;
+        }
         continue;
       }
       const auto duplicate =

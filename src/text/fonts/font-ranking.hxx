@@ -2,6 +2,7 @@
 
 #include "text/fonts/font-query.hxx"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -20,6 +21,8 @@ struct SystemFace
   std::uint16_t weight = REGULAR_WEIGHT;
   bool italic = false;
   std::uint32_t faceIndex = 0;
+  std::size_t axisCount = 0;
+  std::array<FontAxisValue, MAX_FONT_AXES> axes{};
 };
 
 struct FaceWish

@@ -25,4 +25,9 @@ inline constexpr ErrorDefinition
     LOOKUP_FAILED{.code = "text.lookup-failed",
                   .message = "Font lookup failed, expected the platform font "
                              "API to return a font with a file path"};
+
+inline constexpr ErrorDefinition TOO_MANY_AXES{
+    .code = "text.too-many-axes",
+    .message = "Too many font axes, expected at most 16 axis values for one "
+               "system font face"};
 }

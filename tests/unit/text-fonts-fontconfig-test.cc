@@ -358,3 +358,62 @@ TEST_CASE("two fontconfig backends keep their configurations apart")
   CHECK(nacar_fake_fontconfig_count("FcFini") == 0);
   CHECK(nacar_fake_fontconfig_live() == 0);
 }
+
+TEST_CASE("a bold named instance of a variable font keeps its instance number")
+{
+  auto fonts = FontDiscovery{openFontconfigFrom(NACAR_FAKE_FONTCONFIG)};
+  auto file = FontFile{};
+  auto query = familyQuery("Fake Variable");
+  query.weight = 700;
+
+  REQUIRE(fonts.findFont(query, file).has_value());
+
+  CHECK(file.path == NACAR_FAKE_VARIABLE_FONT);
+  CHECK(file.faceIndex == 0);
+  CHECK(file.namedInstance == 2);
+  CHECK(file.axisCount == 0);
+}
+
+TEST_CASE("a black named instance of a variable font keeps its instance number")
+{
+  auto fonts = FontDiscovery{openFontconfigFrom(NACAR_FAKE_FONTCONFIG)};
+  auto file = FontFile{};
+  auto query = familyQuery("Fake Variable");
+  query.weight = 900;
+
+  REQUIRE(fonts.findFont(query, file).has_value());
+
+  CHECK(file.path == NACAR_FAKE_VARIABLE_FONT);
+  CHECK(file.faceIndex == 0);
+  CHECK(file.namedInstance == 3);
+}
+
+TEST_CASE("a variable pattern without an instance selects the default instance")
+{
+  auto fonts = FontDiscovery{openFontconfigFrom(NACAR_FAKE_FONTCONFIG)};
+  auto file = FontFile{};
+  auto query = familyQuery("Fake Variable");
+  query.weight = REGULAR_WEIGHT;
+
+  REQUIRE(fonts.findFont(query, file).has_value());
+
+  CHECK(file.path == NACAR_FAKE_VARIABLE_FONT);
+  CHECK(file.faceIndex == 0);
+  CHECK(file.namedInstance == 0);
+}
+
+TEST_CASE("a reused font file takes the instance of the latest match")
+{
+  auto fonts = FontDiscovery{openFontconfigFrom(NACAR_FAKE_FONTCONFIG)};
+  auto file = FontFile{};
+  auto bold = familyQuery("Fake Variable");
+  bold.weight = 700;
+  REQUIRE(fonts.findFont(bold, file).has_value());
+  REQUIRE(file.namedInstance == 2);
+
+  REQUIRE(fonts.findFont(familyQuery("Fake Serif"), file).has_value());
+
+  CHECK(file.path == "/fake/fonts/serif.ttc");
+  CHECK(file.faceIndex == 2);
+  CHECK(file.namedInstance == 0);
+}

@@ -2,6 +2,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -72,6 +73,21 @@ struct FakeFace
   int index;
 };
 
+struct VariableFace
+{
+  int index;
+  int weight;
+};
+
+inline constexpr std::string_view VARIABLE_FAMILY = "Fake Variable";
+inline constexpr std::string_view VARIABLE_FILE = NACAR_FAKE_VARIABLE_FONT;
+
+inline constexpr auto VARIABLE_FACES = std::array<VariableFace, 3>{
+    VariableFace{.index = 0, .weight = 400},
+    VariableFace{.index = 2 << 16, .weight = 700},
+    VariableFace{.index = 3 << 16, .weight = 900},
+};
+
 inline constexpr auto FACES = std::array<FakeFace, 2>{
     FakeFace{.family = "Fake Sans", .file = "/fake/fonts/sans.ttf", .index = 0},
     FakeFace{.family = "Fake Serif",
@@ -129,6 +145,7 @@ struct FcPattern
   std::string lang;
   std::string file;
   int index = 0;
+  int weight = 0;
 };
 
 struct FcCharSet
@@ -150,6 +167,23 @@ FcPattern* patternFor(const FakeFace& face)
   pattern->family = std::string{face.family};
   pattern->file = std::string{face.file};
   pattern->index = face.index;
+  return pattern;
+}
+
+FcPattern* variablePatternFor(int weight)
+{
+  auto best = VARIABLE_FACES.begin();
+  for (auto face = VARIABLE_FACES.begin(); face != VARIABLE_FACES.end();
+       ++face) {
+    if (std::abs(face->weight - weight) < std::abs(best->weight - weight)) {
+      best = face;
+    }
+  }
+  auto* pattern = allocate<FcPattern>();
+  pattern->family = std::string{VARIABLE_FAMILY};
+  pattern->file = std::string{VARIABLE_FILE};
+  pattern->index = best->index;
+  pattern->weight = best->weight;
   return pattern;
 }
 }
@@ -325,11 +359,17 @@ int fcPatternAddString(FcPattern* pattern, const char* object,
   return 1;
 }
 
-int fcPatternAddInteger(FcPattern*, const char* object,
-                        int) __asm__("FcPatternAddInteger");
-int fcPatternAddInteger(FcPattern*, const char* object, int)
+int fcPatternAddInteger(FcPattern* pattern, const char* object,
+                        int value) __asm__("FcPatternAddInteger");
+int fcPatternAddInteger(FcPattern* pattern, const char* object, int value)
 {
-  return failing("FcPatternAddInteger", object) ? 0 : 1;
+  if (failing("FcPatternAddInteger", object)) {
+    return 0;
+  }
+  if (std::string_view{object} == "weight") {
+    pattern->weight = value;
+  }
+  return 1;
 }
 
 int fcPatternAddCharSet(FcPattern*, const char* object,
@@ -407,6 +447,9 @@ FcPattern* fcFontMatch(const FcConfig* config, const FcPattern* request,
     return nullptr;
   }
   *result = RESULT_MATCH;
+  if (sameFamily(VARIABLE_FAMILY, request->family)) {
+    return variablePatternFor(request->weight);
+  }
   for (const auto& face : FACES) {
     if (sameFamily(face.family, request->family)) {
       return patternFor(face);
