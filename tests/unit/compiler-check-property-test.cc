@@ -17,7 +17,6 @@
 
 namespace
 {
-using nacar::check::SemanticModel;
 using nacar::test::SeededRandom;
 using nacar::test_support::checkProperty;
 using nacar::test_support::PropertySpec;
@@ -104,8 +103,8 @@ std::vector<std::string> naiveDependencies(std::string_view expression)
     }
     rest.remove_prefix(split + 3);
   }
-  std::sort(keys.begin(), keys.end());
-  keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+  std::ranges::sort(keys);
+  keys.erase(std::ranges::unique(keys).begin(), keys.end());
   return keys;
 }
 
@@ -181,7 +180,7 @@ std::optional<std::string> checkDependencies(const std::string& source)
       previous = current;
       actual.push_back(keyOf(dependency.element, dependency.property));
     }
-    std::sort(actual.begin(), actual.end());
+    std::ranges::sort(actual);
     if (actual != expected) {
       return "dependency set of binding " + std::to_string(binding) +
              " differs from the source text " + expression;

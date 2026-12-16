@@ -1,4 +1,5 @@
 #include "compiler/check/check-errors.hxx"
+#include "compiler/check/check.hxx"
 #include "compiler/check/checker.hxx"
 #include "compiler/check/element-catalog.hxx"
 
@@ -16,6 +17,13 @@ namespace nacar::check
 {
 namespace
 {
+struct Edge
+{
+  std::uint32_t from = 0;
+  std::uint32_t to = 0;
+  std::uint32_t binding = 0;
+};
+
 struct Frame
 {
   std::uint32_t node = 0;
@@ -85,7 +93,7 @@ void Checker::reportDuplicates()
 void Checker::findCycles()
 {
   const auto nodes = static_cast<std::uint32_t>(model_.storage.size());
-  const auto forEachEdge = [this](auto&& visit) {
+  const auto forEachEdge = [this](const auto& visit) {
     for (auto index = std::uint32_t{0}; index < model_.bindings.size();
          ++index) {
       const auto& binding = model_.bindings[index];
@@ -96,27 +104,26 @@ void Checker::findCycles()
       const auto from = model_.storage[slotOf(binding.element, binding.target)];
       for (const auto& dependency : model_.dependenciesOf(index)) {
         if (dependency.property != OPAQUE_PROPERTY) {
-          visit(from,
-                model_.storage[slotOf(dependency.element, dependency.property)],
-                index);
+          visit(Edge{.from = from,
+                     .to = model_.storage[slotOf(dependency.element,
+                                                 dependency.property)],
+                     .binding = index});
         }
       }
     }
   };
 
   auto offsets = std::vector<std::uint32_t>(std::size_t{nodes} + 1U, 0U);
-  forEachEdge([&offsets](std::uint32_t from, std::uint32_t, std::uint32_t) {
-    ++offsets[from + 1U];
-  });
+  forEachEdge([&offsets](const Edge& edge) { ++offsets[edge.from + 1U]; });
   std::partial_sum(offsets.begin(), offsets.end(), offsets.begin());
   const auto edges = offsets[nodes];
   auto fill = offsets;
   auto targets = std::vector<std::uint32_t>(edges, NO_INDEX);
   auto owners = std::vector<std::uint32_t>(edges, NO_INDEX);
-  forEachEdge([&](std::uint32_t from, std::uint32_t to, std::uint32_t binding) {
-    const auto at = fill[from]++;
-    targets[at] = to;
-    owners[at] = binding;
+  forEachEdge([&](const Edge& edge) {
+    const auto at = fill[edge.from]++;
+    targets[at] = edge.to;
+    owners[at] = edge.binding;
   });
 
   auto colors = std::vector<Color>(nodes, Color::white);
@@ -182,11 +189,8 @@ std::uint32_t Checker::slotOf(std::uint32_t element, std::uint32_t local) const
 
 std::uint32_t Checker::elementOfSlot(std::uint32_t slot) const
 {
-  const auto found =
-      std::upper_bound(model_.elements.begin(), model_.elements.end(), slot,
-                       [](std::uint32_t value, const ElementInfo& element) {
-                         return value < element.firstSlot;
-                       });
+  const auto found = std::ranges::upper_bound(model_.elements, slot, {},
+                                              &ElementInfo::firstSlot);
   return static_cast<std::uint32_t>(found - model_.elements.begin() - 1);
 }
 

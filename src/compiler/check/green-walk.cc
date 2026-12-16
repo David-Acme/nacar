@@ -4,7 +4,6 @@
 #include "compiler/syntax/green.hxx"
 #include "compiler/syntax/token-kind.hxx"
 
-#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string_view>

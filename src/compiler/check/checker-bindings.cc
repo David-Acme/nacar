@@ -4,7 +4,6 @@
 #include "compiler/check/element-catalog.hxx"
 #include "compiler/check/green-walk.hxx"
 #include "compiler/check/type-rules.hxx"
-#include "compiler/syntax/green.hxx"
 #include "compiler/syntax/token-kind.hxx"
 
 #include <algorithm>
@@ -21,13 +20,11 @@ namespace
 {
 void sortUnique(std::vector<Dependency>& reads)
 {
-  std::sort(reads.begin(), reads.end(),
-            [](const Dependency& left, const Dependency& right) {
-              return left.element != right.element
-                         ? left.element < right.element
-                         : left.property < right.property;
-            });
-  reads.erase(std::unique(reads.begin(), reads.end()), reads.end());
+  std::ranges::sort(reads, [](const Dependency& left, const Dependency& right) {
+    return left.element != right.element ? left.element < right.element
+                                         : left.property < right.property;
+  });
+  reads.erase(std::ranges::unique(reads).begin(), reads.end());
 }
 }
 

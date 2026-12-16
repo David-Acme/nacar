@@ -2,13 +2,15 @@
 #include "compiler/check/element-catalog.hxx"
 #include "compiler/syntax/parser.hxx"
 #include "compilerCheckGoldenFiles.hxx"
+#include "embedded-file.hxx"
 
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
-#include <nacar/base/error/result.hxx>
 #include <span>
 #include <string>
 #include <string_view>
@@ -21,10 +23,11 @@ using nacar::check::SemanticModel;
 using nacar::check::Type;
 using nacar::check::TypeKind;
 
-std::string_view textOf(std::span<const std::uint8_t> bytes)
+std::string textOf(std::span<const std::uint8_t> bytes)
 {
-  return std::string_view{reinterpret_cast<const char*>(bytes.data()),
-                          bytes.size()};
+  auto text = std::string(bytes.size(), '\0');
+  std::memcpy(text.data(), bytes.data(), bytes.size());
+  return text;
 }
 
 std::string spanText(std::string_view source, nacar::check::Span span)
@@ -99,7 +102,7 @@ std::string dependencyText(std::string_view source, const SemanticModel& model,
          propertyName(source, model, dependency.element, dependency.property);
 }
 
-std::string qualifierText(nacar::check::Qualifier qualifier)
+std::string_view qualifierText(nacar::check::Qualifier qualifier)
 {
   switch (qualifier) {
     case nacar::check::Qualifier::none:
@@ -131,11 +134,11 @@ std::string dumpModel(std::string_view source, const CheckOutput& output)
     text += std::string{diagnostic.code->code} + " " +
             std::to_string(diagnostic.position.line) + ":" +
             std::to_string(diagnostic.position.column) + " " +
-            spanPair({diagnostic.begin, diagnostic.length});
+            spanPair({.begin = diagnostic.begin, .length = diagnostic.length});
     if (!diagnostic.detail.empty()) {
       text += " " + diagnostic.detail;
     }
-    text += "\n";
+    text += '\n';
   }
   text += "components " + std::to_string(model.components.size()) + "\n";
   for (auto index = std::size_t{0}; index < model.components.size(); ++index) {
@@ -159,8 +162,8 @@ std::string dumpModel(std::string_view source, const CheckOutput& output)
     text += "p" + std::to_string(index) + " c" +
             std::to_string(property.component) + " " +
             spanText(source, property.name) + " " +
-            qualifierText(property.qualifier) + " " + typeText(property.type) +
-            "\n";
+            std::string{qualifierText(property.qualifier)} + " " +
+            typeText(property.type) + "\n";
   }
   for (auto index = std::size_t{0}; index < model.callables.size(); ++index) {
     const auto& callable = model.callables[index];
@@ -224,7 +227,7 @@ std::string dumpModel(std::string_view source, const CheckOutput& output)
       text += "signal" + std::to_string(binding.target);
     }
     else if (binding.target == nacar::check::OPAQUE_PROPERTY) {
-      text += "?";
+      text += '?';
     }
     else {
       text += propertyName(source, model, binding.element, binding.target);
@@ -236,7 +239,7 @@ std::string dumpModel(std::string_view source, const CheckOutput& output)
       text += (first ? "" : ",") + dependencyText(source, model, dependency);
       first = false;
     }
-    text += "\n";
+    text += '\n';
   }
   text += "aliases " + std::to_string(model.aliases.size()) + "\n";
   for (const auto& alias : model.aliases) {
@@ -248,7 +251,7 @@ std::string dumpModel(std::string_view source, const CheckOutput& output)
                            ? std::string{"?"}
                            : propertyName(source, model, alias.pathElement,
                                           alias.pathProperty));
-    text += "\n";
+    text += '\n';
   }
   text += "storage\n";
   for (auto slot = std::size_t{0}; slot < model.storage.size(); ++slot) {

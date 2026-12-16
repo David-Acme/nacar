@@ -8,11 +8,9 @@
 #include "compiler/syntax/green.hxx"
 #include "compiler/syntax/token-kind.hxx"
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
-#include <string>
 #include <string_view>
 
 namespace nacar::check
@@ -20,7 +18,7 @@ namespace nacar::check
 namespace
 {
 template <typename Visit>
-void forEachArgument(const Cursor& call, Visit&& visit)
+void forEachArgument(const Cursor& call, const Visit& visit)
 {
   auto children = ChildStream{call};
   auto opened = false;
@@ -74,7 +72,7 @@ std::optional<Cursor> calleeName(const Cursor& callee)
   if (count == 1) {
     return first;
   }
-  if (count == 2 && tokenTextOf(*first) == "root") {
+  if (count == 2 && first && tokenTextOf(*first) == "root") {
     return second;
   }
   return std::nullopt;
@@ -482,29 +480,32 @@ Type Checker::typeOfBinary(const Scope& scope, const Cursor& node)
 
 Type Checker::typeOfConditional(const Scope& scope, const Cursor& node)
 {
-  auto parts = std::array<std::optional<Cursor>, 3>{};
-  auto segment = std::size_t{0};
+  auto conditionPart = std::optional<Cursor>{};
+  auto thenPart = std::optional<Cursor>{};
+  auto elsePart = std::optional<Cursor>{};
+  auto* part = &conditionPart;
   auto children = ChildStream{node};
   while (!children.done()) {
     const auto child = children.next();
     if (isToken(child)) {
       if (tokenKindOf(child) == syntax::TokenKind::question) {
-        segment = 1;
+        part = &thenPart;
       }
       else if (tokenKindOf(child) == syntax::TokenKind::colon) {
-        segment = 2;
+        part = &elsePart;
       }
       continue;
     }
-    if (isExpressionKind(nodeKindOf(child)) && !parts[segment]) {
-      parts[segment] = child;
+    if (isExpressionKind(nodeKindOf(child)) && !*part) {
+      *part = child;
     }
   }
-  const auto condition = parts[0] ? typeOf(scope, *parts[0]) : Type{};
-  const auto thenType = parts[1] ? typeOf(scope, *parts[1]) : Type{};
-  const auto elseType = parts[2] ? typeOf(scope, *parts[2]) : Type{};
-  if (parts[0] && !isBoolish(condition)) {
-    report(check_errors::TYPE_MISMATCH, spanOf(*parts[0]));
+  const auto conditionType =
+      conditionPart ? typeOf(scope, *conditionPart) : Type{};
+  const auto thenType = thenPart ? typeOf(scope, *thenPart) : Type{};
+  const auto elseType = elsePart ? typeOf(scope, *elsePart) : Type{};
+  if (conditionPart && !isBoolish(conditionType)) {
+    report(check_errors::TYPE_MISMATCH, spanOf(*conditionPart));
   }
   if (isUnknown(thenType)) {
     return elseType;

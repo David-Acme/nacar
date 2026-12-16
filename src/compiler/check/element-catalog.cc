@@ -2,8 +2,8 @@
 
 #include "compiler/check/check.hxx"
 
+#include <algorithm>
 #include <array>
-#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string_view>
@@ -57,11 +57,10 @@ std::span<const CatalogElement> catalogElements()
 
 std::uint32_t findCatalogElement(std::string_view name)
 {
-  for (auto index = std::size_t{0}; index < CATALOG.size(); ++index) {
-    if (CATALOG[index].name == name) {
-      return static_cast<std::uint32_t>(index);
-    }
+  const auto found = std::ranges::find(CATALOG, name, &CatalogElement::name);
+  if (found == CATALOG.end()) {
+    return NO_INDEX;
   }
-  return NO_INDEX;
+  return static_cast<std::uint32_t>(found - CATALOG.begin());
 }
 }

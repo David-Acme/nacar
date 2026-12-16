@@ -2,9 +2,7 @@
 
 #include "compiler/check/check-errors.hxx"
 #include "compiler/check/checker.hxx"
-#include "compiler/check/element-catalog.hxx"
 #include "compiler/check/green-walk.hxx"
-#include "compiler/syntax/green.hxx"
 #include "compiler/syntax/line-index.hxx"
 #include "compiler/syntax/parser.hxx"
 #include "compiler/syntax/syntax-tree.hxx"
@@ -14,11 +12,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <tl/expected.hpp>
 #include <utility>
 #include <vector>
 
@@ -179,11 +179,10 @@ Result<void> Checker::declareComponent(const Cursor& node)
 
 CheckOutput Checker::finish()
 {
-  std::stable_sort(diagnostics_.begin(), diagnostics_.end(),
-                   [](const CheckDiagnostic& left,
-                      const CheckDiagnostic& right) {
-                     return left.begin < right.begin;
-                   });
+  std::ranges::stable_sort(diagnostics_, [](const CheckDiagnostic& left,
+                                            const CheckDiagnostic& right) {
+    return left.begin < right.begin;
+  });
   if (diagnostics_.size() > MAX_CHECK_DIAGNOSTICS) {
     diagnostics_.resize(MAX_CHECK_DIAGNOSTICS);
   }

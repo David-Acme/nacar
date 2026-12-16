@@ -3,18 +3,17 @@
 #include "compiler/check/checker.hxx"
 #include "compiler/check/element-catalog.hxx"
 #include "compiler/check/green-walk.hxx"
-#include "compiler/syntax/green.hxx"
 #include "compiler/syntax/token-kind.hxx"
 
 #include <algorithm>
 #include <array>
-#include <cstddef>
 #include <cstdint>
 #include <nacar/base/error/result.hxx>
 #include <numeric>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tl/expected.hpp>
 #include <utility>
 #include <vector>
 
@@ -82,7 +81,7 @@ std::uint32_t itemBase(bool state)
 
 bool isHandlerName(std::string_view name)
 {
-  return name.size() > 2 && name.substr(0, 2) == "on" && name[2] >= 'A' &&
+  return name.size() > 2 && name.starts_with("on") && name[2] >= 'A' &&
          name[2] <= 'Z';
 }
 

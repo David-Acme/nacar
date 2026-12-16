@@ -5,6 +5,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <nacar/base/error/error-definition.hxx>
+#include <nacar/base/error/result.hxx>
 #include <string>
 #include <string_view>
 
@@ -15,7 +17,6 @@ using nacar::check::MAX_CHECK_BINDINGS;
 using nacar::check::MAX_CHECK_COMPONENTS;
 using nacar::check::MAX_CHECK_DIAGNOSTICS;
 using nacar::check::MAX_CHECK_ELEMENTS;
-using nacar::check::MAX_CHECK_SLOTS;
 
 nacar::Result<CheckOutput> checkText(const std::string& source)
 {
@@ -32,6 +33,30 @@ std::string repeated(std::string_view piece, std::uint32_t count)
     text += piece;
   }
   return text;
+}
+
+std::string nestedWhenSource(std::uint32_t rects)
+{
+  constexpr auto LEVELS = std::uint32_t{60};
+  constexpr auto READS_PER_LEVEL = std::uint32_t{12};
+  auto source = std::string{"export component Gate {\n"};
+  for (auto index = std::uint32_t{0}; index < LEVELS * READS_PER_LEVEL;
+       ++index) {
+    source += "    in property p" + std::to_string(index) + ": bool\n";
+  }
+  for (auto level = std::uint32_t{0}; level < LEVELS; ++level) {
+    auto condition = std::string{};
+    for (auto read = std::uint32_t{0}; read < READS_PER_LEVEL; ++read) {
+      condition += (read == 0 ? "" : " && ") + std::string{"p"} +
+                   std::to_string(level * READS_PER_LEVEL + read);
+    }
+    source += "when " + condition + " {\n";
+  }
+  source += repeated("Rect {\nwidth: 1dp\nheight: 1dp\nx: 1dp\ny: 1dp\n"
+                     "inset: 1dp\nradius: 1dp\n}\n",
+                     rects);
+  source += repeated("}\n", LEVELS);
+  return source + "}\n";
 }
 }
 
@@ -71,30 +96,6 @@ TEST_CASE("bindings stop exactly at MAX_CHECK_BINDINGS",
   const auto rejected = checkText(tooMany);
   REQUIRE_FALSE(rejected.has_value());
   CHECK(nacar::is(rejected.error(), nacar::check_errors::TOO_MANY_BINDINGS));
-}
-
-std::string nestedWhenSource(std::uint32_t rects)
-{
-  constexpr auto LEVELS = std::uint32_t{60};
-  constexpr auto READS_PER_LEVEL = std::uint32_t{12};
-  auto source = std::string{"export component Gate {\n"};
-  for (auto index = std::uint32_t{0}; index < LEVELS * READS_PER_LEVEL;
-       ++index) {
-    source += "    in property p" + std::to_string(index) + ": bool\n";
-  }
-  for (auto level = std::uint32_t{0}; level < LEVELS; ++level) {
-    auto condition = std::string{};
-    for (auto read = std::uint32_t{0}; read < READS_PER_LEVEL; ++read) {
-      condition += (read == 0 ? "" : " && ") + std::string{"p"} +
-                   std::to_string(level * READS_PER_LEVEL + read);
-    }
-    source += "when " + condition + " {\n";
-  }
-  source += repeated("Rect {\nwidth: 1dp\nheight: 1dp\nx: 1dp\ny: 1dp\n"
-                     "inset: 1dp\nradius: 1dp\n}\n",
-                     rects);
-  source += repeated("}\n", LEVELS);
-  return source + "}\n";
 }
 
 TEST_CASE("dependencies stop at MAX_CHECK_DEPENDENCIES",
