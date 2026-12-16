@@ -35,7 +35,12 @@ std::string familyKeyOfPath(std::string_view path);
 std::string_view languageOf(std::string_view locale);
 std::size_t bestFace(const std::vector<SystemFace>& faces,
                      const FaceWish& wish);
-std::vector<std::size_t> fallbackOrder(const std::vector<SystemFace>& faces,
-                                       std::string_view primaryFamily,
-                                       std::string_view locale);
+struct FallbackOrderSpec
+{
+  const std::vector<SystemFace>& faces;
+  std::string_view primaryFamily;
+  std::string_view locale;
+};
+
+std::vector<std::size_t> fallbackOrder(FallbackOrderSpec spec);
 }

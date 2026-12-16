@@ -126,10 +126,11 @@ std::size_t bestFace(const std::vector<SystemFace>& faces, const FaceWish& wish)
   return best;
 }
 
-std::vector<std::size_t> fallbackOrder(const std::vector<SystemFace>& faces,
-                                       std::string_view primaryFamily,
-                                       std::string_view locale)
+std::vector<std::size_t> fallbackOrder(FallbackOrderSpec spec)
 {
+  const auto& faces = spec.faces;
+  const auto primaryFamily = spec.primaryFamily;
+  const auto locale = spec.locale;
   const auto primary =
       primaryFamily.empty() ? std::string{} : familyKeyOfName(primaryFamily);
   const auto rank = [&](const SystemFace& face) {

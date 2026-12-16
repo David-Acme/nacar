@@ -128,14 +128,22 @@ struct PatternSpec
 };
 
 template <typename Fn>
-Result<void> loadSymbol(void* library, const char* name, Fn& target)
+struct SymbolSpec
 {
-  const auto symbol = dlsym(library, name);
+  void* library;
+  const char* name;
+  Fn& target;
+};
+
+template <typename Fn>
+Result<void> loadSymbol(SymbolSpec<Fn> spec)
+{
+  const auto symbol = dlsym(spec.library, spec.name);
   if (symbol == nullptr) {
     return fail(text_errors::BACKEND_UNAVAILABLE,
-                std::string{"missing fontconfig symbol "} + name);
+                std::string{"missing fontconfig symbol "} + spec.name);
   }
-  target = std::bit_cast<Fn>(symbol);
+  spec.target = std::bit_cast<Fn>(symbol);
   return {};
 }
 
@@ -144,7 +152,8 @@ Result<void> loadApi(void* library, Api& api)
   auto loaded = Result<void>{};
   const auto load = [&](const char* name, auto& target) {
     if (loaded) {
-      loaded = loadSymbol(library, name, target);
+      loaded = loadSymbol(
+          SymbolSpec{.library = library, .name = name, .target = target});
     }
   };
   load("FcInitLoadConfigAndFonts", api.initLoadConfigAndFonts);
@@ -195,6 +204,20 @@ bool equalsIgnoreCase(std::string_view left, std::string_view right)
     return asciiLower(a) == asciiLower(b);
   });
 }
+
+struct StringAttribute
+{
+  FcPattern* pattern;
+  const char* object;
+  std::string_view value;
+};
+
+struct IntegerAttribute
+{
+  FcPattern* pattern;
+  const char* object;
+  int value;
+};
 
 class FontconfigBackend final : public FontBackend
 {
@@ -329,11 +352,10 @@ public:
   }
 
 private:
-  Result<void> addString(FcPattern* pattern, const char* object,
-                         std::string_view value) const
+  Result<void> addString(StringAttribute attribute) const
   {
-    const auto text = std::string{value};
-    if (api_.patternAddString(pattern, object,
+    const auto text = std::string{attribute.value};
+    if (api_.patternAddString(attribute.pattern, attribute.object,
                               std::bit_cast<const FcChar8*>(text.c_str())) ==
         0) {
       return fail(text_errors::LOOKUP_FAILED, "FcPatternAddString failed");
@@ -341,12 +363,14 @@ private:
     return {};
   }
 
-  Result<void> addInteger(FcPattern* pattern, const char* object,
-                          int value) const
+  Result<void> addInteger(IntegerAttribute attribute) const
   {
-    if (value < 0 || api_.patternAddInteger(pattern, object, value) == 0) {
+    if (attribute.value < 0 ||
+        api_.patternAddInteger(attribute.pattern, attribute.object,
+                               attribute.value) == 0) {
       return fail(text_errors::LOOKUP_FAILED,
-                  std::string{"FcPatternAddInteger failed for "} + object);
+                  std::string{"FcPatternAddInteger failed for "} +
+                      attribute.object);
     }
     return {};
   }
@@ -359,25 +383,38 @@ private:
     }
     out = PatternHandle{created, PatternDeleter{api_.patternDestroy}};
     if (!spec.family.empty()) {
-      if (auto added = addString(out.get(), FC_FAMILY, spec.family); !added) {
+      if (auto added = addString(StringAttribute{.pattern = out.get(),
+                                                 .object = FC_FAMILY,
+                                                 .value = spec.family});
+          !added) {
         return added;
       }
     }
     if (!spec.locale.empty()) {
-      if (auto added = addString(out.get(), FC_LANG, spec.locale); !added) {
+      if (auto added = addString(StringAttribute{.pattern = out.get(),
+                                                 .object = FC_LANG,
+                                                 .value = spec.locale});
+          !added) {
         return added;
       }
     }
-    if (auto added = addInteger(out.get(), FC_WEIGHT,
-                                api_.weightFromOpenType(spec.weight));
+    if (auto added = addInteger(
+            IntegerAttribute{.pattern = out.get(),
+                             .object = FC_WEIGHT,
+                             .value = api_.weightFromOpenType(spec.weight)});
         !added) {
       return added;
     }
-    if (auto added = addInteger(out.get(), FC_SLANT, slantValue(spec.slant));
+    if (auto added =
+            addInteger(IntegerAttribute{.pattern = out.get(),
+                                        .object = FC_SLANT,
+                                        .value = slantValue(spec.slant)});
         !added) {
       return added;
     }
-    return addInteger(out.get(), FC_WIDTH, spec.stretch);
+    return addInteger(IntegerAttribute{.pattern = out.get(),
+                                       .object = FC_WIDTH,
+                                       .value = spec.stretch});
   }
 
   void substitute(FcPattern* pattern)

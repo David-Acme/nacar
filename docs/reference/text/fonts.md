@@ -279,6 +279,23 @@ The two runs differ by up to 3.5 times, so the figures are a range, not a
 benchmark. Android is a debug build, because no release conan folder exists for
 it. Windows under Wine was not timed.
 
+### Performance: allocations per lookup
+
+Lookups are not on a per-frame path. Repeated queries are answered from the cache,
+and the cached path allocates nothing (the `text-fonts-alloc` cases). A cache miss runs
+one fontconfig query. The Linux backend builds a `std::string` copy of each attribute
+value in `addString`, because fontconfig needs a NUL-terminated string and a
+`std::string_view` is not one. That copy is accepted for a lookup.
+
+Measured by `text-fonts-alloc`, the Linux-only case "an uncached system UI lookup with a
+locale allocates a fixed number of times" (build define `NACAR_LINUX_LOOKUP_ALLOCATION_TEST`):
+one uncached `systemUiFont` call with the locale `ja-JP` makes 4 allocations on the
+debug build on this host, and the test requires at most 4. The counter replaces
+`operator new`, not `malloc`, so allocations inside libfontconfig are not counted. The
+`addString` copy of `ja-JP` does not allocate: a 5-character string fits the
+small-string buffer, so the 4 do not come from `addString`. A locale longer than 15
+characters would make that copy allocate; this was not measured. The breakdown of the 4 was not traced.
+
 ## Test results
 
 Each build below was built in full with zero warnings, then its full ctest was

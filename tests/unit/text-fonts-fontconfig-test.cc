@@ -159,25 +159,32 @@ FontQuery familyQuery(std::string family)
                    .stretch = REGULAR_STRETCH};
 }
 
-Result<void> probe(FontDiscovery& fonts, Probe kind, const char* locale)
+struct ProbeSpec
+{
+  FontDiscovery& fonts;
+  Probe kind;
+  const char* locale;
+};
+
+Result<void> probe(ProbeSpec spec)
 {
   auto file = FontFile{};
-  if (kind == Probe::system) {
+  if (spec.kind == Probe::system) {
     auto query = familyQuery("");
-    query.locale = locale;
-    return fonts.systemUiFont(query, file);
+    query.locale = spec.locale;
+    return spec.fonts.systemUiFont(query, file);
   }
-  if (kind == Probe::find) {
+  if (spec.kind == Probe::find) {
     auto query = familyQuery("Fake Sans");
-    query.locale = locale;
-    return fonts.findFont(query, file);
+    query.locale = spec.locale;
+    return spec.fonts.findFont(query, file);
   }
   const auto points = std::vector<char32_t>{U'A'};
   auto files = std::vector<FontFile>{};
-  return fonts.fallbackFonts(FallbackQuery{.primaryFamily = {},
-                                           .locale = locale,
-                                           .codePoints = points},
-                             files);
+  return spec.fonts.fallbackFonts(FallbackQuery{.primaryFamily = {},
+                                                .locale = spec.locale,
+                                                .codePoints = points},
+                                  files);
 }
 }
 
@@ -243,7 +250,9 @@ TEST_CASE("each failing fontconfig call is reported with that call's name")
     const auto mode = FailureMode{failure.mode};
     auto fonts = FontDiscovery{openFontconfigFrom(NACAR_FAKE_FONTCONFIG)};
 
-    const auto result = probe(fonts, failure.probe, failure.locale);
+    const auto result = probe(ProbeSpec{.fonts = fonts,
+                                        .kind = failure.probe,
+                                        .locale = failure.locale});
 
     REQUIRE(!result.has_value());
     CHECK(result.error().detail == failure.detail);

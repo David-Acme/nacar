@@ -104,7 +104,8 @@ Result<void> FontDiscovery::systemUiFont(const FontQuery& query, FontFile& out)
   if (auto valid = validateFontQuery(query, false); !valid) {
     return valid;
   }
-  return singleFont(QueryKind::systemUi, query, out);
+  return singleFont(
+      SingleFontSpec{.kind = QueryKind::systemUi, .query = query, .out = out});
 }
 
 Result<void> FontDiscovery::findFont(const FontQuery& query, FontFile& out)
@@ -112,7 +113,8 @@ Result<void> FontDiscovery::findFont(const FontQuery& query, FontFile& out)
   if (auto valid = validateFontQuery(query, true); !valid) {
     return valid;
   }
-  return singleFont(QueryKind::find, query, out);
+  return singleFont(
+      SingleFontSpec{.kind = QueryKind::find, .query = query, .out = out});
 }
 
 Result<void> FontDiscovery::fallbackFonts(const FallbackQuery& query,
@@ -144,20 +146,20 @@ Result<void> FontDiscovery::fallbackFonts(const FallbackQuery& query,
   return {};
 }
 
-Result<void> FontDiscovery::singleFont(QueryKind kind, const FontQuery& query,
-                                       FontFile& out)
+Result<void> FontDiscovery::singleFont(SingleFontSpec spec)
 {
-  const auto view = viewOf(kind, query);
+  const auto view = viewOf(spec.kind, spec.query);
   if (const auto* slot = findSlot(view)) {
-    out = slot->files.front();
+    spec.out = slot->files.front();
     return {};
   }
   if (auto opened = ensureOpen(); !opened) {
     return opened;
   }
   auto file = FontFile{};
-  auto found = kind == QueryKind::systemUi ? backend_->systemUiFont(query, file)
-                                           : backend_->findFont(query, file);
+  auto found = spec.kind == QueryKind::systemUi
+                   ? backend_->systemUiFont(spec.query, file)
+                   : backend_->findFont(spec.query, file);
   if (!found) {
     return found;
   }
@@ -165,7 +167,7 @@ Result<void> FontDiscovery::singleFont(QueryKind kind, const FontQuery& query,
     return fail(text_errors::NO_MATCH);
   }
   store(view, std::vector<FontFile>{file});
-  out = std::move(file);
+  spec.out = std::move(file);
   return {};
 }
 

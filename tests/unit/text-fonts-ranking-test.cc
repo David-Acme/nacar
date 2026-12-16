@@ -11,6 +11,7 @@ namespace
 using nacar::text::fonts::bestFace;
 using nacar::text::fonts::FaceWish;
 using nacar::text::fonts::fallbackOrder;
+using nacar::text::fonts::FallbackOrderSpec;
 using nacar::text::fonts::familyKeyOfName;
 using nacar::text::fonts::familyKeyOfPath;
 using nacar::text::fonts::languageOf;
@@ -265,7 +266,10 @@ TEST_CASE(
                  .italic = false,
                  .faceIndex = 0},
   };
-  CHECK(fallbackOrder(faces, "", "") == std::vector<std::size_t>{0, 1, 2});
+  CHECK(fallbackOrder(FallbackOrderSpec{.faces = faces,
+                                        .primaryFamily = "",
+                                        .locale = ""}) ==
+        std::vector<std::size_t>{0, 1, 2});
 }
 
 TEST_CASE("fallback order lists the primary family first, then the locale")
@@ -290,7 +294,9 @@ TEST_CASE("fallback order lists the primary family first, then the locale")
                  .italic = false,
                  .faceIndex = 0},
   };
-  CHECK(fallbackOrder(faces, "Roboto", "ja-JP") ==
+  CHECK(fallbackOrder(FallbackOrderSpec{.faces = faces,
+                                        .primaryFamily = "Roboto",
+                                        .locale = "ja-JP"}) ==
         std::vector<std::size_t>{2, 1, 0});
 }
 
@@ -316,10 +322,16 @@ TEST_CASE("fallback order without a primary family still ranks by locale")
                  .italic = false,
                  .faceIndex = 0},
   };
-  CHECK(fallbackOrder(faces, "", "ja") == std::vector<std::size_t>{1, 2, 0});
+  CHECK(fallbackOrder(FallbackOrderSpec{.faces = faces,
+                                        .primaryFamily = "",
+                                        .locale = "ja"}) ==
+        std::vector<std::size_t>{1, 2, 0});
 }
 
 TEST_CASE("fallback order of no faces is empty")
 {
-  CHECK(fallbackOrder({}, "Roboto", "ja").empty());
+  CHECK(fallbackOrder(FallbackOrderSpec{.faces = {},
+                                        .primaryFamily = "Roboto",
+                                        .locale = "ja"})
+            .empty());
 }

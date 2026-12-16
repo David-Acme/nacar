@@ -64,8 +64,14 @@ public:
                              std::vector<FontFile>& out);
 
 private:
-  Result<void> singleFont(QueryKind kind, const FontQuery& query,
-                          FontFile& out);
+  struct SingleFontSpec
+  {
+    QueryKind kind;
+    const FontQuery& query;
+    FontFile& out;
+  };
+
+  Result<void> singleFont(SingleFontSpec spec);
   const CacheSlot* findSlot(const CacheQuery& query) const;
   void store(const CacheQuery& query, std::vector<FontFile> files);
   Result<void> ensureOpen();

@@ -124,7 +124,9 @@ public:
   {
     out.clear();
     for (const auto index :
-         fallbackOrder(faces_, query.primaryFamily, query.locale)) {
+         fallbackOrder(FallbackOrderSpec{.faces = faces_,
+                                         .primaryFamily = query.primaryFamily,
+                                         .locale = query.locale})) {
       out.push_back(fileOf(faces_[index]));
     }
     return {};
