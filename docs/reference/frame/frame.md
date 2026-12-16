@@ -47,7 +47,8 @@ with the FMA setting of the compiler.
 - `frame-repaint-test.cc`: empty input, outward rounding, clamping and dropping, NaN, exactly `MAX_REPAINT_RECTS`
   kept, one more collapses to a union, capacity kept.
 - `frame-paint-test.cc`: region cleared before paint, bytes outside it unchanged, whole region equal to `paintFull`,
-  clipping at the target edge, and errors that leave the buffer unchanged.
+  clipping at the target edge, a region wholly outside the target (left, right and above) that changes no byte, and
+  errors that leave the buffer unchanged.
 - `frame-golden-test.cc`: six scenarios (colour, move, resize, removal, clip, reorder). Each one checks partial equal
   to full, and full equal to a stored golden. Two hand-checked pixels act as an independent oracle.
 - `frame-property-test.cc`: 1000 seeded cases of random scenes with random mutations, checking partial equal to full
@@ -71,15 +72,17 @@ percent.
 The medians are not additive. The UI-thread budget is 1 ms at p95, so neither measure meets it. The figures are
 information only and are not a gate.
 
-Coverage (`coverage` preset, frame tests only): lines 97.60% (244 of 250; 6 missed), branches 90.41% (66 of 73; 7
-missed), functions 100%. The missed lines and branches are:
+Coverage (`coverage` preset, the three frame test binaries): lines 98.38% (243 of 247; 4 missed), branches 93.15%
+(68 of 73; 5 missed), functions 100%. The missed lines and branches are:
 
-- `display-list-builder.cc` lines 81-82 and 110-111 return an error from `Scene::info`. The builder only walks handles
-  that the scene produced, so these are defensive and not reachable through the public API.
-- `frame-paint.cc` lines 31-32 return early for a region wholly outside the target. `paintRegions` is public, so this
-  is reachable, and no test passes such a region yet.
+- `display-list-builder.cc` lines 80-81 and 109-110 return an error from `Scene::info`, and their branches are the
+  `!info` and `!parent` tests. The builder only walks handles that the scene produced, so these are defensive and not
+  reachable through the public API.
 - `repaint-rects.cc` `isFinite`: the conjunction is never decided by `y`, `width` or `height` alone. The NaN test
   decides it at `x`, so the other short-circuit branches are not taken.
+
+`frame-paint.cc` is fully covered: the early return for a region wholly outside the target is taken by the left,
+right and above cases of `frame-paint-test.cc`.
 
 ## Not built yet
 
@@ -96,6 +99,10 @@ missed), functions 100%. The missed lines and branches are:
 - Opacity cost. The scene damages a whole subtree when an opacity changes, so a fade of a large container marks every
   descendant each frame, and its damage rects collapse to the bounding box at the cap. Later options, not built: cache
   the subtree bounds, or render an opacity group as a layer.
+- Opacity is applied per primitive. The builder multiplies each rect's fill and border alpha by the effective opacity,
+  and does not composite a group as a layer. Overlapping children of a translucent group therefore show through each
+  other, so the group does not fade as one image, which is not true group opacity. The later option is an offscreen
+  layer per opacity group, rendered once and blended at the group's opacity. Not built.
 - `DEPENDS` lists `layout` and `base-error` beyond the brief's `scene`, `render` and `base-memory`. Both are direct
   include needs of the module. This is a judgment call.
 - The builder needs `Scene::update` to have run first. Nothing enforces that order yet.
