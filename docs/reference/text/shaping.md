@@ -79,18 +79,28 @@ values of an RTL run therefore descend.
 
 ## Rasterizing
 
-`rasterizeGlyph(RasterizeGlyphParams)` renders one glyph id at `sizePx`.
-FreeType uses `FT_LOAD_DEFAULT` (hinting on), 72 dpi so that a pixel is a
-point, and `FT_RENDER_MODE_NORMAL`. The result is `GlyphBitmap{width, height,
-bearingX, bearingY, pitch, bytes}`:
+`rasterizeGlyph(RasterizeGlyphParams, GlyphBitmap&)` renders one glyph id at
+`sizePx` into a bitmap the caller owns. FreeType uses `FT_LOAD_DEFAULT |
+FT_LOAD_NO_BITMAP` (hinting on, embedded bitmap strikes ignored so every size takes
+the outline path), 72 dpi so that a pixel is a point, and `FT_RENDER_MODE_NORMAL`.
+The bitmap is `GlyphBitmap{width, height, bearingX, bearingY, pitch, bytes}`:
 
-- `bytes` is A8 coverage, rows stored top first, with `pitch == width`.
+- `bytes` is A8 coverage, rows stored top first, with `pitch == width`. Its
+  capacity is kept across calls, so a reused bitmap allocates only when a larger glyph
+  appears; the glyph cache keeps one for this.
 - `bearingX` and `bearingY` are FreeType's `bitmap_left` and `bitmap_top` in
   whole pixels. `bearingY` is the height of the top row above the baseline.
 - A space glyph gives an empty bitmap.
+- `subpixelX` (0 to 3, default 0) moves the outline right by `subpixelX / 4` px
+  with `FT_Outline_Translate` before rendering, so the quarter-pixel phase is
+  part of the coverage and not a bearing. The glyph cache keys entries by this
+  value, so one glyph at four phases is four bitmaps. The test font has no
+  embedded bitmap tables, so the golden checksums are unchanged by
+  `FT_LOAD_NO_BITMAP`.
 
 Errors: a glyph id at or past `glyphCount` is `font.unknown-glyph`. A glyph
-whose outline fails to load or render is `font.rasterize-failed`.
+whose outline fails to load or render is `font.rasterize-failed`. A `subpixelX`
+above 3 is `font.invalid-subpixel`.
 
 ## Test font
 

@@ -232,7 +232,10 @@ nacar_embed_files(TARGET nacar-test-compiler-check NAME compilerCheckGoldenFiles
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-units.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-when.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-when.nac)
-nacar_unit_test(NAME text SOURCES text-font-face-test.cc text-shape-run-test.cc text-shape-golden-test.cc text-rasterize-glyph-test.cc DEPENDS nacar::text nacar::base-text Freetype::Freetype)
+nacar_unit_test(NAME render-atlas SOURCES render-atlas-shelf-packer-test.cc render-atlas-test.cc DEPENDS nacar::render-atlas)
+nacar_unit_test(NAME render-atlas-property SOURCES render-atlas-property-test.cc ../support/property.cc DEPENDS nacar::render-atlas)
+target_include_directories(nacar-test-render-atlas-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+nacar_unit_test(NAME text SOURCES text-font-face-test.cc text-shape-run-test.cc text-shape-golden-test.cc text-rasterize-glyph-test.cc text-glyph-cache-test.cc DEPENDS nacar::text nacar::base-text nacar::render-atlas Freetype::Freetype)
 target_include_directories(nacar-test-text PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_embed_files(TARGET nacar-test-text NAME textTestFonts FILES ${PROJECT_SOURCE_DIR}/tests/data/fonts/nacar-test-sans.ttf)
 nacar_unit_test(NAME runtime-reactive SOURCES runtime-reactive-builder-test.cc runtime-reactive-graph-test.cc runtime-reactive-bench-test.cc DEPENDS nacar::runtime-reactive)

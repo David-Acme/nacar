@@ -1,5 +1,6 @@
 add_subdirectory(base)
 add_subdirectory(layout)
+add_subdirectory(render)
 add_subdirectory(text)
 add_subdirectory(runtime)
 add_subdirectory(capi)

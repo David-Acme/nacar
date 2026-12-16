@@ -11,8 +11,9 @@ namespace nacar::text
 struct RasterizeGlyphParams
 {
   FontFace& face;
-  std::uint32_t glyphId;
-  double sizePx;
+  std::uint32_t glyphId = 0;
+  double sizePx = 0.0;
+  std::uint32_t subpixelX = 0;
 };
 
 struct GlyphBitmap
@@ -25,5 +26,6 @@ struct GlyphBitmap
   std::vector<std::uint8_t> bytes;
 };
 
-Result<GlyphBitmap> rasterizeGlyph(const RasterizeGlyphParams& params);
+Result<void> rasterizeGlyph(const RasterizeGlyphParams& params,
+                            GlyphBitmap& bitmap);
 }
