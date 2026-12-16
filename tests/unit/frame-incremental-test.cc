@@ -22,6 +22,8 @@ using nacar::scene::Viewport;
 
 constexpr auto VIEWPORT = Viewport{.width = 100.0F, .height = 80.0F};
 constexpr auto WIDE = Viewport{.width = 120.0F, .height = 90.0F};
+constexpr auto WIDER = Viewport{.width = 120.0F, .height = 80.0F};
+constexpr auto TALLER = Viewport{.width = 100.0F, .height = 90.0F};
 
 struct Twins
 {
@@ -182,6 +184,44 @@ TEST_CASE("a viewport change rebuilds exactly for the new viewport",
   checkExact(twins, VIEWPORT);
   checkExact(twins, WIDE);
   checkExact(twins, VIEWPORT);
+}
+
+TEST_CASE("a change of only the viewport width or only its height rebuilds "
+          "exactly, even when the change journal is short",
+          "[frame][incremental]")
+{
+  auto twins = Twins{.incremental = makeScene(),
+                     .reference = makeScene(),
+                     .builder = DisplayListBuilder{}};
+  const auto root = twins.incremental.root();
+  static_cast<void>(makeRect(twins, RectSpec{.parent = root,
+                                             .box = {.x = 105.0F,
+                                                     .y = 10.0F,
+                                                     .width = 10.0F,
+                                                     .height = 10.0F},
+                                             .fill = Color{.red = 1}}));
+  static_cast<void>(makeRect(twins, RectSpec{.parent = root,
+                                             .box = {.x = 10.0F,
+                                                     .y = 82.0F,
+                                                     .width = 10.0F,
+                                                     .height = 6.0F},
+                                             .fill = Color{.green = 1}}));
+  static_cast<void>(makeRect(twins, RectSpec{.parent = root,
+                                             .box = {.x = 10.0F,
+                                                     .y = 10.0F,
+                                                     .width = 10.0F,
+                                                     .height = 10.0F},
+                                             .fill = Color{.blue = 1}}));
+  checkExact(twins, VIEWPORT);
+  REQUIRE(twins.builder.list().rects.size() == 1);
+  checkExact(twins, WIDER);
+  CHECK(twins.builder.list().rects.size() == 2);
+  checkExact(twins, VIEWPORT);
+  CHECK(twins.builder.list().rects.size() == 1);
+  checkExact(twins, TALLER);
+  CHECK(twins.builder.list().rects.size() == 2);
+  checkExact(twins, VIEWPORT);
+  CHECK(twins.builder.list().rects.size() == 1);
 }
 
 TEST_CASE("a second builder on the same scene forces the first to rebuild "
