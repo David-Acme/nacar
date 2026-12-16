@@ -38,6 +38,8 @@ Every change ships with the tests that cover it. See the Tests section of [RULES
 
 Test data is embedded, not read from a host path (Android and iOS run the binary elsewhere): list it in `nacar_embed_files` in `tests/unit/CMakeLists.txt`, and an edit to a listed file regenerates the table at the next build.
 
+`tests/alloc/` has its own `.clang-tidy` that turns off only `cppcoreguidelines-no-malloc` and `cppcoreguidelines-owning-memory`, because its global counting `operator new` and `operator delete` must call `malloc` and `free`; nothing outside that folder links the counter.
+
 ### Property tests
 
 A property test checks an invariant over generated inputs instead of a few hand-picked ones. The property tests are `tests/unit/{module}-{subject}-property-test.cc`. The helper is in `tests/support/`: `property.hxx` runs a property and `property-generators.hxx` makes the inputs, biased toward edge values (the int64 limits and their neighbours, powers of two, every currency's minor units, UTF-8 of every length class and invalid sequences, dates near month, year, leap-year and era boundaries).
