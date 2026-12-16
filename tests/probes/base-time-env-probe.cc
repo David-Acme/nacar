@@ -2,6 +2,8 @@
 
 #include <windows.h>
 
+#include <array>
+#include <cstddef>
 #include <cstdio>
 #include <handleapi.h>
 #include <libloaderapi.h>
@@ -11,7 +13,6 @@
 #include <nacar/base/time/time-zone.hxx>
 #include <processenv.h>
 #include <processthreadsapi.h>
-#include <string>
 #include <string_view>
 #include <synchapi.h>
 #include <winbase.h>
@@ -23,14 +24,16 @@ constexpr std::string_view LOAD_LINE = "loadZoneData: INVALID_TIME_ZONE_NAME\n";
 constexpr std::string_view SYSTEM_LINE =
     "findSystemTimeZone: INVALID_TIME_ZONE_NAME\n";
 constexpr wchar_t LONE_SURROGATE = static_cast<wchar_t>(0xD800);
+constexpr std::wstring_view DEFAULT_SYSTEM_ROOT = L"C:\\Windows";
 constexpr DWORD MAX_EXECUTABLE_LENGTH = 32768;
+constexpr std::size_t BLOCK_CAPACITY = 512;
+constexpr std::size_t COMMAND_CAPACITY = MAX_EXECUTABLE_LENGTH + 256;
 constexpr DWORD CHILD_TIMEOUT_MS = 60000;
 constexpr int CHILD_MATCHED = 0;
 constexpr int CHILD_SUCCEEDED = 1;
 constexpr int CHILD_OTHER_ERROR = 2;
 constexpr int CHILD_NOT_RUN = -1;
 constexpr int CHILD_TIMED_OUT = -2;
-constexpr int PROBE_THREW = 3;
 
 void report(std::string_view line)
 {
@@ -38,44 +41,77 @@ void report(std::string_view line)
   static_cast<void>(std::fwrite(line.data(), 1, line.size(), stderr));
 }
 
-std::wstring systemRootValue()
+bool appendUnit(wchar_t* buffer, std::size_t capacity, std::size_t& size,
+                wchar_t unit)
 {
-  auto value = std::wstring(MAX_PATH, L'\0');
-  const auto length =
-      GetEnvironmentVariableW(L"SystemRoot", value.data(), MAX_PATH);
-  if (length == 0 || length >= MAX_PATH) {
-    return L"C:\\Windows";
+  if (size + 1 >= capacity) {
+    return false;
   }
-  value.resize(length);
-  return value;
+  buffer[size] = unit;
+  ++size;
+  return true;
 }
 
-std::wstring loneSurrogateEnvironment()
+bool append(wchar_t* buffer, std::size_t capacity, std::size_t& size,
+            const wchar_t* text)
 {
-  auto block = std::wstring{L"TZ="};
-  block.push_back(LONE_SURROGATE);
-  block.push_back(L'\0');
-  block += L"SystemRoot=" + systemRootValue();
-  block.push_back(L'\0');
-  block.push_back(L'\0');
-  return block;
+  for (; *text != L'\0'; ++text) {
+    if (!appendUnit(buffer, capacity, size, *text)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+const wchar_t* systemRoot(std::array<wchar_t, MAX_PATH>& root)
+{
+  const auto length =
+      GetEnvironmentVariableW(L"SystemRoot", root.data(), MAX_PATH);
+  if (length == 0 || length >= MAX_PATH) {
+    return DEFAULT_SYSTEM_ROOT.data();
+  }
+  return root.data();
+}
+
+bool loneSurrogateEnvironment(std::array<wchar_t, BLOCK_CAPACITY>& block)
+{
+  auto root = std::array<wchar_t, MAX_PATH>{};
+  auto size = std::size_t{0};
+  wchar_t* const data = block.data();
+  return append(data, BLOCK_CAPACITY, size, L"TZ=") &&
+         appendUnit(data, BLOCK_CAPACITY, size, LONE_SURROGATE) &&
+         appendUnit(data, BLOCK_CAPACITY, size, L'\0') &&
+         append(data, BLOCK_CAPACITY, size, L"SystemRoot=") &&
+         append(data, BLOCK_CAPACITY, size, systemRoot(root)) &&
+         appendUnit(data, BLOCK_CAPACITY, size, L'\0') &&
+         appendUnit(data, BLOCK_CAPACITY, size, L'\0');
 }
 
 int runChild(const wchar_t* mode)
 {
-  auto executable = std::wstring(MAX_EXECUTABLE_LENGTH, L'\0');
+  auto executable = std::array<wchar_t, MAX_EXECUTABLE_LENGTH>{};
   const auto length =
       GetModuleFileNameW(nullptr, executable.data(), MAX_EXECUTABLE_LENGTH);
   if (length == 0 || length >= MAX_EXECUTABLE_LENGTH) {
     return CHILD_NOT_RUN;
   }
-  executable.resize(length);
-  auto command = L"\"" + executable + L"\" " + mode;
-  auto environment = loneSurrogateEnvironment();
+  auto command = std::array<wchar_t, COMMAND_CAPACITY>{};
+  auto commandSize = std::size_t{0};
+  wchar_t* const commandData = command.data();
+  if (!append(commandData, COMMAND_CAPACITY, commandSize, L"\"") ||
+      !append(commandData, COMMAND_CAPACITY, commandSize, executable.data()) ||
+      !append(commandData, COMMAND_CAPACITY, commandSize, L"\" ") ||
+      !append(commandData, COMMAND_CAPACITY, commandSize, mode)) {
+    return CHILD_NOT_RUN;
+  }
+  auto environment = std::array<wchar_t, BLOCK_CAPACITY>{};
+  if (!loneSurrogateEnvironment(environment)) {
+    return CHILD_NOT_RUN;
+  }
   auto startup = STARTUPINFOW{};
   startup.cb = sizeof(startup);
   auto process = PROCESS_INFORMATION{};
-  if (CreateProcessW(nullptr, command.data(), nullptr, nullptr, 0,
+  if (CreateProcessW(nullptr, commandData, nullptr, nullptr, 0,
                      CREATE_UNICODE_ENVIRONMENT, environment.data(), nullptr,
                      &startup, &process) == 0) {
     return CHILD_NOT_RUN;
@@ -113,10 +149,7 @@ int systemCode()
              ? CHILD_MATCHED
              : CHILD_OTHER_ERROR;
 }
-}
 
-namespace
-{
 int runProbe(int argc, char* const* argv)
 {
   if (argc != 2) {
@@ -152,10 +185,5 @@ int runProbe(int argc, char* const* argv)
 
 int main(int argc, char* const* argv)
 {
-  try {
-    return runProbe(argc, argv);
-  }
-  catch (...) {
-    return PROBE_THREW;
-  }
+  return runProbe(argc, argv);
 }
