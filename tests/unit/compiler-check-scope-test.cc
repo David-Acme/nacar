@@ -73,6 +73,29 @@ TEST_CASE("an id of the component beats a property of the element",
                           .length = diagnostic.length}) == "width");
 }
 
+TEST_CASE("without an id of the same name, the element's property is read",
+          "[compiler-check][scope]")
+{
+  const auto source = std::string_view{R"(export component Plain {
+    Rect {
+        height: width
+    }
+}
+)"};
+  const auto checked = checkText(source);
+  REQUIRE(checked.has_value());
+  CHECK(checked->diagnostics.empty());
+  const auto& model = checked->model;
+  const auto binding = assignmentIndex(model);
+  REQUIRE(binding != NO_INDEX);
+  const auto rect = childNamed(source, model, "Rect");
+  REQUIRE(rect != NO_INDEX);
+  const auto reads = model.dependenciesOf(binding);
+  REQUIRE(reads.size() == 1);
+  CHECK(reads[0].element == rect);
+  CHECK(reads[0].property == 2);
+}
+
 TEST_CASE(
     "an element's own property beats the root's property of the same name",
     "[compiler-check][scope]")
