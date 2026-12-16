@@ -296,3 +296,32 @@ TEST_CASE("forEachInPaintOrder passes the absolute bounds and the effective "
   CHECK(clipFrame.width == 30.0F);
   CHECK(clipFrame.height == 30.0F);
 }
+
+TEST_CASE("hit testing uses the clip stored by the last update, while the "
+          "clipping flag is read live",
+          "[scene][hit][clip]")
+{
+  auto scene = makeScene();
+  const auto clip = addAbsolute(scene, Placement{.parent = scene.root(),
+                                                 .box = Box{.left = 0.0F,
+                                                            .top = 0.0F,
+                                                            .width = 50.0F,
+                                                            .height = 50.0F}});
+  REQUIRE(scene.setClipsChildren(clip, true).has_value());
+  const auto child =
+      addAbsolute(scene, Placement{.parent = clip,
+                                   .box = Box{.left = 0.0F,
+                                              .top = 0.0F,
+                                              .width = 100.0F,
+                                              .height = 100.0F}});
+  settle(scene);
+  CHECK(hitAt(scene, nacar::scene::Point{.x = 80.0F, .y = 80.0F}) ==
+        scene.root());
+
+  REQUIRE(scene.setClipsChildren(clip, false).has_value());
+  CHECK(hitAt(scene, nacar::scene::Point{.x = 80.0F, .y = 80.0F}) ==
+        scene.root());
+
+  settle(scene);
+  CHECK(hitAt(scene, nacar::scene::Point{.x = 80.0F, .y = 80.0F}) == child);
+}

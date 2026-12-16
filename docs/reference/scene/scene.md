@@ -1,10 +1,11 @@
 # nacar::scene
 
 Module `scene`: private headers in `src/scene/` (`scene.hxx`, `geometry.hxx`, `component-table.hxx`, `damage.hxx`,
-`scene-errors.hxx`) and the sources `scene.cc`, `scene-tree.cc`, `scene-update.cc`, `scene-query.cc` and `damage.cc`.
+`scene-errors.hxx`) and the sources `scene.cc`, `scene-tree.cc`, `scene-update.cc`, `scene-query.cc`, `scene-bounds.cc`
+and `damage.cc`.
 It is layer L4 and depends on `base-memory`, `base-error` and `layout` only. There is no header under `include/nacar/`:
 the scene is internal until the runtime and the renderer use it. Tests: `tests/unit/scene-*.cc`,
-`tests/alloc/scene-alloc-test.cc`; benchmark: `tests/bench/scene-bench.cc`.
+`tests/unit/scene-hit-property-test.cc`, `tests/alloc/scene-alloc-test.cc`; benchmark: `tests/bench/scene-bench.cc`.
 
 ## Model
 
@@ -28,9 +29,9 @@ slot and exists only for the nodes that set it.
 
 | Part | Contents | Bytes |
 | --- | --- | --- |
-| Hot record `Scene::Node` | 6 `uint32` (parent, first and last child, previous and next sibling, child count), layout `NodeId`, absolute `bounds`, inherited `clip`, kind, six flags | 76 |
+| Hot record `Scene::Node` | 6 `uint32` (parent, first and last child, previous and next sibling, child count), layout `NodeId`, absolute `bounds`, inherited `clip` as a `Frame` with a presence bit, subtree bounds `subtree` (`Edges`, 16 B), kind, eight 1-bit flags | 84 |
 | `SlotMap` overhead per slot | generation, free link, `optional` tag | 12 |
-| Hot total per node | checked by `static_assert` against `NODE_BYTE_BUDGET` (96) | **88** |
+| Hot total per node | checked by `static_assert` against `NODE_BYTE_BUDGET` (96) | **96** |
 | Cold row: fill | `Color` plus two `uint32` indices | 12 |
 | Cold row: border | `Border` plus two indices | 16 |
 | Cold row: corners | `Corners` plus two indices | 24 |
@@ -38,6 +39,9 @@ slot and exists only for the nodes that set it.
 | Cold row: resource | `uint32` plus two indices | 12 |
 | Sparse index, per table and per slot | `rowOfSlot_` entry | 4 |
 | Yoga node (layout, outside the budget) | `sizeof(facebook::yoga::Node)` | 584 upstream, 608 with the local patch |
+
+The hot total is exactly the budget, so the node has no spare bytes. The subtree bounds fit because the clip is stored as
+a `Frame` plus a bit instead of an `optional<Frame>`, and the flags are single bits.
 
 The figures come from `Scene::footprint()`, which the unit test prints. The Yoga figure is the size of the Yoga node
 object alone; the layout slot that holds it adds its own bytes and is not counted here. The local patch adds one
@@ -84,6 +88,14 @@ layout and no bounds until it is attached again.
    climbing its ancestors, and adds its old and new painted area to the damage.
 5. Clear the dirty flags and lists, and return the damage.
 
+Subtree bounds stay exact for the attached tree. Structural calls refresh them along the ancestors they change:
+`appendChild`, `insertBefore` and `reparent` union the attached subtree into the new ancestors and stop at the first
+ancestor that does not change; `removeSubtree`, a move away from the old parent and `setClipsChildren` recompute the
+chain above the change and stop when it is unchanged. An attach or a move recomputes the moved subtree, so it costs the
+size of that subtree. In `update`, a node whose bounds or clip changed is marked together with its ancestors, and one
+post-order pass recomputes only the marked nodes. A one-node colour change marks nothing. Visibility and hit-testable
+flags are not in the subtree bounds, so changing them costs nothing.
+
 An update with nothing dirty runs no layout, visits no node and returns an empty span. The counters `layoutPasses` and
 `nodesVisited` record that: the tests check them. A layout-dirty mark is set only for attached nodes, so edits inside a
 detached subtree cost nothing at the next update. If `compute` fails, the dirty flags stay set and the next update
@@ -126,7 +138,14 @@ reports whether a handle still names a live node, so a removed handle in the jou
 - Hit testing uses the bounds and clips stored by the last `update`. Visibility and hit-testable flags are read live. A
   node attached after the last update has no bounds yet, so it is not hit until the next update. A removed node is not
   hit at once.
-- The search is a linear scan over the tree, pruned at invisible and clipped subtrees. There is no spatial index yet.
+- The search runs in reverse paint order: the children of a node from last to first, each before the node itself. Each
+  node keeps `subtree`, the bounds of everything it can paint or hit: its own bounds clipped by its clip, united with its
+  children's subtree bounds clipped by its child clip. A subtree whose `subtree` bounds miss the point is skipped, and so
+  is an invisible node. The first hit in that order is the topmost one. There is no global spatial index.
+- The cost follows the depth and the number of siblings that the search visits on the path to the point. It does not
+  follow the node count. A parent with many children is still checked child by child; see Not decided.
+- `tests/unit/scene-hit-property-test.cc` checks this search against the old linear scan, kept in the test as the
+  reference, after every mutation of random trees, at random points and at edge and corner points.
 
 ## Paint traversal
 
@@ -157,6 +176,8 @@ reserved count. Unit tests pin the cap of `MAX_DAMAGE_RECTS` under many moved no
 
 ## Benchmark
 
+### Layout pass with the local Yoga patch
+
 `nacar-bench-scene` times 10,000 nodes in a fan-out tree, and a six-level tree of 976 nodes for the nested layout pass.
 Each figure is the median of five runs in release, with the stock and the patched Yoga interleaved, on a shared 16-core
 host. The load average during the runs was 20 to 31. The range of each figure across the five runs is in brackets. The
@@ -181,10 +202,50 @@ Peak resident memory of the bench process, which builds the 10,000-node scene, w
 list object and the pointer storage of each container's list. This is the whole process, not the scene alone, so it is
 not the scene budget.
 
+### Hit testing by subtree bounds
+
+`nacar-bench-scene` builds trees of 10,000 nodes. Each measure is the median of five repeats within one run.
+`colour-update-ns` is the mean of 500 updates of one node's fill, each followed by an `update`. `layout-pass-ns` is one
+`setStyle` and one `update`, averaged over 300 passes. Each pass walks every node, so its time includes the scene walk,
+not only Yoga; the split is not measured. The per-query figures time each of 10,000 hit tests on its own, on four trees:
+`fan-out` is the tree of the other measures; `deep` is ten chains of 1,000 nodes, each node covering the point; `overlap`
+is 10,000 siblings that all cover the point and are all hit-testable, so the topmost one is found first; and
+`overlap-skipped` has the same siblings with only the first (bottom) one hit-testable, so each query visits all of them.
+
+The table gives the median of three interleaved runs, before and after, with the range of the three in brackets. The
+'before' binary is the scene sources of commit 1045089 built with the same bench. The host was shared: its load average
+was 36 to 50 on 16 cores during the runs, so compare figures only within one batch.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Colour update of one node (`colour-update-ns`) | 139 ns (135 to 143) | 130 ns (130 to 142) |
+| Move a subtree under another parent, including its layout pass (`move-subtree-update-ns`) | 58 ms (57 to 64) | 59 ms (56 to 97) |
+| One layout pass, `setStyle` and `update` (`layout-pass-ns`) | 2.88 ms (2.78 to 3.15) | 2.75 ms (2.66 to 2.79) |
+| 10,000 hit tests on `fan-out`, total (`hit-tests-10k-ns`) | 1.96 s (1.79 to 2.02) | 0.33 s (0.32 to 0.34) |
+| Hot bytes per node (`hot-bytes-per-node`) | 88 B | 96 B |
+| Peak resident memory (`peak-rss`) | 37.0 MB | 37.4 MB |
+
+Per query, p50 and p95 of 10,000 individually timed hit tests:
+
+| Tree | p50 before | p50 after | p95 before | p95 after |
+| --- | --- | --- | --- | --- |
+| `fan-out` (`hit-fan-out`) | 166 µs (166 to 172) | 29 µs (28 to 30) | 191 µs (188 to 213) | 44 µs (41 to 44) |
+| `deep` (`hit-deep`) | 245 µs (243 to 248) | 17 µs (16 to 17) | 298 µs (293 to 329) | 18 µs (17 to 18) |
+| `overlap` (`hit-overlap`) | 181 µs (181 to 184) | 0.08 µs (0.08 to 0.08) | 216 µs (210 to 281) | 0.09 µs (0.09 to 0.09) |
+| `overlap-skipped` (`hit-overlap-skipped`) | 138 µs (136 to 138) | 153 µs (151 to 156) | 160 µs (154 to 175) | 179 µs (177 to 197) |
+
+On `overlap-skipped` the search visits every candidate, so the cost per candidate matches the linear scan within about
+10 percent. The cold rows and the Yoga node are unchanged: 12 B fill row, 4 B sparse index per slot, 584 B Yoga node (these runs
+used stock Yoga 3.2.0, before the local patch).
+
 ## Not decided
 
 - Handles carry no scene identity. A handle from another scene with the same index and generation is accepted.
 - Reparent always appends; there is no reparent-before.
 - Opacity is stored per node. The frame module multiplies it down the tree, so a change to it damages the whole subtree. The cost is O(subtree size) marking per call. A fade of a large container marks every descendant each frame, and its damage rects collapse to the bounding box once they reach the cap of 8.
-- Hit testing has no spatial index.
+- Hit testing checks every child of each parent on the search path, one subtree-bounds test per child. In the
+  `overlap-skipped` bench that costs about 15 ns per sibling (10,000 siblings in 138 to 153 µs). A parent with 10,000 children
+  therefore costs about 150 µs per query when the point lies under its bottom child. A per-parent index needs at least
+  20 B per child, which the 96 B node budget does not hold. Options with numbers: keep the scan; add a side index for
+  parents above a width threshold, kept in a cold table outside the hot budget; or raise the budget to at least 112 B.
 - Damage is not clipped to the viewport.
