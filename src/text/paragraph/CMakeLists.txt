@@ -1,0 +1,1 @@
+nacar_module(NAME text-paragraph SOURCES paragraph-analyze.cc paragraph-bidi.cc paragraph-break.cc paragraph-layout.cc paragraph-place.cc paragraph-query.cc DEPENDS nacar::text nacar::base-text nacar::base-error SheenBidi::SheenBidi libunibreak::libunibreak)
