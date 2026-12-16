@@ -31,7 +31,8 @@ and clang-format 19, and passes both.
 
 ## Distributions
 
-Measured at commit 164bccb. Each row is one container run of the presets named in the table. Debug and
+Measured at commit 164bccb, before the Conan graph gained SDL3 for Linux (see
+[the platform reference](../platform/desktop.md)); the rows are not re-measured. Each row is one container run of the presets named in the table. Debug and
 release were built and tested with each distribution's own compilers, CMake,
 Ninja, ccache, cargo, libclang, clang-format and tzdata, with Conan installed in a
 virtual environment.
@@ -108,7 +109,7 @@ Steps, run inside the container with a writable work folder:
 1. Enable the gcc-toolset and create a virtual environment with `conan>=2,<3`,
    `cmake>=3.28,<4` and `ninja`.
 2. Run the README's `conan install` command for the release build, with
-   `conanfile.txt` copied into a writable folder (the source mount is read-only,
+   `conanfile.py` copied into a writable folder (the source mount is read-only,
    and Conan writes `CMakeUserPresets.json` next to it).
 3. Configure with the release preset:
    `cmake --preset release -S <source> -B <build> -G Ninja -DCMAKE_TOOLCHAIN_FILE=<conan>/conan_toolchain.cmake -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DCMAKE_CXX_COMPILER_LAUNCHER= -DNACAR_BUILD_TESTS=OFF "-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc" "-DCMAKE_SHARED_LINKER_FLAGS=-static-libstdc++ -static-libgcc"`.

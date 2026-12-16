@@ -4,7 +4,7 @@ nacar itself is under the MIT licence in `LICENSE`. This repository also
 contains third-party material. Each entry below names the files, the source,
 the licence and the notice that the licence requires to travel with copies.
 
-Libraries that come through Conan (`conanfile.txt`) are not stored in this
+Libraries that come through Conan (`conanfile.py`) are not stored in this
 repository. Their licences ship in each Conan package.
 
 ## CLDR plural rules
@@ -149,4 +149,32 @@ Except as contained in this notice, the name of a copyright holder shall
 not be used in advertising or otherwise to promote the sale, use or other
 dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
+```
+
+## SDL3
+
+- Files: none in this repository. SDL 3.4.16 comes through Conan (`sdl/3.4.16`)
+  from https://www.libsdl.org, and is linked statically into `nacar::platform`
+  on Linux, Windows and macOS.
+- Shipped: yes, in any program that links `nacar::platform`.
+- Licence: zlib. The licence file of SDL 3.4.16 reads:
+
+```text
+Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
+
+This software is provided 'as-is', without any express or implied
+warranty.  In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
 ```

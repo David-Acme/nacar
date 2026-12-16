@@ -74,3 +74,7 @@ nacar_embed_files(TARGET nacar-test-compiler-syntax NAME compilerSyntaxSwitchFil
 nacar_unit_test(NAME text SOURCES text-font-face-test.cc text-shape-run-test.cc text-shape-golden-test.cc text-rasterize-glyph-test.cc DEPENDS nacar::text nacar::base-text Freetype::Freetype)
 target_include_directories(nacar-test-text PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_embed_files(TARGET nacar-test-text NAME textTestFonts FILES ${PROJECT_SOURCE_DIR}/tests/data/fonts/nacar-test-sans.ttf)
+if(NACAR_PLATFORM MATCHES "^(linux|windows|macos)$")
+  nacar_unit_test(NAME platform SOURCES platform-start-test.cc platform-window-test.cc platform-events-test.cc platform-wait-test.cc platform-clipboard-test.cc ../support/platform-move.cc DEPENDS nacar::platform)
+  target_include_directories(nacar-test-platform PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+endif()
