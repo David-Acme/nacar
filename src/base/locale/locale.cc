@@ -84,11 +84,8 @@ Result<Locale> parseLocale(std::string_view tag)
   return Locale{.tag = std::move(*canonical)};
 }
 
-Result<std::string> decimalText(DecimalValue value)
+std::string decimalText(DecimalValue value)
 {
-  if (value.scale < 0 || value.scale > MAX_DIGITS) {
-    return fail(locale_errors::INVALID_DECIMAL);
-  }
   const auto negative = value.mantissa < 0;
   const auto magnitude =
       negative ? std::uint64_t{0} - static_cast<std::uint64_t>(value.mantissa)

@@ -456,10 +456,7 @@ private:
   Result<std::string> formatNumeric(const NumberRequest& request,
                                     const NumericStyle& style) const
   {
-    auto decimal = decimalText(request.value);
-    if (!decimal) {
-      return tl::unexpected{decimal.error()};
-    }
+    const auto decimal = decimalText(request.value);
     const auto spec =
         NumberFormatSpec{.localeId = icuLocaleId(request.locale, ""),
                          .style = style.style,
@@ -477,9 +474,9 @@ private:
     auto text = readBuffer<icu::Char>(
         [this, handle, &decimal](icu::Char* buffer, std::int32_t capacity,
                                  std::int32_t* length, icu::ErrorCode* status) {
-          *length = api_.numberFormatDecimal(handle, decimal->data(),
+          *length = api_.numberFormatDecimal(handle, decimal.data(),
                                              static_cast<std::int32_t>(
-                                                 decimal->size()),
+                                                 decimal.size()),
                                              buffer, capacity, nullptr, status);
         });
     if (!text) {

@@ -26,5 +26,5 @@ public:
 };
 
 std::unique_ptr<LocaleBackend> makeInvariantBackend();
-Result<std::string> decimalText(DecimalValue value);
+std::string decimalText(DecimalValue value);
 }

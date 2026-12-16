@@ -84,19 +84,16 @@ Result<std::string> formatExact(DecimalValue value, std::int32_t minimum,
                                 std::int32_t maximum, bool grouping)
 {
   auto text = decimalText(value);
-  if (!text) {
-    return tl::unexpected{text.error()};
-  }
   auto sign = std::string{};
-  if (text->front() == '-') {
+  if (text.front() == '-') {
     sign = "-";
-    text->erase(0, 1);
+    text.erase(0, 1);
   }
-  const auto point = text->find('.');
+  const auto point = text.find('.');
   const auto integer =
-      point == std::string::npos ? *text : text->substr(0, point);
+      point == std::string::npos ? text : text.substr(0, point);
   auto fraction =
-      point == std::string::npos ? std::string{} : text->substr(point + 1);
+      point == std::string::npos ? std::string{} : text.substr(point + 1);
   while (fraction.size() > static_cast<std::size_t>(minimum) &&
          fraction.back() == '0') {
     fraction.pop_back();
@@ -154,13 +151,12 @@ public:
   Result<std::string> formatMoney(const MoneyRequest& request) const override
   {
     const auto digits = request.amount.currency.minorUnits;
-    auto text = formatExact(DecimalValue{.mantissa = request.amount.minor,
-                                         .scale = digits},
-                            digits, digits, true);
-    if (!text) {
-      return tl::unexpected{text.error()};
-    }
-    return std::string{request.amount.currency.code} + " " + *text;
+    return formatExact(DecimalValue{.mantissa = request.amount.minor,
+                                    .scale = digits},
+                       digits, digits, true)
+        .map([&request](const std::string& text) {
+          return std::string{request.amount.currency.code} + " " + text;
+        });
   }
 
   Result<std::string> formatList(const ListRequest& request) const override
