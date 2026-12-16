@@ -12,6 +12,8 @@
 #include <nacar/layout/style.hxx>
 #include <utility>
 #include <vector>
+#include <yoga/YGNode.h>
+#include <yoga/event/event.h>
 
 using nacar::ChildPlacement;
 using nacar::ComputeOptions;
@@ -106,6 +108,58 @@ RowNodes buildRow(LayoutTree& tree, SizedLeaf& first, SizedLeaf& second)
               .has_value());
   return RowNodes{.root = root, .first = firstNode, .second = secondNode};
 }
+
+struct GrowRowNodes
+{
+  NodeId root;
+  NodeId leaf;
+  NodeId grow;
+};
+
+GrowRowNodes buildGrowRow(LayoutTree& tree, SizedLeaf& leaf)
+{
+  const auto root = tree.createNode();
+  const auto leafNode = tree.createNode();
+  const auto growNode = tree.createNode();
+  REQUIRE(tree.setStyle(root, Style{.flexDirection = FlexDirection::row})
+              .has_value());
+  REQUIRE(tree.insertChild(
+                  ChildPlacement{.parent = root, .child = leafNode, .index = 0})
+              .has_value());
+  REQUIRE(tree.insertChild(
+                  ChildPlacement{.parent = root, .child = growNode, .index = 1})
+              .has_value());
+  REQUIRE(tree.setStyle(growNode, Style{.flexGrow = 1.0F}).has_value());
+  REQUIRE(tree.setMeasure(leafNode, MeasureFunction{.callback = sizedLeaf,
+                                                    .context = &leaf})
+              .has_value());
+  return GrowRowNodes{.root = root, .leaf = leafNode, .grow = growNode};
+}
+
+struct YogaNodeCount
+{
+  YogaNodeCount()
+  {
+    facebook::yoga::Event::reset();
+    facebook::yoga::Event::subscribe([this](YGNodeConstRef,
+                                            facebook::yoga::Event::Type type,
+                                            facebook::yoga::Event::Data) {
+      if (type == facebook::yoga::Event::NodeAllocation) {
+        live += 1;
+      }
+      else if (type == facebook::yoga::Event::NodeDeallocation) {
+        live -= 1;
+      }
+    });
+  }
+  ~YogaNodeCount() { facebook::yoga::Event::reset(); }
+  YogaNodeCount(const YogaNodeCount&) = delete;
+  YogaNodeCount& operator=(const YogaNodeCount&) = delete;
+  YogaNodeCount(YogaNodeCount&&) = delete;
+  YogaNodeCount& operator=(YogaNodeCount&&) = delete;
+
+  int live = 0;
+};
 }
 
 TEST_CASE("insertChild rejects an unknown node", "[layout][tree][errors]")
@@ -361,6 +415,75 @@ TEST_CASE(
     CHECK(actual.width == wanted.width);
     CHECK(actual.height == wanted.height);
   }
+}
+
+TEST_CASE("a flex-grow sibling matches a fresh tree after a failed measure is "
+          "fixed, for every kind of invalid size",
+          "[layout][tree][errors]")
+{
+  const auto invalidSizes = std::array<Size, 5>{{
+      fixedSize(-1.0F, 1.0F),
+      fixedSize(1.0F, -1.0F),
+      fixedSize(std::numeric_limits<float>::quiet_NaN(), 1.0F),
+      fixedSize(1.0F, std::numeric_limits<float>::quiet_NaN()),
+      fixedSize(std::numeric_limits<float>::infinity(), 1.0F),
+  }};
+  for (const auto invalid : invalidSizes) {
+    auto leaf = SizedLeaf{.size = invalid};
+    LayoutTree recovered;
+    const auto built = buildGrowRow(recovered, leaf);
+    const auto options = ComputeOptions{.root = built.root,
+                                        .availableWidth = 100.0F,
+                                        .availableHeight = 50.0F};
+
+    const auto failed = recovered.compute(options);
+    REQUIRE_FALSE(failed.has_value());
+    CHECK(nacar::is(failed.error(), nacar::layout_errors::INVALID_MEASURE));
+    REQUIRE_FALSE(recovered.compute(options).has_value());
+
+    leaf.size = fixedSize(20.0F, 8.0F);
+    REQUIRE(recovered.compute(options).has_value());
+
+    auto freshLeaf = SizedLeaf{.size = fixedSize(20.0F, 8.0F)};
+    LayoutTree fresh;
+    const auto expected = buildGrowRow(fresh, freshLeaf);
+    REQUIRE(fresh
+                .compute(ComputeOptions{.root = expected.root,
+                                        .availableWidth = 100.0F,
+                                        .availableHeight = 50.0F})
+                .has_value());
+
+    const auto pairs =
+        std::array<std::pair<NodeId, NodeId>, 3>{{{built.root, expected.root},
+                                                  {built.leaf, expected.leaf},
+                                                  {built.grow, expected.grow}}};
+    for (const auto& [actualNode, wantedNode] : pairs) {
+      const auto actual = layoutOf(recovered, actualNode).frame;
+      const auto wanted = layoutOf(fresh, wantedNode).frame;
+      CHECK(actual.x == wanted.x);
+      CHECK(actual.y == wanted.y);
+      CHECK(actual.width == wanted.width);
+      CHECK(actual.height == wanted.height);
+    }
+  }
+}
+
+TEST_CASE("destroying a tree frees every Yoga node it created",
+          "[layout][tree]")
+{
+  const auto nodes = YogaNodeCount{};
+  auto first = SizedLeaf{.size = fixedSize(10.0F, 5.0F)};
+  auto second = SizedLeaf{.size = fixedSize(20.0F, 5.0F)};
+  {
+    LayoutTree tree;
+    const auto built = buildRow(tree, first, second);
+    REQUIRE(tree.compute(ComputeOptions{.root = built.root,
+                                        .availableWidth = 100.0F,
+                                        .availableHeight = 50.0F})
+                .has_value());
+    CHECK(nodes.live == 3);
+  }
+  CHECK(nodes.live == 0);
 }
 
 TEST_CASE("each measured leaf keeps its own context after the storage grows",
