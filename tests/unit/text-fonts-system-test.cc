@@ -1,0 +1,216 @@
+#include "text/font-face.hxx"
+#include "text/fonts/font-discovery.hxx"
+#include "text/fonts/font-query.hxx"
+#include "text/fonts/fonts-errors.hxx"
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <catch2/catch_test_macros.hpp>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <freetype/freetype.h>
+#include <fstream>
+#include <iterator>
+#include <nacar/base/error/error-definition.hxx>
+#include <nacar/base/error/result.hxx>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace
+{
+using nacar::is;
+using nacar::Result;
+using nacar::fonts_errors::NO_MATCH;
+using nacar::text::FontFace;
+using nacar::text::fonts::FallbackQuery;
+using nacar::text::fonts::FontDiscovery;
+using nacar::text::fonts::FontFile;
+using nacar::text::fonts::FontQuery;
+using nacar::text::fonts::openPlatformBackend;
+
+struct Script
+{
+  char32_t codePoint;
+  const char* name;
+};
+
+inline constexpr auto SCRIPTS = std::array<Script, 4>{
+    Script{.codePoint = 0x05D0, .name = "Hebrew alef"},
+    Script{.codePoint = 0x0627, .name = "Arabic alef"},
+    Script{.codePoint = 0x4E00, .name = "CJK ideograph"},
+    Script{.codePoint = 0x1F600, .name = "emoji grinning face"},
+};
+
+bool systemFontsRequired()
+{
+  const auto* value = std::getenv("NACAR_REQUIRE_SYSTEM_FONTS");
+  return value != nullptr && std::string_view{value} == "1";
+}
+
+bool systemFontsAvailable(const Result<void>& result)
+{
+  if (result.has_value()) {
+    return true;
+  }
+  REQUIRE(!systemFontsRequired());
+  return false;
+}
+
+std::vector<std::byte> readFontFile(const std::string& path)
+{
+  auto stream = std::ifstream{path, std::ios::binary};
+  const auto text = std::string{std::istreambuf_iterator<char>{stream},
+                                std::istreambuf_iterator<char>{}};
+  const auto* data = std::bit_cast<const std::byte*>(text.data());
+  return std::vector<std::byte>{data, data + text.size()};
+}
+
+std::string familyNameOf(const FontFace& face)
+{
+  const auto* name = face.freeTypeFace()->family_name;
+  return name != nullptr ? std::string{name} : std::string{};
+}
+
+bool covers(const FontFace& face, char32_t codePoint)
+{
+  return FT_Get_Char_Index(face.freeTypeFace(),
+                           static_cast<FT_ULong>(codePoint)) != 0;
+}
+}
+
+TEST_CASE("the system UI font is a file that the font loader accepts")
+{
+  auto fonts = FontDiscovery{openPlatformBackend()};
+  auto file = FontFile{};
+
+  const auto found = fonts.systemUiFont(FontQuery{}, file);
+  if (!systemFontsAvailable(found)) {
+    SKIP("this platform has no system UI font through its backend");
+  }
+
+  REQUIRE(std::filesystem::exists(file.path));
+  const auto bytes = readFontFile(file.path);
+  CHECK(FontFace::load(bytes, file.faceIndex).has_value());
+}
+
+TEST_CASE(
+    "findFont returns a face whose family name is the name it was asked for")
+{
+  auto fonts = FontDiscovery{openPlatformBackend()};
+  auto systemFile = FontFile{};
+  const auto available = fonts.systemUiFont(FontQuery{}, systemFile);
+  if (!systemFontsAvailable(available)) {
+    SKIP("this platform has no system UI font through its backend");
+  }
+  const auto systemBytes = readFontFile(systemFile.path);
+  const auto systemFace = FontFace::load(systemBytes, systemFile.faceIndex);
+  REQUIRE(systemFace.has_value());
+  const auto family = familyNameOf(*systemFace);
+  REQUIRE(!family.empty());
+
+  auto found = FontFile{};
+  REQUIRE(fonts.findFont(FontQuery{.family = family}, found).has_value());
+
+  const auto bytes = readFontFile(found.path);
+  const auto face = FontFace::load(bytes, found.faceIndex);
+  REQUIRE(face.has_value());
+  CHECK(familyNameOf(*face) == family);
+}
+
+TEST_CASE("findFont reports no match for a family that is not installed")
+{
+  auto fonts = FontDiscovery{openPlatformBackend()};
+  auto probe = FontFile{};
+  if (!systemFontsAvailable(fonts.systemUiFont(FontQuery{}, probe))) {
+    SKIP("this platform has no system UI font through its backend");
+  }
+
+  auto file = FontFile{};
+  const auto result =
+      fonts.findFont(FontQuery{.family = "nacar no such family 4711"}, file);
+
+  REQUIRE(!result.has_value());
+  CHECK(is(result.error(), NO_MATCH));
+}
+
+TEST_CASE("a fallback font covers Hebrew, Arabic, CJK and emoji code points")
+{
+  auto fonts = FontDiscovery{openPlatformBackend()};
+  auto probe = FontFile{};
+  if (!systemFontsAvailable(fonts.systemUiFont(FontQuery{}, probe))) {
+    SKIP("this platform has no system UI font through its backend");
+  }
+
+  for (const auto& script : SCRIPTS) {
+    CAPTURE(script.name, static_cast<std::uint32_t>(script.codePoint));
+    const auto points = std::vector<char32_t>{script.codePoint};
+    auto candidates = std::vector<FontFile>{};
+    const auto result =
+        fonts.fallbackFonts(FallbackQuery{.codePoints = points}, candidates);
+    if (!result.has_value() && is(result.error(), NO_MATCH)) {
+      WARN("no installed font covers " << script.name << ", skipped");
+      continue;
+    }
+    REQUIRE(result.has_value());
+
+    auto covered = false;
+    for (const auto& candidate : candidates) {
+      const auto bytes = readFontFile(candidate.path);
+      const auto face = FontFace::load(bytes, candidate.faceIndex);
+      if (face.has_value() && covers(*face, script.codePoint)) {
+        covered = true;
+        break;
+      }
+    }
+    CHECK(covered);
+  }
+}
+
+TEST_CASE(
+    "each face of an installed collection is found by its own family name")
+{
+  auto fonts = FontDiscovery{openPlatformBackend()};
+  auto fallback = std::vector<FontFile>{};
+  const auto points = std::vector<char32_t>{0x4E00};
+  const auto result =
+      fonts.fallbackFonts(FallbackQuery{.codePoints = points}, fallback);
+  if (!systemFontsAvailable(result)) {
+    SKIP("this platform has no system UI font through its backend");
+  }
+  const auto collection =
+      std::find_if(fallback.begin(), fallback.end(),
+                   [](const FontFile& candidate) {
+                     return candidate.path.ends_with(".ttc");
+                   });
+  if (collection == fallback.end()) {
+    SKIP("no installed font collection covers the CJK code point");
+  }
+
+  const auto bytes = readFontFile(collection->path);
+  const auto first = FontFace::load(bytes, 0);
+  REQUIRE(first.has_value());
+  const auto faces =
+      static_cast<std::uint32_t>(first->freeTypeFace()->num_faces);
+  REQUIRE(faces > 1);
+
+  for (auto index = 0U; index < faces; ++index) {
+    const auto face = FontFace::load(bytes, index);
+    REQUIRE(face.has_value());
+    const auto family = familyNameOf(*face);
+    if (family.empty()) {
+      continue;
+    }
+    CAPTURE(index, family);
+    auto found = FontFile{};
+    REQUIRE(fonts.findFont(FontQuery{.family = family}, found).has_value());
+    const auto foundBytes = readFontFile(found.path);
+    const auto foundFace = FontFace::load(foundBytes, found.faceIndex);
+    REQUIRE(foundFace.has_value());
+    CHECK(familyNameOf(*foundFace) == family);
+  }
+}
