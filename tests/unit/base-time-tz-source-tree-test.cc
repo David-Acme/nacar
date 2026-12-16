@@ -712,3 +712,29 @@ TEST_CASE("a localtime file is named after at most eight tzdata.zi link hops")
   REQUIRE(zone.has_value());
   CHECK(zone->name == "Chain/H1");
 }
+
+TEST_CASE("localtime regular file skips a same-size zone file with other bytes")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / ZONEINFO / "Africa/Abidjan", "TZif2 Tokyx");
+  writeFile(scratch.path() / ZONEINFO / "Asia/Tokyo", TOKYO_DATA);
+  writeFile(scratch.path() / "etc/localtime", TOKYO_DATA);
+  const auto zone = currentSystemZone({.root = scratch.path()});
+  REQUIRE(zone.has_value());
+  CHECK(zone->name == "Asia/Tokyo");
+}
+
+TEST_CASE("system zone is unavailable when /etc/localtime is missing")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto zone = currentSystemZone({.root = scratch.path()});
+  REQUIRE_FALSE(zone.has_value());
+  CHECK(is(zone.error(), TZDATA_UNAVAILABLE));
+}
+
+TEST_CASE("a zone file the operating system refuses to read is unavailable")
+{
+  const auto zone = currentSystemZone({.tz = std::string{"/proc/self/mem"}});
+  REQUIRE_FALSE(zone.has_value());
+  CHECK(is(zone.error(), TZDATA_UNAVAILABLE));
+}
