@@ -32,6 +32,8 @@ A change must pass the gates and the lint checks that CI runs (see `.github/work
 - The coverage gate, which checks the line and branch thresholds of the core: see [the coverage gate reference](reference/gates/coverage.md).
 - The fuzz targets, when a change touches a parser: `cmake --preset fuzz && cmake --build --preset fuzz --target nacar-fuzz && ctest --preset fuzz -L fuzz`. CI runs them for 60 seconds each on every pull request and for an hour each every night; see [fuzzing.md](reference/fuzzing.md).
 
+UTF-16 is allowed only in `-windows.cc` and `-icu.cc` files (the rule is in [RULES.md](../RULES.md)). The Win32 wide-character API and the ICU C ABI take UTF-16, so the code that calls them, or fakes them, must speak UTF-16. The banned gate applies that rule by file suffix, and headers stay UTF-16-free. The fake ICU library in `tests/support/fake-icu.cc` is an `-icu.cc` file for this reason: a fake of ICU's C ABI has to take UTF-16 too. Its header `fake-icu.hxx` stays UTF-16-free.
+
 ## Tests
 
 Every change ships with the tests that cover it. See the Tests section of [RULES.md](../RULES.md).
