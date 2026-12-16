@@ -1,7 +1,8 @@
+#include "scene/geometry.hxx"
 #include "scene/scene.hxx"
 
 #include <catch2/catch_test_macros.hpp>
-#include <cstddef>
+#include <nacar/layout/layout-tree.hxx>
 #include <nacar/layout/style.hxx>
 #include <optional>
 #include <utility>
@@ -36,24 +37,36 @@ NodeHandle makeNode(Scene& scene, NodeKind kind)
   return *created;
 }
 
-Style absoluteAt(float left, float top, float width, float height)
+struct Box
+{
+  float left = 0.0F;
+  float top = 0.0F;
+  float width = 0.0F;
+  float height = 0.0F;
+};
+
+struct Placement
+{
+  NodeHandle parent{};
+  Box box{};
+};
+
+Style absoluteAt(const Box& box)
 {
   auto style = Style{};
   style.positionType = PositionType::absolute;
-  style.width = Length{.unit = LengthUnit::points, .value = width};
-  style.height = Length{.unit = LengthUnit::points, .value = height};
-  style.inset.left = Length{.unit = LengthUnit::points, .value = left};
-  style.inset.top = Length{.unit = LengthUnit::points, .value = top};
+  style.width = Length{.unit = LengthUnit::points, .value = box.width};
+  style.height = Length{.unit = LengthUnit::points, .value = box.height};
+  style.inset.left = Length{.unit = LengthUnit::points, .value = box.left};
+  style.inset.top = Length{.unit = LengthUnit::points, .value = box.top};
   return style;
 }
 
-NodeHandle addAbsolute(Scene& scene, NodeHandle parent, float left, float top,
-                       float width, float height)
+NodeHandle addAbsolute(Scene& scene, const Placement& placement)
 {
   const auto node = makeNode(scene, NodeKind::rect);
-  REQUIRE(
-      scene.setStyle(node, absoluteAt(left, top, width, height)).has_value());
-  REQUIRE(scene.appendChild(parent, node).has_value());
+  REQUIRE(scene.setStyle(node, absoluteAt(placement.box)).has_value());
+  REQUIRE(scene.appendChild(placement.parent, node).has_value());
   return node;
 }
 
@@ -62,11 +75,11 @@ void settle(Scene& scene)
   REQUIRE(scene.update(VIEWPORT).has_value());
 }
 
-NodeHandle hitAt(const Scene& scene, float x, float y)
+NodeHandle hitAt(const Scene& scene, const nacar::scene::Point& point)
 {
-  const auto hit = scene.hitTest(nacar::scene::Point{.x = x, .y = y});
+  const auto hit = scene.hitTest(point);
   REQUIRE(hit.has_value());
-  return *hit;
+  return hit.value();
 }
 }
 
@@ -76,17 +89,29 @@ TEST_CASE("hitTest returns the topmost node, with later siblings and children "
 {
   auto scene = makeScene();
   const auto root = scene.root();
-  const auto first = addAbsolute(scene, root, 0.0F, 0.0F, 50.0F, 50.0F);
-  const auto child = addAbsolute(scene, first, 0.0F, 0.0F, 20.0F, 20.0F);
+  const auto first = addAbsolute(scene, Placement{.parent = root,
+                                                  .box = Box{.left = 0.0F,
+                                                             .top = 0.0F,
+                                                             .width = 50.0F,
+                                                             .height = 50.0F}});
+  const auto child = addAbsolute(scene, Placement{.parent = first,
+                                                  .box = Box{.left = 0.0F,
+                                                             .top = 0.0F,
+                                                             .width = 20.0F,
+                                                             .height = 20.0F}});
   settle(scene);
-  CHECK(hitAt(scene, 5.0F, 5.0F) == child);
-  CHECK(hitAt(scene, 30.0F, 30.0F) == first);
-  CHECK(hitAt(scene, 100.0F, 100.0F) == root);
+  CHECK(hitAt(scene, nacar::scene::Point{.x = 5.0F, .y = 5.0F}) == child);
+  CHECK(hitAt(scene, nacar::scene::Point{.x = 30.0F, .y = 30.0F}) == first);
+  CHECK(hitAt(scene, nacar::scene::Point{.x = 100.0F, .y = 100.0F}) == root);
 
-  const auto last = addAbsolute(scene, root, 0.0F, 0.0F, 50.0F, 50.0F);
+  const auto last = addAbsolute(scene, Placement{.parent = root,
+                                                 .box = Box{.left = 0.0F,
+                                                            .top = 0.0F,
+                                                            .width = 50.0F,
+                                                            .height = 50.0F}});
   settle(scene);
-  CHECK(hitAt(scene, 5.0F, 5.0F) == last);
-  CHECK(hitAt(scene, 30.0F, 30.0F) == last);
+  CHECK(hitAt(scene, nacar::scene::Point{.x = 5.0F, .y = 5.0F}) == last);
+  CHECK(hitAt(scene, nacar::scene::Point{.x = 30.0F, .y = 30.0F}) == last);
   CHECK(!scene.hitTest(nacar::scene::Point{.x = 300.0F, .y = 300.0F})
              .has_value());
 }
@@ -95,13 +120,18 @@ TEST_CASE("hitTest ignores opacity and skips nodes that are not hit-testable",
           "[scene][hit]")
 {
   auto scene = makeScene();
-  const auto top = addAbsolute(scene, scene.root(), 0.0F, 0.0F, 50.0F, 50.0F);
+  const auto top = addAbsolute(scene, Placement{.parent = scene.root(),
+                                                .box = Box{.left = 0.0F,
+                                                           .top = 0.0F,
+                                                           .width = 50.0F,
+                                                           .height = 50.0F}});
   settle(scene);
   REQUIRE(scene.setOpacity(top, 0.0F).has_value());
-  CHECK(hitAt(scene, 10.0F, 10.0F) == top);
+  CHECK(hitAt(scene, nacar::scene::Point{.x = 10.0F, .y = 10.0F}) == top);
 
   REQUIRE(scene.setHitTestable(top, false).has_value());
-  CHECK(hitAt(scene, 10.0F, 10.0F) == scene.root());
+  CHECK(hitAt(scene, nacar::scene::Point{.x = 10.0F, .y = 10.0F}) ==
+        scene.root());
 }
 
 TEST_CASE("an invisible node hides its whole subtree from hit tests",
@@ -109,46 +139,75 @@ TEST_CASE("an invisible node hides its whole subtree from hit tests",
 {
   auto scene = makeScene();
   const auto parent =
-      addAbsolute(scene, scene.root(), 0.0F, 0.0F, 50.0F, 50.0F);
-  const auto child = addAbsolute(scene, parent, 0.0F, 0.0F, 20.0F, 20.0F);
+      addAbsolute(scene, Placement{.parent = scene.root(),
+                                   .box = Box{.left = 0.0F,
+                                              .top = 0.0F,
+                                              .width = 50.0F,
+                                              .height = 50.0F}});
+  const auto child = addAbsolute(scene, Placement{.parent = parent,
+                                                  .box = Box{.left = 0.0F,
+                                                             .top = 0.0F,
+                                                             .width = 20.0F,
+                                                             .height = 20.0F}});
   settle(scene);
-  CHECK(hitAt(scene, 5.0F, 5.0F) == child);
+  CHECK(hitAt(scene, nacar::scene::Point{.x = 5.0F, .y = 5.0F}) == child);
 
   REQUIRE(scene.setVisible(parent, false).has_value());
   settle(scene);
-  CHECK(hitAt(scene, 5.0F, 5.0F) == scene.root());
+  CHECK(hitAt(scene, nacar::scene::Point{.x = 5.0F, .y = 5.0F}) ==
+        scene.root());
 
   REQUIRE(scene.setVisible(parent, true).has_value());
   settle(scene);
-  CHECK(hitAt(scene, 5.0F, 5.0F) == child);
+  CHECK(hitAt(scene, nacar::scene::Point{.x = 5.0F, .y = 5.0F}) == child);
 }
 
 TEST_CASE("a clipping ancestor removes the parts of its children outside it",
           "[scene][hit][clip]")
 {
   auto scene = makeScene();
-  const auto clip = addAbsolute(scene, scene.root(), 0.0F, 0.0F, 30.0F, 30.0F);
+  const auto clip = addAbsolute(scene, Placement{.parent = scene.root(),
+                                                 .box = Box{.left = 0.0F,
+                                                            .top = 0.0F,
+                                                            .width = 30.0F,
+                                                            .height = 30.0F}});
   REQUIRE(scene.setClipsChildren(clip, true).has_value());
-  const auto child = addAbsolute(scene, clip, 0.0F, 0.0F, 100.0F, 100.0F);
+  const auto child =
+      addAbsolute(scene, Placement{.parent = clip,
+                                   .box = Box{.left = 0.0F,
+                                              .top = 0.0F,
+                                              .width = 100.0F,
+                                              .height = 100.0F}});
   settle(scene);
-  CHECK(hitAt(scene, 10.0F, 10.0F) == child);
-  CHECK(hitAt(scene, 50.0F, 50.0F) == scene.root());
+  CHECK(hitAt(scene, nacar::scene::Point{.x = 10.0F, .y = 10.0F}) == child);
+  CHECK(hitAt(scene, nacar::scene::Point{.x = 50.0F, .y = 50.0F}) ==
+        scene.root());
 }
 
 TEST_CASE("hitTest uses the bounds of the last update", "[scene][hit]")
 {
   auto scene = makeScene();
-  const auto node = addAbsolute(scene, scene.root(), 0.0F, 0.0F, 50.0F, 50.0F);
+  const auto node = addAbsolute(scene, Placement{.parent = scene.root(),
+                                                 .box = Box{.left = 0.0F,
+                                                            .top = 0.0F,
+                                                            .width = 50.0F,
+                                                            .height = 50.0F}});
   settle(scene);
 
-  REQUIRE(scene.setStyle(node, absoluteAt(100.0F, 100.0F, 50.0F, 50.0F))
+  REQUIRE(scene
+              .setStyle(node, absoluteAt(Box{.left = 100.0F,
+                                             .top = 100.0F,
+                                             .width = 50.0F,
+                                             .height = 50.0F}))
               .has_value());
-  CHECK(hitAt(scene, 10.0F, 10.0F) == node);
-  CHECK(hitAt(scene, 110.0F, 110.0F) == scene.root());
+  CHECK(hitAt(scene, nacar::scene::Point{.x = 10.0F, .y = 10.0F}) == node);
+  CHECK(hitAt(scene, nacar::scene::Point{.x = 110.0F, .y = 110.0F}) ==
+        scene.root());
 
   settle(scene);
-  CHECK(hitAt(scene, 10.0F, 10.0F) == scene.root());
-  CHECK(hitAt(scene, 110.0F, 110.0F) == node);
+  CHECK(hitAt(scene, nacar::scene::Point{.x = 10.0F, .y = 10.0F}) ==
+        scene.root());
+  CHECK(hitAt(scene, nacar::scene::Point{.x = 110.0F, .y = 110.0F}) == node);
 }
 
 TEST_CASE("forEachInPaintOrder visits visible nodes parent first and skips "
@@ -157,11 +216,33 @@ TEST_CASE("forEachInPaintOrder visits visible nodes parent first and skips "
 {
   auto scene = makeScene();
   const auto root = scene.root();
-  const auto first = addAbsolute(scene, root, 0.0F, 0.0F, 10.0F, 10.0F);
-  const auto child = addAbsolute(scene, first, 0.0F, 0.0F, 5.0F, 5.0F);
-  const auto second = addAbsolute(scene, root, 0.0F, 0.0F, 10.0F, 10.0F);
-  const auto hidden = addAbsolute(scene, root, 0.0F, 0.0F, 10.0F, 10.0F);
-  addAbsolute(scene, hidden, 0.0F, 0.0F, 5.0F, 5.0F);
+  const auto first = addAbsolute(scene, Placement{.parent = root,
+                                                  .box = Box{.left = 0.0F,
+                                                             .top = 0.0F,
+                                                             .width = 10.0F,
+                                                             .height = 10.0F}});
+  const auto child = addAbsolute(scene, Placement{.parent = first,
+                                                  .box = Box{.left = 0.0F,
+                                                             .top = 0.0F,
+                                                             .width = 5.0F,
+                                                             .height = 5.0F}});
+  const auto second =
+      addAbsolute(scene, Placement{.parent = root,
+                                   .box = Box{.left = 0.0F,
+                                              .top = 0.0F,
+                                              .width = 10.0F,
+                                              .height = 10.0F}});
+  const auto hidden =
+      addAbsolute(scene, Placement{.parent = root,
+                                   .box = Box{.left = 0.0F,
+                                              .top = 0.0F,
+                                              .width = 10.0F,
+                                              .height = 10.0F}});
+  addAbsolute(scene, Placement{.parent = hidden,
+                               .box = Box{.left = 0.0F,
+                                          .top = 0.0F,
+                                          .width = 5.0F,
+                                          .height = 5.0F}});
   REQUIRE(scene.setVisible(hidden, false).has_value());
   settle(scene);
 
@@ -178,9 +259,18 @@ TEST_CASE("forEachInPaintOrder passes the absolute bounds and the effective "
 {
   auto scene = makeScene();
   const auto clipper =
-      addAbsolute(scene, scene.root(), 10.0F, 10.0F, 30.0F, 30.0F);
+      addAbsolute(scene, Placement{.parent = scene.root(),
+                                   .box = Box{.left = 10.0F,
+                                              .top = 10.0F,
+                                              .width = 30.0F,
+                                              .height = 30.0F}});
   REQUIRE(scene.setClipsChildren(clipper, true).has_value());
-  const auto child = addAbsolute(scene, clipper, 0.0F, 0.0F, 100.0F, 100.0F);
+  const auto child =
+      addAbsolute(scene, Placement{.parent = clipper,
+                                   .box = Box{.left = 0.0F,
+                                              .top = 0.0F,
+                                              .width = 100.0F,
+                                              .height = 100.0F}});
   REQUIRE(scene.setFill(child, Color{.red = 1}).has_value());
   settle(scene);
 
@@ -196,11 +286,11 @@ TEST_CASE("forEachInPaintOrder passes the absolute bounds and the effective "
     }
   });
   REQUIRE(seen.has_value());
-  CHECK(seen->x == 10.0F);
-  CHECK(seen->y == 10.0F);
-  CHECK(seen->width == 100.0F);
+  CHECK(seen.value().x == 10.0F);
+  CHECK(seen.value().y == 10.0F);
+  CHECK(seen.value().width == 100.0F);
   REQUIRE(clipOfChild.has_value());
-  CHECK(clipOfChild->x == 10.0F);
-  CHECK(clipOfChild->width == 30.0F);
-  CHECK(clipOfChild->height == 30.0F);
+  CHECK(clipOfChild.value().x == 10.0F);
+  CHECK(clipOfChild.value().width == 30.0F);
+  CHECK(clipOfChild.value().height == 30.0F);
 }

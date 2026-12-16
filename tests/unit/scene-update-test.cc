@@ -1,12 +1,13 @@
+#include "scene/geometry.hxx"
 #include "scene/scene-errors.hxx"
 #include "scene/scene.hxx"
 
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include <cmath>
-#include <cstddef>
 #include <limits>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
+#include <nacar/layout/layout-tree.hxx>
 #include <nacar/layout/style.hxx>
 #include <span>
 #include <utility>
@@ -51,18 +52,26 @@ Style sizedStyle(float width, float height)
   return style;
 }
 
-NodeHandle makeSized(Scene& scene, NodeHandle parent, float width, float height)
+struct Sized
+{
+  NodeHandle parent{};
+  float width = 0.0F;
+  float height = 0.0F;
+};
+
+NodeHandle makeSized(Scene& scene, const Sized& sized)
 {
   const auto node = makeNode(scene, NodeKind::rect);
-  REQUIRE(scene.setStyle(node, sizedStyle(width, height)).has_value());
-  REQUIRE(scene.appendChild(parent, node).has_value());
+  REQUIRE(
+      scene.setStyle(node, sizedStyle(sized.width, sized.height)).has_value());
+  REQUIRE(scene.appendChild(sized.parent, node).has_value());
   return node;
 }
 
-bool isRect(const Frame& rect, float x, float y, float width, float height)
+bool isRect(const Frame& rect, const Frame& expected)
 {
-  return rect.x == x && rect.y == y && rect.width == width &&
-         rect.height == height;
+  return rect.x == expected.x && rect.y == expected.y &&
+         rect.width == expected.width && rect.height == expected.height;
 }
 
 NodeInfo infoOf(const Scene& scene, NodeHandle node)
@@ -79,18 +88,18 @@ std::span<const Frame> update(Scene& scene)
   return *updated;
 }
 
-NodeHandle hitAt(const Scene& scene, float x, float y)
+NodeHandle hitAt(const Scene& scene, const nacar::scene::Point& point)
 {
-  const auto hit = scene.hitTest(nacar::scene::Point{.x = x, .y = y});
+  const auto hit = scene.hitTest(point);
   REQUIRE(hit.has_value());
-  return *hit;
+  return hit.value();
 }
 
-bool covers(std::span<const Frame> damage, float x, float y)
+bool covers(std::span<const Frame> damage, const nacar::scene::Point& point)
 {
   for (const auto& rect : damage) {
-    if (x >= rect.x && x < rect.x + rect.width && y >= rect.y &&
-        y < rect.y + rect.height) {
+    if (point.x >= rect.x && point.x < rect.x + rect.width &&
+        point.y >= rect.y && point.y < rect.y + rect.height) {
       return true;
     }
   }
@@ -102,9 +111,15 @@ TEST_CASE("sibling frames follow the child order and style changes",
           "[scene][layout]")
 {
   auto scene = makeScene();
-  const auto first = makeSized(scene, scene.root(), 10.0F, 10.0F);
-  const auto second = makeSized(scene, scene.root(), 10.0F, 20.0F);
-  const auto third = makeSized(scene, scene.root(), 10.0F, 30.0F);
+  const auto first =
+      makeSized(scene,
+                Sized{.parent = scene.root(), .width = 10.0F, .height = 10.0F});
+  const auto second =
+      makeSized(scene,
+                Sized{.parent = scene.root(), .width = 10.0F, .height = 20.0F});
+  const auto third =
+      makeSized(scene,
+                Sized{.parent = scene.root(), .width = 10.0F, .height = 30.0F});
   update(scene);
   CHECK(infoOf(scene, first).frame.y == 0.0F);
   CHECK(infoOf(scene, second).frame.y == 10.0F);
@@ -123,8 +138,11 @@ TEST_CASE("a moved ancestor moves the absolute bounds of its descendants",
           "[scene][layout]")
 {
   auto scene = makeScene();
-  const auto parent = makeSized(scene, scene.root(), 50.0F, 10.0F);
-  const auto child = makeSized(scene, parent, 10.0F, 5.0F);
+  const auto parent =
+      makeSized(scene,
+                Sized{.parent = scene.root(), .width = 50.0F, .height = 10.0F});
+  const auto child =
+      makeSized(scene, Sized{.parent = parent, .width = 10.0F, .height = 5.0F});
   update(scene);
   CHECK(infoOf(scene, child).bounds.y == 0.0F);
 
@@ -140,11 +158,18 @@ TEST_CASE("reparenting a subtree keeps its styles and its children's order",
           "[scene][layout]")
 {
   auto scene = makeScene();
-  const auto first = makeSized(scene, scene.root(), 50.0F, 20.0F);
-  const auto second = makeSized(scene, scene.root(), 50.0F, 20.0F);
-  const auto keep = makeSized(scene, first, 10.0F, 5.0F);
-  const auto moved = makeSized(scene, first, 10.0F, 6.0F);
-  const auto host = makeSized(scene, second, 10.0F, 4.0F);
+  const auto first =
+      makeSized(scene,
+                Sized{.parent = scene.root(), .width = 50.0F, .height = 20.0F});
+  const auto second =
+      makeSized(scene,
+                Sized{.parent = scene.root(), .width = 50.0F, .height = 20.0F});
+  const auto keep =
+      makeSized(scene, Sized{.parent = first, .width = 10.0F, .height = 5.0F});
+  const auto moved =
+      makeSized(scene, Sized{.parent = first, .width = 10.0F, .height = 6.0F});
+  const auto host =
+      makeSized(scene, Sized{.parent = second, .width = 10.0F, .height = 4.0F});
   update(scene);
   CHECK(infoOf(scene, moved).frame.y == 5.0F);
 
@@ -162,7 +187,8 @@ TEST_CASE("an update with nothing dirty does no layout and reports no damage",
           "[scene][counters]")
 {
   auto scene = makeScene();
-  makeSized(scene, scene.root(), 10.0F, 10.0F);
+  makeSized(scene,
+            Sized{.parent = scene.root(), .width = 10.0F, .height = 10.0F});
   update(scene);
   const auto before = scene.counters();
 
@@ -176,8 +202,11 @@ TEST_CASE("a paint change visits only the changed node and damages its area",
           "[scene][counters][damage]")
 {
   auto scene = makeScene();
-  const auto rect = makeSized(scene, scene.root(), 10.0F, 10.0F);
-  makeSized(scene, scene.root(), 10.0F, 10.0F);
+  const auto rect =
+      makeSized(scene,
+                Sized{.parent = scene.root(), .width = 10.0F, .height = 10.0F});
+  makeSized(scene,
+            Sized{.parent = scene.root(), .width = 10.0F, .height = 10.0F});
   update(scene);
   const auto before = scene.counters();
 
@@ -186,43 +215,53 @@ TEST_CASE("a paint change visits only the changed node and damages its area",
   CHECK(scene.counters().layoutPasses == before.layoutPasses);
   CHECK(scene.counters().nodesVisited == before.nodesVisited + 1);
   REQUIRE(damage.size() == 1);
-  CHECK(isRect(damage[0], 0.0F, 0.0F, 10.0F, 10.0F));
+  CHECK(isRect(damage[0],
+               Frame{.x = 0.0F, .y = 0.0F, .width = 10.0F, .height = 10.0F}));
 
   REQUIRE(scene.setVisible(rect, false).has_value());
   const auto hidden = update(scene);
   REQUIRE(hidden.size() == 1);
-  CHECK(isRect(hidden[0], 0.0F, 0.0F, 10.0F, 10.0F));
+  CHECK(isRect(hidden[0],
+               Frame{.x = 0.0F, .y = 0.0F, .width = 10.0F, .height = 10.0F}));
 }
 
 TEST_CASE("a moved node damages both its old and its new bounds",
           "[scene][damage]")
 {
   auto scene = makeScene();
-  const auto first = makeSized(scene, scene.root(), 10.0F, 10.0F);
-  const auto second = makeSized(scene, scene.root(), 10.0F, 10.0F);
+  const auto first =
+      makeSized(scene,
+                Sized{.parent = scene.root(), .width = 10.0F, .height = 10.0F});
+  const auto second =
+      makeSized(scene,
+                Sized{.parent = scene.root(), .width = 10.0F, .height = 10.0F});
   update(scene);
 
   REQUIRE(scene.reparent(first, scene.root()).has_value());
   const auto damage = update(scene);
   CHECK(infoOf(scene, second).bounds.y == 0.0F);
   CHECK(infoOf(scene, first).bounds.y == 10.0F);
-  CHECK(covers(damage, 5.0F, 5.0F));
-  CHECK(covers(damage, 5.0F, 15.0F));
+  CHECK(covers(damage, nacar::scene::Point{.x = 5.0F, .y = 5.0F}));
+  CHECK(covers(damage, nacar::scene::Point{.x = 5.0F, .y = 15.0F}));
 }
 
 TEST_CASE("a clipping ancestor limits the damage of its children",
           "[scene][damage]")
 {
   auto scene = makeScene();
-  const auto clip = makeSized(scene, scene.root(), 10.0F, 10.0F);
+  const auto clip =
+      makeSized(scene,
+                Sized{.parent = scene.root(), .width = 10.0F, .height = 10.0F});
   REQUIRE(scene.setClipsChildren(clip, true).has_value());
-  const auto child = makeSized(scene, clip, 50.0F, 50.0F);
+  const auto child =
+      makeSized(scene, Sized{.parent = clip, .width = 50.0F, .height = 50.0F});
   update(scene);
 
   REQUIRE(scene.setFill(child, Color{.red = 1}).has_value());
   const auto damage = update(scene);
   REQUIRE(damage.size() == 1);
-  CHECK(isRect(damage[0], 0.0F, 0.0F, 10.0F, 10.0F));
+  CHECK(isRect(damage[0],
+               Frame{.x = 0.0F, .y = 0.0F, .width = 10.0F, .height = 10.0F}));
 }
 
 TEST_CASE("invalid viewports are rejected and the scene keeps working",
@@ -245,7 +284,9 @@ TEST_CASE("component rows exist only for the nodes that set them",
           "[scene][components]")
 {
   auto scene = makeScene();
-  const auto rect = makeSized(scene, scene.root(), 10.0F, 10.0F);
+  const auto rect =
+      makeSized(scene,
+                Sized{.parent = scene.root(), .width = 10.0F, .height = 10.0F});
   const auto text = makeNode(scene, NodeKind::text);
   CHECK(scene.componentRows().fills == 0);
 
@@ -263,10 +304,10 @@ TEST_CASE("component rows exist only for the nodes that set them",
 
   const auto info = infoOf(scene, rect);
   REQUIRE(info.fill.has_value());
-  CHECK(info.fill->red == 1);
+  CHECK(info.fill.value().red == 1);
   CHECK(info.opacity == 0.5F);
-  CHECK(info.border->width == 2.0F);
-  CHECK(info.corners->topLeft == 3.0F);
+  CHECK(info.border.value().width == 2.0F);
+  CHECK(info.corners.value().topLeft == 3.0F);
   CHECK(!info.resource.has_value());
   CHECK(infoOf(scene, text).resource == 7U);
 
@@ -282,7 +323,9 @@ TEST_CASE("paint values are validated against their ranges and kinds",
           "[scene][components][errors]")
 {
   auto scene = makeScene();
-  const auto rect = makeSized(scene, scene.root(), 10.0F, 10.0F);
+  const auto rect =
+      makeSized(scene,
+                Sized{.parent = scene.root(), .width = 10.0F, .height = 10.0F});
   const auto group = makeNode(scene, NodeKind::group);
   const auto image = makeNode(scene, NodeKind::image);
   const auto nan = std::numeric_limits<float>::quiet_NaN();
@@ -308,8 +351,12 @@ TEST_CASE("paint values are validated against their ranges and kinds",
 TEST_CASE("info reports the links, the flags and the parent", "[scene][info]")
 {
   auto scene = makeScene();
-  const auto first = makeSized(scene, scene.root(), 10.0F, 10.0F);
-  const auto second = makeSized(scene, scene.root(), 10.0F, 10.0F);
+  const auto first =
+      makeSized(scene,
+                Sized{.parent = scene.root(), .width = 10.0F, .height = 10.0F});
+  const auto second =
+      makeSized(scene,
+                Sized{.parent = scene.root(), .width = 10.0F, .height = 10.0F});
   const auto root = infoOf(scene, scene.root());
   CHECK(root.firstChild == first);
   CHECK(root.lastChild == second);
@@ -348,12 +395,15 @@ TEST_CASE("moving a shown subtree under a detached node damages where it was",
           "[scene][damage]")
 {
   auto scene = makeScene();
-  const auto node = makeSized(scene, scene.root(), 10.0F, 10.0F);
+  const auto node =
+      makeSized(scene,
+                Sized{.parent = scene.root(), .width = 10.0F, .height = 10.0F});
   update(scene);
 
   const auto detached = makeNode(scene, NodeKind::group);
   REQUIRE(scene.reparent(node, detached).has_value());
   const auto damage = update(scene);
-  CHECK(covers(damage, 5.0F, 5.0F));
-  CHECK(hitAt(scene, 5.0F, 5.0F) == scene.root());
+  CHECK(covers(damage, nacar::scene::Point{.x = 5.0F, .y = 5.0F}));
+  CHECK(hitAt(scene, nacar::scene::Point{.x = 5.0F, .y = 5.0F}) ==
+        scene.root());
 }

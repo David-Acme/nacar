@@ -1,4 +1,5 @@
 #include "property.hxx"
+#include "scene/geometry.hxx"
 #include "scene/scene-errors.hxx"
 #include "scene/scene.hxx"
 
@@ -10,9 +11,11 @@
 #include <limits>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
+#include <nacar/layout/layout-tree.hxx>
 #include <nacar/layout/style.hxx>
 #include <nacar/test/seeded-random.hxx>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -27,7 +30,6 @@ using nacar::LengthUnit;
 using nacar::Style;
 using nacar::scene::Color;
 using nacar::scene::NodeHandle;
-using nacar::scene::NodeInfo;
 using nacar::scene::NodeKind;
 using nacar::scene::Point;
 using nacar::scene::Scene;
@@ -55,18 +57,13 @@ struct ModelNode
   NodeHandle handle{};
   NodeKind kind = NodeKind::group;
   std::size_t parent = NONE;
-  std::vector<std::size_t> children{};
+  std::vector<std::size_t> children = {};
   float width = 0.0F;
   float height = 0.0F;
   bool visible = true;
   bool hitTestable = true;
   bool clipsChildren = false;
   bool alive = true;
-};
-
-struct Model
-{
-  std::vector<ModelNode> nodes{};
 };
 
 struct Geometry
@@ -76,17 +73,42 @@ struct Geometry
   Frame painted{};
 };
 
+struct Model
+{
+  std::vector<ModelNode> nodes;
+  std::vector<Geometry> geometry;
+  std::vector<Frame> previous;
+};
+
+struct Link
+{
+  std::size_t parent = NONE;
+  std::size_t child = NONE;
+  std::optional<std::size_t> before = std::nullopt;
+};
+
+struct Pair
+{
+  std::size_t ancestor = NONE;
+  std::size_t index = NONE;
+};
+
+struct ErrorCheck
+{
+  const nacar::ErrorDefinition& definition;
+  std::string_view what;
+};
+
 struct Run
 {
   Random& random;
   Scene scene;
   Model model{};
-  std::vector<NodeHandle> removed{};
+  std::vector<NodeHandle> removed = {};
   Viewport viewport = VIEWPORTS[0];
   Viewport applied{};
   bool layoutRelevant = true;
   std::size_t changes = 0;
-  std::vector<Frame> painted{};
 };
 
 Style sizedStyle(float width, float height)
@@ -125,7 +147,10 @@ Frame intersectFrames(const Frame& first, const Frame& second)
   const auto right = std::min(first.x + first.width, second.x + second.width);
   const auto bottom =
       std::min(first.y + first.height, second.y + second.height);
-  return normalized(Frame{left, top, right - left, bottom - top});
+  return normalized(Frame{.x = left,
+                          .y = top,
+                          .width = right - left,
+                          .height = bottom - top});
 }
 
 Frame clipRect(const Frame& bounds, const std::optional<Frame>& clip)
@@ -133,14 +158,16 @@ Frame clipRect(const Frame& bounds, const std::optional<Frame>& clip)
   return clip.has_value() ? intersectFrames(*clip, bounds) : normalized(bounds);
 }
 
-bool containsPoint(const Frame& frame, float x, float y)
+bool containsPoint(const Frame& frame, const Point& point)
 {
-  return !isEmptyFrame(frame) && x >= frame.x && x < frame.x + frame.width &&
-         y >= frame.y && y < frame.y + frame.height;
+  return !isEmptyFrame(frame) && point.x >= frame.x &&
+         point.x < frame.x + frame.width && point.y >= frame.y &&
+         point.y < frame.y + frame.height;
 }
 
-void subtractRect(const Frame& piece, const Frame& cut, std::vector<Frame>& out)
+std::vector<Frame> subtract(const Frame& piece, const Frame& cut)
 {
+  auto out = std::vector<Frame>{};
   const auto pieceRight = piece.x + piece.width;
   const auto pieceBottom = piece.y + piece.height;
   const auto left = std::max(piece.x, cut.x);
@@ -149,20 +176,33 @@ void subtractRect(const Frame& piece, const Frame& cut, std::vector<Frame>& out)
   const auto bottom = std::min(pieceBottom, cut.y + cut.height);
   if (left >= right || top >= bottom) {
     out.push_back(piece);
-    return;
+    return out;
   }
   if (top > piece.y) {
-    out.push_back(Frame{piece.x, piece.y, piece.width, top - piece.y});
+    out.push_back(Frame{.x = piece.x,
+                        .y = piece.y,
+                        .width = piece.width,
+                        .height = top - piece.y});
   }
   if (bottom < pieceBottom) {
-    out.push_back(Frame{piece.x, bottom, piece.width, pieceBottom - bottom});
+    out.push_back(Frame{.x = piece.x,
+                        .y = bottom,
+                        .width = piece.width,
+                        .height = pieceBottom - bottom});
   }
   if (left > piece.x) {
-    out.push_back(Frame{piece.x, top, left - piece.x, bottom - top});
+    out.push_back(Frame{.x = piece.x,
+                        .y = top,
+                        .width = left - piece.x,
+                        .height = bottom - top});
   }
   if (right < pieceRight) {
-    out.push_back(Frame{right, top, pieceRight - right, bottom - top});
+    out.push_back(Frame{.x = right,
+                        .y = top,
+                        .width = pieceRight - right,
+                        .height = bottom - top});
   }
+  return out;
 }
 
 bool covered(const Frame& target, std::span<const Frame> damage)
@@ -174,7 +214,8 @@ bool covered(const Frame& target, std::span<const Frame> damage)
   for (const auto& cut : damage) {
     auto next = std::vector<Frame>{};
     for (const auto& piece : pieces) {
-      subtractRect(piece, cut, next);
+      const auto parts = subtract(piece, cut);
+      next.insert(next.end(), parts.begin(), parts.end());
     }
     pieces = std::move(next);
     if (pieces.empty()) {
@@ -193,11 +234,11 @@ bool attached(const Model& model, std::size_t index)
   return current == ROOT;
 }
 
-bool ancestorOrSelf(const Model& model, std::size_t ancestor, std::size_t index)
+bool ancestorOrSelf(const Model& model, const Pair& pair)
 {
-  for (auto current = index; current != NONE;
+  for (auto current = pair.index; current != NONE;
        current = model.nodes[current].parent) {
-    if (current == ancestor) {
+    if (current == pair.ancestor) {
       return true;
     }
   }
@@ -235,33 +276,19 @@ void detach(Model& model, std::size_t index)
     return;
   }
   auto& siblings = model.nodes[parent].children;
-  siblings.erase(std::find(siblings.begin(), siblings.end(), index));
+  siblings.erase(std::ranges::find(siblings, index));
   model.nodes[index].parent = NONE;
 }
 
-void link(Model& model, std::size_t parent, std::size_t child,
-          std::optional<std::size_t> before)
+void link(Model& model, const Link& placement)
 {
-  auto& siblings = model.nodes[parent].children;
+  auto& siblings = model.nodes[placement.parent].children;
   auto position = siblings.end();
-  if (before.has_value()) {
-    position = std::find(siblings.begin(), siblings.end(), *before);
+  if (placement.before.has_value()) {
+    position = std::ranges::find(siblings, *placement.before);
   }
-  siblings.insert(position, child);
-  model.nodes[child].parent = parent;
-}
-
-void kill(Model& model, std::size_t top, std::vector<NodeHandle>& removed)
-{
-  auto stack = std::vector<std::size_t>{top};
-  while (!stack.empty()) {
-    const auto index = stack.back();
-    stack.pop_back();
-    auto& node = model.nodes[index];
-    node.alive = false;
-    removed.push_back(node.handle);
-    stack.insert(stack.end(), node.children.begin(), node.children.end());
-  }
+  siblings.insert(position, placement.child);
+  model.nodes[placement.child].parent = placement.parent;
 }
 
 std::vector<std::size_t> attachedOrder(const Model& model)
@@ -272,9 +299,8 @@ std::vector<std::size_t> attachedOrder(const Model& model)
     const auto index = stack.back();
     stack.pop_back();
     order.push_back(index);
-    const auto& children = model.nodes[index].children;
-    for (auto child = children.rbegin(); child != children.rend(); ++child) {
-      stack.push_back(*child);
+    for (const auto child : std::views::reverse(model.nodes[index].children)) {
+      stack.push_back(child);
     }
   }
   return order;
@@ -286,10 +312,13 @@ std::vector<Geometry> expectedGeometry(const Model& model, Viewport viewport)
   {
     std::size_t index = 0;
     bool shownAbove = true;
-    std::optional<Frame> clipAbove{};
+    std::optional<Frame> clipAbove = std::nullopt;
   };
   auto result = std::vector<Geometry>(model.nodes.size());
-  const auto root = Frame{0.0F, 0.0F, viewport.width, viewport.height};
+  const auto root = Frame{.x = 0.0F,
+                          .y = 0.0F,
+                          .width = viewport.width,
+                          .height = viewport.height};
   result[ROOT].frame = root;
   result[ROOT].bounds = root;
   auto stack = std::vector<Pending>{Pending{.index = ROOT}};
@@ -297,23 +326,25 @@ std::vector<Geometry> expectedGeometry(const Model& model, Viewport viewport)
     const auto current = stack.back();
     stack.pop_back();
     const auto& node = model.nodes[current.index];
-    const auto& geometry = result[current.index];
+    const auto origin = result[current.index].bounds;
     const auto shown = current.shownAbove && node.visible;
-    auto& painted = result[current.index].painted;
-    painted = shown ? clipRect(geometry.bounds, current.clipAbove) : Frame{};
+    result[current.index].painted =
+        shown ? clipRect(origin, current.clipAbove) : Frame{};
     const auto childClip =
         node.clipsChildren
-            ? std::optional<Frame>{clipRect(geometry.bounds, current.clipAbove)}
+            ? std::optional<Frame>{clipRect(origin, current.clipAbove)}
             : current.clipAbove;
     auto offset = 0.0F;
     for (const auto child : node.children) {
       const auto& childNode = model.nodes[child];
-      auto& childGeometry = result[child];
-      childGeometry.frame =
-          Frame{0.0F, offset, childNode.width, childNode.height};
-      childGeometry.bounds =
-          Frame{geometry.bounds.x, geometry.bounds.y + offset, childNode.width,
-                childNode.height};
+      result[child].frame = Frame{.x = 0.0F,
+                                  .y = offset,
+                                  .width = childNode.width,
+                                  .height = childNode.height};
+      result[child].bounds = Frame{.x = origin.x,
+                                   .y = origin.y + offset,
+                                   .width = childNode.width,
+                                   .height = childNode.height};
       offset += childNode.height;
       stack.push_back(
           Pending{.index = child, .shownAbove = shown, .clipAbove = childClip});
@@ -322,14 +353,12 @@ std::vector<Geometry> expectedGeometry(const Model& model, Viewport viewport)
   return result;
 }
 
-std::optional<std::size_t> naiveHit(const Model& model,
-                                    const std::vector<Geometry>& geometry,
-                                    float x, float y)
+std::optional<std::size_t> naiveHit(const Model& model, const Point& point)
 {
   auto hit = std::optional<std::size_t>{};
   for (const auto index : attachedOrder(model)) {
     if (model.nodes[index].hitTestable &&
-        containsPoint(geometry[index].painted, x, y)) {
+        containsPoint(model.geometry[index].painted, point)) {
       hit = index;
     }
   }
@@ -351,14 +380,13 @@ std::optional<std::string> expectOk(const nacar::Result<Value>& result,
 
 template <typename Value>
 std::optional<std::string> expectError(const nacar::Result<Value>& result,
-                                       const nacar::ErrorDefinition& expected,
-                                       std::string_view what)
+                                       const ErrorCheck& check)
 {
   if (result.has_value()) {
-    return std::string{what} + " succeeded but should fail";
+    return std::string{check.what} + " succeeded but should fail";
   }
-  if (!nacar::is(result.error(), expected)) {
-    return std::string{what} + " failed with the wrong error";
+  if (!nacar::is(result.error(), check.definition)) {
+    return std::string{check.what} + " failed with the wrong error";
   }
   return std::nullopt;
 }
@@ -368,26 +396,38 @@ NodeHandle handleOf(const Run& run, std::size_t index)
   return run.model.nodes[index].handle;
 }
 
-void linkNode(Run& run, std::size_t parent, std::size_t child,
-              std::optional<std::size_t> before)
+void linkNode(Run& run, const Link& placement)
 {
-  const auto oldParent = run.model.nodes[child].parent;
-  const auto relevant = attached(run.model, parent) ||
+  const auto oldParent = run.model.nodes[placement.child].parent;
+  const auto relevant = attached(run.model, placement.parent) ||
                         (oldParent != NONE && attached(run.model, oldParent));
   run.layoutRelevant = run.layoutRelevant || relevant;
-  detach(run.model, child);
-  link(run.model, parent, child, before);
+  detach(run.model, placement.child);
+  link(run.model, placement);
   run.changes += 1;
+}
+
+void kill(Run& run, std::size_t top)
+{
+  auto stack = std::vector<std::size_t>{top};
+  while (!stack.empty()) {
+    const auto index = stack.back();
+    stack.pop_back();
+    auto& node = run.model.nodes[index];
+    node.alive = false;
+    run.removed.push_back(node.handle);
+    stack.insert(stack.end(), node.children.begin(), node.children.end());
+  }
 }
 
 std::optional<std::string> grow(Run& run, bool attach)
 {
   const auto parent = pickAlive(run.random, run.model);
-  const auto kind = KINDS[run.random.below(KINDS.size())];
+  const auto kind = KINDS.at(run.random.below(KINDS.size()));
   const auto width = static_cast<float>(run.random.below(MAX_EXTENT + 1U));
   const auto height = static_cast<float>(run.random.below(MAX_EXTENT + 1U));
   auto created = run.scene.createNode(kind);
-  if (!created) {
+  if (!created.has_value()) {
     return std::string{"createNode failed"};
   }
   if (auto failure =
@@ -407,7 +447,7 @@ std::optional<std::string> grow(Run& run, bool attach)
                                 "appendChild")) {
       return failure;
     }
-    linkNode(run, parent, child, std::nullopt);
+    linkNode(run, Link{.parent = parent, .child = child});
   }
   return std::nullopt;
 }
@@ -422,16 +462,20 @@ std::optional<std::string> appendOp(Run& run)
   const auto result =
       run.scene.appendChild(handleOf(run, parent), handleOf(run, child));
   if (run.model.nodes[child].parent != NONE) {
-    return expectError(result, nacar::scene_errors::ALREADY_ATTACHED,
-                       "appendChild");
+    return expectError(result,
+                       ErrorCheck{.definition =
+                                      nacar::scene_errors::ALREADY_ATTACHED,
+                                  .what = "appendChild"});
   }
-  if (ancestorOrSelf(run.model, child, parent)) {
-    return expectError(result, nacar::scene_errors::CYCLE, "appendChild");
+  if (ancestorOrSelf(run.model, Pair{.ancestor = child, .index = parent})) {
+    return expectError(result,
+                       ErrorCheck{.definition = nacar::scene_errors::CYCLE,
+                                  .what = "appendChild"});
   }
   if (auto failure = expectOk(result, "appendChild")) {
     return failure;
   }
-  linkNode(run, parent, child, std::nullopt);
+  linkNode(run, Link{.parent = parent, .child = child});
   return std::nullopt;
 }
 
@@ -446,19 +490,25 @@ std::optional<std::string> insertOp(Run& run)
   const auto result =
       run.scene.insertBefore(handleOf(run, sibling), handleOf(run, child));
   if (parent == NONE) {
-    return expectError(result, nacar::scene_errors::NO_PARENT, "insertBefore");
+    return expectError(result,
+                       ErrorCheck{.definition = nacar::scene_errors::NO_PARENT,
+                                  .what = "insertBefore"});
   }
   if (run.model.nodes[child].parent != NONE) {
-    return expectError(result, nacar::scene_errors::ALREADY_ATTACHED,
-                       "insertBefore");
+    return expectError(result,
+                       ErrorCheck{.definition =
+                                      nacar::scene_errors::ALREADY_ATTACHED,
+                                  .what = "insertBefore"});
   }
-  if (ancestorOrSelf(run.model, child, parent)) {
-    return expectError(result, nacar::scene_errors::CYCLE, "insertBefore");
+  if (ancestorOrSelf(run.model, Pair{.ancestor = child, .index = parent})) {
+    return expectError(result,
+                       ErrorCheck{.definition = nacar::scene_errors::CYCLE,
+                                  .what = "insertBefore"});
   }
   if (auto failure = expectOk(result, "insertBefore")) {
     return failure;
   }
-  linkNode(run, parent, child, sibling);
+  linkNode(run, Link{.parent = parent, .child = child, .before = sibling});
   return std::nullopt;
 }
 
@@ -471,13 +521,15 @@ std::optional<std::string> reparentOp(Run& run)
   const auto parent = pickAlive(run.random, run.model);
   const auto result =
       run.scene.reparent(handleOf(run, child), handleOf(run, parent));
-  if (ancestorOrSelf(run.model, child, parent)) {
-    return expectError(result, nacar::scene_errors::CYCLE, "reparent");
+  if (ancestorOrSelf(run.model, Pair{.ancestor = child, .index = parent})) {
+    return expectError(result,
+                       ErrorCheck{.definition = nacar::scene_errors::CYCLE,
+                                  .what = "reparent"});
   }
   if (auto failure = expectOk(result, "reparent")) {
     return failure;
   }
-  linkNode(run, parent, child, std::nullopt);
+  linkNode(run, Link{.parent = parent, .child = child});
   return std::nullopt;
 }
 
@@ -494,7 +546,7 @@ std::optional<std::string> removeOp(Run& run)
   }
   run.layoutRelevant = run.layoutRelevant || wasAttached;
   detach(run.model, child);
-  kill(run.model, child, run.removed);
+  kill(run, child);
   run.changes += 1;
   return std::nullopt;
 }
@@ -567,21 +619,28 @@ std::optional<std::string> staleOp(Run& run)
   const auto handle = run.removed[run.random.below(run.removed.size())];
   if (auto failure =
           expectError(run.scene.setVisible(handle, true),
-                      nacar::scene_errors::INVALID_NODE, "stale setVisible")) {
+                      ErrorCheck{.definition =
+                                     nacar::scene_errors::INVALID_NODE,
+                                 .what = "stale setVisible"})) {
     return failure;
   }
-  if (auto failure = expectError(run.scene.removeSubtree(handle),
-                                 nacar::scene_errors::INVALID_NODE,
-                                 "stale removeSubtree")) {
+  if (auto failure =
+          expectError(run.scene.removeSubtree(handle),
+                      ErrorCheck{.definition =
+                                     nacar::scene_errors::INVALID_NODE,
+                                 .what = "stale removeSubtree"})) {
     return failure;
   }
   if (auto failure =
           expectError(run.scene.appendChild(run.scene.root(), handle),
-                      nacar::scene_errors::INVALID_NODE, "stale appendChild")) {
+                      ErrorCheck{.definition =
+                                     nacar::scene_errors::INVALID_NODE,
+                                 .what = "stale appendChild"})) {
     return failure;
   }
-  return expectError(run.scene.info(handle), nacar::scene_errors::INVALID_NODE,
-                     "stale info");
+  return expectError(run.scene.info(handle),
+                     ErrorCheck{.definition = nacar::scene_errors::INVALID_NODE,
+                                .what = "stale info"});
 }
 
 std::optional<std::string> mutate(Run& run)
@@ -625,8 +684,7 @@ std::optional<std::string> mutate(Run& run)
 }
 
 std::optional<std::string> checkStructure(const Scene& scene,
-                                          const Model& model,
-                                          const std::vector<Geometry>& geometry)
+                                          const Model& model)
 {
   auto live = std::size_t{0};
   for (const auto& node : model.nodes) {
@@ -686,10 +744,11 @@ std::optional<std::string> checkStructure(const Scene& scene,
       return "links or flags differ from the model" + text;
     }
     if (attached(model, index)) {
-      if (!sameExact(info->frame, geometry[index].frame)) {
+      const auto& expected = model.geometry[index];
+      if (!sameExact(info->frame, expected.frame)) {
         return "layout frame differs from the child order" + text;
       }
-      if (!sameExact(info->bounds, geometry[index].bounds)) {
+      if (!sameExact(info->bounds, expected.bounds)) {
         return "absolute bounds differ from the naive recomputation" + text;
       }
     }
@@ -697,13 +756,13 @@ std::optional<std::string> checkStructure(const Scene& scene,
   return std::nullopt;
 }
 
-std::optional<std::string> checkDamage(const std::vector<Geometry>& geometry,
-                                       std::span<const Frame> damage,
-                                       const std::vector<Frame>& previous)
+std::optional<std::string> checkDamage(const Model& model,
+                                       std::span<const Frame> damage)
 {
-  for (auto index = std::size_t{0}; index < geometry.size(); ++index) {
-    const auto old = index < previous.size() ? previous[index] : Frame{};
-    const auto current = geometry[index].painted;
+  for (auto index = std::size_t{0}; index < model.geometry.size(); ++index) {
+    const auto old =
+        index < model.previous.size() ? model.previous[index] : Frame{};
+    const auto current = model.geometry[index].painted;
     if (sameArea(old, current)) {
       continue;
     }
@@ -715,18 +774,18 @@ std::optional<std::string> checkDamage(const std::vector<Geometry>& geometry,
   return std::nullopt;
 }
 
-std::optional<std::string> checkHitTests(Run& run,
-                                         const std::vector<Geometry>& geometry)
+std::optional<std::string> checkHitTests(Run& run)
 {
   for (auto test = std::size_t{0}; test < HIT_TESTS_PER_STEP; ++test) {
-    const auto x = static_cast<float>(run.random.between(-10, 310));
-    const auto y = static_cast<float>(run.random.between(-10, 310));
-    const auto expected = naiveHit(run.model, geometry, x, y);
-    const auto actual = run.scene.hitTest(Point{.x = x, .y = y});
+    const auto point =
+        Point{.x = static_cast<float>(run.random.between(-10, 310)),
+              .y = static_cast<float>(run.random.between(-10, 310))};
+    const auto expected = naiveHit(run.model, point);
+    const auto actual = run.scene.hitTest(point);
     if (expected.has_value() != actual.has_value() ||
         (expected.has_value() && handleOf(run, *expected) != *actual)) {
-      return "hit test at (" + std::to_string(x) + ", " + std::to_string(y) +
-             ") differs from the naive scan";
+      return "hit test at (" + std::to_string(point.x) + ", " +
+             std::to_string(point.y) + ") differs from the naive scan";
     }
   }
   return std::nullopt;
@@ -735,7 +794,7 @@ std::optional<std::string> checkHitTests(Run& run,
 std::optional<std::string> update(Run& run)
 {
   if (run.random.below(10) == 0) {
-    run.viewport = VIEWPORTS[run.random.below(VIEWPORTS.size())];
+    run.viewport = VIEWPORTS.at(run.random.below(VIEWPORTS.size()));
   }
   const auto viewportChanged = run.viewport.width != run.applied.width ||
                                run.viewport.height != run.applied.height;
@@ -754,19 +813,19 @@ std::optional<std::string> update(Run& run)
       (!damage.empty() || after.nodesVisited != before.nodesVisited)) {
     return "an update with nothing dirty did work";
   }
-  const auto geometry = expectedGeometry(run.model, run.viewport);
-  if (auto failure = checkStructure(run.scene, run.model, geometry)) {
+  run.model.geometry = expectedGeometry(run.model, run.viewport);
+  if (auto failure = checkStructure(run.scene, run.model)) {
     return failure;
   }
-  if (auto failure = checkHitTests(run, geometry)) {
+  if (auto failure = checkHitTests(run)) {
     return failure;
   }
-  if (auto failure = checkDamage(geometry, damage, run.painted)) {
+  if (auto failure = checkDamage(run.model, damage)) {
     return failure;
   }
-  run.painted.clear();
-  for (const auto& entry : geometry) {
-    run.painted.push_back(entry.painted);
+  run.model.previous.clear();
+  for (const auto& entry : run.model.geometry) {
+    run.model.previous.push_back(entry.painted);
   }
   run.applied = run.viewport;
   run.layoutRelevant = false;
