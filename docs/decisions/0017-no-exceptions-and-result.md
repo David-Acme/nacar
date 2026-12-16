@@ -1,6 +1,6 @@
 # 0017. No exceptions and no RTTI in the core; Result and ErrorDefinition
 
-Status: Proposed, 2026-12-15.
+Status: Accepted, 2026-12-15 (owner).
 
 ## Context
 
@@ -20,7 +20,7 @@ What the repository has:
 
 - Library targets are built with `-fno-exceptions -fno-rtti`. The flags come from
   `nacar_apply_no_exceptions` in `cmake/nacar-module.cmake`. It is called by
-  `nacar_module`, by the C runtime target `nacar_runtime`
+  `nacar_module`, by the C ABI target `nacar_capi`
   (`src/capi/CMakeLists.txt`) and by `nacar-gate` (`tools/gates/CMakeLists.txt`).
   Unit tests, probes and fuzz targets do not get the flags.
 - `tools/gates/banned-gate.cc` reports `throw`, `try`, `catch`, `dynamic_cast`

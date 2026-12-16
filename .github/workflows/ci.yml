@@ -357,7 +357,7 @@ jobs:
               conan profile detect --force
               conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20
               cmake --preset release -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DCMAKE_CXX_COMPILER_LAUNCHER= -DNACAR_BUILD_TESTS=OFF "-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc" "-DCMAKE_SHARED_LINKER_FLAGS=-static-libstdc++ -static-libgcc"
-              cmake --build --preset release --target nacar-platform-check nacar_runtime --parallel 4
+              cmake --build --preset release --target nacar-platform-check nacar_capi --parallel 4
               test -f build/release/src/capi/libnacar.so
               readelf -d build/release/src/capi/libnacar.so > /tmp/readelf.txt
               if grep -q libstdc /tmp/readelf.txt; then echo "libstdc++ is a dynamic dependency"; exit 1; fi
@@ -441,7 +441,7 @@ jobs:
               conan profile detect --force
               conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20
               cmake --preset release -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DCMAKE_CXX_COMPILER_LAUNCHER= -DNACAR_BUILD_TESTS=OFF "-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc" "-DCMAKE_SHARED_LINKER_FLAGS=-static-libstdc++ -static-libgcc"
-              cmake --build --preset release --target nacar-platform-check nacar_runtime --parallel 4
+              cmake --build --preset release --target nacar-platform-check nacar_capi --parallel 4
               test -f build/release/src/capi/libnacar.so
               readelf -d build/release/src/capi/libnacar.so > /tmp/readelf.txt
               if grep -q libstdc /tmp/readelf.txt; then echo "libstdc++ is a dynamic dependency"; exit 1; fi

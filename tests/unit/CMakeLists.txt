@@ -17,7 +17,7 @@ list(SORT NACAR_JSON_SUITE_FILES)
 nacar_embed_files(TARGET nacar-test-base-json NAME jsonTestSuiteFiles FILES ${NACAR_JSON_SUITE_FILES})
 nacar_unit_test(NAME base-log SOURCES base-log-test.cc DEPENDS nacar::base-log)
 nacar_unit_test(NAME base-log-platform-sink SOURCES base-log-platform-sink-test.cc DEPENDS nacar::base-log)
-nacar_unit_test(NAME capi SOURCES capi-app-test.cc DEPENDS nacar::runtime)
+nacar_unit_test(NAME capi SOURCES capi-app-test.cc DEPENDS nacar::capi)
 target_compile_definitions(nacar-test-capi PRIVATE
   NACAR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
   NACAR_VERSION_MINOR=${PROJECT_VERSION_MINOR}

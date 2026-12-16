@@ -1,6 +1,6 @@
 # 0014. MIT licence and the dependency licence allowlist
 
-Status: Proposed, 2026-12-15.
+Status: Accepted, 2026-12-15 (owner).
 
 ## Context
 
@@ -28,14 +28,17 @@ The repository already follows the proposal:
 - fast_float is not in the §23 table, but its three licences are all on the
   allowlist.
 
-Two proposed ADRs name licences that are not on the allowlist. This record does
-not resolve them:
+Two ADRs name licences that are not on the allowlist, or not by the name the
+allowlist uses. This record does not resolve them:
 
 - [ADR 0011](0011-accessibility-semantic-tree.md) names libdbus (AFL-2.1 or
   GPL-2.0-or-later), sd-bus (LGPL-2.1-or-later) and at-spi2-core
   (LGPL-2.1-or-later). ADR 0011 leaves the choice open.
-- [ADR 0010](0010-paragraph-layout.md) names ICU under the Unicode License. §23
-  does not list ICU; it lists Unicode-3.0. The two were not compared here.
+- [ADR 0010](0010-paragraph-layout.md) no longer uses ICU for paragraph layout
+  (owner decision, 2026-12-15). Its libraries are HarfBuzz, FreeType, SheenBidi,
+  libunibreak and utf8proc. The upstream HarfBuzz notice reads "Old MIT", and the
+  utf8proc Unicode data notice is the 1991-2007 text. Neither was compared with
+  §23 here.
 
 The `licenses` gate of §4.4 does not exist on `wave3`. See
 [ADR 0016](0016-rulebook-flags-and-gates.md).
@@ -51,6 +54,9 @@ The `licenses` gate of §4.4 does not exist on `wave3`. See
   it is added.
 - Until the `licenses` gate exists, a reviewer checks `conanfile.txt` and the
   licence file of each new dependency when the dependency is added.
+- Tools are outside the allowlist when nacar never links them and never ships
+  them. Wine, the runner of the `mingw` test presets, and shellcheck are such tools.
+  Owner decision, 2026-12-15.
 
 ## Consequences
 

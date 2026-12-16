@@ -1,6 +1,6 @@
 # 0005. Time zones: one TZif engine, one data source per platform
 
-Status: accepted, 2026-12-14. Result of spike S8 for time zones; locale stays
+Status: Accepted, 2026-12-14. Result of spike S8 for time zones; locale stays
 open.
 
 ## Context
