@@ -1,0 +1,33 @@
+diagnostics 9
+check.type-mismatch 4:12 [90,101)
+check.type-mismatch 5:13 [114,126)
+check.type-mismatch 6:12 [138,150)
+check.mixed-units 7:8 [158,168)
+check.type-mismatch 8:8 [176,187)
+check.type-mismatch 9:26 [213,224)
+check.mixed-units 10:26 [250,260)
+check.mixed-units 11:26 [286,296)
+check.type-mismatch 12:26 [322,332)
+components 1
+c0 Bad exported root=e0 properties=0+6 callables=0+0
+imports 0
+p0 c0 wide in length
+p1 c0 flag in bool
+p2 c0 p none length
+p3 c0 q none length
+p4 c0 r none length
+p5 c0 s none length
+elements 1
+e0 Bad component c0 c0 root slots=0+11
+bindings 9
+b0 assign e0.width [90,101) deps=e0.wide,e0.flag
+b1 assign e0.height [114,126) deps=e0.wide,e0.flag
+b2 assign e0.inset [138,150) deps=e0.wide,e0.flag
+b3 assign e0.x [158,168) deps=e0.wide
+b4 assign e0.y [176,187) deps=e0.flag
+b5 init e0.p [213,224) deps=e0.wide,e0.flag
+b6 init e0.q [250,260) deps=e0.wide
+b7 init e0.r [286,296) deps=e0.wide
+b8 init e0.s [322,332) deps=
+aliases 0
+storage

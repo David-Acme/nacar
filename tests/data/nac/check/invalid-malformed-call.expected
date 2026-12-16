@@ -1,0 +1,15 @@
+diagnostics 1
+check.argument-count 7:20 [141,150)
+components 1
+c0 Calls exported root=e0 properties=0+0 callables=0+1
+imports 0
+f0 c0 notify callback (value:bool)
+elements 3
+e0 Calls component c0 c0 root slots=0+5
+e1 Toggle catalog c0 parent=e0 slots=5+7
+e2 Toggle catalog c0 parent=e0 slots=12+7
+bindings 2
+b0 handler e1.signal0 [90,102) deps=
+b1 handler e2.signal0 [141,150) deps=
+aliases 0
+storage

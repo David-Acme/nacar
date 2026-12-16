@@ -73,6 +73,46 @@ TEST_CASE("bindings stop exactly at MAX_CHECK_BINDINGS",
   CHECK(nacar::is(rejected.error(), nacar::check_errors::TOO_MANY_BINDINGS));
 }
 
+std::string nestedWhenSource(std::uint32_t rects)
+{
+  constexpr auto LEVELS = std::uint32_t{60};
+  constexpr auto READS_PER_LEVEL = std::uint32_t{12};
+  auto source = std::string{"export component Gate {\n"};
+  for (auto index = std::uint32_t{0}; index < LEVELS * READS_PER_LEVEL;
+       ++index) {
+    source += "    in property p" + std::to_string(index) + ": bool\n";
+  }
+  for (auto level = std::uint32_t{0}; level < LEVELS; ++level) {
+    auto condition = std::string{};
+    for (auto read = std::uint32_t{0}; read < READS_PER_LEVEL; ++read) {
+      condition += (read == 0 ? "" : " && ") + std::string{"p"} +
+                   std::to_string(level * READS_PER_LEVEL + read);
+    }
+    source += "when " + condition + " {\n";
+  }
+  source += repeated("Rect {\nwidth: 1dp\nheight: 1dp\nx: 1dp\ny: 1dp\n"
+                     "inset: 1dp\nradius: 1dp\n}\n",
+                     rects);
+  source += repeated("}\n", LEVELS);
+  return source + "}\n";
+}
+
+TEST_CASE("dependencies stop at MAX_CHECK_DEPENDENCIES",
+          "[compiler-check][limits]")
+{
+  constexpr auto DEPENDENCIES_PER_BINDING = std::uint32_t{60 * 12};
+  constexpr auto FITS_RECTS = std::uint32_t{242};
+  const auto accepted = checkText(nestedWhenSource(FITS_RECTS));
+  REQUIRE(accepted.has_value());
+  CHECK(accepted->model.dependencyList.size() ==
+        std::size_t{FITS_RECTS} * 6U * DEPENDENCIES_PER_BINDING);
+
+  const auto rejected = checkText(nestedWhenSource(FITS_RECTS + 1U));
+  REQUIRE_FALSE(rejected.has_value());
+  CHECK(
+      nacar::is(rejected.error(), nacar::check_errors::TOO_MANY_DEPENDENCIES));
+}
+
 TEST_CASE("components stop exactly at MAX_CHECK_COMPONENTS",
           "[compiler-check][limits]")
 {

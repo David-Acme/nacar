@@ -1,0 +1,8 @@
+export component Calls {
+    Rect {
+        id: box
+        width: box.nosuch
+        height: box.width.height
+        inset: missing.width
+    }
+}

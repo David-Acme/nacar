@@ -75,18 +75,19 @@ std::string labelOf(std::uint32_t element)
   return element == 0 ? "root" : "e" + std::to_string(element - 1U);
 }
 
-std::string_view nameOf(std::uint32_t element, std::uint32_t local)
+std::string nameOf(std::uint32_t element, std::uint32_t local)
 {
   if (element == 0 && local >= nacar::check::ITEM_PROPERTY_COUNT) {
     return "p" + std::to_string(local - nacar::check::ITEM_PROPERTY_COUNT);
   }
   const auto catalog = element == 0 ? nacar::check::ITEM_ELEMENT : 1U;
-  return nacar::check::catalogElements()[catalog].properties[local].name;
+  return std::string{
+      nacar::check::catalogElements()[catalog].properties[local].name};
 }
 
 std::string keyOf(std::uint32_t element, std::uint32_t local)
 {
-  return labelOf(element) + "." + std::string{nameOf(element, local)};
+  return labelOf(element) + "." + nameOf(element, local);
 }
 
 std::vector<std::string> naiveDependencies(std::string_view expression)

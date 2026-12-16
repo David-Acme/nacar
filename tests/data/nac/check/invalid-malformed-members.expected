@@ -1,0 +1,16 @@
+diagnostics 0
+components 1
+c0 Broken exported root=e0 properties=0+1 callables=0+1
+imports 0
+p0 c0 flag in bool
+f0 c0 notify callback (value:?)
+elements 2
+e0 Broken component c0 c0 root slots=0+6
+e1 Rect catalog c0 id=onToggled parent=e0 slots=6+6
+bindings 4
+b0 assign e0.height [107,112) deps=
+b1 assign e0.inset [124,125) deps=
+b2 assign e0.x [133,143) deps=e0.flag
+b3 assign e0.y [151,155) deps=
+aliases 0
+storage

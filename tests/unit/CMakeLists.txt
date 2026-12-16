@@ -71,7 +71,7 @@ nacar_embed_files(TARGET nacar-test-embed-files NAME embedFixtureFiles FILES ${P
 nacar_unit_test(NAME compiler-syntax SOURCES compiler-syntax-lexer-test.cc compiler-syntax-line-index-test.cc compiler-syntax-tree-test.cc compiler-syntax-property-test.cc compiler-syntax-switch-test.cc compiler-syntax-parser-test.cc compiler-syntax-parser-recovery-test.cc compiler-syntax-parser-property-test.cc ../support/property.cc DEPENDS nacar::compiler-syntax)
 target_include_directories(nacar-test-compiler-syntax PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_embed_files(TARGET nacar-test-compiler-syntax NAME compilerSyntaxSwitchFiles FILES ${PROJECT_SOURCE_DIR}/tests/data/nac/switch.nac)
-nacar_unit_test(NAME compiler-check SOURCES compiler-check-golden-test.cc compiler-check-literal-test.cc compiler-check-limits-test.cc compiler-check-property-test.cc ../support/property.cc DEPENDS nacar::compiler-check nacar::compiler-syntax)
+nacar_unit_test(NAME compiler-check SOURCES compiler-check-golden-test.cc compiler-check-literal-test.cc compiler-check-limits-test.cc compiler-check-property-test.cc compiler-check-model-test.cc ../support/property.cc DEPENDS nacar::compiler-check nacar::compiler-syntax)
 target_include_directories(nacar-test-compiler-check PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_embed_files(TARGET nacar-test-compiler-check NAME compilerCheckGoldenFiles FILES
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-argument-count.expected
@@ -80,6 +80,8 @@ nacar_embed_files(TARGET nacar-test-compiler-check NAME compilerCheckGoldenFiles
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-argument-type.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-binding-cycle.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-binding-cycle.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-component-handler.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-component-handler.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-condition-type.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-condition-type.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-duplicate-binding.expected
@@ -88,6 +90,20 @@ nacar_embed_files(TARGET nacar-test-compiler-check NAME compilerCheckGoldenFiles
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-duplicate-declaration.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-duplicate-id.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-duplicate-id.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-duplicate-names.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-duplicate-names.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-handler-forms.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-handler-forms.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-initializer-and-animate.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-initializer-and-animate.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-malformed-call.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-malformed-call.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-malformed-members.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-malformed-members.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-malformed-top.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-malformed-top.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-member-and-callee.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-member-and-callee.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-misplaced-member.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-misplaced-member.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-missing-unit.expected
@@ -102,6 +118,8 @@ nacar_embed_files(TARGET nacar-test-compiler-check NAME compilerCheckGoldenFiles
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-not-callable.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-number-not-representable.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-number-not-representable.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-operator-types.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-operator-types.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-parse-error-recovery.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-parse-error-recovery.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-scope-component-value.expected
@@ -110,14 +128,20 @@ nacar_embed_files(TARGET nacar-test-compiler-check NAME compilerCheckGoldenFiles
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-scope-id-shadows-property.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-scope-self-cycle.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-scope-self-cycle.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-state-members.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-state-members.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-state-root-name.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-state-root-name.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-two-way-cycle.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-two-way-cycle.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-two-way-forms.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-two-way-forms.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-two-way-type.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-two-way-type.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-type-mismatch.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-type-mismatch.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-unary-and-conditional.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-unary-and-conditional.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-unknown-element.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-unknown-element.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-unknown-name.expected
@@ -136,8 +160,14 @@ nacar_embed_files(TARGET nacar-test-compiler-check NAME compilerCheckGoldenFiles
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-write-in.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-write-out.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-write-out.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-write-private.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-write-private.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/proposal-switch.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/proposal-switch.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-comparisons.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-comparisons.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-component-handler.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-component-handler.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-conditional.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-conditional.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-declared.expected
@@ -152,6 +182,14 @@ nacar_embed_files(TARGET nacar-test-compiler-check NAME compilerCheckGoldenFiles
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-instance-props.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-minimal.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-minimal.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-models.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-models.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-nested-when.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-nested-when.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-opaque-reads.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-opaque-reads.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-operators.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-operators.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-scope-property-over-import.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-scope-property-over-import.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-scope-root-property.expected

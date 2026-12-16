@@ -1,0 +1,23 @@
+diagnostics 0
+components 1
+c0 Compare exported root=e0 properties=0+8 callables=0+0
+imports 0
+p0 c0 wide in length
+p1 c0 flag in bool
+p2 c0 a none bool
+p3 c0 b none bool
+p4 c0 c none bool
+p5 c0 d none bool
+p6 c0 e none bool
+p7 c0 f none bool
+elements 1
+e0 Compare component c0 c0 root slots=0+13
+bindings 6
+b0 init e0.a [106,116) deps=e0.wide
+b1 init e0.b [140,149) deps=e0.wide
+b2 init e0.c [173,184) deps=e0.wide
+b3 init e0.d [208,220) deps=e0.flag
+b4 init e0.e [244,266) deps=e0.flag
+b5 init e0.f [290,299) deps=e0.wide
+aliases 0
+storage
