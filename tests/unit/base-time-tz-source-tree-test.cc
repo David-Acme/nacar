@@ -35,6 +35,7 @@ using nacar::tz_detail::ZoneEnvironment;
 constexpr std::string_view LONDON_DATA = "TZif2 London";
 constexpr std::string_view TOKYO_DATA = "TZif2 Tokyo";
 constexpr std::string_view ZONEINFO = "usr/share/zoneinfo";
+constexpr std::string_view NESTED_ZONE_DIRECTORY = "Africa";
 
 void linkLocaltime(const std::filesystem::path& root,
                    const std::filesystem::path& target)
@@ -651,4 +652,47 @@ TEST_CASE(
   const auto zone = currentSystemZone({.root = scratch.path()});
   REQUIRE(zone.has_value());
   CHECK(zone->name == "/etc/localtime");
+}
+
+TEST_CASE("localtime search falls back one entry past the limit")
+{
+  const auto scratch = ScratchDirectory{};
+  for (auto index = std::size_t{0}; index < MAX_SEARCH_ENTRIES; ++index) {
+    writeFile(scratch.path() / ZONEINFO / ("A" + std::to_string(index)), "x");
+  }
+  writeFile(scratch.path() / ZONEINFO / "Zulu", LONDON_DATA);
+  writeFile(scratch.path() / "etc/localtime", LONDON_DATA);
+  const auto zone = currentSystemZone({.root = scratch.path()});
+  REQUIRE(zone.has_value());
+  CHECK(zone->name == "/etc/localtime");
+}
+
+TEST_CASE("localtime search counts nested entries against one shared limit")
+{
+  const auto scratch = ScratchDirectory{};
+  for (auto index = std::size_t{0}; index + 1 < MAX_SEARCH_ENTRIES; ++index) {
+    writeFile(scratch.path() / ZONEINFO / NESTED_ZONE_DIRECTORY /
+                  ("A" + std::to_string(index)),
+              "x");
+  }
+  writeFile(scratch.path() / ZONEINFO / "Zulu", LONDON_DATA);
+  writeFile(scratch.path() / "etc/localtime", LONDON_DATA);
+  const auto zone = currentSystemZone({.root = scratch.path()});
+  REQUIRE(zone.has_value());
+  CHECK(zone->name == "/etc/localtime");
+}
+
+TEST_CASE("localtime search finds a zone when nested entries fill the limit")
+{
+  const auto scratch = ScratchDirectory{};
+  for (auto index = std::size_t{0}; index + 2 < MAX_SEARCH_ENTRIES; ++index) {
+    writeFile(scratch.path() / ZONEINFO / NESTED_ZONE_DIRECTORY /
+                  ("A" + std::to_string(index)),
+              "x");
+  }
+  writeFile(scratch.path() / ZONEINFO / "Zulu", LONDON_DATA);
+  writeFile(scratch.path() / "etc/localtime", LONDON_DATA);
+  const auto zone = currentSystemZone({.root = scratch.path()});
+  REQUIRE(zone.has_value());
+  CHECK(zone->name == "Zulu");
 }
