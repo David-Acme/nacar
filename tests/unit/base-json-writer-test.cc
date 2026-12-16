@@ -300,3 +300,14 @@ TEST_CASE("writer ignores every write after the first error")
 
   CHECK(failsWith(writer.finish(), errors::INVALID_STATE));
 }
+
+TEST_CASE("writer ignores a parsed value written after the first error")
+{
+  const auto document = nacar::json::parse("[1]");
+  REQUIRE(document.has_value());
+  auto writer = nacar::json::Writer{};
+  writer.key("a");
+  writer.value(document->root());
+
+  CHECK(failsWith(writer.finish(), errors::INVALID_STATE));
+}
