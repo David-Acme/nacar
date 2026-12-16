@@ -271,3 +271,52 @@ TEST_CASE("the slot limit is accepted at MAX_SLOTS and refused one above",
   CHECK(fits->slotTypes.size() == nacar::vm::MAX_SLOTS);
   CHECK(errorCode(emitText(wide(room + 1))) == "emit.too-large");
 }
+
+TEST_CASE("an opaque member read inside any operator is refused",
+          "[compiler-emit][errors]")
+{
+  const auto prelude = std::string{R"(import nacar.ui { Chart }
+export component Dash {
+    in property enabled: bool
+    Chart {
+        id: graph
+    }
+)"};
+  const auto bodies = std::vector<std::string>{
+      "    property value: length = graph.size + 1dp\n",
+      "    property value: length = 1dp + graph.size\n",
+      "    property value: length = graph.size - 1dp\n",
+      "    property value: length = 1dp - graph.size\n",
+      "    property value: length = graph.size * 0\n",
+      "    property value: length = 0 * graph.size\n",
+      "    property value: length = -graph.size\n",
+      "    property value: length = (graph.size)\n",
+      "    property value: length = enabled ? graph.size : 0\n",
+      "    property value: length = enabled ? 1dp : graph.size\n",
+      "    property flag: bool = graph.size < 1dp\n",
+      "    property flag: bool = graph.size <= 1dp\n",
+      "    property flag: bool = graph.size > 1dp\n",
+      "    property flag: bool = graph.size >= 1dp\n",
+      "    property flag: bool = graph.size == 1dp\n",
+      "    property flag: bool = graph.size != 1dp\n",
+      "    property flag: bool = !(graph.size < 1dp)\n",
+      "    property flag: bool = enabled && graph.size < 1dp\n",
+      "    property flag: bool = enabled || graph.size < 1dp\n",
+      "    when graph.size < 1dp {\n        width: 1dp\n    }\n"};
+  for (const auto& body : bodies) {
+    CAPTURE(body);
+    CHECK(errorCode(emitText(prelude + body + "}\n")) == "emit.opaque-read");
+  }
+}
+
+TEST_CASE("text with syntax errors is refused before lowering",
+          "[compiler-emit][errors]")
+{
+  const auto parsed =
+      nacar::syntax::parse("export component Broken {\n    width: \n}\n");
+  REQUIRE(parsed.has_value());
+  const auto checked = nacar::check::check(*parsed);
+  REQUIRE(checked.has_value());
+  CHECK(errorCode(nacar::emit::emitProgram(*parsed, *checked)) ==
+        "emit.parse-errors");
+}
