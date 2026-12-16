@@ -223,7 +223,16 @@ arithmetic. A local date outside years 0000 to 9999 fails with `locale.invalid-c
 | Every platform | `src/base/locale/locale-invariant.cc` | Invariant, used only when the caller asks for it. |
 
 The shared ICU code is in `src/base/locale/locale-icu.cc`. It binds the functions it uses by
-name, with no link-time dependency on ICU.
+name, with no link-time dependency on ICU. ICU is loaded from the system and not shipped, so it has
+no licence record (see the licenses gate reference, "System libraries").
+
+Android has no system backend at any API level. `openSystemLocaleFormatter` (`locale.cc`) calls
+`openPlatformBackend`, which in `locale-android.cc` returns `BACKEND_UNAVAILABLE` without loading
+anything: no `dlopen` and no JNI call. API 29 and 30 therefore behave as API 35 does. The call
+returns an error, and there is no implicit fallback: the caller opens `openInvariantLocaleFormatter()`
+itself. The NDK ships `libicu.so` only from API 31 (its sysroot has stubs for levels 31 to 37), and its
+headers do not declare `udat`, `unum`, `ulistformatter`, `udatpg`, `ucal` or `ucurr`. A future Android
+backend that uses the NDK library must check the API level first.
 
 - **Linux.** The loader opens `libicuuc.so.N` and `libicui18n.so.N` for N from 99 down to 58, then
   tries the unversioned `libicuuc.so` and `libicui18n.so`. A pair is accepted when `u_getVersion_N`

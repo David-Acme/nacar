@@ -177,6 +177,10 @@ may exist. Records with use `test` or `data` need no entry.
 
 The notices file must exist; a missing file is an unreadable file error.
 
+## System libraries
+
+A library that the program loads at run time from the operating system, and does not ship, has no record. Examples are ICU, which the locale module loads with `dlopen` on Linux and as `icu.dll` on Windows. The gate reads `conanfile.py` and the committed files only, and such a library is in neither. A change that ships, vendors or links one of them at build time needs a record with use `link` and an entry in `docs/THIRD-PARTY-NOTICES.md`.
+
 ## Allowlists
 
 The licenses accepted for every record are in `licenses/allowlist.txt`. A
