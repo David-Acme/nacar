@@ -4,6 +4,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <cstdlib>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <string>
 #include <string_view>
@@ -11,6 +12,13 @@
 
 namespace nacar::gpu_test
 {
+template <typename Value>
+inline bool failedWith(const nacar::Result<Value>& result,
+                       const nacar::ErrorDefinition& definition)
+{
+  return !result && nacar::is(result.error(), definition);
+}
+
 inline bool gpuRequired()
 {
   const auto* value = std::getenv("NACAR_REQUIRE_GPU");

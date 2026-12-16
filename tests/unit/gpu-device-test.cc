@@ -27,6 +27,7 @@ namespace
 namespace gpu = nacar::gpu;
 namespace gpu_errors = nacar::gpu_errors;
 namespace gpu_test = nacar::gpu_test;
+using gpu_test::failedWith;
 
 constexpr std::uint32_t WIDTH = 37;
 constexpr std::uint32_t HEIGHT = 17;
@@ -36,12 +37,6 @@ constexpr std::size_t BYTES_PER_PIXEL = 4;
 gpu::RectInstance emptyInstance()
 {
   return gpu::RectInstance{};
-}
-
-bool failedWith(const nacar::Result<void>& result,
-                const nacar::ErrorDefinition& definition)
-{
-  return !result && nacar::is(result.error(), definition);
 }
 
 std::vector<std::uint8_t>
