@@ -109,7 +109,8 @@ jobs:
           - slug: opensuse-tumbleweed
             runner: ubuntu-24.04
             image: opensuse/tumbleweed
-            install: for attempt in 1 2 3; do zypper --non-interactive clean --all && zypper --non-interactive refresh && break; if test "$attempt" = 3; then echo 'zypper could not refresh the repositories after 3 attempts' >&2; exit 1; fi; sleep 60; done && zypper --non-interactive install --no-recommends gcc gcc-c++ cmake ninja ccache python3 cargo clang-devel libicu-devel
+            lavapipe: true
+            install: for attempt in 1 2 3; do zypper --non-interactive clean --all && zypper --non-interactive refresh && break; if test "$attempt" = 3; then echo 'zypper could not refresh the repositories after 3 attempts' >&2; exit 1; fi; sleep 60; done && zypper --non-interactive install --no-recommends gcc gcc-c++ cmake ninja ccache python3 cargo clang-devel libicu-devel libvulkan_lvp vulkan-validationlayers
           - slug: ubuntu-24.04
             runner: ubuntu-24.04-arm
             image: ubuntu:24.04
@@ -128,7 +129,8 @@ jobs:
           - slug: opensuse-tumbleweed
             runner: ubuntu-24.04-arm
             image: opensuse/tumbleweed
-            install: for attempt in 1 2 3; do zypper --non-interactive clean --all && zypper --non-interactive refresh && break; if test "$attempt" = 3; then echo 'zypper could not refresh the repositories after 3 attempts' >&2; exit 1; fi; sleep 60; done && zypper --non-interactive install --no-recommends gcc gcc-c++ cmake ninja ccache python3 cargo clang-devel libicu-devel
+            lavapipe: true
+            install: for attempt in 1 2 3; do zypper --non-interactive clean --all && zypper --non-interactive refresh && break; if test "$attempt" = 3; then echo 'zypper could not refresh the repositories after 3 attempts' >&2; exit 1; fi; sleep 60; done && zypper --non-interactive install --no-recommends gcc gcc-c++ cmake ninja ccache python3 cargo clang-devel libicu-devel libvulkan_lvp vulkan-validationlayers
     steps:
       - name: Check out the repository (actions/checkout v7.0.1)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
