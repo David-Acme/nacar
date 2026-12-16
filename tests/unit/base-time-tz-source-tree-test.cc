@@ -454,6 +454,15 @@ TEST_CASE("TZ path rejects a file over one mebibyte as invalid TZif")
       {.root = scratch.path(), .tz = std::string{"/opt/big"}});
   REQUIRE_FALSE(zone.has_value());
   CHECK(is(zone.error(), INVALID_TZIF));
+  CHECK(zone.error().detail == "/opt/big");
+}
+
+TEST_CASE("TZ path naming a character device is unavailable as zone data")
+{
+  const auto zone = currentSystemZone({.tz = std::string{"/dev/null"}});
+  REQUIRE_FALSE(zone.has_value());
+  CHECK(is(zone.error(), TZDATA_UNAVAILABLE));
+  CHECK(zone.error().detail == "/dev/null");
 }
 
 TEST_CASE("localtime symbolic link names its zone and is read by name")
@@ -588,6 +597,7 @@ TEST_CASE("localtime regular file over one mebibyte is invalid TZif")
   const auto zone = currentSystemZone({.root = scratch.path()});
   REQUIRE_FALSE(zone.has_value());
   CHECK(is(zone.error(), INVALID_TZIF));
+  CHECK(zone.error().detail == "/etc/localtime");
 }
 
 TEST_CASE("TZ takes precedence over a localtime regular file")
