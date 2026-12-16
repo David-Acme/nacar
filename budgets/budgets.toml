@@ -22,12 +22,12 @@ platforms = ["linux"]
 
 [[budget]]
 name = "size-hello-world"
-spec = "section 22: hello world binary, core without plugins, desktop 4 MiB"
+spec = "section 22: hello world binary, core without plugins, desktop 4 MB = 4000000 bytes (SI, 10^6)"
 kind = "size"
 target = "nacar-hello"
 path = "examples/hello/nacar-hello"
 unit = "bytes"
-budget = 4194304
+budget = 4000000
 margin_percent = 0
 platforms = ["linux"]
 
@@ -55,12 +55,12 @@ platforms = ["linux"]
 
 [[budget]]
 name = "rss-hello-world"
-spec = "section 22: RSS hello world, desktop 15 MB (15 MiB)"
+spec = "section 22: RSS hello world, desktop 15 MB = 15000000 bytes (SI, 10^6)"
 kind = "metric"
 target = "nacar-hello"
 metric = "peak-rss"
 unit = "bytes"
-budget = 15728640
+budget = 15000000
 margin_percent = 0
 platforms = ["linux"]
 

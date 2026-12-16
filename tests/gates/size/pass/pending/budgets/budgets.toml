@@ -5,6 +5,6 @@ kind = "size"
 target = "nacar-absent"
 path = "tools/gates/nacar-absent"
 unit = "bytes"
-budget = 4194304
+budget = 4000000
 margin_percent = 0
 platforms = ["linux"]

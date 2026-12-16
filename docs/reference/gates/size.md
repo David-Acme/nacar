@@ -48,9 +48,13 @@ limit passes.
 
 | Name | Target and path | Budget | Margin | Source |
 |---|---|---|---|---|
-| `size-hello-world` | `nacar-hello`, `examples/hello/nacar-hello` | 4 194 304 B (4 MiB) | 0 % | Spec section 22, "binario hola mundo (nucleo, sin plugins)", desktop <= 4 MB. Pending until the target exists. |
+| `size-hello-world` | `nacar-hello`, `examples/hello/nacar-hello` | 4 000 000 B (4 MB) | 0 % | Spec section 22, "binario hola mundo (nucleo, sin plugins)", desktop <= 4 MB. Pending until the target exists. |
 | `size-libnacar` | `nacar_capi`, `src/capi/libnacar.so` | 14 232 B | 20 % | Provisional. Stripped size measured on the release preset with gcc 16.2.1. |
 | `size-nacar-cli` | `nacar`, `tools/cli/nacar` | 321 816 B | 20 % | Provisional. Stripped size measured on the release preset with gcc 16.2.1. |
+
+Section 22 writes its sizes in MB, and the budgets read MB as 10^6 bytes: the
+SI prefix (IEC 80000-13). So 4 MB is 4 000 000 B. Reading it as MiB (2^20)
+would allow 4.9 % more, which is a looser budget than the spec asks for.
 
 `size-hello-world` is the section 22 budget. The two provisional entries are
 not from section 22. They guard the C ABI library and the CLI against growth
