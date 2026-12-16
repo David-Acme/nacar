@@ -45,7 +45,7 @@ jobs:
             -v "$RUNNER_TEMP/conan-home:/conan-home" \
             -v "$RUNNER_TEMP/bindgen-cli:/bindgen-cli" \
             -w /work \
-            ubuntu:24.04 \
+            public.ecr.aws/docker/library/ubuntu:24.04 \
             bash -euxo pipefail -c '
               apt-get update
               apt-get install -y --no-install-recommends build-essential ccache cmake ninja-build python3-venv curl ca-certificates libclang-dev
