@@ -62,32 +62,44 @@ Style containerStyle(std::size_t level)
   return style;
 }
 
+struct Pending
+{
+  NodeHandle parent;
+  std::size_t level;
+};
+
 struct Nested
 {
   Scene scene;
-  std::vector<NodeHandle> leaves{};
+  std::vector<NodeHandle> leaves;
 
-  void grow(NodeHandle parent, std::size_t level)
+  void grow(NodeHandle rootNode)
   {
-    const auto childLevel = level + 1U;
-    const auto childCount = ROOT_BRANCHING + level % BRANCHING_SPAN;
-    for (auto index = std::size_t{0}; index < childCount; ++index) {
-      const auto node = scene.createNode(NodeKind::rect);
-      if (childLevel == LEAF_LEVEL) {
-        const auto leafIndex = leaves.size();
-        static_cast<void>(
-            scene.setStyle(*node,
-                           sizedStyle(4.0F + static_cast<float>(leafIndex % 7U),
-                                      3.0F +
-                                          static_cast<float>(leafIndex % 5U))));
-        leaves.push_back(*node);
-      }
-      else {
-        static_cast<void>(scene.setStyle(*node, containerStyle(childLevel)));
-      }
-      static_cast<void>(scene.appendChild(parent, *node));
-      if (childLevel != LEAF_LEVEL) {
-        grow(*node, childLevel);
+    auto pending =
+        std::vector<Pending>{Pending{.parent = rootNode, .level = 0U}};
+    while (!pending.empty()) {
+      const auto current = pending.back();
+      pending.pop_back();
+      const auto childLevel = current.level + 1U;
+      const auto childCount = ROOT_BRANCHING + current.level % BRANCHING_SPAN;
+      for (auto index = std::size_t{0}; index < childCount; ++index) {
+        const auto node = scene.createNode(NodeKind::rect);
+        if (childLevel == LEAF_LEVEL) {
+          const auto leafIndex = leaves.size();
+          static_cast<void>(
+              scene.setStyle(*node, sizedStyle(4.0F + static_cast<float>(
+                                                          leafIndex % 7U),
+                                               3.0F + static_cast<float>(
+                                                          leafIndex % 5U))));
+          leaves.push_back(*node);
+        }
+        else {
+          static_cast<void>(scene.setStyle(*node, containerStyle(childLevel)));
+        }
+        static_cast<void>(scene.appendChild(current.parent, *node));
+        if (childLevel != LEAF_LEVEL) {
+          pending.push_back(Pending{.parent = *node, .level = childLevel});
+        }
       }
     }
   }
@@ -97,7 +109,7 @@ Nested buildNested()
 {
   auto created = Scene::create();
   auto nested = Nested{.scene = std::move(*created), .leaves = {}};
-  nested.grow(nested.scene.root(), 0U);
+  nested.grow(nested.scene.root());
   static_cast<void>(nested.scene.update(VIEWPORT));
   return nested;
 }

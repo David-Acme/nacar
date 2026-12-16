@@ -84,8 +84,10 @@ nacar::Style scatteredStyle(std::size_t index, float shift)
 {
   auto style = sizedStyle(4.0F, 4.0F);
   style.positionType = nacar::PositionType::absolute;
-  style.inset.left = points(shift + 20.0F * static_cast<float>(index % 8U));
-  style.inset.top = points(20.0F * static_cast<float>(index / 8U));
+  const auto column = index % 8U;
+  const auto row = index / 8U;
+  style.inset.left = points(shift + 20.0F * static_cast<float>(column));
+  style.inset.top = points(20.0F * static_cast<float>(row));
   return style;
 }
 
@@ -99,35 +101,47 @@ float leafHeight(std::size_t leafIndex)
   return 3.0F + static_cast<float>(leafIndex % 5U);
 }
 
+struct Pending
+{
+  NodeHandle parent;
+  std::size_t level;
+};
+
 struct NestedScene
 {
   Scene& scene;
-  std::vector<NodeHandle> nodes{};
-  std::vector<NodeHandle> leaves{};
+  std::vector<NodeHandle> nodes;
+  std::vector<NodeHandle> leaves;
 
-  void grow(NodeHandle parent, std::size_t level)
+  void grow(NodeHandle rootNode)
   {
-    const auto childLevel = level + 1U;
-    const auto childCount = ROOT_BRANCHING + level % BRANCHING_SPAN;
-    for (auto index = std::size_t{0}; index < childCount; ++index) {
-      const auto created = scene.createNode(NodeKind::rect);
-      REQUIRE(created.has_value());
-      const auto node = *created;
-      if (childLevel == LEAF_LEVEL) {
-        const auto leafIndex = leaves.size();
-        REQUIRE(scene
-                    .setStyle(node, sizedStyle(initialLeafWidth(leafIndex),
-                                               leafHeight(leafIndex)))
-                    .has_value());
-        leaves.push_back(node);
-      }
-      else {
-        REQUIRE(scene.setStyle(node, containerStyle(childLevel)).has_value());
-      }
-      REQUIRE(scene.appendChild(parent, node).has_value());
-      nodes.push_back(node);
-      if (childLevel != LEAF_LEVEL) {
-        grow(node, childLevel);
+    auto pending =
+        std::vector<Pending>{Pending{.parent = rootNode, .level = 0U}};
+    while (!pending.empty()) {
+      const auto current = pending.back();
+      pending.pop_back();
+      const auto childLevel = current.level + 1U;
+      const auto childCount = ROOT_BRANCHING + current.level % BRANCHING_SPAN;
+      for (auto index = std::size_t{0}; index < childCount; ++index) {
+        const auto created = scene.createNode(NodeKind::rect);
+        REQUIRE(created.has_value());
+        const auto node = *created;
+        if (childLevel == LEAF_LEVEL) {
+          const auto leafIndex = leaves.size();
+          REQUIRE(scene
+                      .setStyle(node, sizedStyle(initialLeafWidth(leafIndex),
+                                                 leafHeight(leafIndex)))
+                      .has_value());
+          leaves.push_back(node);
+        }
+        else {
+          REQUIRE(scene.setStyle(node, containerStyle(childLevel)).has_value());
+        }
+        REQUIRE(scene.appendChild(current.parent, node).has_value());
+        nodes.push_back(node);
+        if (childLevel != LEAF_LEVEL) {
+          pending.push_back(Pending{.parent = node, .level = childLevel});
+        }
       }
     }
   }
@@ -223,8 +237,8 @@ TEST_CASE("layout passes on a nested tree of six levels allocate nothing",
   auto created = Scene::create();
   REQUIRE(created.has_value());
   auto scene = std::move(*created);
-  auto nested = NestedScene{.scene = scene};
-  nested.grow(scene.root(), 0U);
+  auto nested = NestedScene{.scene = scene, .nodes = {}, .leaves = {}};
+  nested.grow(scene.root());
   const auto firstBefore = nacar::test::allocationCount();
   REQUIRE(scene.update(VIEWPORT).has_value());
   const auto firstUpdate = nacar::test::allocationCount() - firstBefore;

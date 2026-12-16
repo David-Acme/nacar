@@ -87,38 +87,50 @@ float initialLeafWidth(std::size_t leafIndex)
   return 4.0F + static_cast<float>(leafIndex % 7U);
 }
 
+struct Pending
+{
+  nacar::NodeId parent;
+  std::size_t level;
+};
+
 struct NestedTree
 {
-  nacar::LayoutTree tree{};
+  nacar::LayoutTree tree;
   nacar::NodeId root{};
-  std::vector<nacar::NodeId> nodes{};
-  std::vector<nacar::NodeId> leaves{};
-  std::vector<float> leafWidths{};
+  std::vector<nacar::NodeId> nodes;
+  std::vector<nacar::NodeId> leaves;
+  std::vector<float> leafWidths;
 
-  void grow(nacar::NodeId parent, std::size_t level)
+  void grow(nacar::NodeId rootNode)
   {
-    const auto childLevel = level + 1U;
-    const auto childCount = ROOT_BRANCHING + level % BRANCHING_SPAN;
-    for (auto index = std::size_t{0}; index < childCount; ++index) {
-      const auto node = tree.createNode();
-      if (childLevel == LEAF_LEVEL) {
-        const auto leafIndex = leaves.size();
-        REQUIRE(tree.setStyle(node, sizedStyle(initialLeafWidth(leafIndex),
-                                               leafHeight(leafIndex)))
+    auto pending =
+        std::vector<Pending>{Pending{.parent = rootNode, .level = 0U}};
+    while (!pending.empty()) {
+      const auto current = pending.back();
+      pending.pop_back();
+      const auto childLevel = current.level + 1U;
+      const auto childCount = ROOT_BRANCHING + current.level % BRANCHING_SPAN;
+      for (auto index = std::size_t{0}; index < childCount; ++index) {
+        const auto node = tree.createNode();
+        if (childLevel == LEAF_LEVEL) {
+          const auto leafIndex = leaves.size();
+          REQUIRE(tree.setStyle(node, sizedStyle(initialLeafWidth(leafIndex),
+                                                 leafHeight(leafIndex)))
+                      .has_value());
+          leaves.push_back(node);
+          leafWidths.push_back(initialLeafWidth(leafIndex));
+        }
+        else {
+          REQUIRE(tree.setStyle(node, containerStyle(childLevel)).has_value());
+        }
+        REQUIRE(tree.insertChild(nacar::ChildPlacement{.parent = current.parent,
+                                                       .child = node,
+                                                       .index = index})
                     .has_value());
-        leaves.push_back(node);
-        leafWidths.push_back(initialLeafWidth(leafIndex));
-      }
-      else {
-        REQUIRE(tree.setStyle(node, containerStyle(childLevel)).has_value());
-      }
-      REQUIRE(tree.insertChild(nacar::ChildPlacement{.parent = parent,
-                                                     .child = node,
-                                                     .index = index})
-                  .has_value());
-      nodes.push_back(node);
-      if (childLevel != LEAF_LEVEL) {
-        grow(node, childLevel);
+        nodes.push_back(node);
+        if (childLevel != LEAF_LEVEL) {
+          pending.push_back(Pending{.parent = node, .level = childLevel});
+        }
       }
     }
   }
@@ -127,7 +139,7 @@ struct NestedTree
 void buildNested(NestedTree& nested)
 {
   nested.root = nested.tree.createNode();
-  nested.grow(nested.root, 0U);
+  nested.grow(nested.root);
 }
 }
 

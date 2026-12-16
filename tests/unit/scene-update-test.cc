@@ -5,6 +5,7 @@
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cstddef>
 #include <limits>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
@@ -12,6 +13,7 @@
 #include <nacar/layout/style.hxx>
 #include <span>
 #include <utility>
+#include <vector>
 
 using nacar::Frame;
 using nacar::Length;
@@ -415,11 +417,13 @@ Style scatteredAt(std::size_t index, float shift)
 {
   auto style = sizedStyle(4.0F, 4.0F);
   style.positionType = PositionType::absolute;
+  const auto column = index % 8U;
+  const auto row = index / 8U;
   style.inset.left =
       Length{.unit = LengthUnit::points,
-             .value = shift + 20.0F * static_cast<float>(index % 8U)};
+             .value = shift + 20.0F * static_cast<float>(column)};
   style.inset.top = Length{.unit = LengthUnit::points,
-                           .value = 20.0F * static_cast<float>(index / 8U)};
+                           .value = 20.0F * static_cast<float>(row)};
   return style;
 }
 
