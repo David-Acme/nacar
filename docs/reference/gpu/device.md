@@ -115,12 +115,21 @@ assertion passes.
 Leaks under AddressSanitizer: the first `vkCreateInstance` and the first physical-device query in a process
 make the Vulkan loader and lavapipe allocate state that lives for the whole process (a `pthread_once` in the
 driver). LeakSanitizer reports that state as direct leaks. It is one allocation pair per process whatever the
-number of devices: measured, 256 bytes in 2 allocations with one device and with two. The three GPU test
-binaries compile `tests/support/gpu-lsan-suppressions.cc`, which defines LeakSanitizer's
-`__lsan_default_suppressions` hook. The symbol name is reserved, so the function has a camelCase name and an
-`asm` label. The hook suppresses the two SDL frames that make those calls and the driver's worker threads
-(`asan_thread_start`). A planted leak without those frames is still reported, so leaks in nacar code are not
-hidden. An environment variable was not used: `nacar_unit_test` forwards one `ENVIRONMENT` value per test.
+number of devices: measured, 256 bytes in 2 allocations with one device and with two. SDL unloads the loader, and
+the loader dlcloses lavapipe, before LeakSanitizer symbolizes at exit, so those frames print as `<unknown module>`.
+`pinLoadedObjects` (`tests/support/gpu-lsan-suppressions.cc`) keeps the modules mapped. `requireDevice` calls it
+right after each successful `Device::create`, and it calls `dlopen` with `RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE` on
+every loaded object that has a name. The dlopen(3) page (man7.org, DESCRIPTION) says RTLD_NODELETE means "Do not
+unload the shared object during dlclose()", and that RTLD_NOLOAD "can also be used to promote the flags on a shared
+object that is already loaded". With the modules mapped, lavapipe frames print as `/usr/lib/libvulkan_lvp.so+0x...`
+and the loader's frames are symbolized. Lavapipe frames carry no function names in the installed package.
+
+The four GPU test binaries (device, device-fault, render, device-alloc) compile the hook
+`__lsan_default_suppressions` from `tests/support/gpu-lsan-suppressions.cc`. Its patterns name modules only:
+`leak:libvulkan.so.1` and `leak:libvulkan_lvp.so`. No SDL or thread-start frame is suppressed, so a leak made in a
+thread that a test starts is reported. In the runs for this change, `libvulkan_lvp.so` was the only pattern counted in
+"Suppressions used" (1 leak, 128 bytes, in each binary), and the loader pattern was not counted. An environment
+variable was not used: `nacar_unit_test` forwards one `ENVIRONMENT` value per test.
 
 Coverage: the four GPU test binaries cover 96.98% of `src/gpu/device.cc` lines (449 of 463), 93.28% of its branches
 (125 of 134) and 97.31% of its regions. Before the fault-injection binary, the same tree gave 88.55% and 77.61%; at

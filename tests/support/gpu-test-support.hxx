@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gpu-lsan-suppressions.hxx"
 #include "gpu/device.hxx"
 
 #include <catch2/catch_test_macros.hpp>
@@ -30,6 +31,7 @@ inline gpu::Device requireDevice(gpu::DeviceParameters parameters = {
 {
   auto device = gpu::Device::create(parameters);
   if (device) {
+    nacar::test::pinLoadedObjects();
     return std::move(*device);
   }
   const auto reason = std::string{device.error().definition->code} + ": " +
