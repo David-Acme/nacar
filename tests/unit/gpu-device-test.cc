@@ -224,8 +224,8 @@ TEST_CASE("readback needs a span that holds the whole target")
   auto device = gpu_test::requireDevice();
   auto target = device.createRenderTarget(8, 8);
   REQUIRE(target.has_value());
-  auto small = std::vector<std::uint8_t>(8 * 8 * 4 - 1);
-  CHECK(failedWith(device.readback(*target, small),
+  auto undersized = std::vector<std::uint8_t>(8 * 8 * 4 - 1);
+  CHECK(failedWith(device.readback(*target, undersized),
                    gpu_errors::BUFFER_TOO_SMALL));
   auto exact = std::vector<std::uint8_t>(8 * 8 * 4);
   REQUIRE(device.readback(*target, exact).has_value());
