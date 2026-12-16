@@ -5,6 +5,7 @@
 #include <concepts>
 #include <cstddef>
 #include <limits>
+#include <memory>
 #include <nacar/base/error/result.hxx>
 #include <span>
 #include <tl/expected.hpp>

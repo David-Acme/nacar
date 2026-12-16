@@ -23,8 +23,9 @@ Growth. `ArenaOptions{chunkBytes, maxBytes}` controls it. `chunkBytes` defaults 
 When a request does not fit in the chunks that exist, the arena adds one chunk of `max(chunkBytes, needed)` bytes,
 where `needed` includes the padding for the alignment. A chunk is cut down to `needed` when the budget left under
 `maxBytes` is smaller. `maxBytes` limits the sum of the chunk sizes, not the sum of the requests, so a request that
-would need more than the remaining budget fails with `ARENA_CAPACITY` and nothing is allocated. After a reset the
-arena searches the chunks in order from the first one, so a request that fits an earlier chunk reuses it.
+would need more than the remaining budget fails with `ARENA_CAPACITY` and nothing is allocated. The failed request
+also restores the search position, so a later request that fits the arena still succeeds. After a reset the arena
+searches the chunks in order from the first one, so a request that fits an earlier chunk reuses it.
 
 Errors: `ZERO_SIZE` for a zero count or size, `SIZE_OVERFLOW` when the byte count does not fit in `size_t`,
 `ALIGNMENT_NOT_POWER_OF_TWO`, and `ARENA_CAPACITY`.

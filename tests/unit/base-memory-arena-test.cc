@@ -291,3 +291,47 @@ TEST_CASE("a typed request past the maximum capacity is rejected with "
   REQUIRE(!overflow.has_value());
   CHECK(is(overflow.error(), ARENA_CAPACITY));
 }
+
+TEST_CASE("a request that fails leaves an open chunk usable for later requests")
+{
+  auto arena = Arena{ArenaOptions{.chunkBytes = 65536, .maxBytes = 65536}};
+  REQUIRE(arena.allocateBytes(1024, 8).has_value());
+
+  const auto big = arena.allocateBytes(100000, 8);
+  REQUIRE(!big.has_value());
+  CHECK(is(big.error(), ARENA_CAPACITY));
+
+  const auto after = arena.allocateBytes(1024, 8);
+  CHECK(after.has_value());
+  CHECK(arena.chunkCount() == 1);
+  CHECK(arena.capacity() == 65536);
+}
+
+TEST_CASE(
+    "a request that fails leaves earlier chunks usable for later requests")
+{
+  auto arena = Arena{ArenaOptions{.chunkBytes = 4096, .maxBytes = 8192}};
+  REQUIRE(arena.allocateBytes(4000, 8).has_value());
+  REQUIRE(arena.allocateBytes(4000, 8).has_value());
+  REQUIRE(arena.chunkCount() == 2);
+
+  const auto big = arena.allocateBytes(100000, 8);
+  REQUIRE(!big.has_value());
+  CHECK(is(big.error(), ARENA_CAPACITY));
+
+  const auto after = arena.allocateBytes(90, 1);
+  CHECK(after.has_value());
+  CHECK(arena.chunkCount() == 2);
+  CHECK(arena.capacity() == 8192);
+}
+
+TEST_CASE("a typed request whose byte size overflows is rejected with "
+          "memory.size-overflow")
+{
+  auto arena = Arena{};
+  const auto overflow = arena.allocate<std::uint64_t>(
+      std::numeric_limits<std::size_t>::max() / 4);
+
+  REQUIRE(!overflow.has_value());
+  CHECK(is(overflow.error(), SIZE_OVERFLOW));
+}

@@ -42,6 +42,7 @@ Result<void*> Arena::allocateRaw(std::size_t size, std::size_t alignment)
   }
   const auto needed = size + padding;
 
+  const auto searchStart = current_;
   for (; current_ < chunks_.size(); ++current_) {
     if (void* const pointer = carve(chunks_[current_], size, alignment);
         pointer != nullptr) {
@@ -51,6 +52,7 @@ Result<void*> Arena::allocateRaw(std::size_t size, std::size_t alignment)
 
   const auto remaining = options_.maxBytes - capacity_;
   if (needed > remaining) {
+    current_ = searchStart;
     return fail(memory_errors::ARENA_CAPACITY);
   }
   auto chunkSize = std::max(options_.chunkBytes, needed);
