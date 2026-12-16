@@ -1,6 +1,6 @@
 # 0015. C++20 core, public C ABI and the header-only C++ wrapper
 
-Status: Proposed, 2026-12-15.
+Status: Accepted, 2026-12-15 (owner).
 
 ## Context
 

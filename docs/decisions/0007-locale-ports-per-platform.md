@@ -1,7 +1,7 @@
 # 0007. Locale: one port, one platform formatter per platform
 
-Status: Proposed, 2026-12-15. Draft from spike S8 (`docs/spikes/s8-locale.md`).
-The owner accepts or changes it. Time zones are decided in 0005.
+Status: Accepted, 2026-12-15 (owner). Draft from spike S8 (`docs/spikes/s8-locale.md`).
+Time zones are decided in 0005.
 
 ## Context
 
@@ -72,8 +72,9 @@ The owner accepts or changes it. Time zones are decided in 0005.
    digits come from nacar's currency table, not from the platform.
 7. Exact decimals. Linux (`unum_formatDecimal`) and Android (`BigDecimal`) keep
    every digit. CoreFoundation takes a binary `CFNumber`, so an Apple backend
-   loses exactness beyond the precision of a double. See the decision for the
-   owner below.
+   loses exactness beyond the precision of a double. Decided by the owner on
+   2026-12-15: the Apple backend uses `NSDecimalNumber` (Objective-C++) for exact
+   decimals.
 
 ## Consequences
 
@@ -90,7 +91,8 @@ The owner accepts or changes it. Time zones are decided in 0005.
 - The spike code stays on its branch and is never merged. Production code starts
   from the proven interface and the Linux backend.
 
-Before acceptance, CI must prove:
+CI must still prove (the owner's acceptance of 2026-12-15 came before these
+checks ran):
 
 1. Linux: the self check passes with a system ICU present, probed for at least two
    major versions (only 78.3 is installed system-wide on the development machine, so
@@ -109,10 +111,13 @@ Before acceptance, CI must prove:
 7. Performance: the startup and per-call numbers are measured again on CI hardware,
    including the cached path.
 
-Decisions for the owner (not made in this draft):
+Decided by the owner on 2026-12-15:
 
-- Apple exact decimals: `NSDecimalNumber` (Objective-C++) or a restricted
+- Apple exact decimals: `NSDecimalNumber` (Objective-C++), not a restricted
   `DecimalValue` range.
+
+Still open (not decided on 2026-12-15):
+
 - Whether the invariant fallback is acceptable to ship, or whether a missing ICU
   should block a user-facing screen.
 

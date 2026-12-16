@@ -1,6 +1,6 @@
 # 0016. Rulebook, compiler flags and gates
 
-Status: Proposed, 2026-12-15.
+Status: Accepted, 2026-12-15 (owner).
 
 ## Context
 

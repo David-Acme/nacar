@@ -1,6 +1,6 @@
 # 0017. No exceptions and no RTTI in the core; Result and ErrorDefinition
 
-Status: Proposed, 2026-12-15.
+Status: Accepted, 2026-12-15 (owner).
 
 ## Context
 

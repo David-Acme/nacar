@@ -1,6 +1,6 @@
 # 0029. Plugins selected by flag, registration generated, manifests merged
 
-Status: Proposed, 2026-12-15. Draft from proposal §2.1, §17, §22, §23, §24.1, §24.3 and §27. The owner accepts or changes it. Numbering: proposal Appendix C calls this topic 0021; this repository numbers it 0029 in writing order. ADR [0004](0004-platform-support.md) already sets the rule for platform files, and this ADR applies it to plugins.
+Status: Accepted, 2026-12-15 (owner). Draft from proposal §2.1, §17, §22, §23, §24.1, §24.3 and §27. Numbering: proposal Appendix C calls this topic 0021; this repository numbers it 0029 in writing order. ADR [0004](0004-platform-support.md) already sets the rule for platform files, and this ADR applies it to plugins.
 
 ## Context
 

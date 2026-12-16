@@ -1,6 +1,6 @@
 # 0002. C ABI naming, struct versioning and the C++ wrapper
 
-Status: accepted, 2026-12-14.
+Status: Accepted, 2026-12-14.
 
 ## Context
 
