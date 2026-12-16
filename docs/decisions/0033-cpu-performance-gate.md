@@ -116,9 +116,11 @@ Research, all read on 2026-12-16:
    branch. This record therefore adds no entry to `licenses/third-party.txt`. It
    relies on the owner decision of 2026-12-15 in `docs/reference/gates/licenses.md`
    ("What the gate does not cover"), which places host build and test tools
-   outside the gate. Valgrind is not named there, so this is an interpretation,
-   and it needs owner confirmation. If the owner wants a record, GPL-3.0-or-later
-   must be added to the allowlist first.
+   outside the gate. Valgrind is not named there. Auditor decision of 2026-12-16:
+   Valgrind is a CI-only host tool, run as a separate process, never linked or
+   shipped, with the same standing as GCC (GPL-3.0-or-later) and binutils, which
+   already build the project. The owner may revisit this. If the owner wants a
+   record, GPL-3.0-or-later must be added to the allowlist first.
 6. Platforms, from the Valgrind 3.28.1 NEWS file:
    - Linux x86_64 (the CI runner `ubuntu-24.04`) is supported and is the only
      platform wired here.
@@ -138,7 +140,19 @@ Research, all read on 2026-12-16:
      stated under Consequences.
 8. Pull requests run the instructions gate. The nightly run at 04:17 UTC runs
    the wall-clock gate on the newest commit against the newest commit at least
-   25 hours older, so one day of changes is measured together.
+   25 hours older, so one day of changes is measured together. A base that does
+   not register `nacar-bench-scene` is not built: the job prints a notice, and the
+   gate reports the target as pending with exit 0.
+9. An intended increase. The instructions gate exits 1 when a count is over its
+   limit. The pull request job accepts that exit when the pull request carries the
+   label `perf-regression-accepted`: it prints the comparison, then
+   `::notice::regression accepted by label perf-regression-accepted`, and exits 0.
+   Every other exit code, including 2 and above, still fails the job. The label
+   reaches the script through an environment variable built with `toJSON`, not by
+   interpolation into the script. The gate binary is unchanged. Only repository
+   writers can set labels, and the pull request timeline records who added or
+   removed the label. The coordinator cites rust-lang's `perf-regression-triaged`
+   as the precedent; that was not checked in this work.
 
 ## Consequences
 
@@ -169,18 +183,21 @@ Research, all read on 2026-12-16:
   Valgrind from source; that build time was not measured on the runner. The job
   also downloads the tarball from sourceware.org, a host that `ci.yml` does not
   use today.
-- Base and head each build `nacar-gate` and `nacar-bench-scene` in their own
-  tree, so a pull request whose base does not register `nacar-bench-scene` fails
-  at the build step. This happens only in the commit that first adds the bench.
-  The gate itself reports such a target as pending.
+- A base that does not register `nacar-bench-scene` (for example `main` before
+  the bench is merged) is not built, so the job does not fail at the build step.
+  The gate reports the target as pending, and the fixtures
+  `gate-instructions-pass-not-registered-in-base` and
+  `gate-wall-clock-pass-not-registered-in-base` check that result.
+- The label of Decision 9 is an override that a writer sets. It lets an intended
+  increase through without changing the budget, and the timeline shows who did
+  it. A writer who sets it on a real regression also passes it; the review of the
+  label is the control.
 
 ## Open
 
 - Section 22 desktop procedure and `docs/reports/perf/`: not created.
 - Windows and macOS timings: not measured by any gate.
 - arm64 Linux instructions gate: not wired.
-- The licence interpretation of Valgrind under the 2026-12-15 host-tool rule: needs
-  owner confirmation.
 - Whether the nightly wall-clock gate should block the schedule or only report.
   It is written to fail the scheduled run, which is the default of the workflow.
 - A wall-clock gate with usable power (for example a dedicated runner, or many

@@ -101,6 +101,21 @@ Each row has the columns metric, unit, head median, base median, limit and statu
 A row for a timing shows the medians with one decimal, and the p-value line
 follows it.
 
+## Accepting an intended increase
+
+The instructions gate exits 1 when a count is over its limit. In CI, a pull
+request that carries the label `perf-regression-accepted` is accepted for that
+exit. The step in `.github/workflows/perf.yml` then prints the comparison,
+`::notice::regression accepted by label perf-regression-accepted`, and exits 0.
+Every other exit code, including 2 and above, still fails the job, so an error
+is never accepted. The gate binary does not change. Only repository writers can
+set a label, and the pull request timeline records who added or removed it.
+ADR 0033, Decision 9, records the decision.
+
+In CI, a base that does not register `nacar-bench-scene` is not built. The job
+prints `::notice::base does not register nacar-bench-scene`, and the gate reports
+the target as pending with exit 0.
+
 ## Fixtures
 
 `tests/gates/instructions/<case>/{head,base}` and
