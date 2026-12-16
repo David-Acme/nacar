@@ -69,7 +69,7 @@ nacar_unit_test(NAME layout SOURCES layout-yoga-fixtures-test.cc layout-measure-
 nacar_unit_test(NAME scene SOURCES scene-tree-test.cc scene-update-test.cc scene-query-test.cc scene-damage-test.cc DEPENDS nacar::scene)
 nacar_unit_test(NAME scene-property SOURCES scene-property-test.cc ../support/property.cc DEPENDS nacar::scene)
 target_include_directories(nacar-test-scene-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
-nacar_unit_test(NAME frame SOURCES frame-display-list-test.cc frame-repaint-test.cc frame-paint-test.cc frame-golden-test.cc ../support/render-canvas.cc DEPENDS nacar::frame nacar::scene nacar::render)
+nacar_unit_test(NAME frame SOURCES frame-display-list-test.cc frame-incremental-test.cc frame-repaint-test.cc frame-paint-test.cc frame-golden-test.cc ../support/render-canvas.cc DEPENDS nacar::frame nacar::scene nacar::render)
 target_include_directories(nacar-test-frame PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 if(NOT MSVC)
   target_compile_options(nacar-test-frame PRIVATE -ffp-contract=off)
