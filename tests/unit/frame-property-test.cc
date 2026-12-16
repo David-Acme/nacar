@@ -42,11 +42,6 @@ constexpr auto HEIGHT = std::uint32_t{48};
 constexpr auto VIEWPORT = Viewport{.width = 64.0F, .height = 48.0F};
 constexpr auto STEPS_PER_CASE = std::size_t{12};
 constexpr auto MAX_OPERATIONS_PER_STEP = std::uint64_t{5};
-const auto KINDS = std::vector<NodeKind>{NodeKind::group, NodeKind::rect,
-                                         NodeKind::text, NodeKind::image};
-const auto OPACITIES = std::vector<float>{0.0F, 0.25F, 0.5F, 0.75F, 1.0F};
-const auto BORDER_WIDTHS = std::vector<float>{0.0F, 1.0F, 2.5F, 4.0F};
-const auto RADII = std::vector<float>{0.0F, 3.0F, 9.0F};
 
 nacar::Length points(float value)
 {
@@ -112,11 +107,16 @@ void mutate(Playground playground)
   auto& scene = playground.scene;
   auto& random = playground.random;
   auto& nodes = playground.nodes;
+  const auto kinds = std::vector<NodeKind>{NodeKind::group, NodeKind::rect,
+                                           NodeKind::text, NodeKind::image};
+  const auto opacities = std::vector<float>{0.0F, 0.25F, 0.5F, 0.75F, 1.0F};
+  const auto borderWidths = std::vector<float>{0.0F, 1.0F, 2.5F, 4.0F};
+  const auto radii = std::vector<float>{0.0F, 3.0F, 9.0F};
   const auto operation = random.below(10);
   const auto target = randomNode(random, nodes);
   switch (operation) {
     case 0: {
-      const auto kind = KINDS[random.below(KINDS.size())];
+      const auto kind = kinds[random.below(kinds.size())];
       const auto created = scene.createNode(kind);
       if (!created.has_value()) {
         return;
@@ -131,16 +131,16 @@ void mutate(Playground playground)
       return;
     case 2:
       static_cast<void>(
-          scene.setOpacity(target, OPACITIES[random.below(OPACITIES.size())]));
+          scene.setOpacity(target, opacities[random.below(opacities.size())]));
       return;
     case 3:
       static_cast<void>(
-          scene.setBorder(target, Border{.width = BORDER_WIDTHS[random.below(
-                                             BORDER_WIDTHS.size())],
+          scene.setBorder(target, Border{.width = borderWidths[random.below(
+                                             borderWidths.size())],
                                          .colour = randomColour(random)}));
       return;
     case 4: {
-      const auto radius = RADII[random.below(RADII.size())];
+      const auto radius = radii[random.below(radii.size())];
       static_cast<void>(
           scene.setCorners(target, Corners{.topLeft = radius,
                                            .topRight = radius,
