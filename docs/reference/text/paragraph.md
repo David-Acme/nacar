@@ -234,9 +234,9 @@ replaces it afterwards.
   bytes. After every layout and the face are destroyed, it holds 16 blocks and 108,128
   bytes, and the outstanding pool blocks equal those 16 (the test "destroying every layout
   and face leaves only the blocks cached on this thread outstanding"). A block adds a
-  16-byte header. The design bound is 12 classes of 256 KiB, which is 3 MiB. The measured
-  figure is about 3.5 % of that bound and under 1 % of the 15 MB RSS budget, so the bound
-  stays as it is.
+  16-byte header. The design bound is 12 classes of 256 KiB, which is 3 MiB. The peak is
+  2.4 % of that bound, and the figure after destruction is 3.4 %. Both are under 1 % of the
+  15 MB RSS budget, so the bound stays as it is.
 
 ### Symbols and linking
 
