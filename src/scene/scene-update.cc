@@ -20,6 +20,15 @@ bool isNonNegativeSize(float value)
 {
   return std::isfinite(value) && value >= 0.0F;
 }
+
+bool sameClip(const std::optional<Frame>& first,
+              const std::optional<Frame>& second)
+{
+  if (first.has_value() != second.has_value()) {
+    return false;
+  }
+  return !first.has_value() || sameFrame(*first, *second);
+}
 }
 
 Result<std::span<const Frame>> Scene::update(const Viewport& viewport)
@@ -48,8 +57,14 @@ Result<std::span<const Frame>> Scene::update(const Viewport& viewport)
          index = following(top, index)) {
       const auto refreshed = refreshNode(index);
       if (!refreshed) {
+        if (edgesPending_) {
+          refreshMarkedEdges();
+        }
         return tl::unexpected(refreshed.error());
       }
+    }
+    if (edgesPending_) {
+      refreshMarkedEdges();
     }
     for (const auto index : layoutDirty_) {
       if (auto* node = nodeAt(index); node != nullptr) {
@@ -60,6 +75,9 @@ Result<std::span<const Frame>> Scene::update(const Viewport& viewport)
   }
   else if (!paintDirty_.empty()) {
     refreshPaintDirty();
+    if (edgesPending_) {
+      refreshMarkedEdges();
+    }
   }
   for (const auto index : paintDirty_) {
     if (auto* node = nodeAt(index); node != nullptr) {
@@ -89,11 +107,17 @@ Result<void> Scene::refreshNode(std::uint32_t index)
     inheritedClip = childClipOf(*owner);
   }
   const auto previous = paintedArea(node->presentation());
+  const auto previousBounds = node->bounds;
+  const auto previousClip = node->clipFrame();
   node->bounds = Frame{.x = origin.x + layout->frame.x,
                        .y = origin.y + layout->frame.y,
                        .width = layout->frame.width,
                        .height = layout->frame.height};
-  node->clip = inheritedClip;
+  node->setClipFrame(inheritedClip);
+  if (!sameFrame(previousBounds, node->bounds) ||
+      !sameClip(previousClip, node->clipFrame())) {
+    markEdgesDirty(index);
+  }
   node->shown = ownerShown && node->visible;
   const auto painted = paintedArea(node->presentation());
   if (node->paintDirty || !sameFrame(previous, painted)) {
@@ -125,9 +149,12 @@ void Scene::refreshPaintDirty()
     }
     shown = shown && top == rootIndex();
     const auto previous = paintedArea(node->presentation());
+    if (top == rootIndex() && !sameClip(node->clipFrame(), clip)) {
+      markEdgesDirty(index);
+    }
     node->paintDirty = false;
     node->shown = shown;
-    node->clip = clip;
+    node->setClipFrame(clip);
     addDamage(damage_, previous);
     addDamage(damage_, paintedArea(Presentation{.shown = shown,
                                                 .bounds = node->bounds,

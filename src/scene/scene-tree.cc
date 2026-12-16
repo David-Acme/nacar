@@ -118,6 +118,7 @@ Result<void> Scene::removeSubtree(NodeHandle handle)
       return tl::unexpected(detached.error());
     }
     unlink(*index);
+    refreshSubtreeEdgesUp(parent);
     markLayout(parent);
   }
   else {
@@ -158,6 +159,8 @@ Result<void> Scene::attach(const Attachment& attachment)
   else {
     linkBefore(attachment);
   }
+  refreshSubtreeEdges(attachment.child);
+  growSubtreeEdgesUp(attachment.parent, nodeAt(attachment.child)->subtree);
   markLayoutSubtree(attachment.child);
   markLayout(attachment.parent);
   return {};
@@ -191,10 +194,13 @@ Result<void> Scene::moveSubtree(std::uint32_t child, std::uint32_t parent)
     return tl::unexpected(detached.error());
   }
   unlink(child);
+  refreshSubtreeEdgesUp(oldParent);
   markLayout(oldParent);
 
   const auto position = nodeAt(parent)->childCount;
   linkLast(parent, child);
+  refreshSubtreeEdges(child);
+  growSubtreeEdgesUp(parent, nodeAt(child)->subtree);
   for (auto cursor = std::size_t{0}; cursor < order.size(); ++cursor) {
     const auto layout = layout_->createNode();
     nodeAt(order[cursor])->layout = layout;
@@ -290,9 +296,9 @@ std::uint32_t Scene::afterSubtree(std::uint32_t top, std::uint32_t index) const
 std::optional<Frame> Scene::childClipOf(const Node& node)
 {
   if (node.clipsChildren) {
-    return clipped(node.bounds, node.clip);
+    return clipped(node.bounds, node.clipFrame());
   }
-  return node.clip;
+  return node.clipFrame();
 }
 
 void Scene::linkLast(std::uint32_t parent, std::uint32_t child)

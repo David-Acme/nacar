@@ -130,6 +130,7 @@ Result<void> Scene::setClipsChildren(NodeHandle node, bool clipsChildren)
   }
   if (nodeAt(*index)->clipsChildren != clipsChildren) {
     nodeAt(*index)->clipsChildren = clipsChildren;
+    refreshSubtreeEdgesUp(*index);
     markPaintSubtree(*index);
   }
   return {};
