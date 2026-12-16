@@ -69,7 +69,7 @@ bool isSpace(char c)
 
 bool isIdentifier(std::string_view word)
 {
-  return !word.empty() && !(word.front() >= '0' && word.front() <= '9') &&
+  return !word.empty() && (word.front() < '0' || word.front() > '9') &&
          std::ranges::all_of(word, isIdentifierChar);
 }
 
