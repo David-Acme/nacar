@@ -307,7 +307,7 @@ jobs:
           cmake --preset debug
           cmake --build --preset debug --target nacar-test-platform-window --parallel 4
       - name: Run the window smoke under Xvfb with the explicit X11 driver
-        run: xvfb-run -a env SDL_VIDEODRIVER=x11 NACAR_DISPLAY_TESTS=1 ctest --preset debug -R '^display-platform-window-smoke$' --output-on-failure
+        run: xvfb-run -a env SDL_VIDEODRIVER=x11 NACAR_DISPLAY_TESTS=1 ctest --preset debug --no-tests=error -R '^display-platform-window-smoke$' --output-on-failure
 
   fuzz:
     name: ${{ github.event_name == 'schedule' && 'fuzz nightly (1 h per target)' || 'fuzz smoke (60 s per target)' }}
