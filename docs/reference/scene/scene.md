@@ -150,7 +150,7 @@ in release, on this machine.
 
 - Handles carry no scene identity. A handle from another scene with the same index and generation is accepted.
 - Reparent always appends; there is no reparent-before.
-- Opacity is per node. It does not cascade to children.
+- Opacity is stored per node. The frame module multiplies it down the tree, so a change to it damages the whole subtree.
 - Hit testing has no spatial index.
 - Damage is not clipped to the viewport.
 - The allocation budget of a layout pass: the scene cannot meet it without changes to the layout engine.

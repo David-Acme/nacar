@@ -156,7 +156,7 @@ Result<void> Scene::setOpacity(NodeHandle node, float opacity)
     return fail(scene_errors::INVALID_VALUE);
   }
   opacities_.assign(*index, opacity);
-  markPaint(*index);
+  markPaintSubtree(*index);
   return {};
 }
 

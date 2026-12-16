@@ -417,9 +417,24 @@ TEST_CASE("reparenting a node above an overlapping sibling damages its painted "
   const auto damage = update(scene);
 
   REQUIRE(damage.size() == 1U);
-  CHECK(isRect(damage[0], Frame{.x = 10.0F, .y = 10.0F, .width = 20.0F,
-                                .height = 20.0F}));
+  CHECK(isRect(damage[0],
+               Frame{.x = 10.0F, .y = 10.0F, .width = 20.0F, .height = 20.0F}));
   CHECK(covers(damage, nacar::scene::Point{.x = 16.0F, .y = 16.0F}));
+}
+
+TEST_CASE("changing the opacity of a node damages the areas of its "
+          "descendants",
+          "[scene][damage]")
+{
+  auto scene = makeScene();
+  const auto group = placed(scene, scene.root(), 10.0F, 10.0F, 20.0F, 20.0F);
+  placed(scene, group, 25.0F, 25.0F, 30.0F, 30.0F);
+  update(scene);
+
+  REQUIRE(scene.setOpacity(group, 0.5F).has_value());
+  const auto damage = update(scene);
+
+  CHECK(covers(damage, nacar::scene::Point{.x = 50.0F, .y = 50.0F}));
 }
 
 TEST_CASE("reparenting a node under a detached node damages its old area once",
@@ -434,8 +449,8 @@ TEST_CASE("reparenting a node under a detached node damages its old area once",
   const auto damage = update(scene);
 
   REQUIRE(damage.size() == 1U);
-  CHECK(isRect(damage[0], Frame{.x = 10.0F, .y = 10.0F, .width = 20.0F,
-                                .height = 20.0F}));
+  CHECK(isRect(damage[0],
+               Frame{.x = 10.0F, .y = 10.0F, .width = 20.0F, .height = 20.0F}));
 }
 
 TEST_CASE("moving a shown subtree under a detached node damages where it was",
