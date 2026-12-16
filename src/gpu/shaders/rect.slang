@@ -36,6 +36,16 @@ float4 fitRadii(float4 box, float4 radii)
     return fraction >= 1.0 ? radii : radii * fraction;
 }
 
+float cornerDistance(float distance, float2 offset, float2 halfSize, float2 direction, float radius)
+{
+    const float2 delta = direction * offset - (halfSize - radius);
+    if (radius > 0.0 && delta.x > 0.0 && delta.y > 0.0)
+    {
+        return max(distance, length(delta) - radius);
+    }
+    return distance;
+}
+
 float coverage(float2 point, float4 box, float4 radii)
 {
     if (box.z <= 0.0 || box.w <= 0.0)
@@ -44,16 +54,13 @@ float coverage(float2 point, float4 box, float4 radii)
     }
     const float2 halfSize = 0.5 * box.zw;
     const float2 offset = point - (box.xy + halfSize);
-    const bool right = offset.x >= 0.0;
-    const bool bottom = offset.y >= 0.0;
-    const float radius = right ? (bottom ? radii.z : radii.y) : (bottom ? radii.w : radii.x);
-    const float2 side = abs(offset) - (halfSize - radius);
-    if (max(side.x, side.y) <= -1.0)
-    {
-        return 1.0;
-    }
-    const float outside = length(max(side, 0.0));
-    const float distance = outside + min(max(side.x, side.y), 0.0) - radius;
+    const float2 boxSide = abs(offset) - halfSize;
+    const float2 outside = max(boxSide, 0.0);
+    float distance = length(outside) + min(max(boxSide.x, boxSide.y), 0.0);
+    distance = cornerDistance(distance, offset, halfSize, float2(-1.0, -1.0), radii.x);
+    distance = cornerDistance(distance, offset, halfSize, float2(1.0, -1.0), radii.y);
+    distance = cornerDistance(distance, offset, halfSize, float2(1.0, 1.0), radii.z);
+    distance = cornerDistance(distance, offset, halfSize, float2(-1.0, 1.0), radii.w);
     return saturate(0.5 - distance);
 }
 

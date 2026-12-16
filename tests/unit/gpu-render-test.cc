@@ -249,3 +249,34 @@ TEST_CASE("translucent rects over each other composite like the CPU reference")
   const auto pixels = renderOnGpu(list);
   requireNear(pixelOf(pixels, 25, 20), Pixel{64, 0, 128, 192});
 }
+
+TEST_CASE("a corner arc that crosses the centre line matches the CPU reference")
+{
+  auto list = render::DisplayList{};
+  auto rect =
+      support::solidRect(render::Box{.x = 4, .y = 4, .width = 9, .height = 9},
+                         support::color(30, 120, 220, 255),
+                         support::everything());
+  rect.shape.radii = render::Radii{.topLeft = 9,
+                                   .topRight = 0,
+                                   .bottomRight = 0,
+                                   .bottomLeft = 0};
+  support::addRect(list, rect);
+  requireMatchesReference(list);
+}
+
+TEST_CASE("two corner arcs that cross the centre line form a lens like the CPU "
+          "reference")
+{
+  auto list = render::DisplayList{};
+  auto rect =
+      support::solidRect(render::Box{.x = 4, .y = 4, .width = 9, .height = 9},
+                         support::color(30, 120, 220, 255),
+                         support::everything());
+  rect.shape.radii = render::Radii{.topLeft = 9,
+                                   .topRight = 0,
+                                   .bottomRight = 9,
+                                   .bottomLeft = 0};
+  support::addRect(list, rect);
+  requireMatchesReference(list);
+}

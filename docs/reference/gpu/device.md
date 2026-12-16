@@ -96,8 +96,9 @@ pick. The tests live in:
   (an odd width checks the row pitch), zero sizes, stale handles, frame-state order, upload and transfer
   capacity, and frames in flight.
 - `tests/unit/gpu-render-test.cc`: the same display lists are drawn on the GPU and on the CPU reference
-  (`render/paint.cc`). Scenes cover fractional edges, per-corner radii, radii larger than the box, a border
-  ring, a rounded clip and translucent overlap. Every scene also has analytic pixel checks, so a bug shared
+  (`render/paint.cc`). Scenes cover fractional edges, per-corner radii, radii larger than the box, a 9x9 rect
+  whose corner arc crosses the centre line, a 9x9 lens of two such arcs, a border ring, a rounded clip and
+  translucent overlap. Every scene also has analytic pixel checks, so a bug shared
   by both paths still fails. The tolerance is 2 per channel.
 - `tests/alloc/gpu-device-alloc-test.cc`: 100 frames of 1,000 instances after warm-up, counting
   `operator new` through `nacar::test::allocationCount()` and SDL's allocations through
