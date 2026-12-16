@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <nacar/base/error/result.hxx>
 #include <vector>
@@ -183,4 +184,14 @@ TEST_CASE("the counter also sees an over-aligned heap allocation")
 
   CHECK(block != nullptr);
   CHECK(allocationsSince(before) >= 1);
+}
+
+TEST_CASE(
+    "an aligned request whose size overflows returns nullptr from the counter")
+{
+  const auto memory =
+      ::operator new(std::numeric_limits<std::size_t>::max() - 4,
+                     std::align_val_t{64}, std::nothrow);
+
+  CHECK(memory == nullptr);
 }

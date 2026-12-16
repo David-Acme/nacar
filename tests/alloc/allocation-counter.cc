@@ -4,11 +4,13 @@
 #include <cstddef>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <memory>
 
 namespace
 {
 constexpr auto HEADER_BYTES = sizeof(void*);
+constexpr auto SIZE_LIMIT = std::numeric_limits<std::size_t>::max();
 
 std::atomic<std::size_t>& counter()
 {
@@ -33,6 +35,10 @@ void* orAbort(void* memory)
 void* alignedMalloc(std::size_t size, std::size_t alignment)
 {
   counter().fetch_add(1, std::memory_order_relaxed);
+  if (alignment > SIZE_LIMIT - HEADER_BYTES ||
+      size > SIZE_LIMIT - HEADER_BYTES - alignment) {
+    return nullptr;
+  }
   const auto total = size + alignment + HEADER_BYTES;
   void* const raw = std::malloc(total);
   if (raw == nullptr) {
