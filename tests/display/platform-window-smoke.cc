@@ -35,10 +35,12 @@ bool isEnabled()
 
 bool isWindowEvent(const Event& event, WindowId id)
 {
-  if (const auto* resized = std::get_if<nacar::platform::WindowResized>(&event)) {
+  if (const auto* resized =
+          std::get_if<nacar::platform::WindowResized>(&event)) {
     return resized->window == id;
   }
-  if (const auto* scaled = std::get_if<nacar::platform::WindowScaleChanged>(&event)) {
+  if (const auto* scaled =
+          std::get_if<nacar::platform::WindowScaleChanged>(&event)) {
     return scaled->window == id;
   }
   return false;
@@ -83,11 +85,11 @@ int main()
     return FAILURE_CODE;
   }
   auto& platform = started.value();
-  const auto created = platform.createWindow(WindowDesc{
-      .title = "nacar display smoke",
-      .width = WINDOW_EDGE,
-      .height = WINDOW_EDGE,
-      .resizable = false});
+  const auto created =
+      platform.createWindow(WindowDesc{.title = "nacar display smoke",
+                                       .width = WINDOW_EDGE,
+                                       .height = WINDOW_EDGE,
+                                       .resizable = false});
   if (!created.has_value()) {
     SDL_Log("display smoke: createWindow failed");
     return FAILURE_CODE;
@@ -100,7 +102,8 @@ int main()
     return FAILURE_CODE;
   }
   if (!sizeIsRight(metrics.value())) {
-    SDL_Log("display smoke: window is not 320 by 320 points at its pixel scale");
+    SDL_Log(
+        "display smoke: window is not 320 by 320 points at its pixel scale");
     return FAILURE_CODE;
   }
   if (!platform.destroyWindow(id).has_value()) {

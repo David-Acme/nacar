@@ -12,7 +12,8 @@ using nacar::platform::PlatformDesc;
 namespace platform_errors = nacar::platform_errors;
 }
 
-TEST_CASE("start without a driver name and without a display fails with no-display")
+TEST_CASE(
+    "start without a driver name and without a display fails with no-display")
 {
   const auto started = Platform::start(PlatformDesc{});
 
@@ -26,6 +27,7 @@ TEST_CASE("a failed start without a display leaves no subsystem running")
 
   CHECK(SDL_WasInit(SDL_INIT_VIDEO) == 0);
   CHECK(SDL_WasInit(SDL_INIT_EVENTS) == 0);
-  const auto offscreen = Platform::start(PlatformDesc{.videoDriver = "offscreen"});
+  const auto offscreen =
+      Platform::start(PlatformDesc{.videoDriver = "offscreen"});
   CHECK(offscreen.has_value());
 }
