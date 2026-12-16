@@ -107,19 +107,42 @@ std::string cyclicText(std::size_t length)
   return text;
 }
 
-bool relayoutAllocatesAt(nacar::text::FontFace& face, std::size_t length,
-                         nacar::text::ParagraphLayout& layout)
+constexpr std::size_t POOL_LIMIT_BYTES = std::size_t{64} * 1024;
+constexpr std::size_t RESOLVE_FIXED_BYTES = 28;
+constexpr std::size_t RESOLVE_BYTES_PER_CHAR = 6;
+constexpr std::size_t POOL_LIMIT_CHARS =
+    (POOL_LIMIT_BYTES - RESOLVE_FIXED_BYTES) / RESOLVE_BYTES_PER_CHAR;
+
+struct RelayoutAllocations
+{
+  std::size_t pooled = 0;
+  std::size_t large = 0;
+  std::size_t heap = 0;
+};
+
+RelayoutAllocations relayoutAllocationsAt(nacar::text::FontFace& face,
+                                          std::size_t length,
+                                          nacar::text::ParagraphLayout& layout)
 {
   const auto text = cyclicText(length);
   REQUIRE(layoutText(face, text, NARROW_PX, layout));
-  const auto pool = nacar::text::detail::poolStats().systemAllocations;
-  const auto heap = nacar::test::allocationCount();
+  const auto before = nacar::text::detail::poolStats();
+  const auto heapBefore = nacar::test::allocationCount();
   const auto ok = layoutText(face, text, NARROW_PX, layout);
-  const auto allocated =
-      nacar::text::detail::poolStats().systemAllocations != pool ||
-      nacar::test::allocationCount() != heap;
+  const auto after = nacar::text::detail::poolStats();
+  const auto heapAfter = nacar::test::allocationCount();
   REQUIRE(ok);
-  return allocated;
+  const auto system = after.systemAllocations - before.systemAllocations;
+  const auto large = after.largeAllocations - before.largeAllocations;
+  return RelayoutAllocations{.pooled = system - large,
+                             .large = large,
+                             .heap = heapAfter - heapBefore};
+}
+
+bool anyAllocation(const RelayoutAllocations& allocations)
+{
+  return allocations.pooled != 0 || allocations.large != 0 ||
+         allocations.heap != 0;
 }
 }
 
@@ -284,28 +307,35 @@ TEST_CASE("a cold thread's first layout makes system allocations, as a control")
   CHECK(allocated > 0);
 }
 
-TEST_CASE("relayout makes no system allocation up to the pool limit and one "
-          "above it")
+TEST_CASE("the pool limit is the only boundary: below it a relayout allocates "
+          "nothing, above it only large blocks")
 {
   auto face = nacar::text::FontFace::load(fontBytes(), 0);
   REQUIRE(face.has_value());
   auto layout = nacar::text::ParagraphLayout{};
   auto below = std::size_t{1};
   auto above = std::size_t{20000};
-  REQUIRE_FALSE(relayoutAllocatesAt(face.value(), below, layout));
-  REQUIRE(relayoutAllocatesAt(face.value(), above, layout));
+  REQUIRE_FALSE(
+      anyAllocation(relayoutAllocationsAt(face.value(), below, layout)));
+  REQUIRE(anyAllocation(relayoutAllocationsAt(face.value(), above, layout)));
   while (above - below > 1) {
     const auto middle = below + (above - below) / 2;
-    if (relayoutAllocatesAt(face.value(), middle, layout)) {
+    if (anyAllocation(relayoutAllocationsAt(face.value(), middle, layout))) {
       above = middle;
     }
     else {
       below = middle;
     }
   }
-  CAPTURE(below, above);
-  CHECK_FALSE(relayoutAllocatesAt(face.value(), below, layout));
-  CHECK(relayoutAllocatesAt(face.value(), above, layout));
+  CAPTURE(below, above, POOL_LIMIT_CHARS);
+  const auto atBelow = relayoutAllocationsAt(face.value(), below, layout);
+  const auto atAbove = relayoutAllocationsAt(face.value(), above, layout);
+  CHECK(atBelow.pooled == 0);
+  CHECK(atBelow.large == 0);
+  CHECK(atBelow.heap == 0);
+  CHECK(atAbove.pooled == 0);
+  CHECK(atAbove.large >= 1);
+  CHECK(below == POOL_LIMIT_CHARS);
 }
 
 TEST_CASE("destroying every layout and face leaves only the blocks cached on "
