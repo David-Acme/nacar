@@ -131,7 +131,8 @@ Negative:
 - The S2 corpus results (line breaks, caret and hit-test counts, speed and memory)
   were measured with ICU's bidi and line breaking. They do not describe the stack
   of this decision until they are measured again with SheenBidi and libunibreak.
-  The size of the new stack in the binary is not measured.
+  The size of the new stack was measured on 2026-12-16 (see "Pins and measured
+  size" below).
 - The prototype is about 1,100 lines of C++ (excluding the comparison tools).
   Productizing it needs the conditions above, and it does not yet cover every
   script in the proposal.
@@ -149,6 +150,25 @@ Neutral:
   layout per platform, with the caret and selection semantics mapped at each
   adapter. The spike report lists the API differences that such a mapping would
   have to bridge.
+
+## Pins and measured size (2026-12-16)
+
+- Pinned: SheenBidi 3.1.0 (Apache-2.0, release tarball SHA-256
+  `623545ee563622f60e87a8bdb9c4ae708d979416dcaad10d497ac06c5cd5dac1`) and
+  libunibreak 8.0.1 (Zlib, release tarball SHA-256
+  `96e9074daf1f45ae9ddf461b5a9801991a6fe8b2025ea786486e0e023c34a2c5`). Both are
+  local Conan recipes in `conan/recipes/recipes/`, and their versions are in
+  `conanfile.py`.
+- Stripped size, same flags for each probe (release, link-time optimization,
+  `--gc-sections`): SheenBidi adds about 82 KB, libunibreak about 99 KB, most of it
+  its property tables (64 KB BMP table). The whole paragraph module with HarfBuzz,
+  FreeType and utf8proc is 3.38 MB stripped, with no ICU and no data file. The S2
+  prototype with ICU was 5.42 MB stripped and needed a 33 MB ICU data file.
+- Speed on the same CPU model as S2 (AMD Ryzen 7 5825U): a warm relayout of 01-en at
+  240 px takes 22.7 us, against 47.1 us for the S2 prototype. The S2 ratio over
+  Pango is not re-measured here.
+- Details, the measurement protocol and the per-paragraph table are in
+  `docs/reference/text/paragraph.md`.
 
 ## Sources
 

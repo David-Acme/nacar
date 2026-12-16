@@ -149,14 +149,83 @@ Heap use, by source:
   over 200 relayouts that alternate between 240 and 480 px. A control in the same
   file shows that the first layout of a fresh object does allocate, so the counter
   does see this code.
-- SheenBidi calls `malloc` and `realloc` through its allocator, once for each
-  algorithm, paragraph and line. The counter does not see those calls, because
-  they are not `operator new`. A relayout therefore makes SheenBidi allocations.
-- libunibreak makes no allocation (its library sources contain no `malloc`; the
-  only use is in its test program).
-- HarfBuzz: `shapeRunInto` reuses the buffer, but HarfBuzz allocates inside
-  `hb_shape` through `malloc` for its own caches. See the measurements below for the
-  count.
+- SheenBidi allocates through `malloc`, and the counter does not see that, because
+  it is not `operator new`. Measured with a `malloc` counter in the release build
+  (see "Measurements"): a relayout makes two `malloc` calls plus one per line, in all
+  18 measured layouts. That count matches one call for the algorithm, one for the
+  paragraph, and one per line object. This attribution is an inference from the
+  count, not a trace of each call.
+- HarfBuzz: the count matches the SheenBidi pattern alone, so no HarfBuzz `malloc`
+  call shows on this path. `shapeRunInto` reuses the buffer, and the shape plan is
+  cached on the face after its first use. This is an inference from the count.
+- libunibreak: its library sources contain no `malloc`, and the count shows no
+  extra call for it. This is an inference from the source and the count.
+
+## Measurements
+
+Release build (`-O2 -DNDEBUG`, link-time optimization), gcc, on an AMD Ryzen 7
+5825U, the CPU model that spike S2 measured on. A `bench` program, kept in
+`build/scratch-paragraph`, not committed, lays out each corpus paragraph at 240 px
+and 480 px. Each sample is 300 layouts, and each figure is the median of 5 samples.
+"Warm" reuses one `ParagraphLayout`, and "fresh" makes a new one per call. The
+No load control was done; the times carry the machine's background noise.
+
+| Paragraph | Width | Glyphs | Lines | Warm us | Fresh us | malloc per relayout | operator new per relayout |
+|---|---|---|---|---|---|---|---|
+| 01-en | 240 | 155 | 6 | 22.7 | 25.7 | 8 | 0 |
+| 01-en | 480 | 155 | 3 | 24.6 | 27.5 | 5 | 0 |
+| 02-ar-numbers | 240 | 154 | 4 | 35.8 | 36.1 | 6 | 0 |
+| 02-ar-numbers | 480 | 154 | 2 | 34.1 | 35.6 | 4 | 0 |
+| 03-he | 240 | 93 | 4 | 16.9 | 18.2 | 6 | 0 |
+| 03-he | 480 | 93 | 2 | 16.6 | 17.9 | 4 | 0 |
+| 04-hi | 240 | 104 | 5 | 21.8 | 23.6 | 7 | 0 |
+| 04-hi | 480 | 104 | 2 | 21.2 | 22.0 | 4 | 0 |
+| 05-th | 240 | 104 | 5 | 23.1 | 24.4 | 7 | 0 |
+| 05-th | 480 | 104 | 3 | 22.7 | 24.0 | 5 | 0 |
+| 06-zh | 240 | 50 | 2 | 11.2 | 12.3 | 4 | 0 |
+| 06-zh | 480 | 50 | 1 | 11.1 | 12.0 | 3 | 0 |
+| 07-emoji-zwj | 240 | 86 | 3 | 16.7 | 18.5 | 5 | 0 |
+| 07-emoji-zwj | 480 | 86 | 2 | 17.0 | 18.0 | 4 | 0 |
+| 08-combining | 240 | 106 | 5 | 20.8 | 22.3 | 7 | 0 |
+| 08-combining | 480 | 106 | 2 | 20.1 | 21.4 | 4 | 0 |
+| 09-mixed-bidi | 240 | 129 | 5 | 23.6 | 25.6 | 7 | 0 |
+| 09-mixed-bidi | 480 | 129 | 3 | 23.8 | 25.4 | 5 | 0 |
+
+Output bytes: `PlacedGlyph` is 20 bytes, `ParagraphLine` 28 bytes and
+`GraphemeCell` 20 bytes. The output total is the three record kinds together,
+divided by the glyph count and by the line count. Over the 18 layouts that gives 31
+to 41 bytes per glyph and 668 to 2778 bytes per line. Vector capacity is not
+counted.
+
+For the comparison with spike S2 (section 8.9 of [the S2 report](../../spikes/s2-text.md)),
+S2's prototype, which used ICU for bidi and breaking, took 47.1 us for 01-en at
+240 px on the same CPU model, and 51.6 us for 02-ar-numbers. Here 01-en takes 22.7
+us warm and 02-ar-numbers 35.8 us. The S2 harness is not rebuilt here, its load
+differed, and the S2 Pango figures were not repeated, so this is not a measured
+ratio. The S2 ratio over Pango (3.3x to 7.4x) is not measured on this machine.
+
+### Binary size
+
+Stripped executables, built with the same flags (`-O2`, link-time optimization,
+`--gc-sections`, `-s`). Each probe calls the library's entry points, and the
+difference from the empty program is what the library adds to a binary that
+uses it:
+
+| Program | Stripped bytes | Added |
+|---|---|---|
+| Empty C program | 14,240 | 0 |
+| Empty C++ program | 14,240 | 0 |
+| SheenBidi probe (create algorithm, paragraph and line, release) | 96,608 | 82,368 |
+| libunibreak probe (`set_linebreaks_utf8`) | 112,864 | 98,624 |
+| Paragraph layout, `layoutParagraph` with HarfBuzz, FreeType, utf8proc, SheenBidi and libunibreak | 3,376,160 | 3,361,920 |
+
+The libunibreak figure is mostly its tables. Its largest read-only symbols are the
+BMP line-break property table (`lb_prop_bmp`, 64 KB), the supplementary table
+(9 KB), `baTable` (6 KB) and `eaw_prop` (3.8 KB). The SheenBidi probe uses only the
+entry points above, and the paragraph module uses more of SheenBidi, so its
+SheenBidi share is larger than this figure. That share was not isolated. The paragraph figure is the sum of the
+module and its libraries. It is not split between them, and it carries no ICU data
+file, which the S2 prototype needed (33 MB, see the S2 report, section 8.12).
 
 ## Limits
 
