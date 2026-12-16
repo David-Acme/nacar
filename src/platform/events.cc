@@ -263,10 +263,14 @@ std::optional<Event> translate(PlatformState& state, const SDL_Event& event)
     }
     case SDL_EVENT_TEXT_INPUT: {
       const auto window = detail::windowIdOf(state, event.text.windowID);
-      if (!window) {
+      if (!window || event.text.text == nullptr) {
         return std::nullopt;
       }
-      return TextInput{.window = *window, .text = std::string{event.text.text}};
+      auto text = std::string{event.text.text};
+      if (!detail::isSafeText(text)) {
+        return std::nullopt;
+      }
+      return TextInput{.window = *window, .text = std::move(text)};
     }
     default:
       return std::nullopt;

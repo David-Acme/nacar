@@ -80,7 +80,9 @@ set the same flag.
 An SDL event that is not translated (IME composition, clipboard updates, user
 events, events for a window the platform does not own) is skipped.
 `skippedEventCount()` counts them. An event for a destroyed window is also
-skipped and counted.
+skipped and counted. A text-input event with a null text pointer, or with text
+that is not valid UTF-8, is skipped and counted too, so every `TextInput`
+holds valid UTF-8.
 
 ## Clipboard
 

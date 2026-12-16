@@ -373,6 +373,35 @@ TEST_CASE("text input is translated as the same UTF-8 bytes")
         TextInput{.window = window, .text = text});
 }
 
+TEST_CASE("text input that is null or not UTF-8 is skipped and counted")
+{
+  auto platform = startOffscreen();
+  openWindow(platform);
+  drain(platform);
+  const auto before = platform.skippedEventCount().value();
+  auto event = SDL_Event{};
+  event.text.type = SDL_EVENT_TEXT_INPUT;
+  event.text.windowID = sdlIdOf(onlyWindow());
+
+  SECTION("a null text pointer")
+  {
+    event.text.text = nullptr;
+  }
+  SECTION("an invalid UTF-8 continuation byte")
+  {
+    event.text.text = "\xC3\x28";
+  }
+  SECTION("an encoded UTF-16 surrogate")
+  {
+    event.text.text = "\xED\xA0\x80";
+  }
+  push(event);
+  const auto events = drain(platform);
+
+  CHECK(events.empty());
+  CHECK(platform.skippedEventCount().value() == before + 1);
+}
+
 TEST_CASE("quit and window close requests are translated")
 {
   auto platform = startOffscreen();
