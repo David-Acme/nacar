@@ -259,6 +259,20 @@ PoolStats poolStats() noexcept
                        std::memory_order_relaxed)};
 }
 
+CacheStats cacheStats() noexcept
+{
+  auto stats = CacheStats{};
+  if (threadCacheRetired()) {
+    return stats;
+  }
+  for (auto sizeClass = std::size_t{0}; sizeClass < CLASS_COUNT; ++sizeClass) {
+    const auto& cache = threadCache().classes.at(sizeClass);
+    stats.blocks += cache.count;
+    stats.bytes += cache.count * (SMALLEST_CLASS << sizeClass);
+  }
+  return stats;
+}
+
 std::size_t pooledCapacity(std::size_t size) noexcept
 {
   return capacityOf(classOf(size), size);
