@@ -119,17 +119,21 @@ number of devices: measured, 256 bytes in 2 allocations with one device and with
 the loader dlcloses lavapipe, before LeakSanitizer symbolizes at exit, so those frames print as `<unknown module>`.
 `pinLoadedObjects` (`tests/support/gpu-lsan-suppressions.cc`) keeps the modules mapped. `requireDevice` calls it
 right after each successful `Device::create`, and it calls `dlopen` with `RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE` on
-every loaded object that has a name. The dlopen(3) page (man7.org, DESCRIPTION) says RTLD_NODELETE means "Do not
+every loaded object that has a name. The body is compiled only when `NACAR_PIN_LOADED_MODULES` is defined, which
+`tests/CMakeLists.txt` does on Linux; elsewhere the function does nothing. The dlopen(3) page (man7.org, DESCRIPTION) says RTLD_NODELETE means "Do not
 unload the shared object during dlclose()", and that RTLD_NOLOAD "can also be used to promote the flags on a shared
 object that is already loaded". With the modules mapped, lavapipe frames print as `/usr/lib/libvulkan_lvp.so+0x...`
-and the loader's frames are symbolized. Lavapipe frames carry no function names in the installed package.
+and the loader's frames are symbolized. Lavapipe frames carry no function names in the installed package. One frame
+of the Khronos validation layer, in the same leak, still prints as `<unknown module>` in the run with the hook emptied;
+the lavapipe frames of that leak still match the module pattern, so the leak is suppressed. The cause was not isolated.
 
 The four GPU test binaries (device, device-fault, render, device-alloc) compile the hook
 `__lsan_default_suppressions` from `tests/support/gpu-lsan-suppressions.cc`. Its patterns name modules only:
 `leak:libvulkan.so.1` and `leak:libvulkan_lvp.so`. No SDL or thread-start frame is suppressed, so a leak made in a
-thread that a test starts is reported. In the runs for this change, `libvulkan_lvp.so` was the only pattern counted in
-"Suppressions used" (1 leak, 128 bytes, in each binary), and the loader pattern was not counted. An environment
-variable was not used: `nacar_unit_test` forwards one `ENVIRONMENT` value per test.
+thread that a test starts is reported. In the final runs each binary had one suppressed leak (128 bytes) under a
+module pattern in "Suppressions used": `libvulkan_lvp.so` in three binaries and `libvulkan.so.1` in `gpu-device`. LeakSanitizer
+credits each suppressed leak to one pattern, so the two can be counted in different binaries. An environment variable
+was not used: `nacar_unit_test` forwards one `ENVIRONMENT` value per test.
 
 Coverage: the four GPU test binaries cover 96.98% of `src/gpu/device.cc` lines (449 of 463), 93.28% of its branches
 (125 of 134) and 97.31% of its regions. Before the fault-injection binary, the same tree gave 88.55% and 77.61%; at
