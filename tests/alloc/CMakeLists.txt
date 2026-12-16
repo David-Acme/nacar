@@ -5,6 +5,7 @@ if(NOT NACAR_SANITIZE STREQUAL "thread")
   nacar_apply_warnings(nacar-test-allocation-counter)
 
   nacar_unit_test(NAME base-memory-alloc SOURCES base-memory-alloc-test.cc DEPENDS nacar::base-memory nacar-test-allocation-counter)
+  nacar_unit_test(NAME scene-alloc SOURCES scene-alloc-test.cc DEPENDS nacar::scene nacar-test-allocation-counter)
 else()
   message(STATUS "base-memory-alloc is skipped under ThreadSanitizer: its runtime defines operator new and delete, which the counter also defines")
 endif()
