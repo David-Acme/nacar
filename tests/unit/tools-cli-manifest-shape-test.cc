@@ -314,3 +314,74 @@ TEST_CASE("a table header whose key starts with an invalid character is a "
     CHECK(issues[0].line == 1);
   }
 }
+
+TEST_CASE("an unknown key with a space is quoted and keeps the space")
+{
+  const auto issues = issuesOf(withExtra("\"a b\" = \"x\"\n"));
+  REQUIRE(issues.size() == 1);
+  CHECK(hasIssue(issues, "app.\"a b\"", UNKNOWN_KEY));
+}
+
+TEST_CASE("a DEL character in an unknown key is escaped as a unicode escape")
+{
+  const auto issues = issuesOf(withExtra("\"a\\u007f\" = \"x\"\n"));
+  REQUIRE(issues.size() == 1);
+  CHECK(hasIssue(issues, "app.\"a\\u007F\"", UNKNOWN_KEY));
+}
+
+TEST_CASE("underscores in an unknown key stay bare")
+{
+  const auto issues = issuesOf(withExtra("snake_case = 1\n"));
+  REQUIRE(issues.size() == 1);
+  CHECK(hasIssue(issues, "app.snake_case", UNKNOWN_KEY));
+}
+
+TEST_CASE("digits in an unknown key stay bare, including zero")
+{
+  const auto issues = issuesOf(withExtra("v0 = 1\n"));
+  REQUIRE(issues.size() == 1);
+  CHECK(hasIssue(issues, "app.v0", UNKNOWN_KEY));
+}
+
+TEST_CASE("upper-case letters in an unknown key stay bare")
+{
+  const auto issues = issuesOf(withExtra("Nme = 1\n"));
+  REQUIRE(issues.size() == 1);
+  CHECK(hasIssue(issues, "app.Nme", UNKNOWN_KEY));
+}
+
+TEST_CASE("an unknown array of tables is an unknown table")
+{
+  const auto issues = issuesOf(withExtra("\n[[telemetry]]\non = true\n"));
+  REQUIRE(issues.size() == 1);
+  CHECK(hasIssue(issues, "telemetry", UNKNOWN_TABLE));
+}
+
+TEST_CASE("a blank allow entry is a blank value at its position")
+{
+  const auto issues = issuesOf(withExtra("\n[[rules.imports]]\nfrom = \"a\"\n"
+                                         "allow = [\"x\", \"  \"]\n"));
+  REQUIRE(issues.size() == 1);
+  CHECK(issues[0].path == "rules.imports[0].allow");
+  CHECK(issues[0].definition->code == "validate.blank");
+  CHECK(issues[0].line == 8);
+  CHECK(issues[0].column == 15);
+}
+
+TEST_CASE("a non-string allow entry is a wrong type at its position")
+{
+  const auto issues = issuesOf(withExtra("\n[[rules.imports]]\nfrom = \"a\"\n"
+                                         "allow = [1]\n"));
+  REQUIRE(issues.size() == 1);
+  CHECK(issues[0].path == "rules.imports[0].allow");
+  CHECK(issues[0].definition == &WRONG_TYPE);
+  CHECK(issues[0].line == 8);
+  CHECK(issues[0].column == 10);
+}
+
+TEST_CASE("an import entry that is not a table is a wrong type at its index")
+{
+  const auto issues = issuesOf(withExtra("\n[rules]\nimports = [1]\n"));
+  REQUIRE(issues.size() == 1);
+  CHECK(hasIssue(issues, "rules.imports[0]", WRONG_TYPE));
+}
