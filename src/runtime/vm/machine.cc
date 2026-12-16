@@ -153,6 +153,11 @@ Result<std::string_view> Machine::text(std::uint32_t slot) const
   return std::string_view{slots_.text(representative_[slot])};
 }
 
+std::size_t Machine::slotCount() const noexcept
+{
+  return slots_.size();
+}
+
 std::size_t Machine::cellCount() const noexcept
 {
   return slotOfCell_.size();

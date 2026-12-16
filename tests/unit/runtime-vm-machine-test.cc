@@ -367,6 +367,7 @@ TEST_CASE("the machine reports its cells and live bytes",
           "[runtime-vm][machine]")
 {
   auto machine = loadOrFail(sumProgram());
+  CHECK(machine->slotCount() == 3);
   CHECK(machine->cellCount() == 3);
   CHECK(machine->liveBytes() > 0);
 }

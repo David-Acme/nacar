@@ -38,6 +38,7 @@ public:
   Result<std::int64_t> number(std::uint32_t slot) const;
   Result<std::string_view> text(std::uint32_t slot) const;
 
+  std::size_t slotCount() const noexcept;
   std::size_t cellCount() const noexcept;
   std::size_t liveBytes() const noexcept;
 
