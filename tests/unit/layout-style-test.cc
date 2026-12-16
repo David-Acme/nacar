@@ -301,6 +301,12 @@ TEST_CASE("style rejects unknown enum values naming the field",
   CHECK(reports(rejectedStyle(Style{.alignItems = outOfRange<Align>(20)}),
                 FieldRule{.field = "alignItems",
                           .rule = &nacar::layout_errors::UNKNOWN_VALUE}));
+  CHECK(reports(rejectedStyle(Style{.alignSelf = outOfRange<Align>(9)}),
+                FieldRule{.field = "alignSelf",
+                          .rule = &nacar::layout_errors::UNKNOWN_VALUE}));
+  CHECK(reports(rejectedStyle(Style{.alignContent = outOfRange<Align>(9)}),
+                FieldRule{.field = "alignContent",
+                          .rule = &nacar::layout_errors::UNKNOWN_VALUE}));
   CHECK(reports(rejectedStyle(Style{.overflow = outOfRange<Overflow>(3)}),
                 FieldRule{.field = "overflow",
                           .rule = &nacar::layout_errors::UNKNOWN_VALUE}));

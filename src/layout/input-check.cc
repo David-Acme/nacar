@@ -1,6 +1,8 @@
 #include "layout/input-check.hxx"
 
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
@@ -36,24 +38,22 @@ enum class AlignUse : std::uint8_t
   content
 };
 
+inline constexpr std::array<std::array<bool, 3>, 9> ALIGN_USES{{
+    {false, true, false},
+    {true, true, true},
+    {true, true, true},
+    {true, true, true},
+    {true, true, true},
+    {true, true, false},
+    {false, false, true},
+    {false, false, true},
+    {false, false, true},
+}};
+
 bool allowsAlign(Align value, AlignUse use)
 {
-  switch (value) {
-    case Align::automatic:
-      return use == AlignUse::self;
-    case Align::flexStart:
-    case Align::center:
-    case Align::flexEnd:
-    case Align::stretch:
-      return true;
-    case Align::baseline:
-      return use != AlignUse::content;
-    case Align::spaceBetween:
-    case Align::spaceAround:
-    case Align::spaceEvenly:
-      return use == AlignUse::content;
-  }
-  return false;
+  return ALIGN_USES[static_cast<std::size_t>(value)]
+                   [static_cast<std::size_t>(use)];
 }
 
 template <typename Enum>

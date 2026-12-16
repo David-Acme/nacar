@@ -179,125 +179,72 @@ void applyGapLength(YGNodeRef node, YGGutter gutter, Length length)
   }
 }
 
+inline constexpr auto YOGA_DISPLAYS =
+    std::to_array<YGDisplay>({YGDisplayFlex, YGDisplayNone});
+inline constexpr auto YOGA_POSITION_TYPES = std::to_array<YGPositionType>(
+    {YGPositionTypeRelative, YGPositionTypeAbsolute});
+inline constexpr auto YOGA_FLEX_DIRECTIONS = std::to_array<YGFlexDirection>(
+    {YGFlexDirectionColumn, YGFlexDirectionColumnReverse, YGFlexDirectionRow,
+     YGFlexDirectionRowReverse});
+inline constexpr auto YOGA_WRAPS =
+    std::to_array<YGWrap>({YGWrapNoWrap, YGWrapWrap, YGWrapWrapReverse});
+inline constexpr auto YOGA_JUSTIFIES = std::to_array<YGJustify>(
+    {YGJustifyFlexStart, YGJustifyCenter, YGJustifyFlexEnd,
+     YGJustifySpaceBetween, YGJustifySpaceAround, YGJustifySpaceEvenly});
+inline constexpr auto YOGA_ALIGNS = std::to_array<YGAlign>(
+    {YGAlignAuto, YGAlignFlexStart, YGAlignCenter, YGAlignFlexEnd,
+     YGAlignStretch, YGAlignBaseline, YGAlignSpaceBetween, YGAlignSpaceAround,
+     YGAlignSpaceEvenly});
+inline constexpr auto YOGA_OVERFLOWS = std::to_array<YGOverflow>(
+    {YGOverflowVisible, YGOverflowHidden, YGOverflowScroll});
+inline constexpr auto YOGA_DIRECTIONS = std::to_array<YGDirection>(
+    {YGDirectionInherit, YGDirectionLTR, YGDirectionRTL});
+inline constexpr auto LENGTH_UNITS_OF_YOGA =
+    std::to_array<LengthUnit>({LengthUnit::automatic, LengthUnit::points,
+                               LengthUnit::percent, LengthUnit::automatic});
+
+static_assert(YGUnitUndefined == 0 && YGUnitPoint == 1 && YGUnitPercent == 2 &&
+              YGUnitAuto == 3);
+
 YGDisplay yogaDisplay(Display value)
 {
-  switch (value) {
-    case Display::flex:
-      return YGDisplayFlex;
-    case Display::none:
-      return YGDisplayNone;
-  }
-  return YGDisplayFlex;
+  return YOGA_DISPLAYS[static_cast<std::size_t>(value)];
 }
 
 YGPositionType yogaPositionType(PositionType value)
 {
-  switch (value) {
-    case PositionType::relative:
-      return YGPositionTypeRelative;
-    case PositionType::absolute:
-      return YGPositionTypeAbsolute;
-  }
-  return YGPositionTypeRelative;
+  return YOGA_POSITION_TYPES[static_cast<std::size_t>(value)];
 }
 
 YGFlexDirection yogaFlexDirection(FlexDirection value)
 {
-  switch (value) {
-    case FlexDirection::column:
-      return YGFlexDirectionColumn;
-    case FlexDirection::columnReverse:
-      return YGFlexDirectionColumnReverse;
-    case FlexDirection::row:
-      return YGFlexDirectionRow;
-    case FlexDirection::rowReverse:
-      return YGFlexDirectionRowReverse;
-  }
-  return YGFlexDirectionColumn;
+  return YOGA_FLEX_DIRECTIONS[static_cast<std::size_t>(value)];
 }
 
 YGWrap yogaWrap(Wrap value)
 {
-  switch (value) {
-    case Wrap::noWrap:
-      return YGWrapNoWrap;
-    case Wrap::wrap:
-      return YGWrapWrap;
-    case Wrap::wrapReverse:
-      return YGWrapWrapReverse;
-  }
-  return YGWrapNoWrap;
+  return YOGA_WRAPS[static_cast<std::size_t>(value)];
 }
 
 YGJustify yogaJustify(Justify value)
 {
-  switch (value) {
-    case Justify::flexStart:
-      return YGJustifyFlexStart;
-    case Justify::center:
-      return YGJustifyCenter;
-    case Justify::flexEnd:
-      return YGJustifyFlexEnd;
-    case Justify::spaceBetween:
-      return YGJustifySpaceBetween;
-    case Justify::spaceAround:
-      return YGJustifySpaceAround;
-    case Justify::spaceEvenly:
-      return YGJustifySpaceEvenly;
-  }
-  return YGJustifyFlexStart;
+  return YOGA_JUSTIFIES[static_cast<std::size_t>(value)];
 }
 
 YGAlign yogaAlign(Align value)
 {
-  switch (value) {
-    case Align::automatic:
-      return YGAlignAuto;
-    case Align::flexStart:
-      return YGAlignFlexStart;
-    case Align::center:
-      return YGAlignCenter;
-    case Align::flexEnd:
-      return YGAlignFlexEnd;
-    case Align::stretch:
-      return YGAlignStretch;
-    case Align::baseline:
-      return YGAlignBaseline;
-    case Align::spaceBetween:
-      return YGAlignSpaceBetween;
-    case Align::spaceAround:
-      return YGAlignSpaceAround;
-    case Align::spaceEvenly:
-      return YGAlignSpaceEvenly;
-  }
-  return YGAlignAuto;
+  return YOGA_ALIGNS[static_cast<std::size_t>(value)];
 }
 
 YGOverflow yogaOverflow(Overflow value)
 {
-  switch (value) {
-    case Overflow::visible:
-      return YGOverflowVisible;
-    case Overflow::hidden:
-      return YGOverflowHidden;
-    case Overflow::scroll:
-      return YGOverflowScroll;
-  }
-  return YGOverflowVisible;
+  return YOGA_OVERFLOWS[static_cast<std::size_t>(value)];
 }
 }
 
 YGDirection yogaDirection(Direction value)
 {
-  switch (value) {
-    case Direction::inherit:
-      return YGDirectionInherit;
-    case Direction::ltr:
-      return YGDirectionLTR;
-    case Direction::rtl:
-      return YGDirectionRTL;
-  }
-  return YGDirectionInherit;
+  return YOGA_DIRECTIONS[static_cast<std::size_t>(value)];
 }
 
 void applyStyle(YGNodeRef node, const Style& style)
@@ -369,16 +316,11 @@ Enum enumFromYoga(Yoga value, const std::array<Enum, COUNT>& candidates,
 
 Length lengthFromYoga(YGValue value)
 {
-  switch (value.unit) {
-    case YGUnitPoint:
-      return Length{.unit = LengthUnit::points, .value = value.value};
-    case YGUnitPercent:
-      return Length{.unit = LengthUnit::percent, .value = value.value};
-    case YGUnitUndefined:
-    case YGUnitAuto:
-      return AUTOMATIC_LENGTH;
+  const auto unit = LENGTH_UNITS_OF_YOGA[static_cast<std::size_t>(value.unit)];
+  if (unit == LengthUnit::automatic) {
+    return AUTOMATIC_LENGTH;
   }
-  return AUTOMATIC_LENGTH;
+  return Length{.unit = unit, .value = value.value};
 }
 
 std::optional<Length> optionalLengthFromYoga(YGValue value)
