@@ -146,7 +146,7 @@ Fixture localFanOut()
   return fixture;
 }
 
-Graph observedGraph(Fixture& fixture, Evaluator& evaluator)
+Graph observedGraph(const Fixture& fixture, Evaluator& evaluator)
 {
   auto frozen = fixture.builder.freeze();
   REQUIRE(frozen.has_value());
@@ -233,14 +233,17 @@ TEST_CASE(
     "source write per commit",
     "[.bench]")
 {
-  auto fixture = randomDag();
+  const auto fixture = randomDag();
   auto evaluator = BenchEvaluator{fixture.inputs, fixture.salts, fixture.cells,
                                   fixture.values};
   auto graph = observedGraph(fixture, evaluator);
   auto random = SeededRandom{BENCH_SEED + 1};
   const auto median =
-      medianWriteAndCommitNs(WriteCommitPlan{graph, evaluator, random,
-                                             RANDOM_SOURCES, RANDOM_COMMITS});
+      medianWriteAndCommitNs(WriteCommitPlan{.graph = graph,
+                                             .evaluator = evaluator,
+                                             .random = random,
+                                             .sourceCount = RANDOM_SOURCES,
+                                             .commitsPerRun = RANDOM_COMMITS});
   WARN("random: evaluations per commit: " +
        std::to_string(static_cast<double>(evaluator.evaluations()) /
                       static_cast<double>(RUNS * RANDOM_COMMITS)));
@@ -255,13 +258,17 @@ TEST_CASE(
     "per source, one source write per commit",
     "[.bench]")
 {
-  auto fixture = localFanOut();
+  const auto fixture = localFanOut();
   auto evaluator = BenchEvaluator{fixture.inputs, fixture.salts, fixture.cells,
                                   fixture.values};
   auto graph = observedGraph(fixture, evaluator);
   auto random = SeededRandom{BENCH_SEED + 2};
-  const auto median = medianWriteAndCommitNs(
-      WriteCommitPlan{graph, evaluator, random, LOCAL_SOURCES, LOCAL_COMMITS});
+  const auto median =
+      medianWriteAndCommitNs(WriteCommitPlan{.graph = graph,
+                                             .evaluator = evaluator,
+                                             .random = random,
+                                             .sourceCount = LOCAL_SOURCES,
+                                             .commitsPerRun = LOCAL_COMMITS});
   WARN("local: evaluations per commit: " +
        std::to_string(static_cast<double>(evaluator.evaluations()) /
                       static_cast<double>(RUNS * LOCAL_COMMITS)));
@@ -274,7 +281,7 @@ TEST_CASE(
 TEST_CASE("Benchmark: a commit with no writes on the local fan-out graph",
           "[.bench]")
 {
-  auto fixture = localFanOut();
+  const auto fixture = localFanOut();
   auto evaluator = BenchEvaluator{fixture.inputs, fixture.salts, fixture.cells,
                                   fixture.values};
   auto graph = observedGraph(fixture, evaluator);
