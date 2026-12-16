@@ -94,7 +94,7 @@ jobs:
           - slug: fedora-43
             runner: ubuntu-24.04
             image: fedora:43
-            install: dnf install -y --setopt=install_weak_deps=False gcc gcc-c++ make cmake ninja-build ccache python3 which cargo clang-devel
+            install: dnf install -y --setopt=install_weak_deps=False gcc gcc-c++ libstdc++-static make cmake ninja-build ccache python3 which cargo clang-devel
           - slug: archlinux
             runner: ubuntu-24.04
             image: archlinux:latest
@@ -114,7 +114,7 @@ jobs:
           - slug: fedora-43
             runner: ubuntu-24.04-arm
             image: fedora:43
-            install: dnf install -y --setopt=install_weak_deps=False gcc gcc-c++ make cmake ninja-build ccache python3 which cargo clang-devel
+            install: dnf install -y --setopt=install_weak_deps=False gcc gcc-c++ libstdc++-static make cmake ninja-build ccache python3 which cargo clang-devel
           - slug: opensuse-tumbleweed
             runner: ubuntu-24.04-arm
             image: opensuse/tumbleweed
