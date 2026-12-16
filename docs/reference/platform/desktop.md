@@ -146,13 +146,14 @@ base commit `55a27e4` built on its own:
 | Binary | Before | After |
 |---|---|---|
 | `libnacar.so` | 14,232 bytes | 14,232 bytes |
-| `nacar-test-platform` | 3,318,768 bytes | 3,523,792 bytes |
-| `nacar-test-platform-window` | not built | 2,401,296 bytes |
+| `nacar-test-platform` | 3,318,768 bytes | 3,531,984 bytes |
+| `nacar-test-platform-window` | not built | 2,540,632 bytes |
 | `nacar-test-platform-no-display` | not built | 3,339,440 bytes |
 
 Peak RSS of each test run, with `DISPLAY`, `WAYLAND_DISPLAY` and
-`SDL_VIDEODRIVER` unset: 13,848 KB before for `nacar-test-platform`, 13,956 KB
-after, and 13,976 KB for `nacar-test-platform-no-display`.
+`SDL_VIDEODRIVER` unset: 13,848 KB before for `nacar-test-platform` (base
+commit), and for the release builds 13,892 KB for `nacar-test-platform` and
+13,956 KB for `nacar-test-platform-no-display`.
 
 ## Not built yet
 
