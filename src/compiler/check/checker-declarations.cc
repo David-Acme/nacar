@@ -1,9 +1,9 @@
 #include "compiler/check/check-errors.hxx"
 #include "compiler/check/check.hxx"
 #include "compiler/check/checker.hxx"
-#include "compiler/check/element-catalog.hxx"
 #include "compiler/check/green-walk.hxx"
 #include "compiler/syntax/token-kind.hxx"
+#include "runtime/catalog/element-catalog.hxx"
 
 #include <algorithm>
 #include <array>
@@ -76,7 +76,7 @@ std::optional<Cursor> firstExpression(const Cursor& node)
 
 std::uint32_t itemBase(bool state)
 {
-  return state ? 0U : ITEM_PROPERTY_COUNT;
+  return state ? 0U : catalog::ITEM_PROPERTY_COUNT;
 }
 
 bool isHandlerName(std::string_view name)
@@ -461,7 +461,8 @@ bool Checker::declaredNameTaken(std::uint32_t component, std::string_view name)
   if (model_.components[component].kind == ComponentKind::state) {
     return false;
   }
-  for (const auto& property : catalogElements()[ITEM_ELEMENT].properties) {
+  for (const auto& property :
+       catalog::catalogElements()[catalog::ITEM_ELEMENT].properties) {
     if (property.name == name) {
       return true;
     }
@@ -509,9 +510,9 @@ ElementType Checker::resolveElementType(const Cursor& name)
                          .index = found->second.index};
     }
   }
-  const auto catalog = findCatalogElement(text);
-  if (catalog != NO_INDEX) {
-    return ElementType{.kind = ElementKind::catalog, .index = catalog};
+  const auto catalogIndex = catalog::findCatalogElement(text);
+  if (catalogIndex != catalog::NOT_FOUND) {
+    return ElementType{.kind = ElementKind::catalog, .index = catalogIndex};
   }
   report(check_errors::UNKNOWN_ELEMENT_TYPE, spanOf(name));
   return ElementType{};
@@ -541,7 +542,7 @@ std::uint32_t Checker::slotCountOf(const ElementInfo& element) const
   switch (element.type.kind) {
     case ElementKind::catalog:
       return static_cast<std::uint32_t>(
-          catalogElements()[element.type.index].properties.size());
+          catalog::catalogElements()[element.type.index].properties.size());
     case ElementKind::component: {
       const auto& component = model_.components[element.type.index];
       return itemBase(component.kind == ComponentKind::state) +

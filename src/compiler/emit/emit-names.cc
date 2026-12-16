@@ -1,10 +1,11 @@
 #include "compiler/check/check.hxx"
 #include "compiler/check/checker.hxx"
-#include "compiler/check/element-catalog.hxx"
 #include "compiler/check/green-walk.hxx"
+#include "compiler/check/type-rules.hxx"
 #include "compiler/emit/emit-errors.hxx"
 #include "compiler/emit/emit.hxx"
 #include "compiler/syntax/token-kind.hxx"
+#include "runtime/catalog/element-catalog.hxx"
 #include "runtime/vm/program.hxx"
 
 #include <cstddef>
@@ -23,8 +24,8 @@ std::optional<check::Type> Emitter::propertyType(std::uint32_t element,
   const auto& info = model_.elements[element];
   if (info.type.kind == check::ElementKind::catalog) {
     const auto properties =
-        check::catalogElements()[info.type.index].properties;
-    return check::Type{.kind = properties[local].type};
+        catalog::catalogElements()[info.type.index].properties;
+    return check::Type{.kind = check::typeKindOf(properties[local].type)};
   }
   if (info.type.kind != check::ElementKind::component) {
     return std::nullopt;
@@ -63,11 +64,12 @@ Emitter::findProperty(std::uint32_t element, std::string_view name) const
   const auto& info = model_.elements[element];
   if (info.type.kind == check::ElementKind::catalog) {
     const auto properties =
-        check::catalogElements()[info.type.index].properties;
+        catalog::catalogElements()[info.type.index].properties;
     for (auto index = std::size_t{0}; index < properties.size(); ++index) {
       if (properties[index].name == name) {
         return std::pair{static_cast<std::uint32_t>(index),
-                         check::Type{.kind = properties[index].type}};
+                         check::Type{.kind = check::typeKindOf(
+                                         properties[index].type)}};
       }
     }
     return std::nullopt;
@@ -79,7 +81,8 @@ Emitter::findProperty(std::uint32_t element, std::string_view name) const
   const auto isState =
       model_.components[component].kind == check::ComponentKind::state;
   if (!isState) {
-    const auto items = check::catalogElements()[check::ITEM_ELEMENT].properties;
+    const auto items =
+        catalog::catalogElements()[catalog::ITEM_ELEMENT].properties;
     for (auto index = std::size_t{0}; index < items.size(); ++index) {
       if (items[index].name == name) {
         return std::pair{static_cast<std::uint32_t>(index),

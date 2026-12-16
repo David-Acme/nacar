@@ -118,6 +118,7 @@ nacar_embed_files(TARGET nacar-test-render NAME renderGoldenFiles FILES ${PROJEC
 nacar_unit_test(NAME compiler-syntax SOURCES compiler-syntax-lexer-test.cc compiler-syntax-line-index-test.cc compiler-syntax-tree-test.cc compiler-syntax-property-test.cc compiler-syntax-switch-test.cc compiler-syntax-parser-test.cc compiler-syntax-parser-recovery-test.cc compiler-syntax-parser-property-test.cc ../support/property.cc DEPENDS nacar::compiler-syntax)
 target_include_directories(nacar-test-compiler-syntax PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_embed_files(TARGET nacar-test-compiler-syntax NAME compilerSyntaxSwitchFiles FILES ${PROJECT_SOURCE_DIR}/tests/data/nac/switch.nac)
+nacar_unit_test(NAME runtime-catalog SOURCES runtime-catalog-test.cc DEPENDS nacar::runtime-catalog)
 nacar_unit_test(NAME compiler-emit SOURCES compiler-emit-lowering-test.cc DEPENDS nacar::compiler-emit nacar::compiler-check nacar::compiler-syntax nacar::runtime-vm)
 nacar_unit_test(NAME compiler-emit-input SOURCES compiler-emit-input-test.cc DEPENDS nacar::compiler-emit nacar::compiler-check nacar::compiler-syntax nacar::runtime-vm)
 nacar_unit_test(NAME runtime-vm SOURCES runtime-vm-blob-test.cc runtime-vm-verifier-test.cc runtime-vm-machine-test.cc runtime-vm-bench-test.cc DEPENDS nacar::runtime-vm nacar::runtime-reactive)

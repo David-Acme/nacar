@@ -2,12 +2,12 @@
 
 #include "compiler/check/check.hxx"
 #include "compiler/check/checker.hxx"
-#include "compiler/check/element-catalog.hxx"
 #include "compiler/check/green-walk.hxx"
 #include "compiler/emit/emit-errors.hxx"
 #include "compiler/syntax/parser.hxx"
 #include "compiler/syntax/syntax-tree.hxx"
 #include "compiler/syntax/token-kind.hxx"
+#include "runtime/catalog/element-catalog.hxx"
 #include "runtime/vm/program.hxx"
 
 #include <algorithm>
@@ -95,7 +95,7 @@ Result<void> Emitter::checkModel() const
   };
   const auto elements = model_.elements.size();
   const auto components = model_.components.size();
-  const auto catalog = check::catalogElements();
+  const auto catalogElements = catalog::catalogElements();
   for (const auto& span : model_.imports) {
     if (!fits(span)) {
       return inconsistent("an import name is outside the source");
@@ -124,11 +124,11 @@ Result<void> Emitter::checkModel() const
       return inconsistent("an element id is outside the source");
     }
     if (info.type.kind == check::ElementKind::catalog) {
-      if (info.type.index >= catalog.size()) {
+      if (info.type.index >= catalogElements.size()) {
         return inconsistent("an element's catalog index is out of range");
       }
       if (static_cast<std::size_t>(info.slotCount) !=
-          catalog[info.type.index].properties.size()) {
+          catalogElements[info.type.index].properties.size()) {
         return inconsistent("an element's slot count differs from its catalog "
                             "entry");
       }

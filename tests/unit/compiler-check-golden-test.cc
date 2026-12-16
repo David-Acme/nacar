@@ -1,8 +1,8 @@
 #include "compiler/check/check.hxx"
-#include "compiler/check/element-catalog.hxx"
 #include "compiler/syntax/parser.hxx"
 #include "compilerCheckGoldenFiles.hxx"
 #include "embedded-file.hxx"
+#include "runtime/catalog/element-catalog.hxx"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -69,16 +69,16 @@ std::string propertyName(std::string_view source, const SemanticModel& model,
 {
   const auto& info = model.elements[element];
   if (info.type.kind == nacar::check::ElementKind::catalog) {
-    return std::string{nacar::check::catalogElements()[info.type.index]
+    return std::string{nacar::catalog::catalogElements()[info.type.index]
                            .properties[local]
                            .name};
   }
   const auto& component = model.components[info.type.index];
   const auto isState = component.kind == nacar::check::ComponentKind::state;
-  const auto base = isState ? 0U : nacar::check::ITEM_PROPERTY_COUNT;
+  const auto base = isState ? 0U : nacar::catalog::ITEM_PROPERTY_COUNT;
   if (local < base) {
     return std::string{
-        nacar::check::catalogElements()[nacar::check::ITEM_ELEMENT]
+        nacar::catalog::catalogElements()[nacar::catalog::ITEM_ELEMENT]
             .properties[local]
             .name};
   }
