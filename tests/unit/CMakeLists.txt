@@ -75,3 +75,5 @@ nacar_unit_test(NAME text SOURCES text-font-face-test.cc text-shape-run-test.cc 
 target_include_directories(nacar-test-text PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_embed_files(TARGET nacar-test-text NAME textTestFonts FILES ${PROJECT_SOURCE_DIR}/tests/data/fonts/nacar-test-sans.ttf)
 nacar_unit_test(NAME runtime-reactive SOURCES runtime-reactive-builder-test.cc runtime-reactive-graph-test.cc DEPENDS nacar::runtime-reactive)
+nacar_unit_test(NAME runtime-reactive-property SOURCES runtime-reactive-property-test.cc ../support/property.cc DEPENDS nacar::runtime-reactive)
+target_include_directories(nacar-test-runtime-reactive-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
