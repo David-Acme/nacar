@@ -281,7 +281,9 @@ TEST_CASE("an emergency line takes as many graphemes as fit")
   REQUIRE(lines.size() >= 2);
   for (auto index = std::size_t{0}; index + 1 < lines.size(); ++index) {
     const auto line = lines[index];
-    const auto withNext = text.substr(line.textBegin, lines[index + 1].textBegin + 1 - line.textBegin);
+    const auto withNext =
+        text.substr(line.textBegin,
+                    lines[index + 1].textBegin + 1 - line.textBegin);
     CHECK(widthOf(face, withNext) > static_cast<std::int32_t>(WIDTH_PX * 64));
   }
 }

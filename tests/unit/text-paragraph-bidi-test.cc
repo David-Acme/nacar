@@ -285,6 +285,7 @@ TEST_CASE("a selection across two lines has one rectangle per line")
 TEST_CASE("items of one rtl run are laid out in reverse logical order")
 {
   auto face = loadFace();
-  const auto layout = layoutOf(face, "\u05D0\u0627", WIDE_PX, ParagraphDirection::rtl);
+  const auto layout =
+      layoutOf(face, "\u05D0\u0627", WIDE_PX, ParagraphDirection::rtl);
   CHECK(clustersOf(layout) == std::vector<std::uint32_t>{2, 0});
 }
