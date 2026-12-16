@@ -219,6 +219,44 @@ TEST_CASE("a stray token at file level becomes an ERROR node that holds the "
   CHECK(texts[0] == "\n) junk");
 }
 
+TEST_CASE("lexer and parser diagnostics together are capped at the limit")
+{
+  auto source = std::string{};
+  for (auto line = std::size_t{0}; line < 150; ++line) {
+    source += "#\n";
+  }
+  source += "component A {\n";
+  for (auto line = std::size_t{0}; line < 150; ++line) {
+    source += "  width: = 1\n";
+  }
+  source += "}\n";
+  const auto output = parsed(source);
+  CHECK(output.tree.root().text() == source);
+  CHECK(output.diagnostics.size() == nacar::syntax::MAX_PARSE_DIAGNOSTICS);
+}
+
+TEST_CASE("true cannot be the name of a property")
+{
+  const auto output = parsed("component A {\n  property true: bool\n}\n");
+  REQUIRE(output.diagnostics.size() == 1);
+  CHECK(output.diagnostics[0].code == &nacar::syntax_errors::EXPECTED_NAME);
+  CHECK(output.diagnostics[0].position.line == 2);
+  CHECK(output.diagnostics[0].position.column == 12);
+}
+
+TEST_CASE("a member that cannot start a member keeps its tokens in an ERROR "
+          "node")
+{
+  const auto source = std::string{"component A {\n  width 10\n}\n"};
+  const auto output = parsed(source);
+  CHECK(output.tree.root().text() == source);
+  REQUIRE(output.diagnostics.size() == 1);
+  CHECK(output.diagnostics[0].code == &nacar::syntax_errors::UNEXPECTED_TOKEN);
+  const auto texts = errorNodeTexts(output.tree.root());
+  REQUIRE(texts.size() == 1);
+  CHECK(texts[0] == "\n  width 10");
+}
+
 TEST_CASE("one bad line in the middle of a 30-line component leaves the other "
           "29 properties as proper nodes")
 {
