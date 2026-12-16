@@ -2,6 +2,7 @@
 #include "text/paragraph/paragraph-state.hxx"
 #include "text/shape-run.hxx"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <harfbuzz/hb.h>
@@ -79,10 +80,10 @@ Result<void> analyzeParagraph(const ParagraphParams& params,
     return tl::unexpected<Error>{items.error()};
   }
   for (auto& item : state.items) {
-    char tag[ISO_15924_TAG_LENGTH + 1] = {};
+    auto tag = std::array<char, ISO_15924_TAG_LENGTH + 1>{};
     hb_tag_to_string(hb_script_to_iso15924_tag(
                          static_cast<hb_script_t>(item.script)),
-                     tag);
+                     tag.data());
     const auto text =
         params.text.substr(item.textBegin, item.textEnd - item.textBegin);
     item.glyphBegin = static_cast<std::uint32_t>(state.shaped.size());
@@ -94,7 +95,7 @@ Result<void> analyzeParagraph(const ParagraphParams& params,
                                                      ? TextDirection::rtl
                                                      : TextDirection::ltr,
                                     .script =
-                                        std::string_view(tag,
+                                        std::string_view(tag.data(),
                                                          ISO_15924_TAG_LENGTH),
                                     .language = {},
                                     .features = {}},
