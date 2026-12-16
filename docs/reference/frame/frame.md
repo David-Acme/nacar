@@ -59,18 +59,32 @@ with the FMA setting of the compiler.
 Allocation: after a warm-up, 300 colour frames on a 2000-node scene allocate nothing (`nacar-test-frame-alloc`). A
 volatile-sink control case in the same binary shows that the counter sees an allocation.
 
-Benchmark (`nacar-bench-frame`, clang release, 10,000 absolutely placed nodes on a 1920 x 1080 viewport, 101 frames per
-measure). The machine was shared at a load average of 48 to 50, and the medians of three runs agree within a few
-percent.
+Benchmark (`nacar-bench-frame`, clang release, 10,000 absolutely placed nodes, canvas 1920 x 1080 = 8,294,400 bytes,
+101 frames per scenario). Each cell is the median of the frames in one run, shown as the range over three runs. The
+machine was shared, with a load average of 14 to 22 during these runs, so run-to-run spread is large.
 
-| Measure | Median |
-| --- | --- |
-| Full frame: update, build and full paint | 39.5 ms (paint 36.8 ms, build 2.2 ms) |
-| One-node colour change: update, build and partial paint | 3.9 ms (build 2.3 ms, paint 1.6 ms) |
-| Display list bytes, full frame and one-node change | 1,240,000 bytes |
+| Stage | Full frame | One-node colour change | One-node resize (layout) |
+| --- | --- | --- | --- |
+| (a) scene update and layout | 0.39 to 0.60 ms | 0.26 to 0.48 us | 4.6 to 8.2 ms |
+| (b) display-list build | 1.78 to 2.21 ms | 1.01 to 1.48 ms | 0.90 to 2.12 ms |
+| (c) damage computation | 0.4 to 0.6 us | 0.10 to 0.21 us | 0.5 to 0.7 us |
+| (a)+(b)+(c) median of per-frame sums | 2.19 to 2.81 ms | 1.01 to 1.48 ms | 5.55 to 10.36 ms |
+| (d) CPU raster, `render::paint` | 25.0 to 35.0 ms | 0.94 to 1.12 ms | 0.94 to 1.66 ms |
+| (e) total, median of per-frame sums | 27.5 to 37.6 ms | 2.15 to 2.43 ms | 6.49 to 11.94 ms |
+| Display list bytes | 1,240,000 | 1,240,000 | 1,240,000 |
 
-The medians are not additive. The UI-thread budget is 1 ms at p95, so neither measure meets it. The figures are
-information only and are not a gate.
+Each stage is timed on its own within the same frame. The total is the per-frame sum of the four stages, so its median
+is not the sum of the stage medians. The budget row is (a)+(b)+(c), the part to fit in the 1 ms UI-thread budget for a
+one-node change.
+
+For the one-node colour change, (a)+(b)+(c) is 1.01 to 1.48 ms, so it misses the 1 ms budget in all three runs. The
+dominant stage is (b). The builder walks all 10,000 nodes and rewrites the full list of about 1.24 MB on every frame,
+which is roughly 100 to 150 ns per node. That attribution is inferred from the per-node cost, not from a profile. For
+the one-node resize, (a) dominates at 4.6 to 8.2 ms, and that is the layout pass over the flat tree. Nothing has been
+optimised. The CPU raster is the test and fallback path, so it is reported but is not the budget question.
+
+The earlier totals (39.5 ms full frame, 3.9 ms one-node change) came from a different timer under a load average of
+about 50. They are superseded by this table. The figures are information only and are not a gate.
 
 Coverage (`coverage` preset, the three frame test binaries): lines 98.38% (243 of 247; 4 missed), branches 93.15%
 (68 of 73; 5 missed), functions 100%. The missed lines and branches are:
@@ -90,7 +104,8 @@ right and above cases of `frame-paint-test.cc`.
 - Gradients. A fill is a solid colour.
 - Partial repaint across a surface size change. A changed viewport needs a full repaint, because the partial path
   assumes a fixed-size surface.
-- A frame budget. The full frame and the one-node change both exceed the 1 ms UI-thread budget (see Measured).
+- A frame budget. The one-node colour change misses the 1 ms budget for (a)+(b)+(c), at 1.01 to 1.48 ms median, and the
+  builder (b) is the dominant stage there. No optimisation has been made; the fix is for the owner to plan (see Measured).
 
 ## Not decided
 
