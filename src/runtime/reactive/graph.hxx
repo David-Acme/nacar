@@ -32,22 +32,23 @@ public:
   std::size_t liveBytes() const noexcept;
 
 private:
-  void markStale(CellId cell);
-  void addNeeded(CellId cell);
-  void settle(std::span<const CellId> roots);
-  bool isSet(CellId cell, std::uint8_t flag) const;
-  void setFlag(CellId cell, std::uint8_t flag);
-  void clearFlag(CellId cell, std::uint8_t flag);
+  using Bits = std::vector<std::uint64_t>;
+
+  void markNeeded(std::uint32_t position);
+  void markDependents(std::uint32_t position);
+  void process(std::uint32_t position);
+  void settle(const Bits& mask);
 
   FrozenGraph frozen_;
   Evaluator& evaluator_;
-  std::vector<std::uint8_t> flags_;
-  std::vector<std::uint64_t> changedAt_;
-  std::vector<CellId> observed_;
-  std::vector<CellId> work_;
-  std::vector<CellId> needed_;
+  Bits dirty_;
+  Bits needed_;
+  Bits observed_;
+  Bits scratch_;
+  Bits written_;
+  std::vector<std::uint32_t> work_;
+  std::vector<std::uint32_t> writes_;
   std::vector<CellId> changed_;
-  std::uint64_t transaction_ = 0;
   bool open_ = false;
   bool pending_ = false;
   bool derivedRead_ = false;

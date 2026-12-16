@@ -14,49 +14,59 @@ class GraphBuilder;
 class FrozenGraph
 {
 public:
-  std::size_t cellCount() const noexcept { return levels_.size(); }
+  std::size_t cellCount() const noexcept { return bindings_.size(); }
+
+  std::size_t sourceCount() const noexcept { return sourceCount_; }
 
   CellKind kind(CellId cell) const noexcept
   {
-    return levels_[cell] == 0 ? CellKind::source : CellKind::derived;
+    return position_[cell] < sourceCount_ ? CellKind::source
+                                          : CellKind::derived;
   }
 
-  std::uint32_t level(CellId cell) const noexcept { return levels_[cell]; }
+  std::uint32_t position(CellId cell) const noexcept { return position_[cell]; }
 
-  BindingIndex binding(CellId cell) const noexcept { return bindings_[cell]; }
+  CellId cell(std::uint32_t position) const noexcept { return cellAt_[position]; }
 
-  std::span<const CellId> inputs(CellId cell) const noexcept
+  BindingIndex binding(std::uint32_t position) const noexcept
   {
-    return std::span<const CellId>{inputs_}.subspan(inputBegin_[cell],
-                                                    inputBegin_[cell + 1] -
-                                                        inputBegin_[cell]);
+    return bindings_[position];
   }
 
-  std::span<const CellId> dependents(CellId cell) const noexcept
+  std::span<const std::uint32_t> inputs(std::uint32_t position) const noexcept
   {
-    return std::span<const CellId>{dependents_}
-        .subspan(dependentBegin_[cell],
-                 dependentBegin_[cell + 1] - dependentBegin_[cell]);
+    return std::span<const std::uint32_t>{inputs_}.subspan(
+        inputBegin_[position], inputBegin_[position + 1] - inputBegin_[position]);
+  }
+
+  std::span<const std::uint32_t> dependents(std::uint32_t position) const noexcept
+  {
+    return std::span<const std::uint32_t>{dependents_}.subspan(
+        dependentBegin_[position],
+        dependentBegin_[position + 1] - dependentBegin_[position]);
   }
 
   std::size_t liveBytes() const noexcept
   {
-    return levels_.size() * sizeof(std::uint32_t) +
-           bindings_.size() * sizeof(BindingIndex) +
-           inputBegin_.size() * sizeof(std::uint32_t) +
-           inputs_.size() * sizeof(CellId) +
-           dependentBegin_.size() * sizeof(std::uint32_t) +
-           dependents_.size() * sizeof(CellId);
+    return position_.capacity() * sizeof(std::uint32_t) +
+           cellAt_.capacity() * sizeof(CellId) +
+           bindings_.capacity() * sizeof(BindingIndex) +
+           inputBegin_.capacity() * sizeof(std::uint32_t) +
+           inputs_.capacity() * sizeof(std::uint32_t) +
+           dependentBegin_.capacity() * sizeof(std::uint32_t) +
+           dependents_.capacity() * sizeof(std::uint32_t);
   }
 
 private:
   friend class GraphBuilder;
 
-  std::vector<std::uint32_t> levels_;
+  std::size_t sourceCount_ = 0;
+  std::vector<std::uint32_t> position_;
+  std::vector<CellId> cellAt_;
   std::vector<BindingIndex> bindings_;
   std::vector<std::uint32_t> inputBegin_;
-  std::vector<CellId> inputs_;
+  std::vector<std::uint32_t> inputs_;
   std::vector<std::uint32_t> dependentBegin_;
-  std::vector<CellId> dependents_;
+  std::vector<std::uint32_t> dependents_;
 };
 }

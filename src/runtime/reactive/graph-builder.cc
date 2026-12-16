@@ -50,21 +50,73 @@ Result<FrozenGraph> GraphBuilder::freeze() const
     }
   }
 
+  auto outBegin = std::vector<std::uint32_t>(count + 1, 0);
+  auto outTo = std::vector<CellId>(edges_.size());
+  auto pending = std::vector<std::uint32_t>(count, 0);
+  for (const auto& edge : edges_) {
+    ++outBegin[edge.from + 1];
+    ++pending[edge.to];
+  }
+  std::partial_sum(outBegin.begin(), outBegin.end(), outBegin.begin());
+  auto outCursor = outBegin;
+  for (const auto& edge : edges_) {
+    outTo[outCursor[edge.from]++] = edge.to;
+  }
+
+  auto levels = std::vector<std::uint32_t>(count, SOURCE_LEVEL);
+  auto ready = std::vector<CellId>{};
+  for (auto cell = std::size_t{0}; cell < count; ++cell) {
+    if (kinds_[cell] == CellKind::derived) {
+      levels[cell] = DERIVED_MIN_LEVEL;
+    }
+    if (pending[cell] == 0) {
+      ready.push_back(static_cast<CellId>(cell));
+    }
+  }
+  for (auto next = std::size_t{0}; next < ready.size(); ++next) {
+    const auto cell = ready[next];
+    for (auto index = outBegin[cell]; index < outBegin[cell + 1]; ++index) {
+      const auto dependent = outTo[index];
+      levels[dependent] = std::max(levels[dependent], levels[cell] + 1);
+      if (--pending[dependent] == 0) {
+        ready.push_back(dependent);
+      }
+    }
+  }
+  if (ready.size() != count) {
+    return fail(runtime_errors::CYCLE);
+  }
+
+  auto maxLevel = SOURCE_LEVEL;
+  for (const auto level : levels) {
+    maxLevel = std::max(maxLevel, level);
+  }
+  auto levelBegin = std::vector<std::uint32_t>(maxLevel + 2, 0);
+  for (const auto level : levels) {
+    ++levelBegin[level + 1];
+  }
+  std::partial_sum(levelBegin.begin(), levelBegin.end(), levelBegin.begin());
+
   auto frozen = FrozenGraph{};
-  frozen.levels_.assign(count, SOURCE_LEVEL);
-  frozen.bindings_ = bindings_;
+  frozen.sourceCount_ = levelBegin[SOURCE_LEVEL + 1] - levelBegin[SOURCE_LEVEL];
+  frozen.position_.resize(count);
+  frozen.cellAt_.resize(count);
+  frozen.bindings_.resize(count);
+  auto levelCursor = levelBegin;
+  for (auto cell = std::size_t{0}; cell < count; ++cell) {
+    const auto position = levelCursor[levels[cell]]++;
+    frozen.position_[cell] = position;
+    frozen.cellAt_[position] = static_cast<CellId>(cell);
+    frozen.bindings_[position] = bindings_[cell];
+  }
+
   frozen.inputBegin_.assign(count + 1, 0);
   frozen.dependentBegin_.assign(count + 1, 0);
   frozen.inputs_.resize(edges_.size());
   frozen.dependents_.resize(edges_.size());
-  for (auto cell = std::size_t{0}; cell < count; ++cell) {
-    if (kinds_[cell] == CellKind::derived) {
-      frozen.levels_[cell] = DERIVED_MIN_LEVEL;
-    }
-  }
   for (const auto& edge : edges_) {
-    ++frozen.inputBegin_[edge.to + 1];
-    ++frozen.dependentBegin_[edge.from + 1];
+    ++frozen.inputBegin_[frozen.position_[edge.to] + 1];
+    ++frozen.dependentBegin_[frozen.position_[edge.from] + 1];
   }
   std::partial_sum(frozen.inputBegin_.begin(), frozen.inputBegin_.end(),
                    frozen.inputBegin_.begin());
@@ -73,30 +125,10 @@ Result<FrozenGraph> GraphBuilder::freeze() const
   auto inputCursor = frozen.inputBegin_;
   auto dependentCursor = frozen.dependentBegin_;
   for (const auto& edge : edges_) {
-    frozen.inputs_[inputCursor[edge.to]++] = edge.from;
-    frozen.dependents_[dependentCursor[edge.from]++] = edge.to;
-  }
-
-  auto pending = std::vector<std::uint32_t>(count, 0);
-  auto ready = std::vector<CellId>{};
-  for (auto cell = std::size_t{0}; cell < count; ++cell) {
-    pending[cell] = frozen.inputBegin_[cell + 1] - frozen.inputBegin_[cell];
-    if (pending[cell] == 0) {
-      ready.push_back(static_cast<CellId>(cell));
-    }
-  }
-  for (auto next = std::size_t{0}; next < ready.size(); ++next) {
-    const auto cell = ready[next];
-    for (const auto dependent : frozen.dependents(cell)) {
-      frozen.levels_[dependent] =
-          std::max(frozen.levels_[dependent], frozen.levels_[cell] + 1);
-      if (--pending[dependent] == 0) {
-        ready.push_back(dependent);
-      }
-    }
-  }
-  if (ready.size() != count) {
-    return fail(runtime_errors::CYCLE);
+    const auto from = frozen.position_[edge.from];
+    const auto to = frozen.position_[edge.to];
+    frozen.inputs_[inputCursor[to]++] = from;
+    frozen.dependents_[dependentCursor[from]++] = to;
   }
   return frozen;
 }

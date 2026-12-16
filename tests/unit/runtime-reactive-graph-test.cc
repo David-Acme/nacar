@@ -520,7 +520,8 @@ TEST_CASE("Two derived cells that read one source share its storage, so no "
   CHECK(net.value(second) == 7);
 }
 
-TEST_CASE("Observing a cell adds one entry to the live bytes of the graph")
+TEST_CASE("Observing a cell does not change the live bytes, because the observed "
+          "set is one bit per cell")
 {
   auto net = Net{};
   const auto source = net.source(1);
@@ -531,5 +532,5 @@ TEST_CASE("Observing a cell adds one entry to the live bytes of the graph")
 
   const auto before = graph.liveBytes();
   REQUIRE(graph.observe(next).has_value());
-  CHECK(graph.liveBytes() == before + sizeof(CellId));
+  CHECK(graph.liveBytes() == before);
 }

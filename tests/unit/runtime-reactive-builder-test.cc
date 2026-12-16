@@ -3,6 +3,7 @@
 #include "runtime/reactive/reactive-errors.hxx"
 
 #include <catch2/catch_test_macros.hpp>
+#include <cstdint>
 #include <nacar/base/error/error-definition.hxx>
 #include <span>
 #include <string_view>
@@ -17,9 +18,9 @@ using nacar::runtime_errors::CYCLE;
 using nacar::runtime_errors::EDGE_INTO_SOURCE;
 using nacar::runtime_errors::UNKNOWN_CELL;
 
-std::vector<CellId> listOf(std::span<const CellId> cells)
+std::vector<std::uint32_t> listOf(std::span<const std::uint32_t> positions)
 {
-  return {cells.begin(), cells.end()};
+  return {positions.begin(), positions.end()};
 }
 }
 
@@ -30,8 +31,8 @@ TEST_CASE("Freezing an empty builder gives a graph with no cells")
   CHECK(frozen->cellCount() == 0);
 }
 
-TEST_CASE("A source has level zero and a derived cell sits one level above its "
-          "deepest input")
+TEST_CASE("Sources come first in the order, and a derived cell comes after its "
+          "inputs")
 {
   auto builder = GraphBuilder{};
   const auto first = builder.addSource();
@@ -45,17 +46,19 @@ TEST_CASE("A source has level zero and a derived cell sits one level above its "
   const auto frozen = builder.freeze();
   REQUIRE(frozen.has_value());
   CHECK(frozen->kind(first) == CellKind::source);
-  CHECK(frozen->level(first) == 0);
-  CHECK(frozen->level(second) == 0);
+  CHECK(frozen->sourceCount() == 2);
+  CHECK(frozen->position(first) < 2);
+  CHECK(frozen->position(second) < 2);
   CHECK(frozen->kind(middle) == CellKind::derived);
-  CHECK(frozen->level(middle) == 1);
-  CHECK(frozen->level(top) == 2);
+  CHECK(frozen->position(first) < frozen->position(middle));
+  CHECK(frozen->position(second) < frozen->position(middle));
+  CHECK(frozen->position(middle) < frozen->position(top));
   CHECK(frozen->binding(middle) == 7);
   CHECK(frozen->binding(top) == 8);
 }
 
-TEST_CASE("A derived cell takes the level of its deepest input, not of the "
-          "first one it reads")
+TEST_CASE("A derived cell comes after its deepest input, not after the first one "
+          "it reads")
 {
   auto builder = GraphBuilder{};
   const auto source = builder.addSource();
@@ -71,18 +74,20 @@ TEST_CASE("A derived cell takes the level of its deepest input, not of the "
 
   const auto frozen = builder.freeze();
   REQUIRE(frozen.has_value());
-  CHECK(frozen->level(third) == 3);
-  CHECK(frozen->level(join) == 4);
+  CHECK(frozen->position(third) == 3);
+  CHECK(frozen->position(join) == 4);
 }
 
-TEST_CASE("A derived cell with no inputs has level one")
+TEST_CASE("A derived cell with no inputs comes first among the derived cells")
 {
   auto builder = GraphBuilder{};
   const auto constant = builder.addDerived(0);
 
   const auto frozen = builder.freeze();
   REQUIRE(frozen.has_value());
-  CHECK(frozen->level(constant) == 1);
+  CHECK(frozen->kind(constant) == CellKind::derived);
+  CHECK(frozen->sourceCount() == 0);
+  CHECK(frozen->position(constant) == 0);
 }
 
 TEST_CASE("Inputs and dependents are listed as compressed adjacency in edge "
@@ -99,12 +104,16 @@ TEST_CASE("Inputs and dependents are listed as compressed adjacency in edge "
 
   const auto frozen = builder.freeze();
   REQUIRE(frozen.has_value());
-  CHECK(listOf(frozen->inputs(sum)) == std::vector<CellId>{first, second});
-  CHECK(listOf(frozen->inputs(copy)) == std::vector<CellId>{first});
-  CHECK(listOf(frozen->inputs(first)).empty());
-  CHECK(listOf(frozen->dependents(first)) == std::vector<CellId>{sum, copy});
-  CHECK(listOf(frozen->dependents(second)) == std::vector<CellId>{sum});
-  CHECK(listOf(frozen->dependents(sum)).empty());
+  const auto at = [&frozen](CellId cell) { return frozen->position(cell); };
+  CHECK(listOf(frozen->inputs(at(sum))) ==
+        std::vector<std::uint32_t>{at(first), at(second)});
+  CHECK(listOf(frozen->inputs(at(copy))) == std::vector<std::uint32_t>{at(first)});
+  CHECK(listOf(frozen->inputs(at(first))).empty());
+  CHECK(listOf(frozen->dependents(at(first))) ==
+        std::vector<std::uint32_t>{at(sum), at(copy)});
+  CHECK(listOf(frozen->dependents(at(second))) ==
+        std::vector<std::uint32_t>{at(sum)});
+  CHECK(listOf(frozen->dependents(at(sum))).empty());
 }
 
 TEST_CASE("Two derived cells that read each other form a cycle")
