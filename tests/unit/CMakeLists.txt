@@ -82,6 +82,10 @@ target_include_directories(nacar-test-compiler-syntax PRIVATE ${PROJECT_SOURCE_D
 nacar_embed_files(TARGET nacar-test-compiler-syntax NAME compilerSyntaxSwitchFiles FILES ${PROJECT_SOURCE_DIR}/tests/data/nac/switch.nac)
 nacar_unit_test(NAME compiler-emit SOURCES compiler-emit-lowering-test.cc DEPENDS nacar::compiler-emit nacar::compiler-check nacar::compiler-syntax nacar::runtime-vm)
 nacar_unit_test(NAME runtime-vm SOURCES runtime-vm-blob-test.cc runtime-vm-verifier-test.cc runtime-vm-machine-test.cc DEPENDS nacar::runtime-vm nacar::runtime-reactive)
+file(GLOB NACAR_EMIT_GOLDEN_NAC CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-*.nac)
+file(GLOB NACAR_EMIT_GOLDEN_VALUES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/tests/data/nac/emit/valid-*.values)
+nacar_unit_test(NAME compiler-emit-golden SOURCES compiler-emit-golden-test.cc DEPENDS nacar::compiler-emit nacar::compiler-check nacar::compiler-syntax nacar::runtime-vm)
+nacar_embed_files(TARGET nacar-test-compiler-emit-golden NAME compilerEmitGoldenFiles FILES ${NACAR_EMIT_GOLDEN_NAC} ${NACAR_EMIT_GOLDEN_VALUES})
 nacar_unit_test(NAME compiler-check SOURCES compiler-check-golden-test.cc compiler-check-literal-test.cc compiler-check-limits-test.cc compiler-check-property-test.cc compiler-check-model-test.cc ../support/property.cc DEPENDS nacar::compiler-check nacar::compiler-syntax)
 target_include_directories(nacar-test-compiler-check PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_embed_files(TARGET nacar-test-compiler-check NAME compilerCheckGoldenFiles FILES
