@@ -5,3 +5,4 @@ directory=$(dirname "$0")
 value=$(sed -n "$((run + 1))p" "$directory/samples.txt")
 unit=$(cat "$directory/unit.txt")
 printf 'fixture-metric %s %s\n' "$value" "$unit" >> "$NACAR_BENCH_METRICS_FILE"
+printf '%s\n' "$(basename "$NACAR_BENCH_METRICS_FILE")" >> "$(dirname "$NACAR_BENCH_METRICS_FILE")/order.txt"
