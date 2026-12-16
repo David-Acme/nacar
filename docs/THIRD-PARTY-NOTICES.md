@@ -548,8 +548,12 @@ PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
 
 ## yoga
 
-- Files: none in this repository. Yoga 3.2.0 comes through Conan (`yoga/3.2.0`)
-  from https://github.com/facebook/yoga, and is linked into `nacar::layout`.
+- Files: the local Conan recipe `conan/recipes/recipes/yoga/` and its patches
+  (`patches/0001-delete-tests.patch`, `patches/0002-flex-line-items-per-node.patch`).
+  The Yoga 3.2.0 sources come through Conan from https://github.com/facebook/yoga
+  as `yoga/3.2.0-nacar.1`, which applies those two patches, and the result is
+  linked into `nacar::layout`. The patches are nacar's and follow the repository
+  licence; the licence text below is Yoga's, for the code they modify.
 - Shipped: yes, in any program that links `nacar::layout`.
 - Licence: MIT. The text is `LICENSE` at tag `v3.2.0` of the same repository,
   reproduced verbatim:

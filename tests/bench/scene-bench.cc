@@ -35,6 +35,9 @@ constexpr auto HIT_TESTS = std::size_t{10000};
 constexpr auto VIEWPORT = Viewport{.width = 1920.0F, .height = 1080.0F};
 constexpr auto FAN_OUT = std::size_t{5};
 constexpr auto LAYOUT_PASSES = std::size_t{300};
+constexpr auto ROOT_BRANCHING = std::size_t{3};
+constexpr auto BRANCHING_SPAN = std::size_t{3};
+constexpr auto LEAF_LEVEL = std::size_t{5};
 
 Style sizedStyle(float width, float height)
 {
@@ -42,6 +45,77 @@ Style sizedStyle(float width, float height)
   style.width = Length{.unit = LengthUnit::points, .value = width};
   style.height = Length{.unit = LengthUnit::points, .value = height};
   return style;
+}
+
+Length points(float value)
+{
+  return Length{.unit = LengthUnit::points, .value = value};
+}
+
+Style containerStyle(std::size_t level)
+{
+  auto style = Style{};
+  style.flexDirection = level % 2U == 0U ? nacar::FlexDirection::row
+                                         : nacar::FlexDirection::column;
+  style.wrap = level % 3U == 1U ? nacar::Wrap::wrap : nacar::Wrap::noWrap;
+  style.padding = nacar::Edges<Length>{.left = points(1.0F),
+                                       .top = points(1.0F),
+                                       .right = points(1.0F),
+                                       .bottom = points(1.0F)};
+  style.gap = nacar::Gap{.row = points(2.0F), .column = points(2.0F)};
+  return style;
+}
+
+struct Pending
+{
+  NodeHandle parent;
+  std::size_t level;
+};
+
+struct Nested
+{
+  Scene scene;
+  std::vector<NodeHandle> leaves;
+
+  void grow(NodeHandle rootNode)
+  {
+    auto pending =
+        std::vector<Pending>{Pending{.parent = rootNode, .level = 0U}};
+    while (!pending.empty()) {
+      const auto current = pending.back();
+      pending.pop_back();
+      const auto childLevel = current.level + 1U;
+      const auto childCount = ROOT_BRANCHING + current.level % BRANCHING_SPAN;
+      for (auto index = std::size_t{0}; index < childCount; ++index) {
+        const auto node = scene.createNode(NodeKind::rect);
+        if (childLevel == LEAF_LEVEL) {
+          const auto leafIndex = leaves.size();
+          static_cast<void>(
+              scene.setStyle(*node, sizedStyle(4.0F + static_cast<float>(
+                                                          leafIndex % 7U),
+                                               3.0F + static_cast<float>(
+                                                          leafIndex % 5U))));
+          leaves.push_back(*node);
+        }
+        else {
+          static_cast<void>(scene.setStyle(*node, containerStyle(childLevel)));
+        }
+        static_cast<void>(scene.appendChild(current.parent, *node));
+        if (childLevel != LEAF_LEVEL) {
+          pending.push_back(Pending{.parent = *node, .level = childLevel});
+        }
+      }
+    }
+  }
+};
+
+Nested buildNested()
+{
+  auto created = Scene::create();
+  auto nested = Nested{.scene = std::move(*created), .leaves = {}};
+  nested.grow(nested.scene.root());
+  static_cast<void>(nested.scene.update(VIEWPORT));
+  return nested;
 }
 
 struct Built
@@ -92,11 +166,13 @@ int main()
   auto built = build();
   auto& scene = built.scene;
   const auto& handles = built.handles;
+  auto nested = buildNested();
 
   auto colour = std::vector<double>{};
   auto move = std::vector<double>{};
   auto hits = std::vector<double>{};
   auto layout = std::vector<double>{};
+  auto nestedLayout = std::vector<double>{};
   for (auto repeat = std::size_t{0}; repeat < REPEATS; ++repeat) {
     colour.push_back(elapsedNanoseconds([&] {
       static_cast<void>(
@@ -132,6 +208,18 @@ int main()
           }
         }) /
         static_cast<double>(LAYOUT_PASSES));
+    nestedLayout.push_back(
+        elapsedNanoseconds([&] {
+          for (auto pass = std::size_t{0}; pass < LAYOUT_PASSES; ++pass) {
+            const auto leaf = nested.leaves[(pass * 37) % nested.leaves.size()];
+            static_cast<void>(
+                nested.scene.setStyle(leaf, sizedStyle(static_cast<float>(
+                                                           4 + pass % 9),
+                                                       6.0F)));
+            static_cast<void>(nested.scene.update(VIEWPORT));
+          }
+        }) /
+        static_cast<double>(LAYOUT_PASSES));
   }
   const auto footprint = Scene::footprint();
   auto metrics = std::vector<BenchMetric>{
@@ -146,6 +234,9 @@ int main()
                   .unit = "ns"},
       BenchMetric{.name = "layout-pass-ns",
                   .value = median(layout),
+                  .unit = "ns"},
+      BenchMetric{.name = "nested-layout-pass-ns",
+                  .value = median(nestedLayout),
                   .unit = "ns"},
       BenchMetric{.name = "hot-bytes-per-node",
                   .value = static_cast<double>(footprint.hotBytesPerNode),
