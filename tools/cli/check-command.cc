@@ -50,34 +50,15 @@ Result<std::filesystem::path> resolveManifest(std::string_view argument)
 
 Result<std::string> readManifest(const std::filesystem::path& path)
 {
-  auto error = std::error_code{};
-  const auto size = std::filesystem::file_size(path, error);
-  if (error) {
-    return fail(cli_errors::UNREADABLE_FILE, path.string());
-  }
-  if (size > MAX_MANIFEST_BYTES) {
-    return fail(cli_errors::MANIFEST_TOO_LARGE, path.string());
-  }
   auto file = std::ifstream{path, std::ios::binary};
   if (!file) {
     return fail(cli_errors::UNREADABLE_FILE, path.string());
   }
-  auto text = std::string{};
-  auto chunk = std::array<char, CHUNK_BYTES>{};
-  while (true) {
-    file.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
-    text.append(chunk.data(), static_cast<std::size_t>(file.gcount()));
-    if (text.size() > MAX_MANIFEST_BYTES) {
-      return fail(cli_errors::MANIFEST_TOO_LARGE, path.string());
-    }
-    if (!file) {
-      break;
-    }
+  auto text = readBoundedText(file, MAX_MANIFEST_BYTES);
+  if (!text) {
+    return fail(*text.error().definition, path.string());
   }
-  if (file.bad()) {
-    return fail(cli_errors::UNREADABLE_FILE, path.string());
-  }
-  return text;
+  return *text;
 }
 
 void printIssues(const std::filesystem::path& file,
@@ -98,6 +79,23 @@ void printIssues(const std::filesystem::path& file,
                issue.definition->code);
   }
 }
+}
+
+Result<std::string> readBoundedText(std::istream& input, std::uintmax_t limit)
+{
+  auto text = std::string{};
+  auto chunk = std::array<char, CHUNK_BYTES>{};
+  while (input) {
+    input.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+    text.append(chunk.data(), static_cast<std::size_t>(input.gcount()));
+    if (text.size() > limit) {
+      return fail(cli_errors::MANIFEST_TOO_LARGE);
+    }
+  }
+  if (input.bad()) {
+    return fail(cli_errors::UNREADABLE_FILE);
+  }
+  return text;
 }
 
 int runCheck(std::span<const std::string_view> arguments,

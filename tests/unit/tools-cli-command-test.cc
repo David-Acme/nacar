@@ -10,7 +10,10 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <ios>
 #include <memory>
+#include <nacar/base/error/error-definition.hxx>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -300,6 +303,33 @@ TEST_CASE("a manifest one byte over the size limit exits 2 with "
   CHECK(result.code == 2);
   CHECK(result.out.empty());
   CHECK(result.err.find("cli.manifest-too-large") != std::string::npos);
+}
+
+TEST_CASE("a bounded read of exactly the limit returns every byte")
+{
+  const auto limit = static_cast<std::size_t>(MAX_MANIFEST_BYTES);
+  auto input = std::istringstream{std::string(limit, 'a')};
+  const auto text = nacar::cli::readBoundedText(input, MAX_MANIFEST_BYTES);
+  REQUIRE(text.has_value());
+  CHECK(text->size() == limit);
+}
+
+TEST_CASE("a bounded read one byte over the limit is too large")
+{
+  auto input = std::istringstream{
+      std::string(static_cast<std::size_t>(MAX_MANIFEST_BYTES) + 1, 'a')};
+  const auto text = nacar::cli::readBoundedText(input, MAX_MANIFEST_BYTES);
+  REQUIRE_FALSE(text.has_value());
+  CHECK(nacar::is(text.error(), nacar::cli_errors::MANIFEST_TOO_LARGE));
+}
+
+TEST_CASE("a bounded read of a stream with badbit set is unreadable")
+{
+  auto input = std::istringstream{std::string{VALID}};
+  input.setstate(std::ios::badbit);
+  const auto text = nacar::cli::readBoundedText(input, MAX_MANIFEST_BYTES);
+  REQUIRE_FALSE(text.has_value());
+  CHECK(nacar::is(text.error(), nacar::cli_errors::UNREADABLE_FILE));
 }
 
 TEST_CASE("check with no path reads the nacar.toml of the current directory")
