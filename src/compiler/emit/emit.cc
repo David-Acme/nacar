@@ -1,9 +1,12 @@
 #include "compiler/emit/emit.hxx"
 
+#include "compiler/check/check.hxx"
 #include "compiler/check/checker.hxx"
-#include "compiler/check/element-catalog.hxx"
+#include "compiler/check/green-walk.hxx"
 #include "compiler/emit/emit-errors.hxx"
+#include "compiler/syntax/parser.hxx"
 #include "compiler/syntax/syntax-tree.hxx"
+#include "compiler/syntax/token-kind.hxx"
 #include "runtime/vm/program.hxx"
 
 #include <algorithm>
@@ -14,6 +17,7 @@
 #include <string>
 #include <string_view>
 #include <tl/expected.hpp>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -228,10 +232,11 @@ Result<void> Emitter::emitBinding(std::uint32_t binding)
   const auto slot = model_.elements[info.element].firstSlot + info.target;
   const auto group = model_.storage[slot];
   const auto target = slotTypes_[group];
-  if (!members_[binding]) {
+  const auto& member = members_[binding];
+  if (!member) {
     return fail(emit_errors::UNRESOLVED_NAME, detailOf(info.span));
   }
-  const auto expression = check::firstExpression(*members_[binding]);
+  const auto expression = check::firstExpression(*member);
   if (!expression) {
     return fail(emit_errors::UNRESOLVED_NAME, detailOf(info.span));
   }
@@ -279,7 +284,7 @@ Result<void> Emitter::emitBinding(std::uint32_t binding)
   if (depth_ != 1) {
     return fail(emit_errors::TYPE_MISMATCH, detailOf(info.span));
   }
-  if (maxDepth_ > vm::MAX_STACK_DEPTH) {
+  if (std::cmp_greater(maxDepth_, vm::MAX_STACK_DEPTH)) {
     return fail(emit_errors::STACK_TOO_DEEP, detailOf(info.span));
   }
   const auto dependencies = model_.dependenciesOf(binding);
