@@ -1,8 +1,8 @@
 include(CheckCXXSourceCompiles)
 set(CMAKE_TRY_COMPILE_CONFIGURATION "${CMAKE_BUILD_TYPE}")
 check_cxx_source_compiles("
-#include <cstddef>
-#if defined(_ITERATOR_DEBUG_LEVEL) && _ITERATOR_DEBUG_LEVEL != 0
+#include <vector>
+#if defined(_MSVC_STL_VERSION) && (!defined(_ITERATOR_DEBUG_LEVEL) || _ITERATOR_DEBUG_LEVEL != 0)
 #error container proxies
 #endif
 int main() { return 0; }
