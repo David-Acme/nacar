@@ -8,6 +8,7 @@
 #include "gates/gate-errors.hxx"
 #include "gates/includes-gate.hxx"
 #include "gates/layout-gate.hxx"
+#include "gates/licenses-gate.hxx"
 #include "gates/log-content-gate.hxx"
 #include "gates/violation.hxx"
 
@@ -26,9 +27,9 @@ namespace nacar::gates
 namespace
 {
 constexpr auto GATES =
-    std::array<std::string_view, 7>{"comments",    "banned", "layout",
-                                    "log-content", "abi",    "deps",
-                                    "includes"};
+    std::array<std::string_view, 8>{"comments",    "banned",   "layout",
+                                    "log-content", "licenses", "abi",
+                                    "deps",        "includes"};
 
 std::vector<Violation> checkWith(std::string_view gate, std::string_view path,
                                  std::string_view text)
@@ -56,6 +57,9 @@ Result<std::vector<Violation>> checkTree(std::string_view gate,
 {
   if (!isKnownGate(gate)) {
     return fail(gate_errors::UNKNOWN_GATE, std::string{gate});
+  }
+  if (gate == "licenses") {
+    return checkLicenses(root);
   }
   if (gate == "abi") {
     return checkAbiTree(root);

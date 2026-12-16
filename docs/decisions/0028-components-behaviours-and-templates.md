@@ -1,6 +1,6 @@
 # 0028. Components: framework behaviours and templates copied into the app
 
-Status: Proposed, 2026-12-15. Draft from proposal §13, §19.1, §19.3, §21, §24.1, §24.2 and §28 (decision 7, approved by the owner on 2026-12-14). Numbering: proposal Appendix C calls this topic 0020; this repository numbers it 0028 in writing order.
+Status: Accepted, 2026-12-15 (owner). Draft from proposal §13, §19.1, §19.3, §21, §24.1, §24.2 and §28 (decision 7, approved by the owner on 2026-12-14). Numbering: proposal Appendix C calls this topic 0020; this repository numbers it 0028 in writing order.
 
 ## Context
 

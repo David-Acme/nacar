@@ -1,6 +1,6 @@
 # 0001. clang-tidy baseline and the [[nodiscard]] policy
 
-Status: accepted, 2026-12-14.
+Status: Accepted, 2026-12-14.
 
 ## Context
 

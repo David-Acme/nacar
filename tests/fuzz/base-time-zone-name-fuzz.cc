@@ -1,3 +1,4 @@
+#include "base/time/posix-tz.hxx"
 #include "base/time/tz-source.hxx"
 #include "base/time/tzdata/windows-zones.hxx"
 
@@ -58,21 +59,30 @@ void requireAcceptedName(std::string_view name)
 void requireZoneNameFromTz(std::string_view tz)
 {
   const auto zone = nacar::tz_detail::zoneNameFromTz(tz);
-  if (zone) {
-    requireAcceptedName(*zone);
-  }
-  else {
-    require(
-        nacar::is(zone.error(), nacar::time_errors::INVALID_TIME_ZONE_NAME));
-  }
   if (tz.empty()) {
     require(zone.has_value() && *zone == UTC_ZONE_NAME);
+    return;
   }
-  else if (tz.front() == ':') {
-    require(zone == nacar::tz_detail::validatedZoneName(tz.substr(1)));
+  auto value = tz;
+  if (value.front() == ':') {
+    value.remove_prefix(1);
+  }
+  if (!zone) {
+    require(
+        nacar::is(zone.error(), nacar::time_errors::INVALID_TIME_ZONE_NAME));
+    require(!nacar::tz_detail::isValidZoneName(value));
+    return;
+  }
+  if (value.starts_with(ZONE_SEPARATOR)) {
+    require(nacar::tz_detail::isValidZoneName(*zone) || *zone == value);
+    return;
+  }
+  require(*zone == value);
+  if (nacar::tz_detail::isValidZoneName(value)) {
+    requireAcceptedName(value);
   }
   else {
-    require(zone == nacar::tz_detail::validatedZoneName(tz));
+    require(nacar::tz_detail::parsePosixTz(value).has_value());
   }
 }
 

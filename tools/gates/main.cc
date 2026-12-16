@@ -26,9 +26,9 @@ void printViolation(const Violation& violation)
 int runGate(int argc, char* const* argv)
 {
   if (argc != 3) {
-    fmt::print(stderr, "usage: nacar-gate "
-                       "<comments|banned|layout|log-content|abi|deps|includes> "
-                       "<root>\n");
+    fmt::print(stderr,
+               "usage: nacar-gate <comments|banned|layout|log-content|licenses|"
+               "abi|deps|includes> <root>\n");
     return EXIT_USAGE;
   }
   const auto result = checkTree(argv[1], std::filesystem::path{argv[2]});

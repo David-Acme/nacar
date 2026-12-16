@@ -1,7 +1,7 @@
 # 0013. IME per platform: adapters, the mobile option and the editor text store
 
-Status: Proposed, 2026-12-15. Result of spike S4 (`docs/spikes/s4-ime.md`).
-The owner accepts or rejects it; nothing here is in the build yet.
+Status: Accepted, 2026-12-15 (owner). Result of spike S4 (`docs/spikes/s4-ime.md`).
+Nothing here is in the build yet.
 
 ## Context
 
@@ -110,7 +110,7 @@ points that shape the decision:
   belong to the base text layer (S2, ADR 0016) with tests on combining marks and
   emoji.
 - ADR numbers: proposal Appendix C lists 0013 for the GPU layer and 0017 for IME.
-  This draft uses 0013 as the brief requires; the owner decides the final number.
+  This record uses 0013 as the brief requires; the owner decides the final number.
 
 ## Sources
 

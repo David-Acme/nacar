@@ -2,6 +2,7 @@
 #include "scratch-directory.hxx"
 
 #include <catch2/catch_test_macros.hpp>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <nacar/base/error/error-definition.hxx>
@@ -17,11 +18,18 @@ using nacar::test_support::RestoredPermissions;
 using nacar::test_support::ScratchDirectory;
 using nacar::test_support::toBytes;
 using nacar::test_support::writeFile;
+using nacar::time_errors::INVALID_TZIF;
 using nacar::time_errors::TZDATA_UNAVAILABLE;
 using nacar::time_errors::UNKNOWN_TIME_ZONE;
+using nacar::tz_detail::currentSystemZone;
 using nacar::tz_detail::currentZoneNameIn;
 using nacar::tz_detail::exactZoneFile;
+using nacar::tz_detail::LOCALTIME_IS_FILE;
+using nacar::tz_detail::MAX_SEARCH_ENTRIES;
+using nacar::tz_detail::MAX_TZIF_FILE_SIZE;
+using nacar::tz_detail::readZoneFile;
 using nacar::tz_detail::systemZoneData;
+using nacar::tz_detail::SystemZoneForm;
 using nacar::tz_detail::ZoneEnvironment;
 
 constexpr std::string_view LONDON_DATA = "TZif2 London";
@@ -123,7 +131,7 @@ TEST_CASE("current zone reports a localtime file that is not a link")
   writeFile(scratch.path() / "etc/localtime", LONDON_DATA);
   const auto zone = currentZoneNameIn({.root = scratch.path()});
   REQUIRE_FALSE(zone.has_value());
-  CHECK(is(zone.error(), TZDATA_UNAVAILABLE));
+  CHECK(is(zone.error(), LOCALTIME_IS_FILE));
 }
 
 TEST_CASE("current zone reports a localtime link outside a zoneinfo directory")
@@ -310,4 +318,337 @@ TEST_CASE("system zone data follows at most eight tzdata.zi links")
   const auto ninth = systemZoneData({.root = scratch.path()}, "Hop/9");
   REQUIRE_FALSE(ninth.has_value());
   CHECK(is(ninth.error(), UNKNOWN_TIME_ZONE));
+}
+
+TEST_CASE("TZ names a zone file in the zoneinfo tree by its name")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / ZONEINFO / "Europe/London", LONDON_DATA);
+  const auto zone = currentSystemZone(
+      {.root = scratch.path(), .tz = std::string{"Europe/London"}});
+  REQUIRE(zone.has_value());
+  CHECK(zone->form == SystemZoneForm::byName);
+  CHECK(zone->name == "Europe/London");
+}
+
+TEST_CASE("TZ prefers a zone file over a POSIX rule with the same spelling")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / ZONEINFO / "EST5EDT", LONDON_DATA);
+  const auto zone =
+      currentSystemZone({.root = scratch.path(), .tz = std::string{"EST5EDT"}});
+  REQUIRE(zone.has_value());
+  CHECK(zone->form == SystemZoneForm::byName);
+  CHECK(zone->name == "EST5EDT");
+}
+
+TEST_CASE("TZ takes a POSIX rule when no zone file has its spelling")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / ZONEINFO / "Europe/London", LONDON_DATA);
+  for (const auto& rule :
+       {std::string{"UTC+3"}, std::string{"EST5EDT,M3.2.0,M11.1.0"},
+        std::string{"<+0330>-3:30"}}) {
+    const auto zone = currentSystemZone({.root = scratch.path(), .tz = rule});
+    REQUIRE(zone.has_value());
+    CHECK(zone->form == SystemZoneForm::rule);
+    CHECK(zone->name == rule);
+    CHECK(zone->rule == rule);
+  }
+}
+
+TEST_CASE("TZ takes a POSIX rule when the zoneinfo directory is missing")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto zone =
+      currentSystemZone({.root = scratch.path(), .tz = std::string{"UTC+3"}});
+  REQUIRE(zone.has_value());
+  CHECK(zone->form == SystemZoneForm::rule);
+}
+
+TEST_CASE("TZ reports a name that is neither a file nor a rule as unknown")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / ZONEINFO / "Europe/London", LONDON_DATA);
+  const auto zone = currentSystemZone(
+      {.root = scratch.path(), .tz = std::string{"Mars/Olympus_Mons"}});
+  REQUIRE_FALSE(zone.has_value());
+  CHECK(is(zone.error(), UNKNOWN_TIME_ZONE));
+}
+
+TEST_CASE("TZ reports a zone name with no zoneinfo directory as unavailable")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto zone = currentSystemZone(
+      {.root = scratch.path(), .tz = std::string{"Europe/London"}});
+  REQUIRE_FALSE(zone.has_value());
+  CHECK(is(zone.error(), TZDATA_UNAVAILABLE));
+}
+
+TEST_CASE("TZ path reads the TZif file it names as the zone's bytes")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / ZONEINFO / "Asia/Tokyo", TOKYO_DATA);
+  const auto zone =
+      currentSystemZone({.root = scratch.path(),
+                         .tz = std::string{"/usr/share/zoneinfo/Asia/Tokyo"}});
+  REQUIRE(zone.has_value());
+  CHECK(zone->form == SystemZoneForm::tzif);
+  CHECK(zone->name == "Asia/Tokyo");
+  CHECK(zone->tzif == toBytes(TOKYO_DATA));
+}
+
+TEST_CASE("TZ path names a file outside zoneinfo by the path itself")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "opt/tz/custom", TOKYO_DATA);
+  const auto zone = currentSystemZone(
+      {.root = scratch.path(), .tz = std::string{"/opt/tz/custom"}});
+  REQUIRE(zone.has_value());
+  CHECK(zone->form == SystemZoneForm::tzif);
+  CHECK(zone->name == "/opt/tz/custom");
+  CHECK(zone->tzif == toBytes(TOKYO_DATA));
+}
+
+TEST_CASE("TZ path with a leading colon names the same file")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / ZONEINFO / "Asia/Tokyo", TOKYO_DATA);
+  const auto zone =
+      currentSystemZone({.root = scratch.path(),
+                         .tz = std::string{":/usr/share/zoneinfo/Asia/Tokyo"}});
+  REQUIRE(zone.has_value());
+  CHECK(zone->name == "Asia/Tokyo");
+  CHECK(zone->tzif == toBytes(TOKYO_DATA));
+}
+
+TEST_CASE("TZ path to a missing file or a directory is unavailable")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / ZONEINFO / "Asia/Tokyo", TOKYO_DATA);
+  for (const auto& path :
+       {std::string{"/nonexistent/zone"}, std::string{"/usr/share/zoneinfo"}}) {
+    const auto zone = currentSystemZone({.root = scratch.path(), .tz = path});
+    REQUIRE_FALSE(zone.has_value());
+    CHECK(is(zone.error(), TZDATA_UNAVAILABLE));
+  }
+}
+
+TEST_CASE("TZ path accepts a file of exactly one mebibyte")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "opt/big", std::string(MAX_TZIF_FILE_SIZE, 'x'));
+  const auto zone = currentSystemZone(
+      {.root = scratch.path(), .tz = std::string{"/opt/big"}});
+  REQUIRE(zone.has_value());
+  CHECK(zone->tzif.size() == MAX_TZIF_FILE_SIZE);
+}
+
+TEST_CASE("TZ path rejects a file over one mebibyte as invalid TZif")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "opt/big",
+            std::string(MAX_TZIF_FILE_SIZE + 1, 'x'));
+  const auto zone = currentSystemZone(
+      {.root = scratch.path(), .tz = std::string{"/opt/big"}});
+  REQUIRE_FALSE(zone.has_value());
+  CHECK(is(zone.error(), INVALID_TZIF));
+}
+
+TEST_CASE("localtime symbolic link names its zone and is read by name")
+{
+  const auto scratch = ScratchDirectory{};
+  linkLocaltime(scratch.path(), "/usr/share/zoneinfo/Europe/Madrid");
+  const auto zone = currentSystemZone({.root = scratch.path()});
+  REQUIRE(zone.has_value());
+  CHECK(zone->form == SystemZoneForm::byName);
+  CHECK(zone->name == "Europe/Madrid");
+}
+
+TEST_CASE("localtime link to a regular file outside zoneinfo reads that file")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "opt/tz/custom", TOKYO_DATA);
+  linkLocaltime(scratch.path(), "../opt/tz/custom");
+  const auto name = currentZoneNameIn({.root = scratch.path()});
+  REQUIRE_FALSE(name.has_value());
+  CHECK(is(name.error(), LOCALTIME_IS_FILE));
+  const auto zone = currentSystemZone({.root = scratch.path()});
+  REQUIRE(zone.has_value());
+  CHECK(zone->form == SystemZoneForm::tzif);
+  CHECK(zone->name == "/etc/localtime");
+  CHECK(zone->tzif == toBytes(TOKYO_DATA));
+}
+
+TEST_CASE(
+    "localtime regular file gives its own bytes and the name /etc/localtime "
+    "when no zone file matches")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "etc/localtime", TOKYO_DATA);
+  const auto zone = currentSystemZone({.root = scratch.path()});
+  REQUIRE(zone.has_value());
+  CHECK(zone->form == SystemZoneForm::tzif);
+  CHECK(zone->name == "/etc/localtime");
+  CHECK(zone->tzif == toBytes(TOKYO_DATA));
+}
+
+TEST_CASE("localtime regular file takes the name of a byte-identical zone file")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / ZONEINFO / "Asia/Tokyo", TOKYO_DATA);
+  writeFile(scratch.path() / ZONEINFO / "Asia/Seoul", LONDON_DATA);
+  writeFile(scratch.path() / "etc/localtime", TOKYO_DATA);
+  const auto zone = currentSystemZone({.root = scratch.path()});
+  REQUIRE(zone.has_value());
+  CHECK(zone->name == "Asia/Tokyo");
+  CHECK(zone->tzif == toBytes(TOKYO_DATA));
+}
+
+TEST_CASE("localtime regular file skips identical copies under posix, right, "
+          "Factory, posixrules and localtime")
+{
+  const auto scratch = ScratchDirectory{};
+  for (const auto& copy : {"posix/Asia/Tokyo", "right/Asia/Tokyo", "Factory",
+                           "posixrules", "localtime"}) {
+    writeFile(scratch.path() / ZONEINFO / copy, TOKYO_DATA);
+  }
+  writeFile(scratch.path() / "etc/localtime", TOKYO_DATA);
+  const auto zone = currentSystemZone({.root = scratch.path()});
+  REQUIRE(zone.has_value());
+  CHECK(zone->name == "/etc/localtime");
+}
+
+TEST_CASE("localtime regular file takes the first identical zone in name order")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / ZONEINFO / "Zone/B", TOKYO_DATA);
+  writeFile(scratch.path() / ZONEINFO / "Zone/A", TOKYO_DATA);
+  writeFile(scratch.path() / "etc/localtime", TOKYO_DATA);
+  const auto zone = currentSystemZone({.root = scratch.path()});
+  REQUIRE(zone.has_value());
+  CHECK(zone->name == "Zone/A");
+}
+
+TEST_CASE("localtime regular file names a link alias by its canonical target")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / ZONEINFO / "Asia/Calcutta", TOKYO_DATA);
+  writeFile(scratch.path() / ZONEINFO / "Asia/Kolkata", TOKYO_DATA);
+  writeFile(scratch.path() / ZONEINFO / "tzdata.zi",
+            "L Asia/Kolkata Asia/Calcutta\n");
+  writeFile(scratch.path() / "etc/localtime", TOKYO_DATA);
+  const auto zone = currentSystemZone({.root = scratch.path()});
+  REQUIRE(zone.has_value());
+  CHECK(zone->name == "Asia/Kolkata");
+}
+
+TEST_CASE("localtime regular file keeps the matched alias without tzdata.zi")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / ZONEINFO / "Asia/Calcutta", TOKYO_DATA);
+  writeFile(scratch.path() / ZONEINFO / "Asia/Kolkata", TOKYO_DATA);
+  writeFile(scratch.path() / "etc/localtime", TOKYO_DATA);
+  const auto zone = currentSystemZone({.root = scratch.path()});
+  REQUIRE(zone.has_value());
+  CHECK(zone->name == "Asia/Calcutta");
+}
+
+TEST_CASE("localtime regular file skips an identical file whose name is not a "
+          "valid zone name")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / ZONEINFO / "Zone/Bad Name", TOKYO_DATA);
+  writeFile(scratch.path() / ZONEINFO / "Zone/Good", TOKYO_DATA);
+  writeFile(scratch.path() / "etc/localtime", TOKYO_DATA);
+  const auto zone = currentSystemZone({.root = scratch.path()});
+  REQUIRE(zone.has_value());
+  CHECK(zone->name == "Zone/Good");
+}
+
+TEST_CASE("localtime regular file searches the TZDIR directory when it is set")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "alternate/Asia/Tokyo", TOKYO_DATA);
+  writeFile(scratch.path() / "etc/localtime", TOKYO_DATA);
+  const auto environment =
+      ZoneEnvironment{.root = scratch.path(),
+                      .tzdir = (scratch.path() / "alternate").string()};
+  const auto zone = currentSystemZone(environment);
+  REQUIRE(zone.has_value());
+  CHECK(zone->name == "Asia/Tokyo");
+}
+
+TEST_CASE("localtime regular file over one mebibyte is invalid TZif")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "etc/localtime",
+            std::string(MAX_TZIF_FILE_SIZE + 1, 'x'));
+  const auto zone = currentSystemZone({.root = scratch.path()});
+  REQUIRE_FALSE(zone.has_value());
+  CHECK(is(zone.error(), INVALID_TZIF));
+}
+
+TEST_CASE("TZ takes precedence over a localtime regular file")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "etc/localtime", TOKYO_DATA);
+  const auto zone =
+      currentSystemZone({.root = scratch.path(), .tz = std::string{"UTC+3"}});
+  REQUIRE(zone.has_value());
+  CHECK(zone->form == SystemZoneForm::rule);
+}
+
+TEST_CASE("readZoneFile reads a file of exactly the cap")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "exact", std::string(MAX_TZIF_FILE_SIZE, 'x'));
+  const auto bytes = readZoneFile(scratch.path() / "exact");
+  REQUIRE(bytes.has_value());
+  CHECK(bytes->size() == MAX_TZIF_FILE_SIZE);
+}
+
+TEST_CASE("readZoneFile rejects a file one byte over the cap as invalid TZif")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "over", std::string(MAX_TZIF_FILE_SIZE + 1, 'x'));
+  const auto bytes = readZoneFile(scratch.path() / "over");
+  REQUIRE_FALSE(bytes.has_value());
+  CHECK(is(bytes.error(), INVALID_TZIF));
+}
+
+TEST_CASE(
+    "TZ naming a procfs file reads at most the cap and fails as invalid TZif")
+{
+  const auto zone =
+      currentSystemZone({.tz = std::string{"/proc/self/pagemap"}});
+  REQUIRE_FALSE(zone.has_value());
+  CHECK(is(zone.error(), INVALID_TZIF));
+}
+
+TEST_CASE("localtime search names a zone found within the entry limit")
+{
+  const auto scratch = ScratchDirectory{};
+  for (auto index = std::size_t{0}; index + 1 < MAX_SEARCH_ENTRIES; ++index) {
+    writeFile(scratch.path() / ZONEINFO / ("A" + std::to_string(index)), "x");
+  }
+  writeFile(scratch.path() / ZONEINFO / "Zulu", LONDON_DATA);
+  writeFile(scratch.path() / "etc/localtime", LONDON_DATA);
+  const auto zone = currentSystemZone({.root = scratch.path()});
+  REQUIRE(zone.has_value());
+  CHECK(zone->name == "Zulu");
+}
+
+TEST_CASE(
+    "localtime search falls back to the localtime name past the entry limit")
+{
+  const auto scratch = ScratchDirectory{};
+  for (auto index = std::size_t{0}; index <= MAX_SEARCH_ENTRIES; ++index) {
+    writeFile(scratch.path() / ZONEINFO / ("A" + std::to_string(index)), "x");
+  }
+  writeFile(scratch.path() / ZONEINFO / "Zulu", LONDON_DATA);
+  writeFile(scratch.path() / "etc/localtime", LONDON_DATA);
+  const auto zone = currentSystemZone({.root = scratch.path()});
+  REQUIRE(zone.has_value());
+  CHECK(zone->name == "/etc/localtime");
 }

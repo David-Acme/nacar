@@ -1,0 +1,4 @@
+InheritParentConfig: true
+Checks: '-cppcoreguidelines-no-malloc,-cppcoreguidelines-owning-memory'
+CheckOptions:
+  misc-include-cleaner.IgnoreHeaders: 'windows\.h;<new>'

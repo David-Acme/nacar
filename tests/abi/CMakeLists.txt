@@ -1,5 +1,5 @@
 add_executable(nacar-abi-c-test abi-c-test.c)
-target_link_libraries(nacar-abi-c-test PRIVATE nacar::runtime)
+target_link_libraries(nacar-abi-c-test PRIVATE nacar::capi)
 target_compile_definitions(nacar-abi-c-test PRIVATE
   NACAR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
   NACAR_VERSION_MINOR=${PROJECT_VERSION_MINOR}
@@ -36,7 +36,7 @@ else()
 endif()
 add_test(NAME abi-symbols
   COMMAND ${CMAKE_COMMAND}
-  -DLIBRARY=$<TARGET_FILE:nacar_runtime>
+  -DLIBRARY=$<TARGET_FILE:nacar_capi>
   -DSYMBOLS=${PROJECT_SOURCE_DIR}/abi/nacar.symbols
   -DFORMAT=${NACAR_OBJECT_FORMAT}
   -DTOOL=${NACAR_EXPORT_TOOL}
@@ -52,7 +52,7 @@ if(NACAR_CARGO AND NOT CMAKE_CROSSCOMPILING)
   add_test(NAME abi-rust-build COMMAND ${CMAKE_COMMAND} -E env
     CARGO_TARGET_DIR=${NACAR_RUST_TARGET_DIR}
     NACAR_INCLUDE_DIR=${PROJECT_SOURCE_DIR}/include
-    NACAR_LIBRARY_DIR=$<TARGET_LINKER_FILE_DIR:nacar_runtime>
+    NACAR_LIBRARY_DIR=$<TARGET_LINKER_FILE_DIR:nacar_capi>
     ${NACAR_CARGO} build -j 2 --release --locked
     --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml)
   set_tests_properties(abi-rust-build PROPERTIES FIXTURES_SETUP abi-rust)
@@ -75,6 +75,6 @@ if(NACAR_CARGO AND NOT CMAKE_CROSSCOMPILING)
   set_tests_properties(abi-rust PROPERTIES FIXTURES_REQUIRED abi-rust)
   if(WIN32)
     set_tests_properties(abi-rust PROPERTIES
-      ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:nacar_runtime>")
+      ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:nacar_capi>")
   endif()
 endif()
