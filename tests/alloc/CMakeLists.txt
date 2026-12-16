@@ -1,0 +1,6 @@
+add_library(nacar-test-allocation-counter STATIC allocation-counter.cc)
+nacar_apply_platform(nacar-test-allocation-counter)
+nacar_apply_warnings(nacar-test-allocation-counter)
+nacar_apply_sanitizers(nacar-test-allocation-counter)
+nacar_unit_test(NAME render-alloc SOURCES render-alloc-test.cc ../support/render-canvas.cc DEPENDS nacar::render nacar-test-allocation-counter)
+target_include_directories(nacar-test-render-alloc PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
