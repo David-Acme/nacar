@@ -68,6 +68,19 @@ NodeHandle makeSized(Scene& scene, const Sized& sized)
   return node;
 }
 
+NodeHandle placed(Scene& scene, NodeHandle parent, float x, float y,
+                  float width, float height)
+{
+  auto style = sizedStyle(width, height);
+  style.positionType = PositionType::absolute;
+  style.inset.left = Length{.unit = LengthUnit::points, .value = x};
+  style.inset.top = Length{.unit = LengthUnit::points, .value = y};
+  const auto node = makeNode(scene, NodeKind::rect);
+  REQUIRE(scene.setStyle(node, style).has_value());
+  REQUIRE(scene.appendChild(parent, node).has_value());
+  return node;
+}
+
 bool isRect(const Frame& rect, const Frame& expected)
 {
   return rect.x == expected.x && rect.y == expected.y &&
@@ -389,6 +402,40 @@ TEST_CASE("the hot record fits the node budget and the footprint is printed",
        << footprint.opacityRowBytes << ", resource "
        << footprint.resourceRowBytes << "; sparse index per slot "
        << footprint.sparseIndexBytesPerSlot);
+}
+
+TEST_CASE("reparenting a node above an overlapping sibling damages its painted "
+          "area once",
+          "[scene][damage]")
+{
+  auto scene = makeScene();
+  const auto back = placed(scene, scene.root(), 10.0F, 10.0F, 20.0F, 20.0F);
+  placed(scene, scene.root(), 15.0F, 15.0F, 20.0F, 20.0F);
+  update(scene);
+
+  REQUIRE(scene.reparent(back, scene.root()).has_value());
+  const auto damage = update(scene);
+
+  REQUIRE(damage.size() == 1U);
+  CHECK(isRect(damage[0], Frame{.x = 10.0F, .y = 10.0F, .width = 20.0F,
+                                .height = 20.0F}));
+  CHECK(covers(damage, nacar::scene::Point{.x = 16.0F, .y = 16.0F}));
+}
+
+TEST_CASE("reparenting a node under a detached node damages its old area once",
+          "[scene][damage]")
+{
+  auto scene = makeScene();
+  const auto node = placed(scene, scene.root(), 10.0F, 10.0F, 20.0F, 20.0F);
+  update(scene);
+
+  const auto detached = makeNode(scene, NodeKind::group);
+  REQUIRE(scene.reparent(node, detached).has_value());
+  const auto damage = update(scene);
+
+  REQUIRE(damage.size() == 1U);
+  CHECK(isRect(damage[0], Frame{.x = 10.0F, .y = 10.0F, .width = 20.0F,
+                                .height = 20.0F}));
 }
 
 TEST_CASE("moving a shown subtree under a detached node damages where it was",
