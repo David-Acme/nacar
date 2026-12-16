@@ -1,16 +1,17 @@
+#include "base/locale/locale-backend.hxx"
 #include "base/locale/locale-icu.hxx"
 #include "base/locale/locale-platform.hxx"
 
-#include <windows.h>
-
 #include <bit>
 #include <cstdint>
+#include <errhandlingapi.h>
+#include <libloaderapi.h>
 #include <memory>
+#include <minwindef.h>
 #include <nacar/base/error/result.hxx>
 #include <nacar/base/locale/locale-errors.hxx>
 #include <string>
 #include <string_view>
-#include <tl/expected.hpp>
 #include <utility>
 
 namespace nacar
@@ -45,7 +46,7 @@ openPlatformBackend(const SystemLibraryNames&)
                     std::to_string(GetLastError()));
   }
   auto handles = std::make_unique<ModuleHandle>(module);
-  auto resolve = [module](std::string_view name) -> void* {
+  const auto resolve = [module](std::string_view name) -> void* {
     return std::bit_cast<void*>(std::bit_cast<std::uintptr_t>(
         GetProcAddress(module, std::string{name}.c_str())));
   };
