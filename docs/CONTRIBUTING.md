@@ -38,7 +38,7 @@ Every change ships with the tests that cover it. See the Tests section of [RULES
 
 Test data is embedded, not read from a host path (Android and iOS run the binary elsewhere): list it in `nacar_embed_files` in `tests/unit/CMakeLists.txt`, and an edit to a listed file regenerates the table at the next build.
 
-`tests/alloc/` has its own `.clang-tidy` that turns off only `cppcoreguidelines-no-malloc` and `cppcoreguidelines-owning-memory`, because its global counting `operator new` and `operator delete` must call `malloc` and `free`; nothing outside that folder links the counter.
+`tests/alloc/` has its own `.clang-tidy` that turns off only `cppcoreguidelines-no-malloc` and `cppcoreguidelines-owning-memory`, because its global counting `operator new` and `operator delete` must call `malloc` and `free`; nothing outside that folder links the counter. Its header is `tests/support/allocation-counter.hxx`, so tests include it as `"allocation-counter.hxx"` from that root.
 
 ### Property tests
 

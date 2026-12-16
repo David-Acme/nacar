@@ -1,6 +1,6 @@
 if(NOT NACAR_SANITIZE STREQUAL "thread")
   add_library(nacar-test-allocation-counter STATIC allocation-counter.cc)
-  target_include_directories(nacar-test-allocation-counter PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+  target_include_directories(nacar-test-allocation-counter PUBLIC ${PROJECT_SOURCE_DIR}/tests/support)
   nacar_apply_platform(nacar-test-allocation-counter)
   nacar_apply_warnings(nacar-test-allocation-counter)
 
