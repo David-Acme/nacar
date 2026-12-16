@@ -33,8 +33,8 @@ constexpr std::uint32_t FACE_KEY = 7;
 constexpr std::uint32_t SUBPIXELS = 4;
 constexpr std::uint32_t FIRST_LETTER = 34;
 constexpr std::uint32_t LETTER_COUNT = 40;
-constexpr std::uint32_t CROWD_COUNT = 800;
-constexpr std::uint32_t CROWD_FILL = 768;
+constexpr std::uint32_t CROWD_COUNT = 1600;
+constexpr std::uint32_t CROWD_FILL = 1536;
 constexpr std::uint32_t ONE_PLOT_PAGE = 512;
 constexpr std::uint32_t FOUR_PLOT_PAGE = 1024;
 constexpr std::uint32_t CHURN_SET = 9;
@@ -156,7 +156,7 @@ TEST_CASE("the four subpixel offsets of a glyph are cached apart")
   CHECK(cache.rasterizations() == SUBPIXELS);
 }
 
-TEST_CASE("the table grows on activation and keeps every entry reachable")
+TEST_CASE("the table grows past its load limit and keeps every entry reachable")
 {
   auto cache = makeCache(DESKTOP_ATLAS_CONFIG);
   auto face = loadTestFace();
@@ -165,7 +165,7 @@ TEST_CASE("the table grows on activation and keeps every entry reachable")
     stored.push_back(rasterized(cache, face, crowdKey(index)));
   }
   CHECK(cache.entryCount() == CROWD_COUNT);
-  CHECK(cache.slotCount() >= 2048);
+  CHECK(cache.slotCount() >= 4096);
   for (auto index = std::uint32_t{0}; index < CROWD_COUNT; ++index) {
     const auto hit = hitAt(cache.lookup(crowdKey(index)));
     CHECK(hit.location.page == stored[index].location.page);
@@ -185,7 +185,7 @@ TEST_CASE("zero-size glyphs never fail the table, which grows on demand")
   }
   CHECK(cache.entryCount() == CROWD_COUNT);
   CHECK(cache.atlas().activePlotCount() == 0);
-  CHECK(cache.slotCount() >= 2048);
+  CHECK(cache.slotCount() >= 4096);
 }
 
 TEST_CASE(

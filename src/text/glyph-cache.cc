@@ -22,8 +22,8 @@ namespace
 {
 constexpr std::uint8_t EMPTY_PAGE = 0xFF;
 constexpr std::size_t MIN_SLOTS = 64;
-constexpr std::size_t SLOTS_PER_PLOT = 1024;
-constexpr std::size_t MAX_TABLE_SLOTS = std::size_t{1} << 16U;
+constexpr std::size_t SLOTS_PER_PLOT = 2048;
+constexpr std::size_t MAX_TABLE_SLOTS = std::size_t{1} << 17U;
 constexpr std::size_t LOAD_LIMIT_NUMERATOR = 3;
 constexpr std::size_t LOAD_LIMIT_DENOMINATOR = 4;
 constexpr double SIZE_UNITS_PER_PIXEL = 64.0;
