@@ -109,7 +109,9 @@ Result<void> Scene::removeSubtree(NodeHandle handle)
   for (const auto node : order) {
     const auto* removed = nodeAt(node);
     addDamage(pending_, paintedArea(removed->presentation()));
+    markDisplay(node);
   }
+  displayShape_ = true;
   const auto parent = nodeAt(*index)->parent;
   const auto layout = nodeAt(*index)->layout;
   if (parent != memory::NULL_INDEX) {
@@ -160,6 +162,8 @@ Result<void> Scene::attach(const Attachment& attachment)
   }
   markLayoutSubtree(attachment.child);
   markLayout(attachment.parent);
+  markDisplaySubtree(attachment.child);
+  displayShape_ = true;
   return {};
 }
 
@@ -167,6 +171,8 @@ Result<void> Scene::moveSubtree(std::uint32_t child, std::uint32_t parent)
 {
   auto order = std::vector<std::uint32_t>{};
   collectSubtree(child, order);
+  markDisplaySubtree(child);
+  displayShape_ = true;
   auto styles = std::vector<Style>{};
   styles.reserve(order.size());
   for (const auto node : order) {

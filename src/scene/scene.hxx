@@ -103,6 +103,13 @@ struct ComponentRows
   std::size_t resources = 0;
 };
 
+struct DisplayChanges
+{
+  std::vector<NodeHandle> nodes;
+  bool shape = false;
+  bool resync = true;
+};
+
 class Scene final
 {
 public:
@@ -154,6 +161,8 @@ public:
   std::size_t layoutNodeCount() const;
   ComponentRows componentRows() const;
   UpdateCounters counters() const;
+  bool hasNode(NodeHandle node) const;
+  void takeDisplayChanges(const void* consumer, DisplayChanges& changes);
 
 private:
   struct Node
@@ -174,6 +183,7 @@ private:
     bool paintDirty = false;
     bool layoutDirty = false;
     bool shown = false;
+    bool displayDirty = false;
 
     Presentation presentation() const
     {
@@ -211,6 +221,8 @@ private:
   void markLayoutSubtree(std::uint32_t index);
   void markPaint(std::uint32_t index);
   void markPaintSubtree(std::uint32_t index);
+  void markDisplay(std::uint32_t index);
+  void markDisplaySubtree(std::uint32_t index);
 
   void collectSubtree(std::uint32_t index,
                       std::vector<std::uint32_t>& order) const;
@@ -238,6 +250,9 @@ private:
   std::vector<std::uint32_t> paintDirty_;
   std::vector<Frame> pending_;
   std::vector<Frame> damage_;
+  std::vector<NodeHandle> displayDirty_;
+  bool displayShape_ = false;
+  const void* displayConsumer_ = nullptr;
   Viewport viewport_{};
   UpdateCounters counters_{};
 };

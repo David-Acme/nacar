@@ -48,6 +48,7 @@ constexpr auto NODE_WIDTH = 12.0F;
 constexpr auto NODE_HEIGHT = 6.0F;
 constexpr auto RESIZE_BASE = 13.0F;
 constexpr auto RESIZE_STEPS = std::size_t{7};
+constexpr auto CHANGED_NODES = std::size_t{100};
 
 Length points(float value)
 {
@@ -209,17 +210,17 @@ Times timedFrame(Context& context, Raster raster)
 void report(std::ostringstream& out, const Scenario& scenario)
 {
   auto samples = scenario.samples;
-  out << scenario.name << "-update-layout-ns median " << median(samples.update)
-      << "\n";
-  out << scenario.name << "-build-ns median " << median(samples.build) << "\n";
-  out << scenario.name << "-damage-ns median " << median(samples.damage)
-      << "\n";
-  out << scenario.name << "-raster-ns median " << median(samples.raster)
-      << "\n";
-  out << scenario.name << "-budget-a-b-c-ns median " << median(samples.budget)
-      << " p95 " << percentile95(samples.budget) << "\n";
-  out << scenario.name << "-total-ns median " << median(samples.total)
-      << " p95 " << percentile95(samples.total) << "\n";
+  const auto line = [&out, &scenario](const char* stage,
+                                      std::vector<double>& values) {
+    out << scenario.name << "-" << stage << "-ns p50 " << median(values)
+        << " p95 " << percentile95(values) << "\n";
+  };
+  line("update-layout", samples.update);
+  line("build", samples.build);
+  line("damage", samples.damage);
+  line("raster", samples.raster);
+  line("budget-a-b-c", samples.budget);
+  line("total", samples.total);
   out << scenario.name << "-display-list-bytes " << scenario.displayListBytes
       << "\n";
 }
@@ -276,6 +277,25 @@ int main()
   }
   colour.displayListBytes = listBytes(builder.list());
 
+  auto changed =
+      Scenario{.name = "node-100", .samples = {}, .displayListBytes = 0};
+  for (auto frame = std::size_t{0}; frame < FRAMES; ++frame) {
+    for (auto step = std::size_t{0}; step < CHANGED_NODES; ++step) {
+      static_cast<void>(
+          scene.setFill(handles[(frame * 97U + step * 101U) % handles.size()],
+                        colourFor(frame)));
+    }
+    record(changed.samples, timedFrame(context, [&] {
+             return nacar::frame::paintRegions(RegionPaint{
+                                                   .list = builder.list(),
+                                                   .target = target,
+                                                   .regions = rects,
+                                               })
+                 .has_value();
+           }));
+  }
+  changed.displayListBytes = listBytes(builder.list());
+
   auto resize =
       Scenario{.name = "node-resize", .samples = {}, .displayListBytes = 0};
   for (auto frame = std::size_t{0}; frame < FRAMES; ++frame) {
@@ -305,6 +325,7 @@ int main()
       << "\n";
   report(out, full);
   report(out, colour);
+  report(out, changed);
   report(out, resize);
   static_cast<void>(std::fputs(out.str().c_str(), stdout));
   return 0;
