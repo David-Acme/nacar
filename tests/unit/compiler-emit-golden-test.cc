@@ -248,7 +248,7 @@ TEST_CASE("an initializer is a derived binding and refuses host writes",
   REQUIRE(bytes.has_value());
   auto machine = nacar::vm::loadBlob(*bytes);
   REQUIRE(machine.has_value());
-  REQUIRE((*machine)->start().has_value());
+  (*machine)->start();
   const auto before = (*machine)->number(slot);
   REQUIRE(before.has_value());
   const auto refused = (*machine)->writeLength(slot, *before + 7);

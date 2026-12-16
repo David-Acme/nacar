@@ -3,7 +3,6 @@
 #include "runtime/reactive/cell.hxx"
 #include "runtime/reactive/frozen-graph.hxx"
 #include "runtime/reactive/graph-builder.hxx"
-#include "runtime/reactive/reactive-errors.hxx"
 #include "runtime/vm/program.hxx"
 #include "runtime/vm/vm-errors.hxx"
 
@@ -415,10 +414,7 @@ freezeGraph(const Program& program,
   }
   auto frozen = builder.freeze();
   if (!frozen) {
-    if (nacar::is(frozen.error(), runtime_errors::CYCLE)) {
-      return fail(vm_errors::BINDING_CYCLE);
-    }
-    return tl::unexpected(frozen.error());
+    return fail(vm_errors::BINDING_CYCLE);
   }
   return std::move(*frozen);
 }

@@ -24,6 +24,7 @@ public:
   Graph(FrozenGraph frozen, Evaluator& evaluator);
 
   Result<void> observe(CellId cell);
+  void observeAll();
   Result<void> begin();
   Result<void> write(CellId source);
   Result<void> read(CellId cell);
@@ -34,6 +35,7 @@ public:
 private:
   using Bits = std::vector<std::uint64_t>;
 
+  void observePosition(std::uint32_t position);
   void markNeeded(std::uint32_t position);
   void markDependents(std::uint32_t position);
   void process(std::uint32_t position);

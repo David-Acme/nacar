@@ -104,23 +104,20 @@ bool Interpreter::evaluate(reactive::BindingIndex binding)
     const auto& instruction = program_.code[next];
     auto following = next + 1;
     switch (instruction.opcode) {
-      case Opcode::pushConstant: {
-        const auto& constant = program_.constants[instruction.operand];
-        auto& top = stack_[depth++];
-        top.number = constant.number;
-        top.text = constant.text;
+      case Opcode::pushConstant:
+        stack_[depth].number = program_.constants[instruction.operand].number;
+        stack_[depth].text = program_.constants[instruction.operand].text;
+        ++depth;
         break;
-      }
-      case Opcode::load: {
-        auto& top = stack_[depth++];
+      case Opcode::load:
         if (instruction.type == ValueType::string) {
-          top.text = slots_.text(instruction.operand);
+          stack_[depth].text = slots_.text(instruction.operand);
         }
         else {
-          top.number = slots_.number(instruction.operand);
+          stack_[depth].number = slots_.number(instruction.operand);
         }
+        ++depth;
         break;
-      }
       case Opcode::add:
         --depth;
         stack_[depth - 1].number =

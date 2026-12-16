@@ -27,7 +27,7 @@ public:
   Machine& operator=(Machine&&) = delete;
   ~Machine();
 
-  Result<void> start();
+  void start();
   Result<void> begin();
   Result<void> writeLength(std::uint32_t slot, std::int64_t value);
   Result<void> writeDuration(std::uint32_t slot, std::int64_t value);

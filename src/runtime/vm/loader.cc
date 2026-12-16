@@ -25,9 +25,7 @@ Result<std::unique_ptr<Machine>> loadBlob(std::span<const std::uint8_t> bytes)
   }
   auto machine =
       std::make_unique<Machine>(std::move(*program), std::move(*verified));
-  if (auto started = machine->start(); !started) {
-    return tl::unexpected(started.error());
-  }
+  machine->start();
   return machine;
 }
 }

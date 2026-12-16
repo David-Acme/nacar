@@ -52,18 +52,29 @@ Graph::Graph(FrozenGraph frozen, Evaluator& evaluator)
   changed_.reserve(frozen_.cellCount());
 }
 
+void Graph::observeAll()
+{
+  for (auto cell = CellId{0}; cell < frozen_.cellCount(); ++cell) {
+    observePosition(frozen_.position(cell));
+  }
+}
+
 Result<void> Graph::observe(CellId cell)
 {
   if (cell >= frozen_.cellCount()) {
     return fail(runtime_errors::UNKNOWN_CELL);
   }
-  const auto position = frozen_.position(cell);
+  observePosition(frozen_.position(cell));
+  return {};
+}
+
+void Graph::observePosition(std::uint32_t position)
+{
   if (isSet(observed_, position)) {
-    return {};
+    return;
   }
   setBit(observed_, position);
   markNeeded(position);
-  return {};
 }
 
 Result<void> Graph::begin()

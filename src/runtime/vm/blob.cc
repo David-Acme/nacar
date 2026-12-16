@@ -24,6 +24,14 @@ constexpr auto MAGIC = std::array<std::uint8_t, 4>{'S', '3', 'B', 'C'};
 constexpr auto TABLE_END =
     BLOB_HEADER_BYTES + BLOB_SECTION_COUNT * BLOB_SECTION_ENTRY_BYTES;
 
+static_assert(TABLE_END + MAX_SLOTS * BLOB_SLOT_BYTES +
+                      MAX_CONSTANTS * BLOB_CONSTANT_BYTES + MAX_STRING_BYTES +
+                      MAX_CODE_INSTRUCTIONS * BLOB_INSTRUCTION_BYTES +
+                      MAX_BINDINGS * BLOB_BINDING_BYTES +
+                      MAX_DEPENDENCIES * BLOB_DEPENDENCY_BYTES <=
+                  MAX_BLOB_BYTES,
+              "every count at its limit fits the blob byte limit");
+
 enum class SectionKind : std::uint8_t
 {
   slots = 1,
@@ -255,8 +263,8 @@ Result<void> decodeCode(std::span<const std::uint8_t> bytes,
   return {};
 }
 
-Result<void> decodeBindings(std::span<const std::uint8_t> bytes,
-                            const Section& section, Program& program)
+void decodeBindings(std::span<const std::uint8_t> bytes, const Section& section,
+                    Program& program)
 {
   const auto count = section.size / BLOB_BINDING_BYTES;
   for (auto index = std::size_t{0}; index < count; ++index) {
@@ -268,18 +276,16 @@ Result<void> decodeBindings(std::span<const std::uint8_t> bytes,
                     .dependencyBegin = getU32(bytes, at + 12),
                     .dependencyCount = getU32(bytes, at + 16)});
   }
-  return {};
 }
 
-Result<void> decodeDependencies(std::span<const std::uint8_t> bytes,
-                                const Section& section, Program& program)
+void decodeDependencies(std::span<const std::uint8_t> bytes,
+                        const Section& section, Program& program)
 {
   const auto count = section.size / BLOB_DEPENDENCY_BYTES;
   for (auto index = std::size_t{0}; index < count; ++index) {
     program.dependencies.push_back(
         getU32(bytes, section.offset + index * BLOB_DEPENDENCY_BYTES));
   }
-  return {};
 }
 }
 
@@ -365,9 +371,6 @@ Result<std::vector<std::uint8_t>> encodeBlob(const Program& program)
   for (const auto* payload : payloads) {
     total += payload->size();
   }
-  if (total > MAX_BLOB_BYTES) {
-    return fail(vm_errors::BLOB_TOO_LARGE, std::to_string(total) + " bytes");
-  }
   auto out = std::vector<std::uint8_t>{};
   out.reserve(total);
   out.insert(out.end(), MAGIC.begin(), MAGIC.end());
@@ -432,13 +435,8 @@ Result<Program> decodeBlob(std::span<const std::uint8_t> bytes)
   if (auto decoded = decodeCode(bytes, (*sections)[3], program); !decoded) {
     return tl::unexpected(decoded.error());
   }
-  if (auto decoded = decodeBindings(bytes, (*sections)[4], program); !decoded) {
-    return tl::unexpected(decoded.error());
-  }
-  if (auto decoded = decodeDependencies(bytes, (*sections)[5], program);
-      !decoded) {
-    return tl::unexpected(decoded.error());
-  }
+  decodeBindings(bytes, (*sections)[4], program);
+  decodeDependencies(bytes, (*sections)[5], program);
   return program;
 }
 }

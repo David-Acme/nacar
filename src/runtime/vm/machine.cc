@@ -46,17 +46,12 @@ Machine::Machine(Program program, VerifiedGraph verified)
 
 Machine::~Machine() = default;
 
-Result<void> Machine::start()
+void Machine::start()
 {
-  for (auto cell = reactive::CellId{0}; cell < slotOfCell_.size(); ++cell) {
-    if (auto observed = graph_->observe(cell); !observed) {
-      return observed;
-    }
-  }
+  graph_->observeAll();
   for (const auto binding : initialOrder_) {
     interpreter_->evaluate(binding);
   }
-  return {};
 }
 
 Result<void> Machine::begin()

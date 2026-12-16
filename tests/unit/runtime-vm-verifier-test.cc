@@ -518,6 +518,8 @@ TEST_CASE("paths that meet at one instruction must agree on depth and type",
   requireRejected(verifyProgram(
                       withCode({pushed(LENGTH), pushed(LENGTH)}, LENGTH)),
                   vm_errors::STACK_RESIDUE);
+  requireRejected(verifyProgram(withCode({}, LENGTH)),
+                  vm_errors::STACK_RESIDUE);
 }
 
 TEST_CASE("program tables are checked before any binding runs",

@@ -94,6 +94,9 @@ own code in `vm_errors`.
 The stack check is a forward pass per binding. It needs no fixed point, because a jump may
 only go forward. The cycle check reuses `reactive::GraphBuilder::freeze`. A cycle surfaces as
 `runtime.cycle` there and is reported here as `vm.binding-cycle`.
+`freeze` has two other failures, an unknown cell and an edge into a source. The verifier cannot
+reach either one. Every edge ends at the derived cell of a binding, and every edge starts at a
+cell the verifier assigned to a slot, so a failed freeze can only be a cycle.
 
 Verification also builds the reactive graph. Each representative slot without a writer
 becomes a source. Each binding becomes a derived cell, and each dependency becomes an edge.
