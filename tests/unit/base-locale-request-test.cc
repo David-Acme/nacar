@@ -44,7 +44,8 @@ LocaleFormatter invariant()
 
 nacar::Instant utc(std::chrono::sys_days day, std::chrono::minutes time)
 {
-  return nacar::Instant{day + time};
+  return nacar::Instant{std::chrono::sys_time<std::chrono::milliseconds>{day} +
+                        time};
 }
 
 const std::chrono::sys_days DEC_15_2026 =
