@@ -28,7 +28,7 @@ Every operation returns `nacar::Result<T>` and never throws. Errors are listed b
   Padding, border, gap and fixed sizes do not.
 - `Edges<T>` has `left`, `top`, `right`, `bottom`, `start` and `end`. `start` and `end` are optional. When unset they
   have no effect, and when set they take precedence over `left` and `right` in the matching direction, as in Yoga.
-- `inset` and `margin` accept `automatic`. For `inset`, `automatic` means no offset on that side.
+- `inset` accepts `automatic`. It means no offset on that side.
 - `Gap` has `row` and `column`. It does not have per-edge values.
 - `minWidth` and `minHeight` set to `automatic`, and `maxWidth` and `maxHeight` set to `automatic`, mean no limit.
 - `aspectRatio` is `std::optional<float>`. When set it must be finite and greater than zero. Yoga treats zero as
@@ -37,15 +37,11 @@ Every operation returns `nacar::Result<T>` and never throws. Errors are listed b
 - An `automatic` length takes no value, so its `value` must be 0. Any other value is rejected with
   `layout.unsupported-value` on that field.
 
+`margin` is intentionally absent: spacing between siblings is `gap`, and space inside a container is `padding`.
+
 `style(node)` returns what `setStyle` stored, field by field. The module keeps no copy of the style: it reads the
 values back from the Yoga node. The one exception is the unit of `gap`, which Yoga does not return, so the node keeps
 the unit of each gap (a few bits). Each node costs one Yoga node and one 32-byte slot of the tree's storage.
-
-## Margin
-
-`margin` is supported per edge, with points, percent or `automatic` values. It is part of this module on purpose.
-Section 10 (Layout) of the v2 proposal keeps the v1 vocabulary and says "sin `margin`". This module keeps margin,
-so it differs from that section. The difference is open for review.
 
 ## Supported subset
 
@@ -57,7 +53,7 @@ so it differs from that section. The difference is open for review.
   Content accepts flex-start, center, flex-end, stretch, space-between, space-around and space-evenly. Baseline is
   not valid for content.
 - Size: width, height, min and max in points, percent or automatic.
-- Box: margin (with auto), padding, border, gap, aspect ratio.
+- Box: padding, border, gap, aspect ratio.
 - Overflow: visible, hidden, scroll.
 - Direction: `ltr` or `rtl` for `compute`. `inherit` is valid on a style and is not valid as a compute direction.
 
@@ -85,7 +81,7 @@ A `callback` that is null is an empty function, and `setMeasure` rejects it with
 `context` and must keep it alive while the node has this measure function: until `setMeasure` replaces it, or the node
 is removed. The module does not allocate for a measure function.
 
-A measure result that is negative or not finite makes `compute` return `INVALID_MEASURE`.
+A measure result that is negative or not finite makes `compute` return `INVALID_MEASURE`. The leaf stays dirty, so the next `compute` calls its measure again.
 
 ## Compute
 
@@ -138,3 +134,18 @@ Errors are `nacar::layout_errors` definitions. Each style or option failure list
 | `UNSUPPORTED_UNIT` | `layout.unsupported-unit` | `automatic` where the field does not allow it |
 | `UNSUPPORTED_VALUE` | `layout.unsupported-value` | an enum value that is known but not valid for that field, or a value other than 0 on `automatic` |
 | `UNKNOWN_VALUE` | `layout.unknown-value` | an enum value or unit outside its range |
+
+## Ported Yoga fixtures
+
+The tests port fixtures from Yoga 3.2.0. Where a fixture placed a child with an outer offset, it was rewritten with
+`inset`, `padding`, `alignSelf` or a wrapper node. A fixture was removed when its subject has no equivalent here.
+
+| Fixture | Result | Reason |
+| --- | --- | --- |
+| `flex_direction_row_reverse_start_padding` | rewritten | The start offset is the start padding of a wrapper node, which is the compute root. Frames are the same in both directions. |
+| `align_stretch_with_row_reverse` | rewritten | The side spacing of the first child is the padding of a wrapper node. Its x is now relative to the wrapper; the absolute x is the same. |
+| `start_inset_offset` | rewritten | One child with a relative start inset. Frames are the same in both directions, since no sibling moves. |
+| `auto_sides_as_align_self_center` | rewritten | Two equal auto sides on the cross axis centre the child, as `alignSelf` center does. Frames are the same. |
+| `YGAutoTest` fixture with an auto side on one edge | removed | In LTR the child sits on the right and in RTL it sits on the right too. No single alignment value gives both results. |
+| Auto sides on the top and bottom of a child in a column | removed | The free space is shared between two siblings, so a rewrite would need insets computed from it by hand. |
+| Fixture that checks spacing stays out of the max width | removed | It tests spacing alone. An inset moves the child in RTL, so the upstream RTL frame would not match. |

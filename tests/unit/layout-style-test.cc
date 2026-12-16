@@ -1,5 +1,9 @@
+#include "layout/yoga-style.hxx"
+
+#include <array>
 #include <bit>
 #include <catch2/catch_test_macros.hpp>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <nacar/base/error/error-definition.hxx>
@@ -7,6 +11,11 @@
 #include <nacar/layout/layout-tree.hxx>
 #include <nacar/layout/style.hxx>
 #include <string_view>
+#include <vector>
+#include <yoga/YGEnums.h>
+#include <yoga/YGNode.h>
+#include <yoga/YGNodeStyle.h>
+#include <yoga/YGValue.h>
 
 using nacar::Align;
 using nacar::AUTOMATIC_LENGTH;
@@ -27,6 +36,11 @@ using nacar::Wrap;
 
 namespace
 {
+template <typename Value>
+concept HasMargin = requires(Value value) { value.margin; };
+
+static_assert(!HasMargin<Style>);
+
 constexpr float NOT_A_NUMBER = std::numeric_limits<float>::quiet_NaN();
 
 template <typename Enum>
@@ -65,6 +79,28 @@ nacar::Error rejectedOptions(ComputeOptions options)
   options.root = tree.createNode();
   const auto result = tree.compute(options);
   return result.has_value() ? nacar::Error{} : result.error();
+}
+
+bool hasDefaultMargins(YGNodeRef root)
+{
+  constexpr auto EDGES =
+      std::to_array<YGEdge>({YGEdgeLeft, YGEdgeTop, YGEdgeRight, YGEdgeBottom,
+                             YGEdgeStart, YGEdgeEnd});
+  auto pending = std::vector<YGNodeRef>{root};
+  while (!pending.empty()) {
+    const auto node = pending.back();
+    pending.pop_back();
+    for (const auto edge : EDGES) {
+      if (YGNodeStyleGetMargin(node, edge).unit != YGUnitUndefined) {
+        return false;
+      }
+    }
+    for (auto index = std::size_t{0}; index < YGNodeGetChildCount(node);
+         ++index) {
+      pending.push_back(YGNodeGetChild(node, index));
+    }
+  }
+  return true;
 }
 }
 
@@ -129,18 +165,46 @@ TEST_CASE("style rejects a non-finite border width", "[layout][errors]")
                                  .rule = &nacar::layout_errors::NOT_FINITE}));
 }
 
-TEST_CASE("style accepts automatic margins and negative insets",
-          "[layout][errors]")
+TEST_CASE("style accepts negative insets", "[layout][errors]")
 {
   LayoutTree tree;
   const auto node = tree.createNode();
   const auto result =
-      tree.setStyle(node,
-                    Style{.inset =
-                              Edges<Length>{.left = Length{.value = -5.0F}},
-                          .margin = Edges<Length>{.left = AUTOMATIC_LENGTH}});
+      tree.setStyle(node, Style{.inset = Edges<Length>{
+                                    .left = Length{.value = -5.0F}}});
 
   CHECK(result.has_value());
+}
+
+TEST_CASE("every node of a computed Yoga tree keeps Yoga's default margin",
+          "[layout][style]")
+{
+  const auto root = YGNodeNew();
+  const auto child = YGNodeNew();
+  const auto leaf = YGNodeNew();
+  YGNodeInsertChild(root, child, 0);
+  YGNodeInsertChild(child, leaf, 0);
+  nacar::layout_detail::applyStyle(
+      root, Style{.flexDirection = FlexDirection::row,
+                  .width = Length{.value = 100.0F},
+                  .height = Length{.value = 50.0F},
+                  .padding = Edges<Length>{.left = Length{.value = 4.0F},
+                                           .start = Length{.value = 6.0F}},
+                  .gap = Gap{.row = Length{.value = 2.0F},
+                             .column = Length{.value = 3.0F}}});
+  nacar::layout_detail::applyStyle(
+      child,
+      Style{.positionType = PositionType::relative,
+            .inset = Edges<Length>{.start = Length{.value = 5.0F}},
+            .alignSelf = Align::center,
+            .flexGrow = 1.0F,
+            .width = Length{.unit = LengthUnit::percent, .value = 50.0F}});
+  nacar::layout_detail::applyStyle(leaf, Style{.width = Length{.value = 10.0F},
+                                               .aspectRatio = 2.0F});
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  CHECK(hasDefaultMargins(root));
+  YGNodeFreeRecursive(root);
 }
 
 TEST_CASE("style accepts unset start and end edges", "[layout][errors]")
