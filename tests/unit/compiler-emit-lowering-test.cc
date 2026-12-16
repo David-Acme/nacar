@@ -1,18 +1,18 @@
 #include "compiler/check/check.hxx"
-#include "compiler/emit/emit-errors.hxx"
 #include "compiler/emit/emit.hxx"
 #include "compiler/syntax/parser.hxx"
 #include "runtime/vm/program.hxx"
 
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
-#include <cstdint>
+#include <nacar/base/error/result.hxx>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace
 {
-using nacar::Error;
 using nacar::Result;
 using nacar::vm::Instruction;
 using nacar::vm::Opcode;
@@ -33,9 +33,9 @@ std::string instructionText(const Program& program, const Instruction& item)
   switch (item.opcode) {
     case Opcode::pushConstant: {
       const auto& constant = program.constants[item.operand];
-      auto value = constant.type == ValueType::string
-                       ? "\"" + constant.text + "\""
-                       : std::to_string(constant.number);
+      const auto value = constant.type == ValueType::string
+                             ? "\"" + constant.text + "\""
+                             : std::to_string(constant.number);
       return "push " + std::string{nacar::vm::nameOf(constant.type)} + " " +
              value;
     }
@@ -62,7 +62,7 @@ std::string listing(const Program& program)
          code < binding.codeBegin + binding.codeCount; ++code) {
       text += " [" + instructionText(program, program.code[code]) + "]";
     }
-    text += "\n";
+    text += '\n';
   }
   return text;
 }

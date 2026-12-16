@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <ios>
 #include <memory>
 #include <nacar/base/error/result.hxx>
 #include <span>
@@ -66,8 +67,9 @@ void writeBlob(std::string_view stem, const std::vector<std::uint8_t>& bytes)
   auto stream =
       std::ofstream{std::string{directory} + "/" + std::string{stem} + ".blob",
                     std::ios::binary};
-  stream.write(reinterpret_cast<const char*>(bytes.data()),
-               static_cast<std::streamsize>(bytes.size()));
+  for (const auto byte : bytes) {
+    stream.put(static_cast<char>(byte));
+  }
 }
 
 void writeActual(std::string_view stem, const std::string& actual)
@@ -135,13 +137,13 @@ std::string writeAllSources(Machine& machine, const Program& program)
         break;
       }
       case ValueType::length: {
-        const auto value = std::int64_t{(slot + 1) * 2000000};
+        const auto value = static_cast<std::int64_t>(slot + 1) * 2000000;
         REQUIRE(machine.writeLength(slot, value).has_value());
         text += "write " + name + " length " + std::to_string(value) + "\n";
         break;
       }
       case ValueType::duration: {
-        const auto value = std::int64_t{(slot + 1) * 1000};
+        const auto value = static_cast<std::int64_t>(slot + 1) * 1000;
         REQUIRE(machine.writeDuration(slot, value).has_value());
         text += "write " + name + " duration " + std::to_string(value) + "\n";
         break;
@@ -149,7 +151,11 @@ std::string writeAllSources(Machine& machine, const Program& program)
       case ValueType::string: {
         const auto value = "w" + std::to_string(slot);
         REQUIRE(machine.writeString(slot, value).has_value());
-        text += "write " + name + " string \"" + value + "\"\n";
+        text.append("write ")
+            .append(name)
+            .append(" string \"")
+            .append(value)
+            .append("\"\n");
         break;
       }
     }

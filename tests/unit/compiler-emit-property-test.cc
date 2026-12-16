@@ -33,6 +33,8 @@ using nacar::vm::ValueType;
 
 inline constexpr std::uint64_t PROPERTY_SEED = 0xE317A5C0DEULL;
 inline constexpr std::size_t MAX_DEPTH = 4;
+inline constexpr std::size_t NO_PARENT =
+    std::numeric_limits<std::size_t>::max();
 inline constexpr std::uint32_t FIRST_PROPERTY_SLOT = 5;
 inline constexpr std::uint32_t LENGTH_A_SLOT = FIRST_PROPERTY_SLOT;
 inline constexpr std::uint32_t LENGTH_B_SLOT = FIRST_PROPERTY_SLOT + 1;
@@ -94,22 +96,36 @@ struct Node
 {
   ValueType type = ValueType::length;
   Op op = Op::literal;
-  std::size_t source = 0;
+  std::uint32_t source = 0;
   std::int64_t number = 0;
   std::string literal;
   std::string text;
-  std::vector<Node> operands;
+  std::vector<std::size_t> operands;
+};
+
+struct Shape
+{
+  Op op = Op::add;
+  std::vector<ValueType> children;
+};
+
+struct Frame
+{
+  std::size_t parent = NO_PARENT;
+  std::size_t slot = 0;
+  ValueType type = ValueType::length;
+  std::size_t depth = 0;
 };
 
 struct Case
 {
   Inputs inputs;
   ValueType type = ValueType::length;
-  Node tree;
+  std::vector<Node> nodes;
   std::string source;
 };
 
-std::string typeName(ValueType type)
+std::string_view typeName(ValueType type)
 {
   switch (type) {
     case ValueType::boolean:
@@ -129,12 +145,12 @@ std::int64_t randomNumber(SeededRandom& random)
   constexpr auto EXTREMES =
       std::array<std::int64_t, 6>{0, 1, -1, LARGEST, SMALLEST, LARGEST - 1};
   if (random.below(3) == 0) {
-    return EXTREMES[random.below(EXTREMES.size())];
+    return EXTREMES.at(random.below(EXTREMES.size()));
   }
   return random.between(-9000000, 9000000);
 }
 
-Node sourceNode(ValueType type, std::size_t source, std::string name)
+Node sourceNode(ValueType type, std::uint32_t source, std::string name)
 {
   return Node{.type = type,
               .op = Op::source,
@@ -156,14 +172,14 @@ Node literalNode(ValueType type, std::int64_t number, std::string text)
               .operands = {}};
 }
 
-Node stringNode(std::string value)
+Node stringNode(std::string_view value)
 {
   return Node{.type = ValueType::string,
               .op = Op::literal,
               .source = 0,
               .number = 0,
-              .literal = value,
-              .text = "\"" + value + "\"",
+              .literal = std::string{value},
+              .text = "\"" + std::string{value} + "\"",
               .operands = {}};
 }
 
@@ -177,55 +193,6 @@ Node zeroNode(ValueType type)
               .text = "0",
               .operands = {}};
 }
-
-Node infixNode(ValueType type, Op op, std::string symbol, Node left, Node right)
-{
-  auto text = "(" + left.text + " " + symbol + " " + right.text + ")";
-  auto operands = std::vector<Node>{};
-  operands.push_back(std::move(left));
-  operands.push_back(std::move(right));
-  return Node{.type = type,
-              .op = op,
-              .source = 0,
-              .number = 0,
-              .literal = {},
-              .text = std::move(text),
-              .operands = std::move(operands)};
-}
-
-Node wrapNode(ValueType type, Op op, std::string prefix, std::string suffix,
-              Node inner)
-{
-  auto text = prefix + inner.text + suffix;
-  auto operands = std::vector<Node>{};
-  operands.push_back(std::move(inner));
-  return Node{.type = type,
-              .op = op,
-              .source = 0,
-              .number = 0,
-              .literal = {},
-              .text = std::move(text),
-              .operands = std::move(operands)};
-}
-
-Node conditionalNode(ValueType type, Node condition, Node first, Node second)
-{
-  auto text =
-      "(" + condition.text + " ? " + first.text + " : " + second.text + ")";
-  auto operands = std::vector<Node>{};
-  operands.push_back(std::move(condition));
-  operands.push_back(std::move(first));
-  operands.push_back(std::move(second));
-  return Node{.type = type,
-              .op = Op::conditional,
-              .source = 0,
-              .number = 0,
-              .literal = {},
-              .text = std::move(text),
-              .operands = std::move(operands)};
-}
-
-Node generateNode(SeededRandom& random, ValueType type, std::size_t depth);
 
 Node leafNode(SeededRandom& random, ValueType type)
 {
@@ -273,150 +240,171 @@ Node leafNode(SeededRandom& random, ValueType type)
       if (random.below(2) == 0) {
         return sourceNode(type, 3, "label");
       }
-      return stringNode(std::string{LABELS[random.below(LABELS.size())]});
+      return stringNode(LABELS.at(random.below(LABELS.size())));
   }
   return zeroNode(ValueType::length);
 }
 
-Node lengthNode(SeededRandom& random, std::size_t depth)
+Shape operatorShape(SeededRandom& random, ValueType type)
 {
-  const auto type = ValueType::length;
-  switch (random.below(6)) {
-    case 0:
-      return infixNode(type, Op::add, "+",
-                       generateNode(random, type, depth - 1),
-                       generateNode(random, type, depth - 1));
-    case 1:
-      return infixNode(type, Op::subtract, "-",
-                       generateNode(random, type, depth - 1),
-                       generateNode(random, type, depth - 1));
-    case 2:
-      return wrapNode(type, Op::negate, "(-", ")",
-                      generateNode(random, type, depth - 1));
-    case 3:
-      return wrapNode(type, Op::multiplyZero, "(", " * 0)",
-                      generateNode(random, type, depth - 1));
-    case 4:
-      return wrapNode(type, Op::divideZero, "(", " / 0)",
-                      generateNode(random, type, depth - 1));
-    default:
-      return conditionalNode(type,
-                             generateNode(random, ValueType::boolean,
-                                          depth - 1),
-                             generateNode(random, type, depth - 1),
-                             generateNode(random, type, depth - 1));
-  }
-}
-
-Node durationNode(SeededRandom& random, std::size_t depth)
-{
-  const auto type = ValueType::duration;
-  switch (random.below(6)) {
-    case 0:
-      return infixNode(type, Op::add, "+",
-                       generateNode(random, type, depth - 1),
-                       generateNode(random, type, depth - 1));
-    case 1:
-      return infixNode(type, Op::subtract, "-",
-                       generateNode(random, type, depth - 1),
-                       generateNode(random, type, depth - 1));
-    case 2:
-      return wrapNode(type, Op::negate, "(-", ")",
-                      generateNode(random, type, depth - 1));
-    case 3:
-      return wrapNode(type, Op::multiplyZero, "(", " * 0)",
-                      generateNode(random, type, depth - 1));
-    case 4:
-      return wrapNode(type, Op::divideZero, "(", " / 0)",
-                      generateNode(random, type, depth - 1));
-    default:
-      return conditionalNode(type,
-                             generateNode(random, ValueType::boolean,
-                                          depth - 1),
-                             generateNode(random, type, depth - 1),
-                             generateNode(random, type, depth - 1));
-  }
-}
-
-Node booleanNode(SeededRandom& random, std::size_t depth)
-{
-  const auto type = ValueType::boolean;
-  switch (random.below(10)) {
-    case 0:
-      return wrapNode(type, Op::logicalNot, "(!", ")",
-                      generateNode(random, type, depth - 1));
-    case 1:
-      return infixNode(type, Op::logicalAnd, "&&",
-                       generateNode(random, type, depth - 1),
-                       generateNode(random, type, depth - 1));
-    case 2:
-      return infixNode(type, Op::logicalOr, "||",
-                       generateNode(random, type, depth - 1),
-                       generateNode(random, type, depth - 1));
-    case 3:
-      return infixNode(type, Op::less, "<",
-                       generateNode(random, ValueType::length, depth - 1),
-                       generateNode(random, ValueType::length, depth - 1));
-    case 4:
-      return infixNode(type, Op::lessEqual,
-                       "<=", generateNode(random, ValueType::length, depth - 1),
-                       generateNode(random, ValueType::length, depth - 1));
-    case 5:
-      return infixNode(type, Op::greater, ">",
-                       generateNode(random, ValueType::duration, depth - 1),
-                       generateNode(random, ValueType::duration, depth - 1));
-    case 6:
-      return infixNode(type, Op::greaterEqual, ">=",
-                       generateNode(random, ValueType::duration, depth - 1),
-                       generateNode(random, ValueType::duration, depth - 1));
-    case 7:
-      return infixNode(type, Op::equal,
-                       "==", generateNode(random, ValueType::string, depth - 1),
-                       generateNode(random, ValueType::string, depth - 1));
-    case 8:
-      return infixNode(type, Op::notEqual,
-                       "!=", generateNode(random, ValueType::length, depth - 1),
-                       generateNode(random, ValueType::length, depth - 1));
-    default:
-      return conditionalNode(type, generateNode(random, type, depth - 1),
-                             generateNode(random, type, depth - 1),
-                             generateNode(random, type, depth - 1));
-  }
-}
-
-Node stringNodeOf(SeededRandom& random, std::size_t depth)
-{
-  const auto type = ValueType::string;
-  if (random.below(2) == 0) {
-    return infixNode(type, Op::concatenate, "+",
-                     generateNode(random, type, depth - 1),
-                     generateNode(random, type, depth - 1));
-  }
-  return conditionalNode(type,
-                         generateNode(random, ValueType::boolean, depth - 1),
-                         generateNode(random, type, depth - 1),
-                         generateNode(random, type, depth - 1));
-}
-
-Node generateNode(SeededRandom& random, ValueType type, std::size_t depth)
-{
-  if (depth == 0 || random.below(3) == 0) {
-    return leafNode(random, type);
-  }
+  const auto choice = random.below(6);
   switch (type) {
     case ValueType::length:
-      return lengthNode(random, depth);
     case ValueType::duration:
-      return durationNode(random, depth);
+      switch (choice) {
+        case 0:
+          return Shape{.op = Op::add, .children = {type, type}};
+        case 1:
+          return Shape{.op = Op::subtract, .children = {type, type}};
+        case 2:
+          return Shape{.op = Op::negate, .children = {type}};
+        case 3:
+          return Shape{.op = Op::multiplyZero, .children = {type}};
+        case 4:
+          return Shape{.op = Op::divideZero, .children = {type}};
+        default:
+          return Shape{.op = Op::conditional,
+                       .children = {ValueType::boolean, type, type}};
+      }
     case ValueType::boolean:
-      return booleanNode(random, depth);
+      switch (random.below(10)) {
+        case 0:
+          return Shape{.op = Op::logicalNot, .children = {ValueType::boolean}};
+        case 1:
+          return Shape{.op = Op::logicalAnd,
+                       .children = {ValueType::boolean, ValueType::boolean}};
+        case 2:
+          return Shape{.op = Op::logicalOr,
+                       .children = {ValueType::boolean, ValueType::boolean}};
+        case 3:
+          return Shape{.op = Op::less,
+                       .children = {ValueType::length, ValueType::length}};
+        case 4:
+          return Shape{.op = Op::lessEqual,
+                       .children = {ValueType::length, ValueType::length}};
+        case 5:
+          return Shape{.op = Op::greater,
+                       .children = {ValueType::duration, ValueType::duration}};
+        case 6:
+          return Shape{.op = Op::greaterEqual,
+                       .children = {ValueType::duration, ValueType::duration}};
+        case 7:
+          return Shape{.op = Op::equal,
+                       .children = {ValueType::string, ValueType::string}};
+        case 8:
+          return Shape{.op = Op::notEqual,
+                       .children = {ValueType::length, ValueType::length}};
+        default:
+          return Shape{.op = Op::conditional,
+                       .children = {ValueType::boolean, ValueType::boolean,
+                                    ValueType::boolean}};
+      }
     case ValueType::string:
-      return stringNodeOf(random, depth);
+      if (random.below(2) == 0) {
+        return Shape{.op = Op::concatenate,
+                     .children = {ValueType::string, ValueType::string}};
+      }
+      return Shape{.op = Op::conditional,
+                   .children = {ValueType::boolean, ValueType::string,
+                                ValueType::string}};
   }
-  return leafNode(random, type);
+  return Shape{};
 }
 
-Value sourceValue(const Inputs& inputs, std::size_t source)
+std::string_view infixSymbol(Op op)
+{
+  switch (op) {
+    case Op::add:
+    case Op::concatenate:
+      return "+";
+    case Op::subtract:
+      return "-";
+    case Op::logicalAnd:
+      return "&&";
+    case Op::logicalOr:
+      return "||";
+    case Op::less:
+      return "<";
+    case Op::lessEqual:
+      return "<=";
+    case Op::greater:
+      return ">";
+    case Op::greaterEqual:
+      return ">=";
+    case Op::equal:
+      return "==";
+    case Op::notEqual:
+      return "!=";
+    default:
+      return "";
+  }
+}
+
+std::string render(const std::vector<Node>& nodes, const Node& node)
+{
+  const auto child = [&](std::size_t slot) -> const std::string& {
+    return nodes[node.operands[slot]].text;
+  };
+  switch (node.op) {
+    case Op::negate:
+      return "(-" + child(0) + ")";
+    case Op::logicalNot:
+      return "(!" + child(0) + ")";
+    case Op::multiplyZero:
+      return "(" + child(0) + " * 0)";
+    case Op::divideZero:
+      return "(" + child(0) + " / 0)";
+    case Op::conditional:
+      return "(" + child(0) + " ? " + child(1) + " : " + child(2) + ")";
+    default:
+      return "(" + child(0) + " " + std::string{infixSymbol(node.op)} + " " +
+             child(1) + ")";
+  }
+}
+
+std::vector<Node> generateTree(SeededRandom& random, ValueType type,
+                               std::size_t depth)
+{
+  auto nodes = std::vector<Node>{};
+  auto frames = std::vector<Frame>{
+      Frame{.parent = NO_PARENT, .slot = 0, .type = type, .depth = depth}};
+  while (!frames.empty()) {
+    const auto frame = frames.back();
+    frames.pop_back();
+    const auto index = nodes.size();
+    if (frame.parent != NO_PARENT) {
+      nodes[frame.parent].operands[frame.slot] = index;
+    }
+    if (frame.depth == 0 || random.below(3) == 0) {
+      nodes.push_back(leafNode(random, frame.type));
+      continue;
+    }
+    const auto shape = operatorShape(random, frame.type);
+    nodes.push_back(
+        Node{.type = frame.type,
+             .op = shape.op,
+             .source = 0,
+             .number = 0,
+             .literal = {},
+             .text = {},
+             .operands = std::vector<std::size_t>(shape.children.size(), 0)});
+    for (auto slot = shape.children.size(); slot > 0; --slot) {
+      frames.push_back(Frame{.parent = index,
+                             .slot = slot - 1,
+                             .type = shape.children.at(slot - 1),
+                             .depth = frame.depth - 1});
+    }
+  }
+  for (auto index = nodes.size(); index > 0; --index) {
+    if (nodes[index - 1].op != Op::source &&
+        nodes[index - 1].op != Op::literal && nodes[index - 1].op != Op::zero) {
+      nodes[index - 1].text = render(nodes, nodes[index - 1]);
+    }
+  }
+  return nodes;
+}
+
+Value sourceValue(const Inputs& inputs, std::uint32_t source)
 {
   switch (source) {
     case 0:
@@ -459,15 +447,11 @@ std::int64_t saturatedNegation(std::int64_t value)
   return result;
 }
 
-bool isText(ValueType type)
+Value applyNode(const std::vector<Node>& nodes, const Node& node,
+                const Inputs& inputs, const std::vector<Value>& values)
 {
-  return type == ValueType::string;
-}
-
-Value evaluate(const Node& node, const Inputs& inputs)
-{
-  const auto operand = [&](std::size_t index) {
-    return evaluate(node.operands[index], inputs);
+  const auto operand = [&](std::size_t slot) -> const Value& {
+    return values[node.operands[slot]];
   };
   switch (node.op) {
     case Op::source:
@@ -515,7 +499,7 @@ Value evaluate(const Node& node, const Inputs& inputs)
                    .text = {}};
     case Op::equal:
     case Op::notEqual: {
-      const auto same = isText(node.operands[0].type)
+      const auto same = nodes[node.operands[0]].type == ValueType::string
                             ? operand(0).text == operand(1).text
                             : operand(0).number == operand(1).number;
       return Value{.number = (same == (node.op == Op::equal)) ? 1 : 0,
@@ -527,6 +511,15 @@ Value evaluate(const Node& node, const Inputs& inputs)
   return Value{};
 }
 
+Value evaluateTree(const std::vector<Node>& nodes, const Inputs& inputs)
+{
+  auto values = std::vector<Value>(nodes.size());
+  for (auto index = nodes.size(); index > 0; --index) {
+    values[index - 1] = applyNode(nodes, nodes[index - 1], inputs, values);
+  }
+  return values.front();
+}
+
 Case generateCase(SeededRandom& random)
 {
   auto generated = Case{};
@@ -534,10 +527,10 @@ Case generateCase(SeededRandom& random)
       Inputs{.lengthA = randomNumber(random),
              .lengthB = randomNumber(random),
              .flag = random.below(2) == 0,
-             .label = std::string{LABELS[random.below(LABELS.size())]},
+             .label = std::string{LABELS.at(random.below(LABELS.size()))},
              .tick = randomNumber(random)};
-  generated.type = KINDS[random.below(KINDS.size())];
-  generated.tree = generateNode(random, generated.type, MAX_DEPTH);
+  generated.type = KINDS.at(random.below(KINDS.size()));
+  generated.nodes = generateTree(random, generated.type, MAX_DEPTH);
   generated.source = "export component Prop {\n"
                      "    in property lenA: length\n"
                      "    in property lenB: length\n"
@@ -545,8 +538,8 @@ Case generateCase(SeededRandom& random)
                      "    in property label: string\n"
                      "    in property tick: duration\n"
                      "    property result: " +
-                     typeName(generated.type) + " = " + generated.tree.text +
-                     "\n}\n";
+                     std::string{typeName(generated.type)} + " = " +
+                     generated.nodes.front().text + "\n}\n";
   return generated;
 }
 
@@ -556,7 +549,7 @@ std::optional<std::string> dependencyMismatch(const Program& program)
     auto loads = std::set<std::uint32_t>{};
     for (auto index = binding.codeBegin;
          index < binding.codeBegin + binding.codeCount; ++index) {
-      const auto& instruction = program.code[index];
+      const auto& instruction = program.code.at(index);
       if (instruction.opcode == Opcode::load) {
         loads.insert(instruction.operand);
       }
@@ -564,7 +557,7 @@ std::optional<std::string> dependencyMismatch(const Program& program)
     auto dependencies = std::set<std::uint32_t>{};
     for (auto index = binding.dependencyBegin;
          index < binding.dependencyBegin + binding.dependencyCount; ++index) {
-      dependencies.insert(program.groups[program.dependencies[index]]);
+      dependencies.insert(program.groups.at(program.dependencies.at(index)));
     }
     if (loads != dependencies) {
       return "binding for slot " + std::to_string(binding.target) +
@@ -628,7 +621,7 @@ std::optional<std::string> runCase(const Case& input)
            " for " + input.source;
   }
   if (emitted->slotTypes.size() <= RESULT_SLOT ||
-      emitted->slotTypes[RESULT_SLOT] != input.type) {
+      emitted->slotTypes.at(RESULT_SLOT) != input.type) {
     return "result slot has the wrong type for " + input.source;
   }
   if (auto mismatch = dependencyMismatch(*emitted); mismatch.has_value()) {
@@ -647,7 +640,7 @@ std::optional<std::string> runCase(const Case& input)
     return *written + " for " + input.source;
   }
   return compareResult(**machine, input.type,
-                       evaluate(input.tree, input.inputs));
+                       evaluateTree(input.nodes, input.inputs));
 }
 }
 
