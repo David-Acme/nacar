@@ -711,16 +711,17 @@ private:
     for (const auto& requirement : direct_) {
       if (!graphHas(requirement.pin, requirement.tool)) {
         const auto pin = requirement.pin.name + "/" + requirement.pin.version;
+        auto message =
+            std::string{requirement.tool ? "tool_requires " : "requires "};
+        message += pin;
+        message += ", which conan-graph.txt does not list";
+        if (requirement.tool) {
+          message += " as tool:";
+          message += pin;
+        }
         add(Violation{.path = requirement.path,
                       .line = requirement.pin.line,
-                      .message = requirement.tool
-                                     ? "tool_requires " + pin +
-                                           ", which conan-graph.txt does not "
-                                           "list as tool:" +
-                                           pin
-                                     : "requires " + pin +
-                                           ", which conan-graph.txt does not "
-                                           "list"});
+                      .message = message});
       }
     }
   }
