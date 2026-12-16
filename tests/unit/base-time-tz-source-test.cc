@@ -378,3 +378,18 @@ TEST_CASE("processEnvironment passes the TZ value it reads")
   CHECK(environment->tz.value_or("") == "UTC");
   CHECK_FALSE(environment->tzdir.has_value());
 }
+
+TEST_CASE("a system zone for an empty TZ value is UTC")
+{
+  const auto zone = nacar::tz_detail::currentSystemZone({.tz = std::string{}});
+  REQUIRE(zone.has_value());
+  CHECK(zone->name == "UTC");
+}
+
+TEST_CASE("a system zone rejects a TZ value that is neither a name nor a rule")
+{
+  const auto zone =
+      nacar::tz_detail::currentSystemZone({.tz = std::string{"a b"}});
+  REQUIRE_FALSE(zone.has_value());
+  CHECK(is(zone.error(), INVALID_TIME_ZONE_NAME));
+}
