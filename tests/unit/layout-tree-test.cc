@@ -770,3 +770,180 @@ TEST_CASE("baseline items, space-evenly content and scroll overflow lay out",
   CHECK(layoutOf(tree, child).frame.width ==
         Catch::Approx(10.0).margin(1e-4).epsilon(0));
 }
+
+TEST_CASE("a measure that reports a zero width lays out with zero width",
+          "[layout][tree]")
+{
+  LayoutTree tree;
+  const auto root = tree.createNode();
+  const auto leaf = tree.createNode();
+  REQUIRE(tree.insertChild(
+                  ChildPlacement{.parent = root, .child = leaf, .index = 0})
+              .has_value());
+  REQUIRE(tree.setMeasure(leaf,
+                          MeasureFunction{.callback =
+                                              [](void*, const MeasureRequest&) {
+                                                return fixedSize(0.0F, 4.0F);
+                                              }})
+              .has_value());
+  REQUIRE(tree.compute(ComputeOptions{.root = root}).has_value());
+
+  const auto layout = layoutOf(tree, leaf);
+  CHECK(layout.frame.width == Catch::Approx(0.0).margin(1e-4).epsilon(0));
+  CHECK(layout.frame.height == Catch::Approx(4.0).margin(1e-4).epsilon(0));
+}
+
+TEST_CASE("a measure that reports an infinite height is rejected",
+          "[layout][tree][errors]")
+{
+  LayoutTree tree;
+  const auto root = tree.createNode();
+  const auto leaf = tree.createNode();
+  REQUIRE(tree.insertChild(
+                  ChildPlacement{.parent = root, .child = leaf, .index = 0})
+              .has_value());
+  REQUIRE(tree.setMeasure(leaf,
+                          MeasureFunction{
+                              .callback =
+                                  [](void*, const MeasureRequest&) {
+                                    return fixedSize(
+                                        1.0F,
+                                        std::numeric_limits<float>::infinity());
+                                  }})
+              .has_value());
+  const auto result = tree.compute(ComputeOptions{.root = root});
+
+  REQUIRE_FALSE(result.has_value());
+  CHECK(nacar::is(result.error(), nacar::layout_errors::INVALID_MEASURE));
+}
+
+TEST_CASE("a measure without a width constraint receives the undefined mode",
+          "[layout][tree]")
+{
+  struct RecordedRequest
+  {
+    bool called = false;
+    nacar::MeasureMode widthMode = nacar::MeasureMode::exactly;
+  };
+  auto recorded = RecordedRequest{};
+  LayoutTree tree;
+  const auto root = tree.createNode();
+  const auto leaf = tree.createNode();
+  REQUIRE(tree.insertChild(
+                  ChildPlacement{.parent = root, .child = leaf, .index = 0})
+              .has_value());
+  REQUIRE(
+      tree.setMeasure(leaf,
+                      MeasureFunction{.callback =
+                                          [](void* context,
+                                             const MeasureRequest& request) {
+                                            auto* seen =
+                                                static_cast<RecordedRequest*>(
+                                                    context);
+                                            seen->called = true;
+                                            seen->widthMode =
+                                                request.width.mode;
+                                            return fixedSize(1.0F, 1.0F);
+                                          },
+                                      .context = &recorded})
+          .has_value());
+  REQUIRE(tree.compute(ComputeOptions{.root = root}).has_value());
+
+  CHECK(recorded.called);
+  CHECK(recorded.widthMode == nacar::MeasureMode::undefined);
+}
+
+TEST_CASE("a node id one past the last slot is unknown",
+          "[layout][tree][errors]")
+{
+  LayoutTree tree;
+  const auto root = tree.createNode();
+  REQUIRE(tree.style(root).has_value());
+
+  const NodeId next{.slot = 1, .generation = 1};
+  const auto read = tree.style(next);
+  REQUIRE_FALSE(read.has_value());
+  CHECK(nacar::is(read.error(), nacar::layout_errors::INVALID_NODE));
+
+  const auto set = tree.setStyle(next, Style{});
+  REQUIRE_FALSE(set.has_value());
+  CHECK(nacar::is(set.error(), nacar::layout_errors::INVALID_NODE));
+}
+
+TEST_CASE("setMeasure marks a leaf dirty again after it was laid out",
+          "[layout][tree][dirty]")
+{
+  LayoutTree tree;
+  const auto root = tree.createNode();
+  const auto leaf = tree.createNode();
+  REQUIRE(tree.insertChild(
+                  ChildPlacement{.parent = root, .child = leaf, .index = 0})
+              .has_value());
+  REQUIRE(tree.setMeasure(leaf,
+                          MeasureFunction{.callback =
+                                              [](void*, const MeasureRequest&) {
+                                                return fixedSize(10.0F, 10.0F);
+                                              }})
+              .has_value());
+  REQUIRE(tree.compute(ComputeOptions{.root = root}).has_value());
+  REQUIRE_FALSE(tree.isDirty(leaf).value());
+
+  REQUIRE(tree.setMeasure(leaf,
+                          MeasureFunction{.callback =
+                                              [](void*, const MeasureRequest&) {
+                                                return fixedSize(20.0F, 20.0F);
+                                              }})
+              .has_value());
+  CHECK(tree.isDirty(leaf).value());
+}
+
+TEST_CASE("padding and border are read back for each side", "[layout][tree]")
+{
+  LayoutTree tree;
+  const auto root = tree.createNode();
+  const auto child = tree.createNode();
+  REQUIRE(tree.insertChild(
+                  ChildPlacement{.parent = root, .child = child, .index = 0})
+              .has_value());
+  REQUIRE(
+      tree.setStyle(child,
+                    Style{.padding =
+                              Edges<Length>{.left = Length{.value = 1.0F},
+                                            .top = Length{.value = 2.0F},
+                                            .right = Length{.value = 4.0F},
+                                            .bottom = Length{.value = 8.0F}},
+                          .border = Edges<float>{.left = 16.0F,
+                                                 .top = 32.0F,
+                                                 .right = 64.0F,
+                                                 .bottom = 128.0F}})
+          .has_value());
+  REQUIRE(tree.compute(ComputeOptions{.root = root}).has_value());
+
+  const auto layout = layoutOf(tree, child);
+  CHECK(layout.padding.left == Catch::Approx(1.0).margin(1e-4).epsilon(0));
+  CHECK(layout.padding.top == Catch::Approx(2.0).margin(1e-4).epsilon(0));
+  CHECK(layout.padding.right == Catch::Approx(4.0).margin(1e-4).epsilon(0));
+  CHECK(layout.padding.bottom == Catch::Approx(8.0).margin(1e-4).epsilon(0));
+  CHECK(layout.border.left == Catch::Approx(16.0).margin(1e-4).epsilon(0));
+  CHECK(layout.border.top == Catch::Approx(32.0).margin(1e-4).epsilon(0));
+  CHECK(layout.border.right == Catch::Approx(64.0).margin(1e-4).epsilon(0));
+  CHECK(layout.border.bottom == Catch::Approx(128.0).margin(1e-4).epsilon(0));
+}
+
+TEST_CASE("markDirty rejects an id that is not in the tree",
+          "[layout][tree][errors]")
+{
+  LayoutTree tree;
+  const auto root = tree.createNode();
+  REQUIRE(tree.setMeasure(root,
+                          MeasureFunction{.callback =
+                                              [](void*, const MeasureRequest&) {
+                                                return fixedSize(1.0F, 1.0F);
+                                              }})
+              .has_value());
+  const NodeId unknown{.slot = 99, .generation = 1};
+
+  const auto result = tree.markDirty(unknown);
+  REQUIRE_FALSE(result.has_value());
+  CHECK(nacar::is(result.error(), nacar::layout_errors::INVALID_NODE));
+}
