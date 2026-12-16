@@ -159,7 +159,7 @@ jobs:
             bash -euxo pipefail -c '
               eval "$DISTRO_INSTALL"
               if test "$NACAR_LAVAPIPE" = 1; then
-                export VK_DRIVER_FILES="$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)"
+                icd=(/usr/share/vulkan/icd.d/lvp_icd*.json); test -f "${icd[0]}" || { echo "no lavapipe ICD found" >&2; exit 1; }; export VK_DRIVER_FILES="${icd[0]}"
                 export NACAR_REQUIRE_GPU=1
                 test -e /usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json
               fi
@@ -210,7 +210,7 @@ jobs:
             archlinux:latest \
             bash -euxo pipefail -c '
               pacman -Syu --noconfirm --needed gcc make clang cmake ninja ccache python cargo icu vulkan-swrast vulkan-validation-layers
-              export VK_DRIVER_FILES="$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)"
+              icd=(/usr/share/vulkan/icd.d/lvp_icd*.json); test -f "${icd[0]}" || { echo "no lavapipe ICD found" >&2; exit 1; }; export VK_DRIVER_FILES="${icd[0]}"
               test -e /usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json
               python -m venv /opt/conan
               /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0
@@ -270,7 +270,7 @@ jobs:
           NACAR_REQUIRE_SYSTEM_LOCALE: 1
           NACAR_REQUIRE_GPU: 1
         run: |
-          export VK_DRIVER_FILES="$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)"
+          icd=(/usr/share/vulkan/icd.d/lvp_icd*.json); test -f "${icd[0]}" || { echo "no lavapipe ICD found" >&2; exit 1; }; export VK_DRIVER_FILES="${icd[0]}"
           mkdir -p build/coverage/profiles
           ctest --preset coverage --parallel 4
       - name: Merge the profiles and export the summary
