@@ -154,20 +154,67 @@ Heap use, by source:
 
 - C++ `operator new` on the relayout path: none. The test
   `tests/alloc/text-paragraph-alloc-test.cc` proves it with `nacar::test::allocationCount()`
-  over 200 relayouts that alternate between 240 and 480 px. A control in the same
-  file shows that the first layout of a fresh object does allocate, so the counter
-  does see this code.
-- SheenBidi allocates through `malloc`, and the counter does not see that, because
-  it is not `operator new`. Measured with a `malloc` counter in the release build
-  (see "Measurements"): a relayout makes two `malloc` calls plus one per line, in all
-  18 measured layouts. That count matches one call for the algorithm, one for the
-  paragraph, and one per line object. This attribution is an inference from the
-  count, not a trace of each call.
-- HarfBuzz: the count matches the SheenBidi pattern alone, so no HarfBuzz `malloc`
-  call shows on this path. `shapeRunInto` reuses the buffer, and the shape plan is
-  cached on the face after its first use. This is an inference from the count.
-- libunibreak: its library sources contain no `malloc`, and the count shows no
-  extra call for it. This is an inference from the source and the count.
+  over 200 relayouts that alternate between 240 and 480 px. The same file covers one-,
+  five- and forty-line paragraphs, a mixed bidi paragraph and a sweep of six widths.
+  A control in the file shows that the first layout of a fresh object does allocate,
+  so the counter does see this code.
+- SheenBidi: no `malloc` call after warm-up. Every SheenBidi allocation goes through the
+  allocator in "SheenBidi allocator" below. After one warm-up relayout, the alloc test
+  records zero system allocations (`detail::poolStats()`) and zero `operator new` calls
+  for each scenario above.
+- HarfBuzz: `shapeRunInto` (see [shaping](shaping.md)) reuses its buffer, and the shape
+  plan is cached on the face after its first use. See "Measurements" for the `malloc`
+  count that covers HarfBuzz as well.
+- libunibreak: its library sources contain no `malloc`. See "Measurements".
+
+### SheenBidi allocator
+
+`src/text/paragraph/paragraph-allocator.cc` owns the allocator. The first call of
+`BidiParagraph::analyze` runs `installSheenBidiAllocator()`, a function-local static,
+so the installation runs once per process. It creates a protocol with
+`SBAllocatorCreate` and makes it the default with `SBAllocatorSetDefault`. Nothing
+replaces it afterwards.
+
+- If `SBAllocatorGetDefault()` already returns an allocator when nacar installs, nacar
+  keeps that allocator and does not replace it. `sheenBidiAllocatorInstalled()` then
+  returns false, and the zero-allocation result does not hold in that process, because
+  SheenBidi allocates through the host's allocator.
+- Blocks come in power-of-two size classes from 32 bytes to 64 KiB. Each block has a
+  16-byte header that holds its capacity and class, so a block freed on another thread
+  still goes back to the right class. Blocks above 64 KiB go straight to `malloc` and
+  `free`.
+- Each thread keeps one free list per class. A release pushes the block onto the
+  releasing thread's list while that list holds fewer blocks than 256 KiB divided by the
+  class size (at least one). Otherwise the block goes to `free`. A thread therefore
+  keeps at most 12 classes of 256 KiB, which is 3 MiB.
+- Reallocation takes a block of the new class, copies the smaller of the old capacity
+  and the new size, and frees the old block.
+- A `thread_local` destructor frees the cached blocks when the thread exits. A release
+  that runs after that destructor goes to `free`.
+- Scratch: the `allocateScratch` and `resetScratch` hooks are NULL. SheenBidi uses
+  scratch for short-lived chunks while it creates an `SBParagraph` or an `SBLine`, and it
+  resets the scratch at the end of each of those calls (`API/SBParagraph.c`,
+  `API/SBLine.c`). With a NULL hook, `MemoryAllocateBlock` (`Core/Memory.c`) falls back
+  to a block in the object's own list, which is freed when the object is finalized. Those
+  blocks come from the pool, so they are reused like the others. An arena would need its
+  own lifetime rule that matches SheenBidi's resets, and it would not reduce the number of
+  system allocations after warm-up, so it is not built.
+
+### Symbols and linking
+
+SheenBidi is linked statically (`libSheenBidi.a`, Conan `sheenbidi/3.1.0`, built with
+`fPIC`). The paragraph module is built with `POSITION_INDEPENDENT_CODE`: its `thread_local`
+caches cannot be linked into a shared object from non-PIC code, and the link fails with
+`R_X86_64_TPOFF32`.
+
+`libnacar` (`src/capi`) is a shared library. Its linker version script, generated from
+`abi/nacar.symbols`, exports the `nacar_*` names and makes every other symbol local. The
+library does not link the paragraph module yet, so its `nm -D` output has no `SB*`
+symbols. The case that matters is a shared object that does link the module. A probe
+that links the PIC paragraph module and `libSheenBidi.a` with the same kind of script
+exports 0 `SB*` symbols, and the same probe without the script exports 51
+(`nm -D --defined-only`). The script applies to ELF. The PE build skips the export list,
+and the paragraph code marks no `dllexport` symbols.
 
 ## Measurements
 
@@ -175,29 +222,34 @@ Release build (`-O2 -DNDEBUG`, link-time optimization), gcc, on an AMD Ryzen 7
 5825U, the CPU model that spike S2 measured on. A `bench` program, kept in
 `build/scratch-paragraph`, not committed, lays out each corpus paragraph at 240 px
 and 480 px. Each sample is 300 layouts, and each figure is the median of 5 samples.
-"Warm" reuses one `ParagraphLayout`, and "fresh" makes a new one per call. The
-No load control was done; the times carry the machine's background noise.
+"Warm" reuses one `ParagraphLayout`, and "fresh" makes a new one per call. The machine was shared during this run: the load average was about 20 on 16 cores, with
+other sessions' builds running, so the times are higher than a quiet run would be.
+Back to back, the same release library with the pool (as committed) and with HEAD's
+`paragraph-bidi.cc` (no allocator installed, so SheenBidi uses the native `malloc`) gave
+67 to 74 us and 70 to 80 us for 01-en at 240 px. The earlier quiet run gave 22.7 us, which
+predates both the pool and the PIC build. The PIC change was not measured on its own, so
+the difference between those runs is not attributed.
 
 | Paragraph | Width | Glyphs | Lines | Warm us | Fresh us | malloc per relayout | operator new per relayout |
 |---|---|---|---|---|---|---|---|
-| 01-en | 240 | 155 | 6 | 22.7 | 25.7 | 8 | 0 |
-| 01-en | 480 | 155 | 3 | 24.6 | 27.5 | 5 | 0 |
-| 02-ar-numbers | 240 | 154 | 4 | 35.8 | 36.1 | 6 | 0 |
-| 02-ar-numbers | 480 | 154 | 2 | 34.1 | 35.6 | 4 | 0 |
-| 03-he | 240 | 93 | 4 | 16.9 | 18.2 | 6 | 0 |
-| 03-he | 480 | 93 | 2 | 16.6 | 17.9 | 4 | 0 |
-| 04-hi | 240 | 104 | 5 | 21.8 | 23.6 | 7 | 0 |
-| 04-hi | 480 | 104 | 2 | 21.2 | 22.0 | 4 | 0 |
-| 05-th | 240 | 104 | 5 | 23.1 | 24.4 | 7 | 0 |
-| 05-th | 480 | 104 | 3 | 22.7 | 24.0 | 5 | 0 |
-| 06-zh | 240 | 50 | 2 | 11.2 | 12.3 | 4 | 0 |
-| 06-zh | 480 | 50 | 1 | 11.1 | 12.0 | 3 | 0 |
-| 07-emoji-zwj | 240 | 86 | 3 | 16.7 | 18.5 | 5 | 0 |
-| 07-emoji-zwj | 480 | 86 | 2 | 17.0 | 18.0 | 4 | 0 |
-| 08-combining | 240 | 106 | 5 | 20.8 | 22.3 | 7 | 0 |
-| 08-combining | 480 | 106 | 2 | 20.1 | 21.4 | 4 | 0 |
-| 09-mixed-bidi | 240 | 129 | 5 | 23.6 | 25.6 | 7 | 0 |
-| 09-mixed-bidi | 480 | 129 | 3 | 23.8 | 25.4 | 5 | 0 |
+| 01-en | 240 | 155 | 6 | 69.4 | 73.6 | 0 | 0 |
+| 01-en | 480 | 155 | 3 | 64.7 | 69.6 | 0 | 0 |
+| 02-ar-numbers | 240 | 154 | 4 | 98.2 | 102.1 | 0 | 0 |
+| 02-ar-numbers | 480 | 154 | 2 | 95.0 | 99.5 | 0 | 0 |
+| 03-he | 240 | 93 | 4 | 48.0 | 50.6 | 0 | 0 |
+| 03-he | 480 | 93 | 2 | 46.5 | 49.9 | 0 | 0 |
+| 04-hi | 240 | 104 | 5 | 58.9 | 60.9 | 0 | 0 |
+| 04-hi | 480 | 104 | 2 | 56.4 | 59.2 | 0 | 0 |
+| 05-th | 240 | 104 | 5 | 65.1 | 67.7 | 0 | 0 |
+| 05-th | 480 | 104 | 3 | 65.7 | 66.8 | 0 | 0 |
+| 06-zh | 240 | 50 | 2 | 30.7 | 32.4 | 0 | 0 |
+| 06-zh | 480 | 50 | 1 | 29.5 | 31.3 | 0 | 0 |
+| 07-emoji-zwj | 240 | 86 | 3 | 44.6 | 47.9 | 0 | 0 |
+| 07-emoji-zwj | 480 | 86 | 2 | 44.5 | 47.8 | 0 | 0 |
+| 08-combining | 240 | 106 | 5 | 56.9 | 58.3 | 0 | 0 |
+| 08-combining | 480 | 106 | 2 | 53.5 | 57.8 | 0 | 0 |
+| 09-mixed-bidi | 240 | 129 | 5 | 66.5 | 74.5 | 0 | 0 |
+| 09-mixed-bidi | 480 | 129 | 3 | 66.8 | 74.6 | 0 | 0 |
 
 Output bytes: `PlacedGlyph` is 20 bytes, `ParagraphLine` 28 bytes and
 `GraphemeCell` 20 bytes. The output total is the three record kinds together,
@@ -206,11 +258,10 @@ to 41 bytes per glyph and 668 to 2778 bytes per line. Vector capacity is not
 counted.
 
 For the comparison with spike S2 (section 8.9 of [the S2 report](../../spikes/s2-text.md)),
-S2's prototype, which used ICU for bidi and breaking, took 47.1 us for 01-en at
-240 px on the same CPU model, and 51.6 us for 02-ar-numbers. Here 01-en takes 22.7
-us warm and 02-ar-numbers 35.8 us. The S2 harness is not rebuilt here, its load
-differed, and the S2 Pango figures were not repeated, so this is not a measured
-ratio. The S2 ratio over Pango (3.3x to 7.4x) is not measured on this machine.
+S2's prototype, which used ICU for bidi and breaking, took 47.1 us for 01-en at 240 px
+and 51.6 us for 02-ar-numbers on the same CPU model. These figures are not comparable
+with the table, because the table was taken at a high load and the S2 harness was not
+rebuilt here. The S2 ratio over Pango (3.3x to 7.4x) is not measured on this machine.
 
 ### Binary size
 
@@ -240,6 +291,9 @@ file, which the S2 prototype needed (33 MB, see the S2 report, section 8.12).
 - Positions are `int32` in 1/64 px, so the line tops and the line widths must
   stay below 2^30 units. Font sizes are at most 4096 px and widths at most 1048576 px.
 - A paragraph is one call. Paragraph separators are rejected, not split.
+- The SheenBidi allocator is installed by the first paragraph call. If the host set
+  another SheenBidi default before that, nacar keeps it, and the relayout allocation
+  guarantee does not apply in that process (see "SheenBidi allocator").
 
 ## Tests
 
@@ -252,7 +306,14 @@ file, which the S2 prototype needed (33 MB, see the S2 report, section 8.12).
 - `tests/unit/text-paragraph-corpus-test.cc`: the nine S2 corpus paragraphs at
   240 px and 480 px (contiguous lines, glyph ranges, cell order, carets), and golden
   line starts for the four paragraphs the test font covers (01, 02, 03 and 09).
-- `tests/alloc/text-paragraph-alloc-test.cc`: the relayout allocation proof.
+- `tests/alloc/text-paragraph-alloc-test.cc`: the relayout allocation proof, for
+  `operator new` and for the pool's system allocations, and a cold-thread control.
+- `tests/unit/text-paragraph-allocator-test.cc`: block capacity, reuse after free,
+  reallocation keeps the bytes it held, the per-class cache bound, release when a thread
+  exits, large blocks, and installation.
+- `tests/unit/text-paragraph-concurrency-test.cc`: two threads relayout the same
+  paragraph, each with its own face, and their line starts match the single-thread
+  result. The test also runs under the TSan preset.
 - `tests/fuzz/text-paragraph-fuzz.cc` (`nacar-fuzz-text-paragraph`): random bytes
   choose size, width, direction and alignment, and the text is the rest of the
   input. The target checks the layout invariants and the query results.
@@ -291,8 +352,3 @@ These are open items of ADR 0010 (Decision 4) and are not implemented:
 - System font discovery.
 - IME composition ranges and rectangles.
 - Rich text (more than one style in a paragraph).
-- Pooled allocator for the `malloc` calls that remain on relayout (two per relayout
-  plus one per line, see Memory model). SheenBidi 3.1 has `SBAllocatorCreate` and
-  `SBAllocatorSetDefault`, with block and scratch hooks (`SheenBidi/SBAllocator.h`).
-  A pool would make relayout malloc-free, but the default allocator is process-global
-  state, so this is an option only and is not built.
