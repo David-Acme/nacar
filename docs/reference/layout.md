@@ -81,7 +81,9 @@ A `callback` that is null is an empty function, and `setMeasure` rejects it with
 `context` and must keep it alive while the node has this measure function: until `setMeasure` replaces it, or the node
 is removed. The module does not allocate for a measure function.
 
-A measure result that is negative or not finite makes `compute` return `INVALID_MEASURE`. The leaf stays dirty, so the next `compute` calls its measure again.
+A measure result that is negative or not finite makes `compute` return `INVALID_MEASURE`. The leaf stays dirty, so the
+next `compute` calls its measure again. The frames after a failed `compute` are unspecified until the next successful
+`compute`: they are not the frames of the last successful pass, and a caller must not read them as a layout.
 
 ## Compute
 
