@@ -147,8 +147,9 @@ vectors. `shapeRunInto` (see [shaping](shaping.md)) keeps its HarfBuzz buffer in
 
 A call to `layoutParagraph` that returns an error leaves the layout empty: every span
 is empty, `textSize()` and the metrics are zero, and the vectors keep their capacity.
-The next successful layout still allocates no C++ heap memory after a failure; the
-alloc test checks this after a `text.paragraph.too-wide` failure.
+After a failure, the pool may miss once on the next successful layout: the alloc test
+records one system allocation there, after a `text.paragraph.too-wide` failure. The layout
+after that allocates nothing, and the test measures only that later layout.
 
 Heap use, by source:
 
@@ -181,16 +182,16 @@ replaces it afterwards.
   SheenBidi allocates through the host's allocator.
 - Blocks come in power-of-two size classes from 32 bytes to 64 KiB. Each block has a
   16-byte header that holds its capacity and class, so a block freed on another thread
-  still goes back to the right class. Blocks above 64 KiB go straight to `malloc` and
-  `free`.
+  still goes back to the right class. Blocks above 64 KiB go straight to `operator new`
+  and `operator delete`.
 - Each thread keeps one free list per class. A release pushes the block onto the
   releasing thread's list while that list holds fewer blocks than 256 KiB divided by the
-  class size (at least one). Otherwise the block goes to `free`. A thread therefore
+  class size (at least one). Otherwise the block goes to `operator delete`. A thread therefore
   keeps at most 12 classes of 256 KiB, which is 3 MiB.
 - Reallocation takes a block of the new class, copies the smaller of the old capacity
   and the new size, and frees the old block.
 - A `thread_local` destructor frees the cached blocks when the thread exits. A release
-  that runs after that destructor goes to `free`.
+  that runs after that destructor goes to `operator delete`.
 - Scratch: the `allocateScratch` and `resetScratch` hooks are NULL. SheenBidi uses
   scratch for short-lived chunks while it creates an `SBParagraph` or an `SBLine`, and it
   resets the scratch at the end of each of those calls (`API/SBParagraph.c`,
@@ -223,33 +224,35 @@ Release build (`-O2 -DNDEBUG`, link-time optimization), gcc, on an AMD Ryzen 7
 `build/scratch-paragraph`, not committed, lays out each corpus paragraph at 240 px
 and 480 px. Each sample is 300 layouts, and each figure is the median of 5 samples.
 "Warm" reuses one `ParagraphLayout`, and "fresh" makes a new one per call. The machine was shared during this run: the load average was about 20 on 16 cores, with
-other sessions' builds running, so the times are higher than a quiet run would be.
-Back to back, the same release library with the pool (as committed) and with HEAD's
-`paragraph-bidi.cc` (no allocator installed, so SheenBidi uses the native `malloc`) gave
-67 to 74 us and 70 to 80 us for 01-en at 240 px. The earlier quiet run gave 22.7 us, which
-predates both the pool and the PIC build. The PIC change was not measured on its own, so
-the difference between those runs is not attributed.
+other sessions' builds running, so the times may be higher than on a quiet machine.
+Three interleaved pairs compared the same release library with the pool and with the
+pre-pool `paragraph-bidi.cc` (commit 68e0f10, no allocator installed). For 01-en at 240 px the
+pre-pool build took 39 to 64 us and the pool 48 to 67 us, so the ranges overlap and this
+machine shows no difference either way. A pooled allocate and release pair takes about 19 ns,
+and a native `operator new` and `operator delete` pair takes 23 to 26 ns on the same machine.
+The earlier quiet run gave 22.7 us, from before the pool and the PIC build. The cause of the
+gap to today's figures was not isolated.
 
 | Paragraph | Width | Glyphs | Lines | Warm us | Fresh us | malloc per relayout | operator new per relayout |
 |---|---|---|---|---|---|---|---|
-| 01-en | 240 | 155 | 6 | 69.4 | 73.6 | 0 | 0 |
-| 01-en | 480 | 155 | 3 | 64.7 | 69.6 | 0 | 0 |
-| 02-ar-numbers | 240 | 154 | 4 | 98.2 | 102.1 | 0 | 0 |
-| 02-ar-numbers | 480 | 154 | 2 | 95.0 | 99.5 | 0 | 0 |
-| 03-he | 240 | 93 | 4 | 48.0 | 50.6 | 0 | 0 |
-| 03-he | 480 | 93 | 2 | 46.5 | 49.9 | 0 | 0 |
-| 04-hi | 240 | 104 | 5 | 58.9 | 60.9 | 0 | 0 |
-| 04-hi | 480 | 104 | 2 | 56.4 | 59.2 | 0 | 0 |
-| 05-th | 240 | 104 | 5 | 65.1 | 67.7 | 0 | 0 |
-| 05-th | 480 | 104 | 3 | 65.7 | 66.8 | 0 | 0 |
-| 06-zh | 240 | 50 | 2 | 30.7 | 32.4 | 0 | 0 |
-| 06-zh | 480 | 50 | 1 | 29.5 | 31.3 | 0 | 0 |
-| 07-emoji-zwj | 240 | 86 | 3 | 44.6 | 47.9 | 0 | 0 |
-| 07-emoji-zwj | 480 | 86 | 2 | 44.5 | 47.8 | 0 | 0 |
-| 08-combining | 240 | 106 | 5 | 56.9 | 58.3 | 0 | 0 |
-| 08-combining | 480 | 106 | 2 | 53.5 | 57.8 | 0 | 0 |
-| 09-mixed-bidi | 240 | 129 | 5 | 66.5 | 74.5 | 0 | 0 |
-| 09-mixed-bidi | 480 | 129 | 3 | 66.8 | 74.6 | 0 | 0 |
+| 01-en | 240 | 155 | 6 | 73.9 | 75.6 | 0 | 0 |
+| 01-en | 480 | 155 | 3 | 68.5 | 48.7 | 0 | 0 |
+| 02-ar-numbers | 240 | 154 | 4 | 102.0 | 102.0 | 0 | 0 |
+| 02-ar-numbers | 480 | 154 | 2 | 89.3 | 99.4 | 0 | 0 |
+| 03-he | 240 | 93 | 4 | 36.4 | 43.6 | 0 | 0 |
+| 03-he | 480 | 93 | 2 | 35.4 | 37.3 | 0 | 0 |
+| 04-hi | 240 | 104 | 5 | 41.2 | 46.9 | 0 | 0 |
+| 04-hi | 480 | 104 | 2 | 40.1 | 54.7 | 0 | 0 |
+| 05-th | 240 | 104 | 5 | 63.7 | 61.7 | 0 | 0 |
+| 05-th | 480 | 104 | 3 | 55.3 | 64.6 | 0 | 0 |
+| 06-zh | 240 | 50 | 2 | 31.7 | 34.6 | 0 | 0 |
+| 06-zh | 480 | 50 | 1 | 22.3 | 21.0 | 0 | 0 |
+| 07-emoji-zwj | 240 | 86 | 3 | 31.2 | 34.1 | 0 | 0 |
+| 07-emoji-zwj | 480 | 86 | 2 | 33.4 | 41.7 | 0 | 0 |
+| 08-combining | 240 | 106 | 5 | 46.7 | 59.8 | 0 | 0 |
+| 08-combining | 480 | 106 | 2 | 56.7 | 60.8 | 0 | 0 |
+| 09-mixed-bidi | 240 | 129 | 5 | 71.0 | 43.2 | 0 | 0 |
+| 09-mixed-bidi | 480 | 129 | 3 | 66.1 | 56.6 | 0 | 0 |
 
 Output bytes: `PlacedGlyph` is 20 bytes, `ParagraphLine` 28 bytes and
 `GraphemeCell` 20 bytes. The output total is the three record kinds together,
