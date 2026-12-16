@@ -335,12 +335,14 @@ TEST_CASE("the clip of a mask removes the texels outside it")
                              .stride = 4,
                              .alpha = alpha,
                              .color = opaque(255, 255, 255),
-                             .clip = clipBox(0, 0, 12, 32),
+                             .clip = clipBox(0, 0, 12.5F, 32),
                          });
   REQUIRE(support::paintWhole(list, canvas).has_value());
   CHECK(support::pixelAt(canvas, 11, 10) ==
         std::array<std::uint8_t, 4>{255, 255, 255, 255});
   CHECK(support::pixelAt(canvas, 12, 10) ==
+        std::array<std::uint8_t, 4>{128, 128, 128, 128});
+  CHECK(support::pixelAt(canvas, 13, 10) ==
         std::array<std::uint8_t, 4>{0, 0, 0, 0});
 }
 
