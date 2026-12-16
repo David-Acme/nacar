@@ -435,6 +435,7 @@ Type Checker::typeOfUnary(const Scope& scope, const Cursor& node)
   if (*op == syntax::TokenKind::bang) {
     if (!isBoolish(type)) {
       report(check_errors::TYPE_MISMATCH, spanOf(node));
+      return Type{};
     }
     return Type{.kind = TypeKind::boolean};
   }
@@ -553,6 +554,7 @@ Type Checker::binaryResult(syntax::TokenKind op, Type left, Type right,
     case syntax::TokenKind::pipePipe:
       if (!isBoolish(left) || !isBoolish(right)) {
         report(check_errors::TYPE_MISMATCH, span);
+        return Type{};
       }
       return Type{.kind = TypeKind::boolean};
     case syntax::TokenKind::equalEqual:
@@ -560,9 +562,11 @@ Type Checker::binaryResult(syntax::TokenKind op, Type left, Type right,
       if (!eitherUnknown && left != right) {
         if (isUnit(left) && isUnit(right)) {
           report(check_errors::MIXED_UNITS, span);
+          return Type{};
         }
-        else if (!isUnitOrZero(left) || !isUnitOrZero(right)) {
+        if (!isUnitOrZero(left) || !isUnitOrZero(right)) {
           report(check_errors::TYPE_MISMATCH, span);
+          return Type{};
         }
       }
       return Type{.kind = TypeKind::boolean};
@@ -575,9 +579,11 @@ Type Checker::binaryResult(syntax::TokenKind op, Type left, Type right,
       }
       if (isUnit(left) && isUnit(right) && left.kind != right.kind) {
         report(check_errors::MIXED_UNITS, span);
+        return Type{};
       }
-      else if (!isUnitOrZero(left) || !isUnitOrZero(right)) {
+      if (!isUnitOrZero(left) || !isUnitOrZero(right)) {
         report(check_errors::TYPE_MISMATCH, span);
+        return Type{};
       }
       return Type{.kind = TypeKind::boolean};
     case syntax::TokenKind::plus:
