@@ -58,7 +58,7 @@ The bindgen options live only in `cmake/nacar-check-rust-drift.cmake`, so the re
 - `--rust-edition 2024` and `--rust-target 1.85`: the generated code uses `unsafe extern` blocks, which need the 2024 edition.
 - `--disable-header-comment`: no generated comment. The repository has no comments in code.
 
-The output does not depend on the libclang version. It was generated with LLVM 23.1.5 and compared with LLVM 18 (the libclang 18.1.1 wheel), and the bytes are the same. The zstd-sys crate 2.2.0 uses the same pattern: committed `src/bindings_*.rs`, regenerated only behind an opt-in `bindgen` feature, with `layout_tests(false)`, `use_core()` and `rust_target`.
+The output was the same with two libclang versions: the one from LLVM 23.1.5, which generated the committed file, and LLVM 18 (the libclang 18.1.1 wheel). CI uses the LLVM 18 that Ubuntu 24.04 packages, so a different libclang that changes the output would show up as a drift failure. The zstd-sys crate 2.2.0 uses the same pattern: committed `src/bindings_*.rs`, regenerated only behind an opt-in `bindgen` feature, with `layout_tests(false)`, `use_core()` and `rust_target`.
 
 ## Checks
 
