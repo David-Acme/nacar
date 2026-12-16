@@ -208,6 +208,8 @@ jobs:
           diff "$RUNNER_TEMP/expected-build.txt" "$RUNNER_TEMP/actual-build.txt"
       - name: Run the tests under Wine
         timeout-minutes: 120
+        env:
+          NACAR_REQUIRE_SYSTEM_LOCALE: 1
         run: ctest --preset "$PRESET" -j 1 --timeout 300 || true
       - name: Compare the Wine test failures with the expected list
         run: |
@@ -324,6 +326,8 @@ jobs:
       - name: Run the tests (a test that shows a CRT dialog is killed after 600 seconds)
         timeout-minutes: 60
         shell: pwsh
+        env:
+          NACAR_REQUIRE_SYSTEM_LOCALE: 1
         run: ctest --preset $env:PRESET --parallel 4 --timeout 600
 
   macos:
