@@ -13,7 +13,8 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#if !defined(_WIN32)
+#if defined(NACAR_HAS_MKFIFO)
+#include <cerrno>
 #include <sys/stat.h>
 #endif
 
@@ -238,12 +239,18 @@ TEST_CASE("check on a nacar.toml that is a directory exits 2 with "
 
 TEST_CASE("check on a FIFO exits 2 with cli.not-regular-file")
 {
-#if defined(_WIN32)
+#if !defined(NACAR_HAS_MKFIFO)
   SKIP("mkfifo is POSIX only");
 #else
   const auto scratch = ScratchDirectory{};
   const auto fifo = scratch.path() / "nacar.toml";
-  REQUIRE(mkfifo(fifo.c_str(), S_IRUSR | S_IWUSR) == 0);
+  if (mkfifo(fifo.c_str(), S_IRUSR | S_IWUSR) != 0) {
+    const auto saved = errno;
+    if (saved == EACCES || saved == EPERM) {
+      SKIP("the process cannot create a FIFO in the scratch directory");
+    }
+    FAIL("mkfifo failed with errno " << saved);
+  }
   const auto result = invoke({"check", fifo.string()});
   CHECK(result.code == 2);
   CHECK(result.err.find("cli.not-regular-file") != std::string::npos);

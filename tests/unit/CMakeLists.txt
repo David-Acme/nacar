@@ -63,6 +63,9 @@ target_compile_definitions(nacar-test-tools-cli PRIVATE
   NACAR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
   NACAR_VERSION_MINOR=${PROJECT_VERSION_MINOR}
   NACAR_VERSION_PATCH=${PROJECT_VERSION_PATCH})
+if(NOT WIN32)
+  target_compile_definitions(nacar-test-tools-cli PRIVATE NACAR_HAS_MKFIFO=1)
+endif()
 nacar_unit_test(NAME base-money-property SOURCES base-money-property-test.cc ../support/property.cc DEPENDS nacar::base-money)
 target_include_directories(nacar-test-base-money-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_unit_test(NAME base-text-property SOURCES base-text-property-test.cc ../support/property.cc DEPENDS nacar::base-text)
