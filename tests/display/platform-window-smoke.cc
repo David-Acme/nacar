@@ -2,11 +2,11 @@
 #include "platform/platform.hxx"
 #include "platform/window.hxx"
 
-#include <SDL3/SDL_log.h>
 #include <SDL3/SDL_stdinc.h>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <fmt/base.h>
 #include <nacar/base/error/result.hxx>
 #include <string_view>
 #include <variant>
@@ -81,33 +81,34 @@ int main()
   }
   auto started = Platform::start(PlatformDesc{});
   if (!started.has_value()) {
-    SDL_Log("display smoke: start failed");
+    fmt::print(stderr, "display smoke: start failed\n");
     return FAILURE_CODE;
   }
-  auto& platform = started.value();
+  auto& platform = *started;
   const auto created =
       platform.createWindow(WindowDesc{.title = "nacar display smoke",
                                        .width = WINDOW_EDGE,
                                        .height = WINDOW_EDGE,
                                        .resizable = false});
   if (!created.has_value()) {
-    SDL_Log("display smoke: createWindow failed");
+    fmt::print(stderr, "display smoke: createWindow failed\n");
     return FAILURE_CODE;
   }
-  const auto id = created.value();
+  const auto id = *created;
   static_cast<void>(pumpUntilWindowEvent(platform, id));
   const auto metrics = platform.windowMetrics(id);
   if (!metrics.has_value()) {
-    SDL_Log("display smoke: windowMetrics failed");
+    fmt::print(stderr, "display smoke: windowMetrics failed\n");
     return FAILURE_CODE;
   }
-  if (!sizeIsRight(metrics.value())) {
-    SDL_Log(
-        "display smoke: window is not 320 by 320 points at its pixel scale");
+  if (!sizeIsRight(*metrics)) {
+    fmt::print(
+        stderr,
+        "display smoke: window is not 320 by 320 points at its pixel scale\n");
     return FAILURE_CODE;
   }
   if (!platform.destroyWindow(id).has_value()) {
-    SDL_Log("display smoke: destroyWindow failed");
+    fmt::print(stderr, "display smoke: destroyWindow failed\n");
     return FAILURE_CODE;
   }
   return 0;

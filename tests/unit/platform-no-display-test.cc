@@ -3,7 +3,7 @@
 
 #include <SDL3/SDL_init.h>
 #include <catch2/catch_test_macros.hpp>
-#include <nacar/base/error/result.hxx>
+#include <nacar/base/error/error-definition.hxx>
 
 namespace
 {

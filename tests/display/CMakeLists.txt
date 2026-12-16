@@ -1,6 +1,6 @@
 add_executable(nacar-test-platform-window platform-window-smoke.cc)
 target_include_directories(nacar-test-platform-window PRIVATE ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(nacar-test-platform-window PRIVATE nacar::platform)
+target_link_libraries(nacar-test-platform-window PRIVATE nacar::platform fmt::fmt)
 nacar_apply_platform(nacar-test-platform-window)
 nacar_apply_warnings(nacar-test-platform-window)
 nacar_apply_sanitizers(nacar-test-platform-window)
