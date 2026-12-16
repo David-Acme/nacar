@@ -232,6 +232,7 @@ TEST_CASE(
         return candidate.path.ends_with(".ttc");
       });
   if (collection == fallback.end()) {
+    REQUIRE(!systemFontsRequired());
     SKIP("no installed font collection covers the CJK code point");
   }
 
