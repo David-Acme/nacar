@@ -387,6 +387,19 @@ Where CI sets it, to `1`, in every job whose host has a system font set:
 The variable is not set in `fuzz` (it runs only `ctest -L fuzz`), `manylinux` (no
 ctest), `ios-device` (build only) or the gates job (no tests).
 
+The fallback test checks that an installed font covers each of four scripts: Hebrew,
+Arabic, CJK and emoji. With the variable set to `1`, a script that the backend maps to
+no font fails the test instead of passing with a warning. The exception is the list in
+`NACAR_FALLBACK_EXEMPT_SCRIPTS`, a comma-separated set of the keys `hebrew`, `arabic`,
+`cjk` and `emoji`. The list is read only when the variable is `1`, an unknown key fails
+the test, and each exempt script that no font covers prints a `not checked` warning, so
+the log shows what was not checked. An exempt script that a font does cover still
+passes. CI sets the list only in `mingw-wine`, to `emoji`, because Wine's DirectWrite
+system fallback table (`system_fallback_config` in `dlls/dwrite/analyzer.c`, wine-mirror
+commit `ebef8a7e271b403529f7f757c1e3e9e699165ff9`) has no emoji range. Hebrew, Arabic and
+CJK come from the `fonts-noto-core` and `fonts-noto-cjk` packages that the same step
+installs.
+
 Why: with the variable unset, a backend that cannot open or find a font is reported
 as skipped, so the platform passes. The `|| true` test steps of `mingw-wine` and
 `android-emulator` are followed by a compare step against the expected-failure list,
