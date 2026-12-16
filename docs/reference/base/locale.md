@@ -292,10 +292,14 @@ no system backend.
 
 When the system library cannot be loaded, the system-test executable exits with the ctest skip
 code 77 (`SKIP_RETURN_CODE 77`), so the run shows each test as skipped and never as passed.
-Setting `NACAR_REQUIRE_SYSTEM_LOCALE=1` turns that skip into a failure. CI should set it on:
+Setting `NACAR_REQUIRE_SYSTEM_LOCALE=1` turns that skip into a failure. CI sets it on the jobs that
+have a system backend and run the system test:
 
-- every Linux job that runs ctest (`ci.yml`), so a missing system ICU is a failure, not a skip;
-- the Windows MSVC jobs (`platforms.yml`), where `icu.dll` must be present.
+- the Linux jobs in `ci.yml`: the distribution containers, the sanitizer jobs and the coverage job;
+- the MinGW job under Wine and the Windows MSVC and clang-cl jobs in `platforms.yml`.
+
+It is not set on the Android, Apple and iOS jobs, because those platforms have no system backend yet,
+or on the fuzz job, which does not read it.
 
 The Wine job runs the Windows backend against Wine 11.23's `icu.dll`, which is ICU 72.1 with tzdata
 2022g.
