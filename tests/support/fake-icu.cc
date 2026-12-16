@@ -3,6 +3,7 @@
 #include "base/locale/locale-icu.hxx"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -41,6 +42,15 @@ std::map<std::string_view, std::int32_t>& calls()
   static std::map<std::string_view, std::int32_t> value;
   return value;
 }
+
+std::string& numberLocale()
+{
+  static std::string value;
+  return value;
+}
+
+inline constexpr std::array<const char*, 3> AVAILABLE_LOCALES{"en", "en_US",
+                                                              "es_PE"};
 
 FakeIcuFault nextFault(std::string_view symbol)
 {
@@ -177,10 +187,22 @@ std::int32_t fakeGeneratorBestPattern(icu::PatternGeneratorOpaque*, const Char*,
 }
 
 icu::NumberFormatOpaque* fakeNumberOpen(std::int32_t, const Char*, std::int32_t,
-                                        const char*, void*, ErrorCode* status)
+                                        const char* locale, void*,
+                                        ErrorCode* status)
 {
+  numberLocale() = locale;
   return failed("unum_open", status) ? nullptr
                                      : handle<icu::NumberFormatOpaque>();
+}
+
+std::int32_t fakeCountAvailable()
+{
+  return static_cast<std::int32_t>(AVAILABLE_LOCALES.size());
+}
+
+const char* fakeGetAvailable(std::int32_t index)
+{
+  return AVAILABLE_LOCALES.at(static_cast<std::size_t>(index));
 }
 
 void fakeNumberClose(icu::NumberFormatOpaque*) {}
@@ -250,6 +272,8 @@ void* resolveFake(std::string_view name)
       {"ulistfmt_openForType", addressOf(&fakeListOpen)},
       {"ulistfmt_close", addressOf(&fakeListClose)},
       {"ulistfmt_format", addressOf(&fakeListFormat)},
+      {"uloc_countAvailable", addressOf(&fakeCountAvailable)},
+      {"uloc_getAvailable", addressOf(&fakeGetAvailable)},
   };
   const auto found = symbols.find(name);
   return found == symbols.end() ? nullptr : found->second;
@@ -276,5 +300,10 @@ icu::SymbolResolver fakeIcuResolver(std::string_view missing)
 std::unique_ptr<icu::LibraryHandles> fakeIcuHandles()
 {
   return std::make_unique<NoHandles>();
+}
+
+std::string_view lastNumberLocale()
+{
+  return numberLocale();
 }
 }

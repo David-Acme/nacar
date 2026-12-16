@@ -25,4 +25,5 @@ struct FakeIcuPlan
 void armFakeIcu(const FakeIcuPlan& plan);
 icu::SymbolResolver fakeIcuResolver(std::string_view missing);
 std::unique_ptr<icu::LibraryHandles> fakeIcuHandles();
+std::string_view lastNumberLocale();
 }
