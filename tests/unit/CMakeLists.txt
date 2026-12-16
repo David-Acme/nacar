@@ -74,4 +74,4 @@ nacar_embed_files(TARGET nacar-test-compiler-syntax NAME compilerSyntaxSwitchFil
 nacar_unit_test(NAME text SOURCES text-font-face-test.cc text-shape-run-test.cc text-shape-golden-test.cc text-rasterize-glyph-test.cc DEPENDS nacar::text nacar::base-text Freetype::Freetype)
 target_include_directories(nacar-test-text PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_embed_files(TARGET nacar-test-text NAME textTestFonts FILES ${PROJECT_SOURCE_DIR}/tests/data/fonts/nacar-test-sans.ttf)
-nacar_unit_test(NAME runtime-reactive SOURCES runtime-reactive-builder-test.cc DEPENDS nacar::runtime-reactive)
+nacar_unit_test(NAME runtime-reactive SOURCES runtime-reactive-builder-test.cc runtime-reactive-graph-test.cc DEPENDS nacar::runtime-reactive)

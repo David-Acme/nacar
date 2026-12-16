@@ -1,1 +1,1 @@
-nacar_module(NAME runtime-reactive SOURCES graph-builder.cc DEPENDS nacar::base-error)
+nacar_module(NAME runtime-reactive SOURCES graph-builder.cc graph.cc DEPENDS nacar::base-error)
