@@ -2,6 +2,7 @@
 #include "render/atlas/atlas.hxx"
 
 #include <algorithm>
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <cstddef>
@@ -16,6 +17,7 @@ using nacar::render::AtlasBitmap;
 using nacar::render::AtlasConfig;
 using nacar::render::AtlasLocation;
 using nacar::render::AtlasPlotRef;
+using nacar::render::AtlasUpload;
 using nacar::render::DESKTOP_ATLAS_CONFIG;
 using nacar::render::MOBILE_ATLAS_CONFIG;
 using nacar::render::NO_PAGE;
@@ -32,6 +34,8 @@ constexpr std::uint8_t MARK_SECOND = 5;
 constexpr std::uint8_t MARK_BIG = 9;
 constexpr auto SINGLE_PLOT =
     AtlasConfig{.pageSize = 512, .maxPages = 1, .padding = 1, .plotSize = 512};
+constexpr auto WRITE_ORDERS = std::array<std::array<std::size_t, 3>, 6>{
+    {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}}};
 
 struct Size
 {
@@ -93,6 +97,15 @@ void writeOk(Atlas& atlas, const AtlasLocation& location, std::uint8_t value)
       atlas.write(location,
                   AtlasBitmap{.pitch = location.width, .pixels = pixels});
   REQUIRE(written.has_value());
+}
+
+bool covers(const AtlasUpload& upload, const AtlasLocation& location)
+{
+  const auto left = location.x - upload.originX;
+  const auto top = location.y - upload.originY;
+  return upload.dirty.x <= left && upload.dirty.y <= top &&
+         upload.dirty.x + upload.dirty.width >= left + location.width &&
+         upload.dirty.y + upload.dirty.height >= top + location.height;
 }
 
 void touchExcept(const TouchPlan& plan)
@@ -432,6 +445,30 @@ TEST_CASE("uploads carry one entry per dirty plot with its origin, dirty rect "
   CHECK(uploads[1].dirty.height == PLOT);
   CHECK(uploads[1].pixels[0] == MARK_BIG);
   CHECK(atlas.takeUploads().empty());
+}
+
+TEST_CASE("the dirty rect of a frame covers every write whatever the write "
+          "order")
+{
+  for (const auto& order : WRITE_ORDERS) {
+    auto atlas = makeAtlas(SINGLE_PLOT);
+    const auto first = allocateOk(atlas, Size{.width = SMALL, .height = SMALL});
+    const auto second =
+        allocateOk(atlas, Size{.width = SMALL, .height = SMALL});
+    const auto tall = allocateOk(atlas, Size{.width = SMALL, .height = TALL});
+    const auto placed = std::array<AtlasLocation, 3>{first, second, tall};
+    REQUIRE(placed[1].y == placed[0].y);
+    REQUIRE(placed[1].x > placed[0].x);
+    REQUIRE(placed[2].y > placed[0].y);
+    for (const auto index : order) {
+      writeOk(atlas, placed.at(index), MARK_FIRST);
+    }
+    const auto uploads = atlas.takeUploads();
+    REQUIRE(uploads.size() == 1);
+    for (const auto& location : placed) {
+      CHECK(covers(uploads[0], location));
+    }
+  }
 }
 
 TEST_CASE("takeUploads is empty when no plot was written")
