@@ -1,3 +1,3 @@
-add_library(nacar_runtime SHARED app.cc)
-add_library(nacar::runtime ALIAS nacar_runtime)
-target_link_libraries(nacar_runtime PUBLIC nacar::scene)
+add_library(nacar_capi SHARED app.cc)
+add_library(nacar::capi ALIAS nacar_capi)
+target_link_libraries(nacar_capi PUBLIC nacar::scene)

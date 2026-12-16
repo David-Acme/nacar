@@ -1,8 +1,8 @@
-# Syntax: lexer, line index and lossless tree
+# Syntax: lexer, parser, line index and lossless tree
 
 This is the first stage of the `.nac` compiler, layer 7 in the deps gate. The module is `nacar::compiler-syntax`, with sources in `src/compiler/syntax/`. Its headers are private: tests include them as `"compiler/syntax/..."`. It depends only on `nacar::base-error` and `nacar::base-text`.
 
-The grammar it follows is the subset of [spike S3, section 5](../../spikes/s3-lang.md), extended with the keywords of proposal section 8. ADR 0022 is a draft on the unmerged `adr-design` branch and is context, not law. The lexer is not a parser: it does not check that tokens form a valid component.
+The grammar it follows is the subset of [spike S3, section 5](../../spikes/s3-lang.md), extended with the keywords of proposal section 8. ADR 0022 is a draft on the unmerged `adr-design` branch and is context, not law. The lexer does not check that tokens form a valid component. The parser does, and it reports errors without stopping (see Parser).
 
 ## Lexing
 
@@ -22,7 +22,7 @@ The grammar it follows is the subset of [spike S3, section 5](../../spikes/s3-la
 | String | `string` | Double-quoted, see below |
 | Operator | `plus` `+`, `minus` `-`, `star` `*`, `slash` `/`, `less` `<`, `lessEqual` `<=`, `lessEqualGreater` `<=>`, `greater` `>`, `greaterEqual` `>=`, `equal` `=`, `equalEqual` `==`, `bangEqual` `!=`, `ampAmp` `&&`, `pipePipe` `\|\|`, `bang` `!`, `question` `?` | Longest match wins |
 | Punctuation | `colon` `:`, `dot` `.`, `comma` `,`, `leftParen` `(`, `rightParen` `)`, `leftBrace` `{`, `rightBrace` `}` | One character |
-| Trivia | `whitespace`, `newline`, `lineComment`, `blockComment` | Kept in the tree, never seen by a parser |
+| Trivia | `whitespace`, `newline`, `lineComment`, `blockComment`, `byteOrderMark` | Kept in the tree, never seen by a parser |
 | Other | `error`, `eof` | See diagnostics |
 
 Keywords are the section 8 list (`import export component property in out inout private callback when animate with if for enter exit slot preview test true false`) plus `state action model by` from the spike grammar. `root`, `id` and theme names are identifiers.
@@ -55,6 +55,7 @@ Operators are matched longest first, so `<=>=` is `<=>` then `=`, `<==` is `<=` 
 - A block comment starts with `/*` and ends at the first `*/`. Block comments do not nest: `/* a /* b */` is one comment and `*/` after it is `star` then `slash`. A block comment cannot close its own opener, so `/*/` is unterminated.
 - Comments with invalid UTF-8 keep their kind and get one diagnostic.
 - An unterminated block comment runs to the end of the source. It keeps its kind and gets a diagnostic.
+- A byte-order mark (`EF BB BF`) at offset 0 is one `byteOrderMark` lexeme of length 3, with no diagnostic. The tree keeps it as trivia of the first token. Anywhere else, including a second mark at offset 0, it is an unexpected character.
 
 Non-nesting was chosen because it needs no depth limit: a nested comment could be built to any depth.
 
@@ -77,7 +78,13 @@ Comment nesting has no limit because comments do not nest.
 | `syntax.unterminated-string` | No closing quote before the line break or end | `error` lexeme |
 | `syntax.unterminated-comment` | No `*/` before the end | diagnostic only, trivia keeps its kind |
 | `syntax.token-too-long` | A token or trivia run above the token limit | see Limits |
-| `syntax.source-too-large` | Source above the size limit | `lex` error |
+| `syntax.source-too-large` | Source above the size limit | `lex` and `parse` error |
+| `syntax.expected-name` | A name is missing, or a keyword is used as one | parser |
+| `syntax.expected-token` | A required token such as `:`, `=`, `)` or `{` is missing | parser |
+| `syntax.expected-expression` | An expression is missing or cannot start | parser |
+| `syntax.unclosed-block` | A body reaches end of file, `import` or a declaration before `}` | parser |
+| `syntax.unexpected-token` | A token that cannot start a member or a declaration | parser |
+| `syntax.nesting-too-deep` | Nesting above `MAX_NESTING_DEPTH` | parser |
 
 Every `error` lexeme has at least one diagnostic whose `begin` lies inside its span.
 
@@ -91,6 +98,7 @@ Every position is a byte offset from the start of the source, as `std::uint32_t`
 - The column counts code points from the line start. A multi-byte sequence that contains the offset counts once. Each invalid byte counts once.
 - An offset equal to the source size is valid. It is on the last line, or on a new empty line if the source ends with LF.
 - An offset past the source size is `syntax.offset-out-of-range`.
+- A leading byte-order mark is one code point, so it occupies column 1. The first token of a file that starts with one is at column 2 of line 1. This is a judgment call: the mark is trivia, but the column count is over the text as written.
 - A lookup costs time proportional to the length of its line up to the offset. Mapping every token of a long single-line file is therefore quadratic; map only the positions you report.
 
 ## Lossless tree
@@ -105,16 +113,75 @@ The tree follows the technique of rust-analyzer's syntax guide ([Syntax in rust-
 
 ### Builder
 
-`TreeBuilder` is the surface a parser will call:
+`TreeBuilder` is the surface the parser calls:
 
 - `startNode(kind)` opens a node.
 - `token(TokenParams{kind, text, leadingTrivia, unitLength})` adds a token to the open node.
 - `finishNode()` closes the open node.
+- `checkpoint()` returns the number of children the open node has, or 0 with no open node. A parser takes one before it parses an operand.
+- `startNodeAt(position, kind)` opens a node and moves the open node's children from `position` onward into it. The parser uses this to make left-associative binary chains: `a - b - c` wraps `a - b` before the second `-`. A position past the children, or no open node, fails at `finish`.
 - `finish()` returns `Result<SyntaxTree>`. It fails with `syntax.unbalanced-builder` if a node is open, a token sits outside any node, a node was closed without opening, or there is not exactly one root.
 
 `buildTokenList(source, lexemes)` builds a flat token-list root from lexer output. It fails with `syntax.offset-out-of-range` if a lexeme points outside the source, and with `syntax.lexeme-mismatch` if the tree text does not equal the source.
 
-The only node kind today is `NodeKind::tokenList`.
+`NodeKind::tokenList` is the flat root of `buildTokenList`. The parser builds the kinds listed under Parser.
+
+## Parser
+
+`parse(source)` lexes the source and parses the lexemes by recursive descent. It returns `Result<ParseOutput>`: a `SyntaxTree` whose root is a `file` node, and a list of diagnostics. It fails only when the source is above `MAX_SOURCE_BYTES`, as `lex` does. Syntax errors never fail it.
+
+- The root's text is the source byte for byte for every input. Bytes a recovery step skips stay in an `error` node.
+- Each diagnostic has a stable code, a byte `begin` and `length`, and a `LineColumn` from `LineIndex`. The list is sorted by `begin`.
+- Lexer and parser diagnostics share one list. At most `MAX_PARSE_DIAGNOSTICS` (100) are returned.
+
+### Grammar
+
+The grammar is the one in [spike S3, section 5](../../spikes/s3-lang.md), with the changes below. The parser builds one node kind per construct:
+
+- `file`: the root. Its children are the declarations, imports and error regions.
+- `importDecl`: `import a.b { X, Y }`.
+- `componentDecl`, `stateDecl`: `[export] component N { ... }` and `state N { ... }`. The members are children.
+- `propertyDecl`: `[in | out | inout | private] property name: type [= expression]`. Its child is the initializer, if any.
+- `idAssignment`: `id: name`. `propertyAssignment`: `name: expression`, including `onX:` bindings. `twoWayBinding`: `name <=> path`. `componentInstance`: `Name { members }`.
+- `callbackDecl`, `actionDecl`: `callback` or `action`, a name and parameters. Each parameter is a `parameter` node, `name: type`.
+- `modelDecl`: `model name: Type by name`. `animateMember`: `animate name with expression`. `whenBlock`: `when expression { members }`. `forBlock`: `for name in name { members }`.
+- Expressions: `literal` (number, string, `true`, `false`), `nameExpr`, `memberExpr` (a dotted path), `callExpr` (a path callee, then its arguments; a trailing comma is allowed), `unaryExpr` (`!` or `-`), `binaryExpr` (one per operator), `parenExpr` and `conditionalExpr` (condition, then, else).
+- `error`: a region the parser could not read. It can be empty, when a required token is missing.
+
+Precedence, lowest first: `?:` (right associative), `||`, `&&`, `== !=`, `< <= > >=`, `+ -`, `* /`, unary `! -`, then the primaries. Binary operators at one level are left associative, so `a - b - c` is `binaryExpr(binaryExpr(a, b), c)`.
+
+### Differences from S3 section 5
+
+- The keywords `if enter exit slot preview test` (section 8) are reserved too. Any keyword used as a name is an error at parse time. S3 left a reserved word in a binding name to the checker, so `true: 1` is now an unexpected token at the parser, at its position.
+- Units are not checked by the parser or the lexer. The unit set is open (ADR 0022, Open).
+- `onX:` is a plain `propertyAssignment`. S3 has no `on` construct either.
+- `id: name` has its own node kind, `idAssignment`.
+- Section 5 does not define error recovery. The rules below are new.
+
+### Recovery
+
+Each error reports one diagnostic at the token where the problem is seen, and the parser keeps going.
+
+- A missing required token (`:`, `=`, `)`, `{`, a name) reports `syntax.expected-token` or `syntax.expected-name` and inserts an empty `error` node. No token is consumed.
+- A member that cannot start a member becomes an `error` node. It covers the tokens up to the next member boundary: `}`, end of file, a declaration or member keyword, or a name at the start of a line followed by `:`, `<=>` or `{`.
+- An expression that cannot start reports `syntax.expected-expression`. Its `error` node covers the tokens up to the next expression boundary: a member boundary, `)`, `,` or `{`.
+- A body that reaches end of file, `import`, or a declaration keyword before `}` reports `syntax.unclosed-block` at that token, and the body ends there.
+- No parser diagnostic is reported on a token that the lexer already flagged as an `error` lexeme, and none is repeated at the token where the last parser diagnostic was reported.
+
+### Nesting limit
+
+`MAX_NESTING_DEPTH` is 96. Each body (component, state, `when`, `for`, component instance), each expression, each unary operator and each binary operator takes one level while it is parsed. A binary chain of n operators takes n levels, so a long chain is refused after about 96 operators.
+
+Past the limit the parser reports `syntax.nesting-too-deep` once and skips the region: a body up to its balanced `}`, or an expression up to its balanced `)` or an expression boundary. A property initializer with n parentheses reaches depth n + 2, because its body and initializer count, so 94 nested parentheses are accepted and 95 are refused. Component bodies nest to 96 levels; the 97th is refused.
+
+The parser is recursive, and every recursive cycle passes through a function that checks this limit on entry. Recursion is why `misc-no-recursion` is off in this folder (`src/compiler/syntax/.clang-tidy`, ADR 0001).
+
+### Parser limits
+
+| Limit | Value | Behavior past the limit | Error code |
+|---|---|---|---|
+| Nesting depth | `MAX_NESTING_DEPTH`, 96 | The region is skipped; one diagnostic | `syntax.nesting-too-deep` |
+| Diagnostics | `MAX_PARSE_DIAGNOSTICS`, 100 | Later diagnostics are dropped; the tree is still complete | none |
 
 ## Errors
 
@@ -122,7 +189,7 @@ The catalog is `nacar::syntax_errors` in `src/compiler/syntax/syntax-errors.hxx`
 
 | Code | Returned by |
 |---|---|
-| `syntax.source-too-large` | `lex` |
+| `syntax.source-too-large` | `lex`, `parse` |
 | `syntax.offset-out-of-range` | `LineIndex::lineColumnOf`, `buildTokenList` |
 | `syntax.unbalanced-builder` | `TreeBuilder::finish` |
 | `syntax.lexeme-mismatch` | `buildTokenList` |
@@ -133,5 +200,4 @@ The catalog is `nacar::syntax_errors` in `src/compiler/syntax/syntax-errors.hxx`
 - Non-ASCII identifiers are not allowed. The spike grammar (section 5, `letter`) allows ASCII letters only, and ADR 0022 does not mention non-ASCII names. Nothing in the proposal decides it, so the owner decides whether to extend this.
 - The unit set and the literal `0` as the one unitless exception (ADR 0022, Open).
 - Escapes beyond `\"` and `\\`, such as `\n`. The spike has only those two.
-- A byte-order mark at the start of a file is an unexpected character.
 - Thread safety: a `GreenStore` is not safe to share between threads while it is being built.

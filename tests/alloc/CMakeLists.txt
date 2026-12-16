@@ -1,0 +1,10 @@
+if(NOT NACAR_SANITIZE STREQUAL "thread")
+  add_library(nacar-test-allocation-counter STATIC allocation-counter.cc)
+  target_include_directories(nacar-test-allocation-counter PUBLIC ${PROJECT_SOURCE_DIR}/tests/support)
+  nacar_apply_platform(nacar-test-allocation-counter)
+  nacar_apply_warnings(nacar-test-allocation-counter)
+
+  nacar_unit_test(NAME base-memory-alloc SOURCES base-memory-alloc-test.cc DEPENDS nacar::base-memory nacar-test-allocation-counter)
+else()
+  message(STATUS "base-memory-alloc is skipped under ThreadSanitizer: its runtime defines operator new and delete, which the counter also defines")
+endif()

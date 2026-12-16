@@ -43,9 +43,9 @@ std::vector<DependencyFile> layeredTree()
       {.path = "src/scene/scene.cc",
        .text = "#include <nacar/layout/layout.hxx>\n"},
       {.path = "src/capi/CMakeLists.txt",
-       .text = "add_library(nacar_runtime SHARED app.cc)\n"
-               "add_library(nacar::runtime ALIAS nacar_runtime)\n"
-               "target_link_libraries(nacar_runtime PUBLIC nacar::scene)\n"},
+       .text = "add_library(nacar_capi SHARED app.cc)\n"
+               "add_library(nacar::capi ALIAS nacar_capi)\n"
+               "target_link_libraries(nacar_capi PUBLIC nacar::scene)\n"},
       {.path = "src/capi/app.cc",
        .text = "#include <nacar/nacar.h>\n"
                "#include <nacar/scene/scene.hxx>\n"},
@@ -177,8 +177,8 @@ TEST_CASE(
 {
   auto files = layeredTree();
   replaceFile(files, "src/capi/CMakeLists.txt",
-              "add_library(nacar_runtime SHARED app.cc)\n"
-              "add_library(nacar::runtime ALIAS nacar_runtime)\n");
+              "add_library(nacar_capi SHARED app.cc)\n"
+              "add_library(nacar::capi ALIAS nacar_capi)\n");
 
   const auto violations = checkDependencies(files);
 

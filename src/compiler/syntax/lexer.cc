@@ -31,6 +31,8 @@ struct PunctuatorEntry
   TokenKind kind;
 };
 
+constexpr std::string_view UTF8_BYTE_ORDER_MARK = "\xEF\xBB\xBF";
+
 constexpr auto KEYWORDS = std::to_array<KeywordEntry>({
     {.text = "import", .kind = TokenKind::keywordImport},
     {.text = "export", .kind = TokenKind::keywordExport},
@@ -128,6 +130,10 @@ public:
   LexOutput run()
   {
     auto position = std::size_t{0};
+    if (source_.starts_with(UTF8_BYTE_ORDER_MARK)) {
+      add(TokenKind::byteOrderMark, 0, UTF8_BYTE_ORDER_MARK.size(), 0);
+      position = UTF8_BYTE_ORDER_MARK.size();
+    }
     while (position < source_.size()) {
       position = scanOne(position);
     }

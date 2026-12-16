@@ -16,3 +16,4 @@ nacar_fuzz_target(NAME base-money-parse SOURCES base-money-parse-fuzz.cc DEPENDS
 nacar_fuzz_target(NAME base-time-to-instant SOURCES base-time-to-instant-fuzz.cc DEPENDS nacar::base-time nacar::base-time-tzdata)
 nacar_fuzz_target(NAME compiler-syntax-lex SOURCES compiler-syntax-lex-fuzz.cc DEPENDS nacar::compiler-syntax)
 nacar_fuzz_target(NAME text-font-load SOURCES text-font-load-fuzz.cc DEPENDS nacar::text)
+nacar_fuzz_target(NAME compiler-syntax-parse SOURCES compiler-syntax-parse-fuzz.cc DEPENDS nacar::compiler-syntax)

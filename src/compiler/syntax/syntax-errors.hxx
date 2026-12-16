@@ -49,4 +49,31 @@ inline constexpr ErrorDefinition
 inline constexpr ErrorDefinition
     LEXEME_MISMATCH{.code = "syntax.lexeme-mismatch",
                     .message = "The lexemes do not reproduce the source text"};
+
+inline constexpr ErrorDefinition
+    EXPECTED_NAME{.code = "syntax.expected-name",
+                  .message = "Expected a name that is not a keyword"};
+
+inline constexpr ErrorDefinition
+    EXPECTED_TOKEN{.code = "syntax.expected-token",
+                   .message = "Expected a token that the grammar requires "
+                              "here"};
+
+inline constexpr ErrorDefinition
+    EXPECTED_EXPRESSION{.code = "syntax.expected-expression",
+                        .message = "Expected an expression"};
+
+inline constexpr ErrorDefinition
+    UNCLOSED_BLOCK{.code = "syntax.unclosed-block",
+                   .message = "Block is not closed before the next declaration "
+                              "or the end of the file"};
+
+inline constexpr ErrorDefinition
+    UNEXPECTED_TOKEN{.code = "syntax.unexpected-token",
+                     .message = "Unexpected token where a declaration or a "
+                                "member was expected"};
+
+inline constexpr ErrorDefinition
+    NESTING_TOO_DEEP{.code = "syntax.nesting-too-deep",
+                     .message = "Nesting is deeper than the maximum depth"};
 }

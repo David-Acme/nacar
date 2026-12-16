@@ -26,7 +26,7 @@ The Linux presets are `debug`, `clang-debug`, `asan`, `tsan`, `coverage`, `fuzz`
 
 A change must pass the gates and the lint checks that CI runs (see `.github/workflows/ci.yml`):
 
-- `nacar-gate comments`, `nacar-gate banned`, `nacar-gate layout`, `nacar-gate log-content`, `nacar-gate deps` and `nacar-gate includes` on the repository. The log content gate is described in [the log content gate reference](reference/gates/log-content.md), the dependency gate in [the deps gate reference](reference/gates/deps.md), and the includes gate in [the includes gate reference](reference/gates/includes.md).
+- `nacar-gate comments`, `nacar-gate banned`, `nacar-gate layout`, `nacar-gate log-content`, `nacar-gate licenses`, `nacar-gate deps` and `nacar-gate includes` on the repository. The log content gate is described in [the log content gate reference](reference/gates/log-content.md), the licenses gate in [the licenses gate reference](reference/gates/licenses.md), the dependency gate in [the deps gate reference](reference/gates/deps.md), and the includes gate in [the includes gate reference](reference/gates/includes.md). A new dependency needs its record in `licenses/third-party.txt` before it merges.
 - The clang-format check: `cmake -DCLANG_FORMAT="$(command -v clang-format)" -DROOT="$PWD" -P cmake/nacar-check-format.cmake`.
 - clang-tidy: `cmake --preset clang-debug && cmake --build --preset clang-debug --target tidy`.
 - The coverage gate, which checks the line and branch thresholds of the core: see [the coverage gate reference](reference/gates/coverage.md).
@@ -37,6 +37,8 @@ A change must pass the gates and the lint checks that CI runs (see `.github/work
 Every change ships with the tests that cover it. See the Tests section of [RULES.md](../RULES.md).
 
 Test data is embedded, not read from a host path (Android and iOS run the binary elsewhere): list it in `nacar_embed_files` in `tests/unit/CMakeLists.txt`, and an edit to a listed file regenerates the table at the next build.
+
+`tests/alloc/` has its own `.clang-tidy` that turns off only `cppcoreguidelines-no-malloc` and `cppcoreguidelines-owning-memory`, because its global counting `operator new` and `operator delete` must call `malloc` and `free`; nothing outside that folder links the counter. Its header is `tests/support/allocation-counter.hxx`, so tests include it as `"allocation-counter.hxx"` from that root.
 
 ### Property tests
 

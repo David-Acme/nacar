@@ -1,6 +1,6 @@
 # 0021. Test pyramid and the definition of done
 
-Status: Proposed, 2026-12-15.
+Status: Accepted, 2026-12-15 (owner).
 
 ## Context
 

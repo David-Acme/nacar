@@ -4,6 +4,7 @@
 #include "compiler/syntax/lexer.hxx"
 #include "compiler/syntax/token-kind.hxx"
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <nacar/base/error/result.hxx>
@@ -83,6 +84,8 @@ public:
   TreeBuilder();
 
   void startNode(NodeKind kind);
+  std::size_t checkpoint() const;
+  void startNodeAt(std::size_t position, NodeKind kind);
   void token(TokenParams params);
   void finishNode();
   Result<SyntaxTree> finish();

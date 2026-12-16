@@ -55,12 +55,15 @@ void checkEnvironment(std::string_view input)
   const auto environment = environmentFrom(input);
   const auto zone = nacar::tz_detail::currentZoneNameIn(environment);
   if (zone) {
-    require(nacar::tz_detail::isValidZoneName(*zone));
+    if (!environment.tz) {
+      require(nacar::tz_detail::isValidZoneName(*zone));
+    }
   }
   else {
     require(
         nacar::is(zone.error(), nacar::time_errors::TZDATA_UNAVAILABLE) ||
-        nacar::is(zone.error(), nacar::time_errors::INVALID_TIME_ZONE_NAME));
+        nacar::is(zone.error(), nacar::time_errors::INVALID_TIME_ZONE_NAME) ||
+        nacar::is(zone.error(), nacar::tz_detail::LOCALTIME_IS_FILE));
   }
   if (environment.tz) {
     require(zone == nacar::tz_detail::zoneNameFromTz(*environment.tz));

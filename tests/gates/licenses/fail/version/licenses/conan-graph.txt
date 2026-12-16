@@ -1,0 +1,2 @@
+linux Debug catch2/3.16.1 fmt/12.2.1
+linux Release catch2/3.16.1 fmt/12.2.1
