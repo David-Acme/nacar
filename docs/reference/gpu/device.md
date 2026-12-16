@@ -129,7 +129,45 @@ lines", each with its reason. The coverage gate's thresholds are global (`cmake/
 so this module figure is recorded here and is not enforced.
 
 Skipping: `gpu_test::requireDevice` skips the case when no device can be created, and fails it when
-`NACAR_REQUIRE_GPU=1`. CI sets `NACAR_REQUIRE_GPU=1` in the jobs that install lavapipe.
+`NACAR_REQUIRE_GPU=1`. Which CI jobs set it, and why, is under "CI jobs and the device they need".
+
+## CI jobs and the device they need
+
+`NACAR_REQUIRE_GPU=1` makes a missing device a failure. Without it, `requireDevice` in
+`tests/support/gpu-test-support.hxx` skips the test (lines 37-40). Only the jobs that must have a device set it:
+
+- Linux with lavapipe (`.github/workflows/ci.yml`): the `distributions` rows with `lavapipe: true` (line 163),
+  `sanitizers` (line 205) and `coverage` (line 271). The job installs lavapipe and points `VK_DRIVER_FILES` at it.
+- macOS arm64, `macos-15` (`.github/workflows/platforms.yml`, matrix field `require_gpu: true`, step at line 405):
+  set through `GITHUB_ENV`. ADR 0032 says the GPU tests "must fail there when no device is created".
+- macOS Intel, `macos-15-intel` (`require_gpu: false`): not set. ADR 0032 measured its Metal device as Mac1 and
+  Common2. SDL 3.4.16 refuses a device without Mac2 unless the app opts in to Mac1
+  (`src/gpu/metal/SDL_gpu_metal.m` lines 4547-4571). nacar does not opt in: that would make the job pass by changing
+  what it tests, which ADR 0031 forbids. ADR 0032 keeps this job on the CPU renderer.
+- iOS simulator (`ios-simulator`): not set, and the gpu module is not built for iOS (`src/CMakeLists.txt` line 9
+  builds `gpu` only for linux, windows and macos). The simulator GPU reports no family, and SDL does not support the
+  simulator (libsdl-org/SDL #11692; #16930 is the request to opt in).
+- Windows native and MinGW under Wine (`platforms.yml`): not set. Neither installs lavapipe, so the device cases skip.
+  Whether a Windows host creates a Vulkan device depends on its installed driver, and that was not measured.
+- Android (`android-emulator`, `android-build`): not set, and the gpu module is not built (`src/CMakeLists.txt`
+  line 9).
+
+The macOS rows follow ADR 0032, `docs/decisions/0032-apple-testing-without-a-mac.md` (status Accepted, 2026-12-16,
+wave3 commit `ab5602b`; this branch does not contain it yet). Its measurements came from `apple-probe.yml` runs
+49862862496 and 49862871475 on 2026-12-16. The table in ADR 0032 records `macos-26` (arm64) and `macos-15-intel`.
+It does not record `macos-15` (arm64), which the `require_gpu: true` rows depend on. The first CI run on that runner
+is the check: if no device is created, the job fails, as the ADR requires.
+
+Windows without a hardware GPU (read from the SDL 3.4.16 source, not run on a Windows host):
+
+- With the device name set to `vulkan`, SDL_gpu.c lines 610-627 try only the Vulkan backend. The `SDL_GPU_DRIVER`
+  environment hint is read first (line 610). The name then selects one backend, and if its `PrepareDriver` fails, the
+  call returns NULL (lines 616-627). D3D12 is never probed through nacar's name.
+- If the environment sets `SDL_GPU_DRIVER=direct3d12`, the D3D12 backend still refuses WARP for nacar's shaders.
+  It takes adapter 0 with no software-adapter check (`src/gpu/d3d12/SDL_gpu_d3d12.c` lines 8612-8620). The
+  Windows 11 fast path that returns early at line 8638 needs `!needs_64UAVs`, which is false because nacar does not
+  set the fewer-resource-slots property. The backend then rejects a device with neither DXIL nor DXBC (lines
+  8698-8700). nacar supplies SPIR-V only (`src/gpu/device.cc` lines 177-179).
 
 ## Mutation self-check
 
