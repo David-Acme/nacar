@@ -1,0 +1,14 @@
+diagnostics 0
+components 1
+c0 Spacing exported root=e0 properties=0+1 callables=0+0
+imports 1
+gap
+p0 c0 gap in length
+elements 2
+e0 Spacing component c0 c0 root slots=0+6
+e1 Rect catalog c0 parent=e0 slots=6+6
+bindings 2
+b0 init e0.gap [82,85) deps=
+b1 assign e1.radius [113,116) deps=e0.gap
+aliases 0
+storage
