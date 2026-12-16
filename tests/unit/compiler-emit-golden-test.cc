@@ -57,6 +57,19 @@ findExpected(std::span<const nacar::test::EmbeddedFile> files,
   return nullptr;
 }
 
+void writeBlob(std::string_view stem, const std::vector<std::uint8_t>& bytes)
+{
+  const auto* directory = std::getenv("NACAR_EMIT_BLOB_OUT");
+  if (directory == nullptr) {
+    return;
+  }
+  auto stream =
+      std::ofstream{std::string{directory} + "/" + std::string{stem} + ".blob",
+                    std::ios::binary};
+  stream.write(reinterpret_cast<const char*>(bytes.data()),
+               static_cast<std::streamsize>(bytes.size()));
+}
+
 void writeActual(std::string_view stem, const std::string& actual)
 {
   const auto* directory = std::getenv("NACAR_EMIT_GOLDEN_OUT");
@@ -193,6 +206,11 @@ TEST_CASE("valid .nac inputs load and produce the expected values",
             : "outcome error " + std::string{emitted.error().definition->code} +
                   "\n";
     writeActual(stem, actual);
+    if (emitted.has_value()) {
+      const auto bytes = nacar::vm::encodeBlob(*emitted);
+      REQUIRE(bytes.has_value());
+      writeBlob(stem, *bytes);
+    }
     const auto* expected = findExpected(files, stem);
     CHECK(expected != nullptr);
     if (expected != nullptr) {
