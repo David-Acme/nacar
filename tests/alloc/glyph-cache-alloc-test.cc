@@ -111,8 +111,10 @@ TEST_CASE("the allocation counter sees a heap allocation")
   const volatile std::size_t sizeHint = 16;
   const auto before = allocationCount();
   const auto probe = std::vector<int>(sizeHint);
+  const int* volatile sink = probe.data();
   const auto counted = allocationCount() - before;
   CHECK(probe.size() == 16);
+  CHECK(sink == probe.data());
   CHECK(counted >= 1);
 }
 
@@ -183,8 +185,7 @@ TEST_CASE("a frame of hits and an upload take allocates nothing")
   CHECK(allocations == 0);
 }
 
-TEST_CASE(
-    "a steady-state churn frame allocates only the rasterizer's glyph buffers")
+TEST_CASE("a steady-state churn frame allocates nothing")
 {
   auto face = loadTestFace();
   auto cache = createCache(MOBILE_ATLAS_CONFIG);
@@ -205,5 +206,5 @@ TEST_CASE(
   CHECK(found == MEASURED_FRAMES * CHURN_SET);
   CHECK(evictions > 0);
   CHECK(rasterizations > 0);
-  CHECK(allocations == rasterizations);
+  CHECK(allocations == 0);
 }

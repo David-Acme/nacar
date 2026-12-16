@@ -26,5 +26,6 @@ struct GlyphBitmap
   std::vector<std::uint8_t> bytes;
 };
 
-Result<GlyphBitmap> rasterizeGlyph(const RasterizeGlyphParams& params);
+Result<void> rasterizeGlyph(const RasterizeGlyphParams& params,
+                            GlyphBitmap& bitmap);
 }

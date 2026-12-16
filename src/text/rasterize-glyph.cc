@@ -5,7 +5,9 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <freetype/freetype.h>
+#include <freetype/ftimage.h>
 #include <freetype/ftoutln.h>
 #include <freetype/fttypes.h>
 #include <nacar/base/error/error-definition.hxx>
@@ -22,7 +24,8 @@ constexpr std::uint32_t MAX_SUBPIXEL_X = 3;
 constexpr FT_Pos QUARTER_PIXEL_26_6 = 16;
 }
 
-Result<GlyphBitmap> rasterizeGlyph(const RasterizeGlyphParams& params)
+Result<void> rasterizeGlyph(const RasterizeGlyphParams& params,
+                            GlyphBitmap& bitmap)
 {
   const auto scale = fontScaleFromPixels(params.sizePx);
   if (!scale) {
@@ -62,12 +65,11 @@ Result<GlyphBitmap> rasterizeGlyph(const RasterizeGlyphParams& params)
     return fail(font_errors::RASTERIZE_FAILED);
   }
 
-  auto bitmap = GlyphBitmap{.width = source.width,
-                            .height = source.rows,
-                            .bearingX = slot.bitmap_left,
-                            .bearingY = slot.bitmap_top,
-                            .pitch = source.width,
-                            .bytes = {}};
+  bitmap.width = source.width;
+  bitmap.height = source.rows;
+  bitmap.bearingX = slot.bitmap_left;
+  bitmap.bearingY = slot.bitmap_top;
+  bitmap.pitch = source.width;
   const auto width = static_cast<std::size_t>(source.width);
   bitmap.bytes.resize(width * source.rows);
   for (unsigned int row = 0; row < source.rows; ++row) {
@@ -75,6 +77,6 @@ Result<GlyphBitmap> rasterizeGlyph(const RasterizeGlyphParams& params)
     std::copy_n(from, width,
                 bitmap.bytes.data() + static_cast<std::size_t>(row) * width);
   }
-  return bitmap;
+  return {};
 }
 }

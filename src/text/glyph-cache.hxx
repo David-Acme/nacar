@@ -2,6 +2,7 @@
 
 #include "render/atlas/atlas.hxx"
 #include "text/font-face.hxx"
+#include "text/rasterize-glyph.hxx"
 
 #include <cstddef>
 #include <cstdint>
@@ -78,6 +79,7 @@ private:
                                               std::uint32_t height);
 
   render::Atlas atlas_;
+  GlyphBitmap scratch_{};
   std::vector<GlyphCacheEntry> slots_;
   std::size_t count_{0};
   std::size_t mask_;

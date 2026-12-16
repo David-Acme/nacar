@@ -120,14 +120,16 @@ Result<CachedGlyph> GlyphCache::lookupOrRasterize(FontFace& face,
   if (const auto hit = lookup(key)) {
     return *hit;
   }
-  auto bitmap = rasterizeGlyph(
-      RasterizeGlyphParams{.face = face,
-                           .glyphId = key.glyphId,
-                           .sizePx = static_cast<double>(key.sizeRaw) /
-                                     SIZE_UNITS_PER_PIXEL,
-                           .subpixelX = key.subpixel});
-  if (!bitmap.has_value()) {
-    return tl::unexpected<Error>{bitmap.error()};
+  const auto rasterized =
+      rasterizeGlyph(RasterizeGlyphParams{.face = face,
+                                          .glyphId = key.glyphId,
+                                          .sizePx =
+                                              static_cast<double>(key.sizeRaw) /
+                                              SIZE_UNITS_PER_PIXEL,
+                                          .subpixelX = key.subpixel},
+                     scratch_);
+  if (!rasterized.has_value()) {
+    return tl::unexpected<Error>{rasterized.error()};
   }
   ++rasterizations_;
   if (const auto room = makeTableRoom(); !room.has_value()) {
@@ -141,25 +143,25 @@ Result<CachedGlyph> GlyphCache::lookupOrRasterize(FontFace& face,
                       .y = 0,
                       .width = 0,
                       .height = 0,
-                      .bearingX = bitmap->bearingX,
-                      .bearingY = bitmap->bearingY,
+                      .bearingX = scratch_.bearingX,
+                      .bearingY = scratch_.bearingY,
                       .page = EMPTY_PAGE,
                       .plot = 0,
                       .subpixel = static_cast<std::uint8_t>(key.subpixel),
                       .occupied = 1};
-  if (bitmap->width == 0 || bitmap->height == 0) {
+  if (scratch_.width == 0 || scratch_.height == 0) {
     insert(entry);
     return toCached(entry);
   }
   const auto activeBefore = atlas_.activePlotCount();
-  auto location = allocateSpace(bitmap->width, bitmap->height);
+  auto location = allocateSpace(scratch_.width, scratch_.height);
   if (!location.has_value()) {
     return tl::unexpected<Error>{location.error()};
   }
   const auto written =
       atlas_.write(location.value(),
-                   render::AtlasBitmap{.pitch = bitmap->pitch,
-                                       .pixels = bitmap->bytes});
+                   render::AtlasBitmap{.pitch = scratch_.pitch,
+                                       .pixels = scratch_.bytes});
   if (!written.has_value()) {
     return tl::unexpected<Error>{written.error()};
   }
