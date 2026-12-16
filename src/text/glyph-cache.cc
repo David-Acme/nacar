@@ -87,8 +87,7 @@ Result<GlyphCache> GlyphCache::create(const render::AtlasConfig& config)
 }
 
 GlyphCache::GlyphCache(render::Atlas&& atlas, std::size_t slotCount)
-    : atlas_{std::move(atlas)}, slots_(slotCount), mask_{slotCount - 1},
-      pageFrame_(render::MAX_ATLAS_PAGES), pageEntries_(render::MAX_ATLAS_PAGES)
+    : atlas_{std::move(atlas)}, slots_(slotCount), mask_{slotCount - 1}
 {
 }
 
@@ -105,7 +104,7 @@ std::optional<CachedGlyph> GlyphCache::lookup(const GlyphKey& key)
   }
   const auto& entry = slots_[index];
   if (entry.page != EMPTY_PAGE) {
-    pageFrame_[entry.page] = frame_;
+    std::span{pageFrame_}[entry.page] = frame_;
   }
   return toCached(entry);
 }
@@ -156,7 +155,7 @@ Result<CachedGlyph> GlyphCache::lookupOrRasterize(FontFace& face,
   if (!written.has_value()) {
     return tl::unexpected<Error>{written.error()};
   }
-  pageFrame_[location->page] = frame_;
+  std::span{pageFrame_}[location->page] = frame_;
   entry.page = static_cast<std::uint8_t>(location->page);
   entry.x = static_cast<std::uint16_t>(location->x);
   entry.y = static_cast<std::uint16_t>(location->y);
@@ -212,7 +211,7 @@ void GlyphCache::insert(const GlyphCacheEntry& entry)
   slots_[index] = entry;
   ++count_;
   if (entry.page != EMPTY_PAGE) {
-    ++pageEntries_[entry.page];
+    ++std::span{pageEntries_}[entry.page];
   }
 }
 
@@ -235,7 +234,7 @@ void GlyphCache::eraseAt(std::size_t index)
   slots_[hole].occupied = 0;
   --count_;
   if (page != EMPTY_PAGE) {
-    --pageEntries_[page];
+    --std::span{pageEntries_}[page];
   }
 }
 
@@ -254,15 +253,17 @@ void GlyphCache::dropPage(std::uint32_t page)
 
 bool GlyphCache::evictLeastRecentlyUsedPage()
 {
+  const auto entries = std::span{pageEntries_};
+  const auto stamps = std::span{pageFrame_};
   auto chosen = render::NO_PAGE;
   auto oldest = std::uint64_t{0};
   for (auto page = std::uint32_t{0}; page < atlas_.pageCount(); ++page) {
-    if (pageEntries_[page] == 0 || pageFrame_[page] == frame_) {
+    if (entries[page] == 0 || stamps[page] == frame_) {
       continue;
     }
-    if (chosen == render::NO_PAGE || pageFrame_[page] < oldest) {
+    if (chosen == render::NO_PAGE || stamps[page] < oldest) {
       chosen = page;
-      oldest = pageFrame_[page];
+      oldest = stamps[page];
     }
   }
   if (chosen == render::NO_PAGE) {
@@ -272,7 +273,7 @@ bool GlyphCache::evictLeastRecentlyUsedPage()
     return false;
   }
   dropPage(chosen);
-  pageFrame_[chosen] = 0;
+  stamps[chosen] = 0;
   ++evictions_;
   return true;
 }
