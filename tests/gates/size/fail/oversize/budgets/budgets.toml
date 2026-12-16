@@ -1,0 +1,10 @@
+[[budget]]
+name = "size-gate-binary"
+spec = "fixture: the gate tool is far larger than 1000 bytes"
+kind = "size"
+target = "nacar-gate"
+path = "tools/gates/nacar-gate"
+unit = "bytes"
+budget = 1000
+margin_percent = 0
+platforms = ["linux"]

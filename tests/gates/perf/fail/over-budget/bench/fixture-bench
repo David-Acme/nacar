@@ -1,0 +1,2 @@
+#!/bin/sh
+printf 'fixture-metric 11 ns\n' >> "$NACAR_BENCH_METRICS_FILE"

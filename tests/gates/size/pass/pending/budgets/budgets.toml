@@ -1,0 +1,10 @@
+[[budget]]
+name = "size-absent-target"
+spec = "fixture: a target that is not built yet is pending, not a pass"
+kind = "size"
+target = "nacar-absent"
+path = "tools/gates/nacar-absent"
+unit = "bytes"
+budget = 4194304
+margin_percent = 0
+platforms = ["linux"]
