@@ -74,7 +74,7 @@ nacar_embed_files(TARGET nacar-test-compiler-syntax NAME compilerSyntaxSwitchFil
 nacar_unit_test(NAME render-atlas SOURCES render-atlas-shelf-packer-test.cc render-atlas-test.cc DEPENDS nacar::render-atlas)
 nacar_unit_test(NAME render-atlas-property SOURCES render-atlas-property-test.cc ../support/property.cc DEPENDS nacar::render-atlas)
 target_include_directories(nacar-test-render-atlas-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
-nacar_unit_test(NAME text SOURCES text-font-face-test.cc text-shape-run-test.cc text-shape-golden-test.cc text-rasterize-glyph-test.cc DEPENDS nacar::text nacar::base-text Freetype::Freetype)
+nacar_unit_test(NAME text SOURCES text-font-face-test.cc text-shape-run-test.cc text-shape-golden-test.cc text-rasterize-glyph-test.cc text-glyph-cache-test.cc DEPENDS nacar::text nacar::base-text nacar::render-atlas Freetype::Freetype)
 target_include_directories(nacar-test-text PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_embed_files(TARGET nacar-test-text NAME textTestFonts FILES ${PROJECT_SOURCE_DIR}/tests/data/fonts/nacar-test-sans.ttf)
 if(NACAR_PLATFORM MATCHES "^(linux|windows|macos)$")

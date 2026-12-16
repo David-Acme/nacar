@@ -1,0 +1,83 @@
+#pragma once
+
+#include "render/atlas/atlas.hxx"
+#include "text/font-face.hxx"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <nacar/base/error/result.hxx>
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace nacar::text
+{
+struct GlyphKey
+{
+  std::uint32_t faceKey;
+  std::uint32_t glyphId;
+  std::uint32_t sizeRaw;
+  std::uint32_t subpixel;
+};
+
+struct CachedGlyph
+{
+  render::AtlasLocation location;
+  std::int32_t bearingX;
+  std::int32_t bearingY;
+};
+
+struct GlyphCacheEntry
+{
+  std::uint32_t faceKey;
+  std::uint32_t glyphId;
+  std::uint32_t sizeRaw;
+  std::uint16_t x;
+  std::uint16_t y;
+  std::uint16_t width;
+  std::uint16_t height;
+  std::int32_t bearingX;
+  std::int32_t bearingY;
+  std::uint8_t page;
+  std::uint8_t subpixel;
+  std::uint8_t occupied;
+};
+
+static_assert(sizeof(GlyphCacheEntry) <= 32);
+
+class GlyphCache
+{
+public:
+  static Result<GlyphCache> create(const render::AtlasConfig& config);
+
+  void beginFrame() noexcept;
+  std::optional<CachedGlyph> lookup(const GlyphKey& key);
+  Result<CachedGlyph> lookupOrRasterize(FontFace& face, const GlyphKey& key);
+  std::span<const render::AtlasUpload> takeUploads();
+
+  const render::Atlas& atlas() const noexcept;
+  std::size_t entryCount() const noexcept;
+  std::size_t slotCount() const noexcept;
+
+private:
+  GlyphCache(render::Atlas&& atlas, std::size_t slotCount);
+
+  std::size_t findSlot(const GlyphKey& key) const;
+  void insert(const GlyphCacheEntry& entry);
+  void eraseAt(std::size_t index);
+  void dropPage(std::uint32_t page);
+  bool evictLeastRecentlyUsedPage();
+  Result<void> makeTableRoom();
+  Result<render::AtlasLocation> allocateSpace(std::uint32_t width,
+                                              std::uint32_t height);
+
+  render::Atlas atlas_;
+  std::vector<GlyphCacheEntry> slots_;
+  std::size_t count_;
+  std::size_t mask_;
+  std::uint64_t frame_;
+  std::array<std::uint64_t, render::MAX_ATLAS_PAGES> pageFrame_;
+  std::array<std::uint32_t, render::MAX_ATLAS_PAGES> pageEntries_;
+};
+}
