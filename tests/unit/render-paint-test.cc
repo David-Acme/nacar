@@ -916,8 +916,8 @@ TEST_CASE(
   struct Case
   {
     render::Radii radii;
-    double centreX;
-    double centreY;
+    double centreX = 0.0;
+    double centreY = 0.0;
   };
   const auto cases = std::array<Case, 4>{
       Case{.radii = render::Radii{.topLeft = 9,
