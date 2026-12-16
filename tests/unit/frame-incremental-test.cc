@@ -186,6 +186,46 @@ TEST_CASE("a viewport change rebuilds exactly for the new viewport",
   checkExact(twins, VIEWPORT);
 }
 
+TEST_CASE("a clipping parent that shrinks in place narrows the clip of "
+          "children whose own bounds stay the same",
+          "[frame][incremental]")
+{
+  auto twins = Twins{.incremental = makeScene(),
+                     .reference = makeScene(),
+                     .builder = DisplayListBuilder{}};
+  const auto root = twins.incremental.root();
+  const auto clipper = makeRect(twins, RectSpec{.parent = root,
+                                                .box = {.x = 0.0F,
+                                                        .y = 0.0F,
+                                                        .width = 60.0F,
+                                                        .height = 40.0F},
+                                                .fill = Color{.red = 1}});
+  REQUIRE(twins.incremental.setClipsChildren(clipper, true).has_value());
+  REQUIRE(twins.reference.setClipsChildren(clipper, true).has_value());
+  static_cast<void>(makeRect(twins, RectSpec{.parent = clipper,
+                                             .box = {.x = 10.0F,
+                                                     .y = 10.0F,
+                                                     .width = 70.0F,
+                                                     .height = 10.0F},
+                                             .fill = Color{.green = 1}}));
+  for (auto filler = 0; filler < 4; ++filler) {
+    static_cast<void>(
+        makeRect(twins, RectSpec{.parent = root,
+                                 .box = {.x = 5.0F * static_cast<float>(filler),
+                                         .y = 60.0F,
+                                         .width = 4.0F,
+                                         .height = 4.0F},
+                                 .fill = Color{.blue = 1}}));
+  }
+  checkExact(twins, VIEWPORT);
+
+  const auto narrower = boxStyle(
+      nacar::Frame{.x = 0.0F, .y = 0.0F, .width = 30.0F, .height = 40.0F});
+  REQUIRE(twins.incremental.setStyle(clipper, narrower).has_value());
+  REQUIRE(twins.reference.setStyle(clipper, narrower).has_value());
+  checkExact(twins, VIEWPORT);
+}
+
 TEST_CASE("a change of only the viewport width or only its height rebuilds "
           "exactly, even when the change journal is short",
           "[frame][incremental]")
