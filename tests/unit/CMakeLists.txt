@@ -1,6 +1,7 @@
 nacar_unit_test(NAME base-time SOURCES base-civil-date-test.cc base-civil-time-test.cc base-fixed-zone-test.cc base-instant-test.cc base-manual-clock-test.cc base-system-clock-test.cc base-time-zone-test.cc base-time-tz-source-test.cc base-time-posix-tz-test.cc DEPENDS nacar::base-time nacar::base-time-tzdata)
 nacar_unit_test(NAME base-error SOURCES base-error-test.cc DEPENDS nacar::base-error)
-nacar_unit_test(NAME base-locale SOURCES base-locale-plural-operands-test.cc base-locale-plural-test.cc base-locale-plural-table-test.cc base-locale-invariant-test.cc base-locale-request-test.cc base-locale-fake-icu.cc DEPENDS nacar::base-locale nacar::base-money nacar::base-time)
+nacar_unit_test(NAME base-locale SOURCES base-locale-plural-operands-test.cc base-locale-plural-test.cc base-locale-plural-table-test.cc base-locale-invariant-test.cc base-locale-request-test.cc base-locale-fake-icu-test.cc ../support/fake-icu.cc DEPENDS nacar::base-locale nacar::base-money nacar::base-time)
+target_include_directories(nacar-test-base-locale PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 if(NACAR_PLATFORM MATCHES "^(linux|windows)$")
   nacar_unit_test(NAME base-locale-system SOURCES base-locale-system-test.cc DEPENDS nacar::base-locale nacar::base-money nacar::base-time TEST_PROPERTIES SKIP_RETURN_CODE 77)
 endif()
