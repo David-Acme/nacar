@@ -58,7 +58,7 @@ float coverage(float2 point, float4 box, float4 radii)
 }
 
 [shader("vertex")]
-Varyings vertexMain(uint corner : SV_VertexID, uint index : SV_InstanceID)
+Varyings vertexMain(uint corner : SV_VulkanVertexID, uint index : SV_VulkanInstanceID)
 {
     const RectInstance rect = vertexInstances[index];
     const bool right = corner == 1 || corner == 3 || corner == 4;

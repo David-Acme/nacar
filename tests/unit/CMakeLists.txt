@@ -256,7 +256,7 @@ if(NACAR_PLATFORM MATCHES "^(linux|windows|macos)$")
   file(WRITE ${NACAR_GPU_VALIDATION_SETTINGS} "khronos_validation.debug_action = VK_DBG_LAYER_ACTION_LOG_MSG\nkhronos_validation.report_flags = info,warn,error,perf\n")
   nacar_unit_test(NAME gpu-device SOURCES gpu-device-test.cc ../support/gpu-lsan-suppressions.cc DEPENDS nacar::gpu
     TEST_PROPERTIES ENVIRONMENT "VK_LAYER_SETTINGS_PATH=${NACAR_GPU_VALIDATION_SETTINGS}" FAIL_REGULAR_EXPRESSION "Validation (Error|Warning|Performance)")
-  target_include_directories(nacar-test-gpu-device PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+  target_include_directories(nacar-test-gpu-device PRIVATE ${PROJECT_SOURCE_DIR}/tests/support ${NACAR_EMBED_DIR})
   nacar_unit_test(NAME gpu-render SOURCES gpu-render-test.cc ../support/render-canvas.cc ../support/gpu-lsan-suppressions.cc DEPENDS nacar::gpu nacar::render
     TEST_PROPERTIES ENVIRONMENT "VK_LAYER_SETTINGS_PATH=${NACAR_GPU_VALIDATION_SETTINGS}" FAIL_REGULAR_EXPRESSION "Validation (Error|Warning|Performance)")
   target_include_directories(nacar-test-gpu-render PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)

@@ -48,17 +48,27 @@ feature. Without it the pipeline shader fails validation (`VUID-VkShaderModuleCr
 
 `src/gpu/shaders/rect.slang` is compiled at build time by `slangc` (Slang 2026.24.1, from the local recipe
 `conan/recipes/recipes/slang/all`, pinned by sha256 in `conandata.yml`). The compile uses
-`-target spirv -profile spirv_1_3 -entry vertexMain -entry fragmentMain`. When `spirv-val` is on the path,
-the build validates the output with `--target-env vulkan1.1`. The SPIR-V is embedded with
+`-target spirv -profile spirv_1_0 -entry vertexMain -entry fragmentMain`. When `spirv-val` is on the path,
+the build validates the output with `--target-env vulkan1.0`. The SPIR-V is embedded with
 `cmake/nacar-embed.cmake` as `nacar::test::EmbeddedFile` bytes, under the name `gpuShaders`.
 
-The shader uses instanced drawing: one draw per kind with `SV_InstanceID`, and the vertex shader reads its
-rect from a storage buffer. Descriptor sets follow SDL_GPU's convention: vertex storage set 0, vertex
+The shader uses instanced drawing: one draw per kind, and the vertex shader reads its rect from a storage
+buffer. It takes the vertex and instance indices from `SV_VulkanVertexID` and `SV_VulkanInstanceID`, which are
+Vulkan's `VertexIndex` and `InstanceIndex`. `SV_VertexID` and `SV_InstanceID` are `VertexIndex - BaseVertex`
+and `InstanceIndex - BaseInstance` in SPIR-V, and that subtraction pulls in the `DrawParameters` capability.
+That capability needs SPIR-V 1.3, which needs Vulkan 1.1, and a device created without the draw-parameters
+feature fails validation (`VUID-VkShaderModuleCreateInfo-pCode-08740`). The Vulkan indices equal the rect index
+only when the first vertex and the first instance are 0. `drawRects` passes 0 for both to
+`SDL_DrawGPUPrimitives`, and no caller can change them.
+ Descriptor sets follow SDL_GPU's convention: vertex storage set 0, vertex
 uniform set 1 (the viewport), and fragment storage set 2. The coverage and radius-fitting functions mirror
 the CPU reference in `src/render/shape.cc`, so the two paths agree within the tolerance in the render tests.
 
 MSL and DXIL are not produced yet. Metal is enabled in the SDL build, but a macOS device will fail at
 pipeline creation until those shaders exist.
+
+The HLSL/DXIL shader will need `SV_VertexID` and `SV_InstanceID` when it lands, because the `SV_Vulkan*`
+built-ins are not supported for HLSL.
 
 ## Frame pacing
 

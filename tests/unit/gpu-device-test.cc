@@ -1,7 +1,9 @@
+#include "embedded-file.hxx"
 #include "gpu-test-support.hxx"
 #include "gpu/device.hxx"
 #include "gpu/gpu-errors.hxx"
 #include "gpu/rect-instance.hxx"
+#include "gpuShaders.hxx"
 
 #include <array>
 #include <bit>
@@ -9,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
@@ -400,4 +403,40 @@ TEST_CASE("an empty upload is a no-op and a pipeline kind outside the enum is "
                            static_cast<std::uint8_t>(255U)))
                        .map([](gpu::PipelineHandle) {}),
                    gpu_errors::SHADER_UNAVAILABLE));
+}
+
+TEST_CASE("the embedded rect shader declares no DrawParameters capability")
+{
+  constexpr std::uint32_t SPIRV_MAGIC = 0x07230203U;
+  constexpr std::size_t HEADER_WORDS = 5;
+  constexpr std::uint32_t OP_CAPABILITY = 17U;
+  constexpr std::uint32_t CAPABILITY_DRAW_PARAMETERS = 4427U;
+  constexpr std::size_t WORD_BYTES = sizeof(std::uint32_t);
+  const nacar::test::EmbeddedFile* file = nullptr;
+  for (const auto& candidate : nacar::test::gpuShaders()) {
+    if (candidate.name == "rect.spv") {
+      file = &candidate;
+    }
+  }
+  REQUIRE(file != nullptr);
+  REQUIRE(file->bytes.size() % WORD_BYTES == 0);
+  const auto words = file->bytes.size() / WORD_BYTES;
+  REQUIRE(words > HEADER_WORDS);
+  const auto wordAt = [&](std::size_t index) {
+    auto value = std::uint32_t{0};
+    std::memcpy(&value, file->bytes.data() + index * WORD_BYTES, WORD_BYTES);
+    return value;
+  };
+  REQUIRE(wordAt(0) == SPIRV_MAGIC);
+  auto index = HEADER_WORDS;
+  while (index < words) {
+    const auto first = wordAt(index);
+    const auto length = static_cast<std::size_t>(first >> 16U);
+    REQUIRE(length > 0);
+    REQUIRE(index + length <= words);
+    if ((first & 0xFFFFU) == OP_CAPABILITY) {
+      CHECK(wordAt(index + 1) != CAPABILITY_DRAW_PARAMETERS);
+    }
+    index += length;
+  }
 }
