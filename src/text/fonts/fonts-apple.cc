@@ -66,6 +66,12 @@ struct CodePointSpec
   std::string_view locale;
 };
 
+struct FaceFacts
+{
+  std::string locale;
+  CfOwned<CFCharacterSetRef> coverage;
+};
+
 std::uint16_t weightOf(double trait)
 {
   auto nearest = WEIGHT_STOPS.front();
@@ -223,13 +229,18 @@ std::string firstLanguageOf(CFTypeRef languages)
   return textOf(CFArrayGetValueAtIndex(list, 0));
 }
 
+bool covers(CFCharacterSetRef coverage, char32_t codePoint)
+{
+  return coverage != nullptr &&
+         CFCharacterSetIsLongCharacterMember(coverage,
+                                             static_cast<UTF32Char>(codePoint));
+}
+
 bool covers(CTFontRef font, char32_t codePoint)
 {
   const auto coverage =
       CfOwned<CFCharacterSetRef>{CTFontCopyCharacterSet(font)};
-  return coverage &&
-         CFCharacterSetIsLongCharacterMember(coverage.get(),
-                                             static_cast<UTF32Char>(codePoint));
+  return covers(coverage.get(), codePoint);
 }
 
 bool listed(const std::vector<FontFile>& files, const FontFile& file)
@@ -259,12 +270,26 @@ FontFile fileOfFace(const SystemFace& face)
   return FontFile{.path = face.path, .faceIndex = face.faceIndex};
 }
 
+std::pair<std::string, std::uint32_t> faceKeyOf(const FontFile& file)
+{
+  return {file.path, file.faceIndex};
+}
+
+bool coveredBy(const std::vector<const FaceFacts*>& listedFacts,
+               char32_t codePoint)
+{
+  return std::ranges::any_of(listedFacts, [codePoint](const FaceFacts* facts) {
+    return covers(facts->coverage.get(), codePoint);
+  });
+}
+
 class SystemFontBackend final : public FontBackend
 {
 public:
   Result<void> open() override
   {
     facesByFile_.clear();
+    factsByFace_.clear();
     const auto font = CfOwned<CTFontRef>{
         CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, 0.0, nullptr)};
     if (!font) {
@@ -331,9 +356,13 @@ public:
     if (!base) {
       return fail(text_errors::LOOKUP_FAILED, "no base font for the fallback");
     }
+    auto listedFacts = std::vector<const FaceFacts*>{};
     for (const auto codePoint : query.codePoints) {
       if (out.size() == MAX_FALLBACK_CANDIDATES) {
         break;
+      }
+      if (coveredBy(listedFacts, codePoint)) {
+        continue;
       }
       auto text = std::string{};
       if (!appendUtf8(text, codePoint)) {
@@ -352,6 +381,7 @@ public:
       });
       if (file && !listed(out, *file)) {
         out.push_back(*file);
+        listedFacts.push_back(&factsByFace_.at(faceKeyOf(*file)));
       }
     }
     return {};
@@ -365,6 +395,7 @@ private:
                               CFRangeMake(0, CFStringGetLength(spec.text)))};
     if (font && covers(font.get(), spec.codePoint)) {
       if (auto file = fileOfFont(font.get())) {
+        factsOf(*file, font.get());
         return file;
       }
     }
@@ -387,7 +418,12 @@ private:
     if (best == NO_FACE) {
       return std::nullopt;
     }
-    return fileOfFace(candidates[best]);
+    const auto file = fileOfFace(candidates[best]);
+    if (!covers(factsByFace_.at(faceKeyOf(file)).coverage.get(),
+                spec.codePoint)) {
+      return std::nullopt;
+    }
+    return file;
   }
 
   std::vector<SystemFace> faceCandidates(CFArrayRef descriptors,
@@ -414,16 +450,25 @@ private:
     if (!file) {
       return std::nullopt;
     }
-    const auto font = CfOwned<CTFontRef>{
-        CTFontCreateWithFontDescriptor(descriptor, 0.0, nullptr)};
-    const auto languages = CfOwned<CFArrayRef>{
-        font ? CTFontCopySupportedLanguages(font.get()) : nullptr};
+    if (!factsByFace_.contains(faceKeyOf(*file))) {
+      const auto font = CfOwned<CTFontRef>{
+          CTFontCreateWithFontDescriptor(descriptor, 0.0, nullptr)};
+      if (!font) {
+        return std::nullopt;
+      }
+      const auto fontUrl = CfOwned<CFTypeRef>{
+          CTFontCopyAttribute(font.get(), kCTFontURLAttribute)};
+      if (pathOf(fontUrl.get()) != file->path) {
+        return std::nullopt;
+      }
+      factsOf(*file, font.get());
+    }
     const auto traits = copyAttribute(descriptor, kCTFontTraitsAttribute);
     auto face = SystemFace{};
     face.path = file->path;
     face.faceIndex = file->faceIndex;
     face.family = std::string{family};
-    face.locale = firstLanguageOf(languages.get());
+    face.locale = factsByFace_.at(faceKeyOf(*file)).locale;
     face.weight = weightOfTraits(traits.get());
     face.italic = italicOfTraits(traits.get());
     return face;
@@ -488,7 +533,24 @@ private:
     return usable.has_value() && *usable;
   }
 
+  const FaceFacts& factsOf(const FontFile& file, CTFontRef font)
+  {
+    const auto key = faceKeyOf(file);
+    if (const auto found = factsByFace_.find(key);
+        found != factsByFace_.end()) {
+      return found->second;
+    }
+    const auto languages =
+        CfOwned<CFArrayRef>{CTFontCopySupportedLanguages(font)};
+    auto facts = FaceFacts{
+        .locale = firstLanguageOf(languages.get()),
+        .coverage = CfOwned<CFCharacterSetRef>{CTFontCopyCharacterSet(font)},
+    };
+    return factsByFace_.emplace(key, std::move(facts)).first->second;
+  }
+
   FaceDrawability drawability_;
+  std::map<std::pair<std::string, std::uint32_t>, FaceFacts> factsByFace_;
   std::map<std::string, std::vector<FontFileFace>> facesByFile_;
 };
 }
