@@ -206,7 +206,33 @@ Result<void> Scene::setResource(NodeHandle node, std::uint32_t resource)
     return fail(scene_errors::WRONG_KIND);
   }
   resources_.assign(*index, resource);
+  if (nodeAt(*index)->measured) {
+    const auto dirty = layout_->markDirty(nodeAt(*index)->layout);
+    if (!dirty) {
+      return tl::unexpected(dirty.error());
+    }
+    markLayout(*index);
+  }
   markPaint(*index);
+  return {};
+}
+
+Result<void> Scene::setMeasure(NodeHandle node, MeasureFunction measure)
+{
+  const auto index = indexOf(node);
+  if (!index) {
+    return tl::unexpected(index.error());
+  }
+  const auto kind = nodeAt(*index)->kind;
+  if (kind != NodeKind::text && kind != NodeKind::image) {
+    return fail(scene_errors::WRONG_KIND);
+  }
+  const auto measuring = layout_->setMeasure(nodeAt(*index)->layout, measure);
+  if (!measuring) {
+    return tl::unexpected(measuring.error());
+  }
+  nodeAt(*index)->measured = true;
+  markLayout(*index);
   return {};
 }
 

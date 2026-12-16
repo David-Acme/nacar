@@ -149,6 +149,7 @@ public:
   Result<void> setBorder(NodeHandle node, Border border);
   Result<void> setCorners(NodeHandle node, Corners corners);
   Result<void> setResource(NodeHandle node, std::uint32_t resource);
+  Result<void> setMeasure(NodeHandle node, MeasureFunction measure);
 
   Result<NodeInfo> info(NodeHandle node) const;
   Result<std::span<const Frame>> update(const Viewport& viewport);
@@ -187,6 +188,7 @@ private:
     bool hasClip : 1 = false;
     bool edgesDirty : 1 = false;
     bool displayDirty : 1 = false;
+    bool measured : 1 = false;
 
     std::optional<Frame> clipFrame() const
     {
