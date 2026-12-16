@@ -617,7 +617,6 @@ TEST_CASE("readZoneFile rejects a file one byte over the cap as invalid TZif")
   CHECK(is(bytes.error(), INVALID_TZIF));
 }
 
-#if defined(__linux__) && !defined(__ANDROID__)
 TEST_CASE(
     "TZ naming a procfs file reads at most the cap and fails as invalid TZif")
 {
@@ -626,7 +625,6 @@ TEST_CASE(
   REQUIRE_FALSE(zone.has_value());
   CHECK(is(zone.error(), INVALID_TZIF));
 }
-#endif
 
 TEST_CASE("localtime search names a zone found within the entry limit")
 {
