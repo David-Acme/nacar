@@ -72,6 +72,45 @@ private:
   std::size_t evaluations_ = 0;
 };
 
+class RecordingEvaluator final : public Evaluator
+{
+public:
+  RecordingEvaluator(Evaluator& inner, std::vector<std::uint8_t>& log)
+      : inner_{inner}, log_{log}
+  {
+  }
+
+  bool evaluate(BindingIndex binding) override
+  {
+    const auto changed = inner_.evaluate(binding);
+    log_.push_back(changed ? 1 : 0);
+    return changed;
+  }
+
+private:
+  Evaluator& inner_;
+  std::vector<std::uint8_t>& log_;
+};
+
+class ReplayEvaluator final : public Evaluator
+{
+public:
+  explicit ReplayEvaluator(const std::vector<std::uint8_t>& log) : log_{log} {}
+
+  bool evaluate(BindingIndex) override
+  {
+    const auto changed = cursor_ < log_.size() && log_[cursor_] != 0;
+    ++cursor_;
+    return changed;
+  }
+
+  std::size_t cursor() const { return cursor_; }
+
+private:
+  const std::vector<std::uint8_t>& log_;
+  std::size_t cursor_ = 0;
+};
+
 struct Fixture
 {
   GraphBuilder builder;
@@ -144,6 +183,12 @@ Fixture localFanOut()
   }
   computeValues(fixture);
   return fixture;
+}
+
+BenchEvaluator evaluatorFor(const Fixture& fixture)
+{
+  return BenchEvaluator{fixture.inputs, fixture.salts, fixture.cells,
+                        fixture.values};
 }
 
 Graph observedGraph(const Fixture& fixture, Evaluator& evaluator)
@@ -234,11 +279,10 @@ TEST_CASE(
     "[.bench]")
 {
   const auto fixture = randomDag();
-  auto evaluator = BenchEvaluator{fixture.inputs, fixture.salts, fixture.cells,
-                                  fixture.values};
+  auto evaluator = evaluatorFor(fixture);
   auto graph = observedGraph(fixture, evaluator);
   auto random = SeededRandom{BENCH_SEED + 1};
-  const auto median =
+  const auto withEvaluator =
       medianWriteAndCommitNs(WriteCommitPlan{.graph = graph,
                                              .evaluator = evaluator,
                                              .random = random,
@@ -247,10 +291,39 @@ TEST_CASE(
   WARN("random: evaluations per commit: " +
        std::to_string(static_cast<double>(evaluator.evaluations()) /
                       static_cast<double>(RUNS * RANDOM_COMMITS)));
-  WARN("random: median ns per write and commit: " + std::to_string(median));
+  WARN("random: median ns per write and commit, graph and evaluator: " +
+       std::to_string(withEvaluator));
   WARN("random: live bytes per cell: " +
        std::to_string(static_cast<double>(graph.liveBytes()) /
                       static_cast<double>(fixture.values.size())));
+
+  auto log = std::vector<std::uint8_t>{};
+  const auto recordFixture = randomDag();
+  auto recordEvaluator = evaluatorFor(recordFixture);
+  auto recorder = RecordingEvaluator{recordEvaluator, log};
+  auto recordGraph = observedGraph(recordFixture, recorder);
+  auto recordRandom = SeededRandom{BENCH_SEED + 1};
+  static_cast<void>(
+      medianWriteAndCommitNs(WriteCommitPlan{.graph = recordGraph,
+                                             .evaluator = recordEvaluator,
+                                             .random = recordRandom,
+                                             .sourceCount = RANDOM_SOURCES,
+                                             .commitsPerRun = RANDOM_COMMITS}));
+
+  const auto replayFixture = randomDag();
+  auto replayEvaluator = evaluatorFor(replayFixture);
+  auto replay = ReplayEvaluator{log};
+  auto replayGraph = observedGraph(replayFixture, replay);
+  auto replayRandom = SeededRandom{BENCH_SEED + 1};
+  const auto graphOnly =
+      medianWriteAndCommitNs(WriteCommitPlan{.graph = replayGraph,
+                                             .evaluator = replayEvaluator,
+                                             .random = replayRandom,
+                                             .sourceCount = RANDOM_SOURCES,
+                                             .commitsPerRun = RANDOM_COMMITS});
+  CHECK(replay.cursor() == log.size());
+  WARN("random: median ns per write and commit, graph only: " +
+       std::to_string(graphOnly));
 }
 
 TEST_CASE(
