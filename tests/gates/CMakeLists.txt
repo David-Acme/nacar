@@ -21,6 +21,7 @@ add_test(NAME gate-usage-missing-root COMMAND ${CMAKE_COMMAND} -DGATE=$<TARGET_F
 add_test(NAME gate-usage-missing-directory COMMAND ${CMAKE_COMMAND} -DGATE=$<TARGET_FILE:nacar-gate> -DGATE_NAME=layout -DROOT=${CMAKE_CURRENT_SOURCE_DIR}/no-such-root -DEXPECTED_EXIT=2 -P ${PROJECT_SOURCE_DIR}/cmake/nacar-check-gate.cmake)
 if(NACAR_CLANG_FORMAT_VERSION MATCHES "clang-format version 23\\.")
   add_test(NAME format COMMAND ${CMAKE_COMMAND} -DCLANG_FORMAT=${NACAR_CLANG_FORMAT} -DROOT=${PROJECT_SOURCE_DIR} -P ${PROJECT_SOURCE_DIR}/cmake/nacar-check-format.cmake)
+  add_test(NAME format-fixture COMMAND ${CMAKE_COMMAND} -DCLANG_FORMAT=${NACAR_CLANG_FORMAT} -DFORMAT_SCRIPT=${PROJECT_SOURCE_DIR}/cmake/nacar-check-format.cmake -DFIXTURE_DIR=${CMAKE_CURRENT_BINARY_DIR}/format-fixture -P ${PROJECT_SOURCE_DIR}/cmake/nacar-check-format-fixture.cmake)
   message(STATUS "format test registered: ${NACAR_CLANG_FORMAT_VERSION}")
 else()
   message(STATUS "format test not registered: it needs clang-format 23, found '${NACAR_CLANG_FORMAT_VERSION}'")
