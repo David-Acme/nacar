@@ -1,0 +1,42 @@
+import nacar.behaviors { Toggle }
+
+export component Switch {
+    inout property checked: bool = false
+    in property enabled: bool = true
+    in property label: string
+    callback toggled(checked: bool)
+
+    width: theme.switch.width
+    height: theme.switch.height
+
+    Toggle {
+        id: behavior
+        inset: 0
+        enabled: root.enabled
+        checked <=> root.checked
+        onToggled: root.toggled(root.checked)
+    }
+
+    Rect {
+        id: track
+        inset: 0
+        radius: theme.radius.full
+        color: root.checked ? theme.color.primary : theme.color.fill
+        animate color with theme.motion.fast
+
+        Rect {
+            id: knob
+            width: track.height - 2 * theme.switch.inset
+            height: knob.width
+            y: theme.switch.inset
+            x: root.checked ? track.width - knob.width - theme.switch.inset : theme.switch.inset
+            radius: theme.radius.full
+            color: theme.color.surface
+            animate x with theme.motion.spring
+        }
+    }
+
+    when !root.enabled {
+        opacity: theme.opacity.disabled
+    }
+}
