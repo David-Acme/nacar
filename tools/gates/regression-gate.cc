@@ -41,7 +41,6 @@ constexpr auto CACHEGRIND_OUTPUT = std::string_view{"--cachegrind-out-file="};
 constexpr auto VALGRIND_LOG = std::string_view{"--log-file="};
 constexpr auto METRICS_VARIABLE = std::string_view{"NACAR_BENCH_METRICS_FILE="};
 constexpr auto WALL_CLOCK_RUNS = std::size_t{30};
-constexpr auto PERCENT = 100.0;
 
 struct Runs
 {
