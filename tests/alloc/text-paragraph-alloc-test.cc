@@ -127,7 +127,8 @@ TEST_CASE("relayout at another width allocates no C++ heap memory")
   CHECK(allocated == 0);
 }
 
-TEST_CASE("relayout after a failed layout allocates no C++ heap memory")
+TEST_CASE(
+    "relayout after a failed layout and one warm-up allocates no system memory")
 {
   auto face = nacar::text::FontFace::load(fontBytes(), 0);
   REQUIRE(face.has_value());
@@ -142,11 +143,14 @@ TEST_CASE("relayout after a failed layout allocates no C++ heap memory")
       .direction = nacar::text::ParagraphDirection::automatic,
       .alignment = nacar::text::ParagraphAlignment::start};
   REQUIRE_FALSE(nacar::text::layoutParagraph(failing, layout).has_value());
+  REQUIRE(layoutAt(face.value(), NARROW_PX, layout));
 
   const auto before = nacar::test::allocationCount();
+  const auto pooled = nacar::text::detail::poolStats().systemAllocations;
   const auto ok = layoutAt(face.value(), NARROW_PX, layout);
   CHECK(ok);
   CHECK(nacar::test::allocationCount() == before);
+  CHECK(nacar::text::detail::poolStats().systemAllocations == pooled);
 }
 
 TEST_CASE(
