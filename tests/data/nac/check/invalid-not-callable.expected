@@ -1,0 +1,12 @@
+diagnostics 1
+check.not-callable 3:12 [68,80)
+components 1
+c0 Card exported root=e0 properties=0+0 callables=0+1
+imports 0
+f0 c0 notify callback (value:bool)
+elements 1
+e0 Card component c0 c0 root slots=0+5
+bindings 1
+b0 assign e0.width [68,80) deps=
+aliases 0
+storage

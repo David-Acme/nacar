@@ -1,0 +1,6 @@
+export component Card {
+    Rect {
+        id: box
+    }
+    width: box
+}

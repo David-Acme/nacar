@@ -1,0 +1,10 @@
+diagnostics 1
+check.unsupported-construct 2:5 [30,103)
+components 1
+c0 Lister exported root=e0 properties=0+0 callables=0+0
+imports 0
+elements 1
+e0 Lister component c0 c0 root slots=0+5
+bindings 0
+aliases 0
+storage

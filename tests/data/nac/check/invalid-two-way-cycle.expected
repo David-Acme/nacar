@@ -1,0 +1,15 @@
+diagnostics 1
+check.binding-cycle 2:5 [28,64) Knot.flag -> Knot.flag
+components 1
+c0 Knot exported root=e0 properties=0+1 callables=0+0
+imports 0
+p0 c0 flag none bool
+elements 2
+e0 Knot component c0 c0 root slots=0+6
+e1 Toggle catalog c0 id=toggle parent=e0 slots=6+7
+bindings 1
+b0 init e0.flag [50,64) deps=e1.checked
+aliases 1
+e1 <=> e0.flag
+storage
+s12 -> s5

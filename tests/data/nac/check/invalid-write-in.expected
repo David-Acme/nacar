@@ -1,0 +1,12 @@
+diagnostics 1
+check.write-in-property 3:5 [58,62)
+components 1
+c0 Sized exported root=e0 properties=0+1 callables=0+0
+imports 0
+p0 c0 size in length
+elements 1
+e0 Sized component c0 c0 root slots=0+6
+bindings 1
+b0 assign e0.size [64,67) deps=
+aliases 0
+storage
