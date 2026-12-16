@@ -6,7 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <fmt/base.h>
+#include <cstdio>
 #include <nacar/base/error/result.hxx>
 #include <string_view>
 #include <variant>
@@ -66,6 +66,11 @@ bool sizeIsRight(const WindowMetrics& metrics)
          metrics.height == static_cast<std::int32_t>(WINDOW_EDGE) &&
          metrics.pixelWidth == pixelEdge && metrics.pixelHeight == pixelEdge;
 }
+
+void reportFailure(const char* message)
+{
+  static_cast<void>(std::fputs(message, stderr));
+}
 }
 
 int main()
@@ -75,7 +80,7 @@ int main()
   }
   auto started = Platform::start(PlatformDesc{});
   if (!started.has_value()) {
-    fmt::print(stderr, "display smoke: start failed\n");
+    reportFailure("display smoke: start failed\n");
     return FAILURE_CODE;
   }
   auto& platform = *started;
@@ -85,29 +90,27 @@ int main()
                                        .height = WINDOW_EDGE,
                                        .resizable = false});
   if (!created.has_value()) {
-    fmt::print(stderr, "display smoke: createWindow failed\n");
+    reportFailure("display smoke: createWindow failed\n");
     return FAILURE_CODE;
   }
   const auto id = *created;
   if (!pumpUntilShown(platform, id)) {
-    fmt::print(stderr,
-               "display smoke: no shown event for the window before the "
-               "deadline\n");
+    reportFailure("display smoke: no shown event for the window before the "
+                  "deadline\n");
     return FAILURE_CODE;
   }
   const auto metrics = platform.windowMetrics(id);
   if (!metrics.has_value()) {
-    fmt::print(stderr, "display smoke: windowMetrics failed\n");
+    reportFailure("display smoke: windowMetrics failed\n");
     return FAILURE_CODE;
   }
   if (!sizeIsRight(*metrics)) {
-    fmt::print(
-        stderr,
+    reportFailure(
         "display smoke: window is not 320 by 320 points at its pixel scale\n");
     return FAILURE_CODE;
   }
   if (!platform.destroyWindow(id).has_value()) {
-    fmt::print(stderr, "display smoke: destroyWindow failed\n");
+    reportFailure("display smoke: destroyWindow failed\n");
     return FAILURE_CODE;
   }
   return 0;
