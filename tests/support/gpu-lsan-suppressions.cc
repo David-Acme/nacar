@@ -1,6 +1,8 @@
 #include "gpu-lsan-suppressions.hxx"
 
 #if defined(NACAR_PIN_LOADED_MODULES)
+#include <catch2/catch_test_run_info.hpp>
+#include <catch2/interfaces/catch_interfaces_reporter.hpp>
 #include <catch2/reporters/catch_reporter_event_listener.hpp>
 #include <catch2/reporters/catch_reporter_registrars.hpp>
 #include <cstdlib>
@@ -35,7 +37,7 @@ std::string libraryPath(const std::filesystem::path& manifest,
 
 void pinIcdLibrary(const std::filesystem::path& manifest)
 {
-  std::ifstream input{manifest};
+  const std::ifstream input{manifest};
   if (!input) {
     return;
   }
