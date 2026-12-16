@@ -3,7 +3,7 @@ patches:
   - patch_description: Delete test targets from cmake
     patch_file: patches/0001-delete-tests.patch
     patch_type: conan
-  - patch_description: Keep the flex-line item list in each container node so that layout passes allocate nothing, from the first pass
+  - patch_description: Reuse each node's flex-line item list across passes
     patch_file: patches/0002-flex-line-items-per-node.patch
     patch_type: conan
 sources:
