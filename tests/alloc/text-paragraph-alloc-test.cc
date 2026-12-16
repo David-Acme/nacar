@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace
@@ -74,4 +75,26 @@ TEST_CASE("relayout at another width allocates no C++ heap memory")
 
   CHECK(failures == 0);
   CHECK(allocated == 0);
+}
+
+TEST_CASE("relayout after a failed layout allocates no C++ heap memory")
+{
+  auto face = nacar::text::FontFace::load(fontBytes(), 0);
+  REQUIRE(face.has_value());
+  auto layout = nacar::text::ParagraphLayout{};
+  REQUIRE(layoutAt(face.value(), WIDE_PX, layout));
+  const auto text = std::string(8000, 'W');
+  const auto failing = nacar::text::ParagraphParams{
+      .face = face.value(),
+      .sizePx = 4096.0,
+      .text = text,
+      .widthPx = 0.0,
+      .direction = nacar::text::ParagraphDirection::automatic,
+      .alignment = nacar::text::ParagraphAlignment::start};
+  REQUIRE_FALSE(nacar::text::layoutParagraph(failing, layout).has_value());
+
+  const auto before = nacar::test::allocationCount();
+  const auto ok = layoutAt(face.value(), NARROW_PX, layout);
+  CHECK(ok);
+  CHECK(nacar::test::allocationCount() == before);
 }

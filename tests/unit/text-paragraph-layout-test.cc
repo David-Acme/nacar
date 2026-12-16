@@ -272,6 +272,32 @@ TEST_CASE("a paragraph too tall for 32-bit positions is rejected")
   CHECK(nacar::is(result.error(), nacar::paragraph_errors::TOO_WIDE));
 }
 
+TEST_CASE("a failed layout leaves the layout empty")
+{
+  auto face = loadFace();
+  auto layout = layoutOf(face, "abc", WIDE_PX);
+  REQUIRE_FALSE(layout.lines().empty());
+  const auto text = std::string(8000, 'W');
+  auto params = paragraphOf(face, text, 0.0);
+  params.sizePx = 4096.0;
+  const auto result = nacar::text::layoutParagraph(params, layout);
+  REQUIRE_FALSE(result.has_value());
+  CHECK(nacar::is(result.error(), nacar::paragraph_errors::TOO_WIDE));
+  CHECK(layout.lines().empty());
+  CHECK(layout.glyphs().empty());
+  CHECK(layout.cells().empty());
+  CHECK(layout.textSize() == 0);
+  CHECK(layout.ascent() == 0);
+  CHECK(layout.descent() == 0);
+  CHECK(layout.lineHeight() == 0);
+  CHECK(layout.width() == 0);
+  CHECK(layout.height() == 0);
+  CHECK_FALSE(layout.rightToLeft());
+  const auto caret = nacar::text::caretPosition(layout, 0);
+  REQUIRE_FALSE(caret.has_value());
+  CHECK(nacar::is(caret.error(), nacar::paragraph_errors::NOT_LAID_OUT));
+}
+
 TEST_CASE("a layout that was never laid out has no caret")
 {
   const auto layout = nacar::text::ParagraphLayout{};

@@ -145,6 +145,11 @@ laid out again, at the same width or another one, reuses the capacity of its
 vectors. `shapeRunInto` (see [shaping](shaping.md)) keeps its HarfBuzz buffer in a
 `ShapeScratch` that the layout also owns.
 
+A call to `layoutParagraph` that returns an error leaves the layout empty: every span
+is empty, `textSize()` and the metrics are zero, and the vectors keep their capacity.
+The next successful layout still allocates no C++ heap memory after a failure; the
+alloc test checks this after a `text.paragraph.too-wide` failure.
+
 Heap use, by source:
 
 - C++ `operator new` on the relayout path: none. The test
