@@ -5,7 +5,13 @@ The rules for the code are in [RULES.md](../RULES.md). Read them before you writ
 
 ## Build
 
-Install Conan 2, CMake 3.28 or later, Ninja and ccache. Install the dependencies once:
+Install Conan 2, CMake 3.28 or later, Ninja and ccache. Some dependencies are not on Conan Center yet (tomlplusplus 3.5.1, for one). Their recipes live in `conan/recipes`, a local recipes index. Register it once from the repository root:
+
+```sh
+conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
+```
+
+Conan stores that path as an absolute path. Run the command again with `--force` from each clone or worktree you build from; the CI jobs do this before every install. Then install the dependencies once:
 
 ```sh
 conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20

@@ -1,0 +1,282 @@
+#include "cli/check-command.hxx"
+#include "cli/cli.hxx"
+#include "cli/console.hxx"
+#include "scratch-directory.hxx"
+
+#include <array>
+#include <catch2/catch_test_macros.hpp>
+#include <cstddef>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+#if defined(NACAR_HAS_MKFIFO)
+#include <cerrno>
+#include <sys/stat.h>
+#endif
+
+namespace
+{
+using nacar::cli::Console;
+using nacar::cli::MAX_MANIFEST_BYTES;
+using nacar::cli::run;
+using nacar::cli::versionText;
+using nacar::test_support::RestoredPermissions;
+using nacar::test_support::ScratchDirectory;
+using nacar::test_support::writeFile;
+
+constexpr std::string_view VALID = "[app]\nname = \"app\"\n"
+                                   "id = \"dev.example.app\"\n"
+                                   "version = \"1.2.3\"\n";
+constexpr std::string_view INVALID = "[app]\nname = \"app\"\nid = \"dev\"\n"
+                                     "version = \"1.2.3\"\n";
+
+using FilePointer = std::unique_ptr<std::FILE, int (*)(std::FILE*)>;
+
+FilePointer temporaryFile()
+{
+  return FilePointer{std::tmpfile(), &std::fclose};
+}
+
+std::string readAll(std::FILE* file)
+{
+  if (std::fseek(file, 0, SEEK_SET) != 0) {
+    return {};
+  }
+  auto text = std::string{};
+  auto buffer = std::array<char, 256>{};
+  auto count = std::size_t{0};
+  while ((count = std::fread(buffer.data(), 1, buffer.size(), file)) > 0) {
+    text.append(buffer.data(), count);
+  }
+  return text;
+}
+
+struct Invocation
+{
+  int code = -1;
+  std::string out;
+  std::string err;
+};
+
+Invocation invoke(const std::vector<std::string>& arguments)
+{
+  const auto out = temporaryFile();
+  const auto err = temporaryFile();
+  const auto views =
+      std::vector<std::string_view>{arguments.begin(), arguments.end()};
+  const auto console = Console{.out = out.get(), .err = err.get()};
+  auto invocation = Invocation{};
+  invocation.code = run(views, console);
+  invocation.out = readAll(out.get());
+  invocation.err = readAll(err.get());
+  return invocation;
+}
+
+std::string manifestPath(const ScratchDirectory& scratch)
+{
+  return (scratch.path() / "nacar.toml").string();
+}
+
+std::string expectedVersion()
+{
+  return std::to_string(NACAR_VERSION_MAJOR) + "." +
+         std::to_string(NACAR_VERSION_MINOR) + "." +
+         std::to_string(NACAR_VERSION_PATCH);
+}
+}
+
+TEST_CASE("nacar --version prints the version of the C ABI and exits 0")
+{
+  const auto result = invoke({"--version"});
+  CHECK(result.code == 0);
+  CHECK(result.out == "nacar " + expectedVersion() + "\n");
+  CHECK(versionText() == expectedVersion());
+}
+
+TEST_CASE("nacar --version with extra arguments is a usage error")
+{
+  const auto result = invoke({"--version", "x"});
+  CHECK(result.code == 2);
+  CHECK(result.err.find("cli.usage") != std::string::npos);
+}
+
+TEST_CASE("nacar --help and help list the commands and exit 0")
+{
+  for (const auto* flag : {"--help", "help"}) {
+    const auto result = invoke({flag});
+    CHECK(result.code == 0);
+    CHECK(result.out.find("check [path]") != std::string::npos);
+    CHECK(result.out.find("--version") != std::string::npos);
+    CHECK(result.err.empty());
+  }
+}
+
+TEST_CASE("help with extra arguments is a usage error")
+{
+  const auto result = invoke({"help", "check"});
+  CHECK(result.code == 2);
+  CHECK(result.err.find("cli.usage") != std::string::npos);
+}
+
+TEST_CASE("no arguments prints the help to stderr and exits 2")
+{
+  const auto result = invoke({});
+  CHECK(result.code == 2);
+  CHECK(result.out.empty());
+  CHECK(result.err.find("usage: nacar") != std::string::npos);
+}
+
+TEST_CASE("an unknown subcommand exits 2 with cli.unknown-command")
+{
+  const auto result = invoke({"frobnicate"});
+  CHECK(result.code == 2);
+  CHECK(result.out.empty());
+  CHECK(result.err.find("cli.unknown-command") != std::string::npos);
+  CHECK(result.err.find("frobnicate") != std::string::npos);
+}
+
+TEST_CASE("check on a valid file exits 0 and prints nothing")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "nacar.toml", VALID);
+  const auto result = invoke({"check", manifestPath(scratch)});
+  CHECK(result.code == 0);
+  CHECK(result.out.empty());
+  CHECK(result.err.empty());
+}
+
+TEST_CASE("check on an invalid file exits 1 and prints every problem")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "nacar.toml",
+            std::string{INVALID} +
+                "extra = 1\n[platforms.android]\nmin-sdk = 28\n");
+  const auto result = invoke({"check", manifestPath(scratch)});
+  CHECK(result.code == 1);
+  CHECK(result.err.empty());
+  CHECK(result.out.find("app.id: Application id must be reverse-DNS") !=
+        std::string::npos);
+  CHECK(result.out.find("[cli.invalid-id]") != std::string::npos);
+  CHECK(result.out.find("app.extra: Key is not part of the manifest format "
+                        "[cli.unknown-key]") != std::string::npos);
+  CHECK(result.out.find("platforms.android.min-sdk: Outside the allowed range "
+                        "[validate.out-of-range]") != std::string::npos);
+}
+
+TEST_CASE("a TOML syntax error is printed with its file, line and column")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "nacar.toml", "[app]\nname = \"x\"\nid = \n");
+  const auto result = invoke({"check", manifestPath(scratch)});
+  CHECK(result.code == 1);
+  CHECK(result.out.find(manifestPath(scratch) + ":3:6: ") == 0);
+  CHECK(result.out.find("[cli.toml-syntax]") != std::string::npos);
+}
+
+TEST_CASE("check on a missing file exits 2 with cli.missing-file")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto result = invoke({"check", manifestPath(scratch)});
+  CHECK(result.code == 2);
+  CHECK(result.out.empty());
+  CHECK(result.err.find("cli.missing-file") != std::string::npos);
+}
+
+TEST_CASE("check on a directory reads the nacar.toml inside it")
+{
+  const auto valid = ScratchDirectory{};
+  writeFile(valid.path() / "nacar.toml", VALID);
+  CHECK(invoke({"check", valid.path().string()}).code == 0);
+
+  const auto invalid = ScratchDirectory{};
+  writeFile(invalid.path() / "nacar.toml", INVALID);
+  CHECK(invoke({"check", invalid.path().string()}).code == 1);
+}
+
+TEST_CASE("check on a directory without a nacar.toml exits 2")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto result = invoke({"check", scratch.path().string()});
+  CHECK(result.code == 2);
+  CHECK(result.err.find("cli.missing-file") != std::string::npos);
+}
+
+TEST_CASE("check with more than one path is a usage error")
+{
+  const auto result = invoke({"check", "a", "b"});
+  CHECK(result.code == 2);
+  CHECK(result.err.find("cli.usage") != std::string::npos);
+}
+
+TEST_CASE("check on a file the process cannot read exits 2")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto file = scratch.path() / "nacar.toml";
+  writeFile(file, VALID);
+  const auto restore = RestoredPermissions{file};
+  std::filesystem::permissions(file, std::filesystem::perms::none);
+  if (std::ifstream{file}.is_open()) {
+    SKIP("the process can still read a file without read permission");
+  }
+  const auto result = invoke({"check", file.string()});
+  CHECK(result.code == 2);
+  CHECK(result.err.find("cli.unreadable-file") != std::string::npos);
+}
+
+TEST_CASE("check on a nacar.toml that is a directory exits 2 with "
+          "cli.not-regular-file")
+{
+  const auto scratch = ScratchDirectory{};
+  std::filesystem::create_directories(scratch.path() / "nacar.toml");
+  const auto result = invoke({"check", scratch.path().string()});
+  CHECK(result.code == 2);
+  CHECK(result.err.find("cli.not-regular-file") != std::string::npos);
+}
+
+TEST_CASE("check on a FIFO exits 2 with cli.not-regular-file")
+{
+#if !defined(NACAR_HAS_MKFIFO)
+  SKIP("mkfifo is POSIX only");
+#else
+  const auto scratch = ScratchDirectory{};
+  const auto fifo = scratch.path() / "nacar.toml";
+  if (mkfifo(fifo.c_str(), S_IRUSR | S_IWUSR) != 0) {
+    const auto saved = errno;
+    if (saved == EACCES || saved == EPERM) {
+      SKIP("the process cannot create a FIFO in the scratch directory");
+    }
+    FAIL("mkfifo failed with errno " << saved);
+  }
+  const auto result = invoke({"check", fifo.string()});
+  CHECK(result.code == 2);
+  CHECK(result.err.find("cli.not-regular-file") != std::string::npos);
+#endif
+}
+
+TEST_CASE("a manifest of exactly the size limit is accepted")
+{
+  const auto scratch = ScratchDirectory{};
+  auto text = std::string{VALID};
+  text.resize(static_cast<std::size_t>(MAX_MANIFEST_BYTES), ' ');
+  writeFile(scratch.path() / "nacar.toml", text);
+  const auto result = invoke({"check", manifestPath(scratch)});
+  CHECK(result.code == 0);
+  CHECK(result.err.empty());
+}
+
+TEST_CASE("a manifest one byte over the size limit exits 2 with "
+          "cli.manifest-too-large")
+{
+  const auto scratch = ScratchDirectory{};
+  auto text = std::string{VALID};
+  text.resize(static_cast<std::size_t>(MAX_MANIFEST_BYTES) + 1, ' ');
+  writeFile(scratch.path() / "nacar.toml", text);
+  const auto result = invoke({"check", manifestPath(scratch)});
+  CHECK(result.code == 2);
+  CHECK(result.out.empty());
+  CHECK(result.err.find("cli.manifest-too-large") != std::string::npos);
+}
