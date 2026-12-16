@@ -316,4 +316,13 @@ std::size_t Atlas::pixelBytes() const noexcept
   return static_cast<std::size_t>(activePlots_) * config_.plotSize *
          config_.plotSize;
 }
+
+std::span<const std::uint8_t>
+Atlas::plotPixels(std::uint32_t page, std::uint32_t plot) const noexcept
+{
+  if (page >= pages_.size() || plot >= plotsPerPage_) {
+    return {};
+  }
+  return pages_[page].plots[plot].pixels;
+}
 }

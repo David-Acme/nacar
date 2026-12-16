@@ -94,6 +94,8 @@ public:
   std::uint32_t plotGeneration(std::uint32_t page,
                                std::uint32_t plot) const noexcept;
   std::size_t pixelBytes() const noexcept;
+  std::span<const std::uint8_t> plotPixels(std::uint32_t page,
+                                           std::uint32_t plot) const noexcept;
 
 private:
   struct Plot
