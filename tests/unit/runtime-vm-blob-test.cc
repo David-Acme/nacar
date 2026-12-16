@@ -261,3 +261,132 @@ TEST_CASE("blob size is rejected above MAX_BLOB_BYTES",
   REQUIRE_FALSE(
       nacar::is(decodeBlob(atLimit).error(), vm_errors::BLOB_TOO_LARGE));
 }
+
+namespace
+{
+void appendU32(std::vector<std::uint8_t>& bytes, std::uint32_t value)
+{
+  for (auto index = std::size_t{0}; index < 4; ++index) {
+    bytes.push_back(static_cast<std::uint8_t>(value >> (8U * index)));
+  }
+}
+
+std::vector<std::uint8_t>
+assemble(const std::vector<std::vector<std::uint8_t>>& sections)
+{
+  auto bytes = std::vector<std::uint8_t>{'N', 'A', 'C', 'B', 1, 0, 6, 0,
+                                         0,   0,   0,   0,   0, 0, 0, 0};
+  auto offset = std::uint32_t{88};
+  for (auto index = std::size_t{0}; index < sections.size(); ++index) {
+    const auto size = static_cast<std::uint32_t>(sections[index].size());
+    appendU32(bytes, static_cast<std::uint32_t>(index + 1));
+    appendU32(bytes, offset);
+    appendU32(bytes, size);
+    offset += size;
+  }
+  for (const auto& section : sections) {
+    bytes.insert(bytes.end(), section.begin(), section.end());
+  }
+  putU32(bytes, 8, static_cast<std::uint32_t>(bytes.size()));
+  return bytes;
+}
+
+std::size_t offsetOfSection(const std::vector<std::uint8_t>& bytes,
+                            std::size_t kind)
+{
+  const auto at = std::size_t{16} + 12 * (kind - 1) + 4;
+  return std::size_t{bytes[at]} | std::size_t{bytes[at + 1]} << 8U |
+         std::size_t{bytes[at + 2]} << 16U | std::size_t{bytes[at + 3]} << 24U;
+}
+}
+
+TEST_CASE("decode rejects section counts above each limit",
+          "[runtime-vm][blob]")
+{
+  auto sections = std::vector<std::vector<std::uint8_t>>(6);
+  sections[0].assign(8 * (std::size_t{MAX_SLOTS} + 1), 0);
+  REQUIRE(nacar::is(decodeBlob(assemble(sections)).error(),
+                    vm_errors::TOO_MANY_SLOTS));
+  sections[0].clear();
+  sections[1].assign(16 * (std::size_t{MAX_CONSTANTS} + 1), 0);
+  REQUIRE(nacar::is(decodeBlob(assemble(sections)).error(),
+                    vm_errors::TOO_MANY_CONSTANTS));
+  sections[1].clear();
+  sections[2].assign(std::size_t{MAX_STRING_BYTES} + 1, 0);
+  REQUIRE(nacar::is(decodeBlob(assemble(sections)).error(),
+                    vm_errors::TOO_MANY_STRING_BYTES));
+  sections[2].clear();
+  sections[3].assign(8 * (std::size_t{MAX_CODE_INSTRUCTIONS} + 1), 0);
+  REQUIRE(nacar::is(decodeBlob(assemble(sections)).error(),
+                    vm_errors::TOO_MANY_INSTRUCTIONS));
+  sections[3].clear();
+  sections[4].assign(20 * (std::size_t{MAX_BINDINGS} + 1), 0);
+  REQUIRE(nacar::is(decodeBlob(assemble(sections)).error(),
+                    vm_errors::TOO_MANY_BINDINGS));
+  sections[4].clear();
+  sections[5].assign(4 * (std::size_t{MAX_DEPENDENCIES} + 1), 0);
+  REQUIRE(nacar::is(decodeBlob(assemble(sections)).error(),
+                    vm_errors::TOO_MANY_DEPENDENCIES));
+}
+
+TEST_CASE("blob bytes that break one section or field are rejected",
+          "[runtime-vm][blob]")
+{
+  const auto bytes = blobOf(sample());
+
+  auto kind = bytes;
+  putU32(kind, 16 + 2 * 12, 9);
+  REQUIRE(nacar::is(decodeBlob(kind).error(), vm_errors::BAD_SECTION_TABLE));
+
+  auto count = bytes;
+  count[6] = 7;
+  REQUIRE(nacar::is(decodeBlob(count).error(), vm_errors::BAD_SECTION_TABLE));
+
+  auto total = bytes;
+  putU32(total, 8, static_cast<std::uint32_t>(bytes.size() + 1));
+  REQUIRE(nacar::is(decodeBlob(total).error(), vm_errors::TRUNCATED_BLOB));
+
+  auto slot = bytes;
+  slot[offsetOfSection(slot, 1)] = 9;
+  REQUIRE(nacar::is(decodeBlob(slot).error(), vm_errors::BAD_TYPE_TAG));
+
+  auto constantTag = bytes;
+  constantTag[offsetOfSection(constantTag, 2)] = 9;
+  REQUIRE(nacar::is(decodeBlob(constantTag).error(), vm_errors::BAD_CONSTANT));
+
+  auto constantLength = bytes;
+  putU32(constantLength, offsetOfSection(constantLength, 2) + 4, 1);
+  REQUIRE(
+      nacar::is(decodeBlob(constantLength).error(), vm_errors::BAD_CONSTANT));
+
+  auto booleanPayload = bytes;
+  booleanPayload[offsetOfSection(booleanPayload, 2) + 2 * 16 + 8] = 2;
+  REQUIRE(
+      nacar::is(decodeBlob(booleanPayload).error(), vm_errors::BAD_CONSTANT));
+
+  auto textPayload = bytes;
+  textPayload[offsetOfSection(textPayload, 2) + 16 + 8] = 0xFF;
+  REQUIRE(nacar::is(decodeBlob(textPayload).error(), vm_errors::BAD_CONSTANT));
+
+  auto opcode = bytes;
+  opcode[offsetOfSection(opcode, 4)] = 0;
+  REQUIRE(nacar::is(decodeBlob(opcode).error(), vm_errors::BAD_OPCODE));
+
+  auto operandType = bytes;
+  operandType[offsetOfSection(operandType, 4) + 1] = 9;
+  REQUIRE(nacar::is(decodeBlob(operandType).error(), vm_errors::BAD_TYPE_TAG));
+}
+
+TEST_CASE("every opcode and value type has a readable name",
+          "[runtime-vm][program]")
+{
+  for (auto tag = std::uint8_t{1}; tag <= 19; ++tag) {
+    CHECK(nacar::vm::mnemonicOf(static_cast<Opcode>(tag)) != "?");
+  }
+  CHECK(nacar::vm::mnemonicOf(static_cast<Opcode>(0)) == "?");
+  CHECK(nacar::vm::nameOf(ValueType::boolean) == "bool");
+  CHECK(nacar::vm::nameOf(ValueType::string) == "string");
+  CHECK(nacar::vm::nameOf(ValueType::length) == "length");
+  CHECK(nacar::vm::nameOf(ValueType::duration) == "duration");
+  CHECK(nacar::vm::nameOf(static_cast<ValueType>(0)) == "?");
+}

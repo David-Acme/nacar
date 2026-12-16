@@ -371,3 +371,23 @@ TEST_CASE("the machine reports its cells and live bytes",
   CHECK(machine->cellCount() == 3);
   CHECK(machine->liveBytes() > 0);
 }
+
+TEST_CASE("typed getters refuse unknown slots and the wrong type",
+          "[runtime-vm][machine]")
+{
+  auto machine = loadOrFail(sumProgram());
+  CHECK(nacar::is(machine->number(9).error(), vm_errors::UNKNOWN_SLOT));
+  CHECK(nacar::is(machine->text(9).error(), vm_errors::UNKNOWN_SLOT));
+  CHECK(nacar::is(machine->text(1).error(), vm_errors::TYPE_MISMATCH));
+
+  auto strings = Program{};
+  strings.slotTypes = {ValueType::string};
+  strings.groups = {0};
+  auto words = loadOrFail(strings);
+  CHECK(nacar::is(words->number(0).error(), vm_errors::TYPE_MISMATCH));
+  REQUIRE(words->text(0).has_value());
+  CHECK(words->text(0)->empty());
+  CHECK(nacar::is(words->writeString(0, "x").error(),
+                  runtime_errors::NO_TRANSACTION));
+  CHECK(nacar::is(words->commit().error(), runtime_errors::NO_TRANSACTION));
+}

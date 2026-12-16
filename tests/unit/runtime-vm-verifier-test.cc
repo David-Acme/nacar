@@ -376,3 +376,184 @@ TEST_CASE("dependency count is accepted at MAX_DEPENDENCIES and rejected above",
   over.bindings[0].dependencyCount = MAX_DEPENDENCIES + 1;
   requireRejected(verifyProgram(over), vm_errors::TOO_MANY_DEPENDENCIES);
 }
+
+namespace
+{
+struct Probe
+{
+  Opcode opcode;
+  ValueType type;
+};
+
+Instruction pushed(ValueType type)
+{
+  auto index = std::uint32_t{2};
+  if (type == LENGTH) {
+    index = 0;
+  }
+  else if (type == BOOLEAN) {
+    index = 1;
+  }
+  return op(Opcode::pushConstant, type, index);
+}
+
+Program withCode(std::vector<Instruction> code, ValueType result)
+{
+  auto program = Program{};
+  program.slotTypes = {result};
+  program.groups = {0};
+  program.constants = {Constant{.type = LENGTH, .number = 5, .text = {}},
+                       Constant{.type = BOOLEAN, .number = 1, .text = {}},
+                       Constant{.type = ValueType::string,
+                                .number = 0,
+                                .text = "ab"}};
+  program.bindings = {
+      BindingSpec{.target = 0,
+                  .codeBegin = 0,
+                  .codeCount = static_cast<std::uint32_t>(code.size()),
+                  .dependencyBegin = 0,
+                  .dependencyCount = 0}};
+  program.code = std::move(code);
+  return program;
+}
+}
+
+TEST_CASE("an operator without enough operands underflows the stack",
+          "[runtime-vm][verifier]")
+{
+  const auto probes =
+      std::vector<Probe>{{Opcode::add, LENGTH},
+                         {Opcode::subtract, LENGTH},
+                         {Opcode::multiply, LENGTH},
+                         {Opcode::divide, LENGTH},
+                         {Opcode::equal, LENGTH},
+                         {Opcode::notEqual, LENGTH},
+                         {Opcode::less, LENGTH},
+                         {Opcode::lessEqual, LENGTH},
+                         {Opcode::greater, LENGTH},
+                         {Opcode::greaterEqual, LENGTH},
+                         {Opcode::logicalAnd, BOOLEAN},
+                         {Opcode::logicalOr, BOOLEAN},
+                         {Opcode::concatenate, ValueType::string}};
+  for (const auto& probe : probes) {
+    requireRejected(verifyProgram(
+                        withCode({op(probe.opcode, probe.type)}, LENGTH)),
+                    vm_errors::STACK_UNDERFLOW);
+    requireRejected(verifyProgram(withCode({pushed(probe.type),
+                                            op(probe.opcode, probe.type)},
+                                           LENGTH)),
+                    vm_errors::STACK_UNDERFLOW);
+  }
+  requireRejected(verifyProgram(withCode({op(Opcode::negate, LENGTH)}, LENGTH)),
+                  vm_errors::STACK_UNDERFLOW);
+  requireRejected(verifyProgram(
+                      withCode({op(Opcode::logicalNot, BOOLEAN)}, BOOLEAN)),
+                  vm_errors::STACK_UNDERFLOW);
+  requireRejected(verifyProgram(
+                      withCode({op(Opcode::jumpIfFalse, BOOLEAN, 8)}, LENGTH)),
+                  vm_errors::STACK_UNDERFLOW);
+}
+
+TEST_CASE("operators and constants reject operands of the wrong type",
+          "[runtime-vm][verifier]")
+{
+  requireRejected(verifyProgram(
+                      withCode({pushed(BOOLEAN), op(Opcode::negate, BOOLEAN)},
+                               BOOLEAN)),
+                  vm_errors::TYPE_MISMATCH);
+  requireRejected(verifyProgram(withCode({pushed(BOOLEAN), pushed(BOOLEAN),
+                                          op(Opcode::less, BOOLEAN)},
+                                         BOOLEAN)),
+                  vm_errors::TYPE_MISMATCH);
+  requireRejected(verifyProgram(
+                      withCode({pushed(LENGTH), op(Opcode::logicalNot, LENGTH)},
+                               BOOLEAN)),
+                  vm_errors::TYPE_MISMATCH);
+  requireRejected(verifyProgram(withCode({pushed(LENGTH), pushed(LENGTH),
+                                          op(Opcode::logicalAnd, LENGTH)},
+                                         BOOLEAN)),
+                  vm_errors::TYPE_MISMATCH);
+  requireRejected(verifyProgram(withCode({pushed(LENGTH), pushed(LENGTH),
+                                          op(Opcode::concatenate, LENGTH)},
+                                         ValueType::string)),
+                  vm_errors::TYPE_MISMATCH);
+  requireRejected(verifyProgram(
+                      withCode({pushed(LENGTH),
+                                op(Opcode::jumpIfFalse, LENGTH, 2 * 8)},
+                               LENGTH)),
+                  vm_errors::TYPE_MISMATCH);
+  requireRejected(verifyProgram(
+                      withCode({op(Opcode::pushConstant, LENGTH, 1)}, LENGTH)),
+                  vm_errors::TYPE_MISMATCH);
+  requireRejected(verifyProgram(withCode({pushed(BOOLEAN), pushed(LENGTH),
+                                          op(Opcode::add, LENGTH)},
+                                         LENGTH)),
+                  vm_errors::TYPE_MISMATCH);
+}
+
+TEST_CASE("paths that meet at one instruction must agree on depth and type",
+          "[runtime-vm][verifier]")
+{
+  requireRejected(verifyProgram(
+                      withCode({pushed(BOOLEAN),
+                                op(Opcode::jumpIfFalse, BOOLEAN, 3 * 8),
+                                pushed(LENGTH), pushed(LENGTH)},
+                               LENGTH)),
+                  vm_errors::STACK_RESIDUE);
+  requireRejected(verifyProgram(
+                      withCode({pushed(BOOLEAN),
+                                op(Opcode::jumpIfFalse, BOOLEAN, 4 * 8),
+                                pushed(LENGTH), op(Opcode::jump, LENGTH, 5 * 8),
+                                pushed(BOOLEAN)},
+                               LENGTH)),
+                  vm_errors::TYPE_MISMATCH);
+  requireRejected(verifyProgram(
+                      withCode({pushed(LENGTH), pushed(LENGTH)}, LENGTH)),
+                  vm_errors::STACK_RESIDUE);
+}
+
+TEST_CASE("program tables are checked before any binding runs",
+          "[runtime-vm][verifier]")
+{
+  auto groups = valid();
+  groups.groups.pop_back();
+  requireRejected(verifyProgram(groups), vm_errors::BAD_INDEX);
+
+  auto tag = valid();
+  tag.slotTypes[0] = static_cast<ValueType>(9);
+  requireRejected(verifyProgram(tag), vm_errors::BAD_TYPE_TAG);
+
+  auto group = valid();
+  group.groups[1] = 9;
+  requireRejected(verifyProgram(group), vm_errors::BAD_INDEX);
+
+  auto mixed = valid();
+  mixed.slotTypes[1] = BOOLEAN;
+  mixed.groups[1] = 0;
+  requireRejected(verifyProgram(mixed), vm_errors::TYPE_MISMATCH);
+
+  auto constant = valid();
+  constant.constants[0].type = static_cast<ValueType>(9);
+  requireRejected(verifyProgram(constant), vm_errors::BAD_CONSTANT);
+
+  auto boolean = valid();
+  boolean.constants.push_back(
+      Constant{.type = BOOLEAN, .number = 2, .text = {}});
+  requireRejected(verifyProgram(boolean), vm_errors::BAD_CONSTANT);
+
+  auto dependency = valid();
+  dependency.dependencies[0] = 9;
+  requireRejected(verifyProgram(dependency), vm_errors::BAD_INDEX);
+
+  auto target = valid();
+  target.bindings[0].target = 9;
+  requireRejected(verifyProgram(target), vm_errors::BAD_INDEX);
+
+  auto code = valid();
+  code.bindings[0].codeCount = 100;
+  requireRejected(verifyProgram(code), vm_errors::BAD_INDEX);
+
+  auto dependencies = valid();
+  dependencies.bindings[0].dependencyCount = 100;
+  requireRejected(verifyProgram(dependencies), vm_errors::BAD_INDEX);
+}
