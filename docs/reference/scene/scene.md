@@ -76,7 +76,8 @@ layout and no bounds until it is attached again.
 3. If any attached node is layout-dirty, run one layout pass (`LayoutTree::compute`), then visit every node in
    pre-order. Each node takes its absolute bounds from its parent's bounds and its layout frame, its clip from the
    clipping ancestors, and its visibility from its parent and itself. A node whose old or new painted area differs,
-   or which is paint-dirty, adds both areas to the damage.
+   or which is paint-dirty, adds both areas to the damage. A node counts as changed when its bounds, clip or visibility
+   differs from before, not only when its painted area differs.
 4. Otherwise, if any node is paint-dirty, visit only those nodes. Each one recomputes its visibility and clip by
    climbing its ancestors, and adds its old and new painted area to the damage.
 5. Clear the dirty flags and lists, and return the damage.
@@ -94,7 +95,21 @@ retries.
   last update.
 - Rectangles that overlap are merged, repeatedly, until none overlap. The list holds at most `MAX_DAMAGE_RECTS` (8)
   rectangles; a ninth replaces the whole list by one bounding rectangle.
+- A change that the clip hides still damages. A rounded child that moves while the clip covers its clipped area in both
+  positions keeps that area, but its corner pixels change, so the old and new areas are damaged. The test
+  `a rounded child that moves inside a fully covered clip damages the clip` covers it.
 - Damage is not clipped to the viewport.
+
+## Display journal
+
+The frame builder reads which nodes changed through `takeDisplayChanges(consumer, changes)`. `DisplayChanges` holds the
+handles whose display inputs changed since the previous take, a `shape` flag that is set by attach, detach and move, and
+a `resync` flag. The scene marks a node when its paint, bounds, clip, visibility or opacity changes. A change to a
+clipping ancestor's bounds, or to an opacity, marks the subtree. A take clears the journal and the per-node flags.
+
+`resync` is set when the consumer is not the one that took the previous journal, so a second consumer or a different
+builder never reads a partial journal as complete. A builder that sees `resync` rebuilds from the whole scene. `hasNode`
+reports whether a handle still names a live node, so a removed handle in the journal is recognised.
 
 ## Hit testing
 

@@ -101,10 +101,17 @@ Result<void> Scene::refreshNode(std::uint32_t index)
   const auto priorBounds = node->bounds;
   const auto priorClip = node->clip;
   const auto priorShown = node->shown;
-  node->bounds = Frame{.x = origin.x + layout->frame.x,
-                       .y = origin.y + layout->frame.y,
-                       .width = layout->frame.width,
-                       .height = layout->frame.height};
+  const auto bounds = Frame{.x = origin.x + layout->frame.x,
+                            .y = origin.y + layout->frame.y,
+                            .width = layout->frame.width,
+                            .height = layout->frame.height};
+  if (!sameFrame(node->bounds, bounds)) {
+    node->bounds = bounds;
+    markDisplay(index);
+    if (node->clipsChildren) {
+      markDisplaySubtree(index);
+    }
+  }
   node->clip = inheritedClip;
   node->shown = ownerShown && node->visible;
   const auto painted = paintedArea(node->presentation());
