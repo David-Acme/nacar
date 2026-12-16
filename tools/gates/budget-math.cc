@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <nacar/base/error/result.hxx>
+#include <nacar/base/text/number.hxx>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -39,15 +40,12 @@ std::optional<MetricLine> parseLine(std::string_view line)
       fields[2].empty()) {
     return std::nullopt;
   }
-  auto value = 0.0;
-  const auto* last = fields[1].data() + fields[1].size();
-  const auto parsed = std::from_chars(fields[1].data(), last, value);
-  if (parsed.ec != std::errc{} || parsed.ptr != last || !std::isfinite(value) ||
-      value < 0.0) {
+  const auto value = toNumber<double>(fields[1]);
+  if (!value || *value < 0.0) {
     return std::nullopt;
   }
   return MetricLine{.name = std::string{fields[0]},
-                    .value = value,
+                    .value = *value,
                     .unit = std::string{fields[2]}};
 }
 }
