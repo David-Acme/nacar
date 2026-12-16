@@ -106,7 +106,19 @@ struct ComponentRows
 class Scene final
 {
 public:
+  struct Footprint
+  {
+    std::size_t hotBytesPerNode = 0;
+    std::size_t fillRowBytes = 0;
+    std::size_t borderRowBytes = 0;
+    std::size_t cornersRowBytes = 0;
+    std::size_t opacityRowBytes = 0;
+    std::size_t resourceRowBytes = 0;
+    std::size_t sparseIndexBytesPerSlot = 0;
+  };
+
   static Result<Scene> create();
+  static Footprint footprint();
 
   Scene(const Scene&) = delete;
   Scene& operator=(const Scene&) = delete;
@@ -183,6 +195,7 @@ private:
   Result<NodeHandle> addNode(const Node& node);
   NodeHandle handleOf(std::uint32_t index) const;
   std::optional<NodeHandle> linkOf(std::uint32_t index) const;
+  bool isAttached(std::uint32_t index) const;
   Node* nodeAt(std::uint32_t index);
   const Node* nodeAt(std::uint32_t index) const;
   std::uint32_t following(std::uint32_t top, std::uint32_t index) const;

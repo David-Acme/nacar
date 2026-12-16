@@ -177,6 +177,14 @@ Result<void> Scene::moveSubtree(std::uint32_t child, std::uint32_t parent)
     }
     styles.push_back(*style);
   }
+  if (!isAttached(parent)) {
+    for (const auto node : order) {
+      auto* moved = nodeAt(node);
+      addDamage(pending_,
+                paintedArea(moved->shown, moved->bounds, moved->clip));
+      moved->shown = false;
+    }
+  }
 
   const auto oldParent = nodeAt(child)->parent;
   const auto detached =

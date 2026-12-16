@@ -35,6 +35,27 @@ std::optional<Value> valueOf(const ComponentTable<Value>& table,
 }
 }
 
+namespace
+{
+template <typename Value>
+constexpr std::size_t rowBytes()
+{
+  return sizeof(Value) + 2U * sizeof(std::uint32_t);
+}
+}
+
+Scene::Footprint Scene::footprint()
+{
+  return Footprint{.hotBytesPerNode =
+                       sizeof(Node) + memory::SlotMap<Node>::overheadPerSlot(),
+                   .fillRowBytes = rowBytes<Color>(),
+                   .borderRowBytes = rowBytes<Border>(),
+                   .cornersRowBytes = rowBytes<Corners>(),
+                   .opacityRowBytes = rowBytes<float>(),
+                   .resourceRowBytes = rowBytes<std::uint32_t>(),
+                   .sparseIndexBytesPerSlot = sizeof(std::uint32_t)};
+}
+
 Result<Scene> Scene::create()
 {
   auto scene = Scene{};
@@ -299,8 +320,20 @@ const Scene::Node* Scene::nodeAt(std::uint32_t index) const
       memory::SlotHandle{.index = index, .generation = generations_[index]});
 }
 
+bool Scene::isAttached(std::uint32_t index) const
+{
+  auto current = index;
+  while (nodeAt(current)->parent != memory::NULL_INDEX) {
+    current = nodeAt(current)->parent;
+  }
+  return current == rootIndex();
+}
+
 void Scene::markLayout(std::uint32_t index)
 {
+  if (!isAttached(index)) {
+    return;
+  }
   auto* node = nodeAt(index);
   if (!node->layoutDirty) {
     node->layoutDirty = true;
@@ -310,6 +343,9 @@ void Scene::markLayout(std::uint32_t index)
 
 void Scene::markLayoutSubtree(std::uint32_t index)
 {
+  if (!isAttached(index)) {
+    return;
+  }
   for (auto node = index; node != memory::NULL_INDEX;
        node = following(index, node)) {
     markLayout(node);
