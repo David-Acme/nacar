@@ -42,15 +42,26 @@ using nacar::text_errors::NO_MATCH;
 struct Script
 {
   char32_t codePoint;
+  const char* key;
   const char* name;
   const char* locale;
 };
 
 inline constexpr auto SCRIPTS = std::array<Script, 4>{
-    Script{.codePoint = 0x05D0, .name = "Hebrew alef", .locale = "he-Hebr"},
-    Script{.codePoint = 0x0627, .name = "Arabic alef", .locale = "ar-Arab"},
-    Script{.codePoint = 0x4E00, .name = "CJK ideograph", .locale = "zh-Hans"},
+    Script{.codePoint = 0x05D0,
+           .key = "hebrew",
+           .name = "Hebrew alef",
+           .locale = "he-Hebr"},
+    Script{.codePoint = 0x0627,
+           .key = "arabic",
+           .name = "Arabic alef",
+           .locale = "ar-Arab"},
+    Script{.codePoint = 0x4E00,
+           .key = "cjk",
+           .name = "CJK ideograph",
+           .locale = "zh-Hans"},
     Script{.codePoint = 0x1F600,
+           .key = "emoji",
            .name = "emoji grinning face",
            .locale = "und-Zsye"},
 };
@@ -59,6 +70,23 @@ bool systemFontsRequired()
 {
   const auto* value = std::getenv("NACAR_REQUIRE_SYSTEM_FONTS");
   return value != nullptr && std::string_view{value} == "1";
+}
+
+std::vector<std::string> fallbackExemptScripts()
+{
+  auto keys = std::vector<std::string>{};
+  const auto* value = std::getenv("NACAR_FALLBACK_EXEMPT_SCRIPTS");
+  if (!systemFontsRequired() || value == nullptr) {
+    return keys;
+  }
+  auto rest = std::string_view{value};
+  while (!rest.empty()) {
+    const auto comma = rest.find(',');
+    keys.emplace_back(rest.substr(0, comma));
+    rest = comma == std::string_view::npos ? std::string_view{}
+                                           : rest.substr(comma + 1);
+  }
+  return keys;
 }
 
 bool systemFontsAvailable(const Result<void>& result)
@@ -185,6 +213,13 @@ TEST_CASE("a fallback font covers Hebrew, Arabic, CJK and emoji code points")
     SKIP("this platform has no system UI font through its backend");
   }
 
+  const auto exempt = fallbackExemptScripts();
+  for (const auto& key : exempt) {
+    CAPTURE(key);
+    REQUIRE(std::ranges::any_of(SCRIPTS, [&key](const Script& script) {
+      return key == script.key;
+    }));
+  }
   for (const auto& script : SCRIPTS) {
     CAPTURE(script.name, static_cast<std::uint32_t>(script.codePoint));
     const auto points = std::vector<char32_t>{script.codePoint};
@@ -195,7 +230,16 @@ TEST_CASE("a fallback font covers Hebrew, Arabic, CJK and emoji code points")
                                           .codePoints = points},
                             candidates);
     if (!result.has_value() && is(result.error(), NO_MATCH)) {
-      WARN("no installed font covers " << script.name << ", skipped");
+      if (!systemFontsRequired()) {
+        WARN("no installed font covers " << script.name << ", skipped");
+        continue;
+      }
+      if (std::ranges::find(exempt, script.key) != exempt.end()) {
+        WARN("not checked, exempt by NACAR_FALLBACK_EXEMPT_SCRIPTS: "
+             << script.name);
+        continue;
+      }
+      FAIL_CHECK("no installed font covers " << script.name);
       continue;
     }
     REQUIRE(result.has_value());
