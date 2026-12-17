@@ -2,7 +2,7 @@
 
 Module `render` (layer 2) in `src/render/`. Its headers are private and sit next to the `.cc` files: `display-list.hxx`, `paint.hxx`, `render-errors.hxx`, `validate.hxx`, `blend.hxx`, `shape.hxx`, `shadow.hxx`, `gradient.hxx` and `deterministic-math.hxx`. The module depends on `nacar::base-error` only. It has no GPU API and no third-party rasterizer.
 
-The CPU renderer is the reference for exact, headless golden tests. A GPU backend is not decided, so it has no public API yet.
+The CPU renderer is the reference for exact, headless golden tests. The GPU backend (`src/render/gpu/`, ADR 0040) draws the same display list through `gpu::Device` and is checked against this renderer pixel by pixel. It does not draw masks yet.
 
 ## Display list
 

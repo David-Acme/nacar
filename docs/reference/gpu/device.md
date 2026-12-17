@@ -14,19 +14,24 @@ Callers hold handles, never pointers:
   from `base/memory/slot-map.hxx`). A released or never-issued handle is stale: any call that receives one
   returns `gpu.stale-handle`. It never dereferences it.
 - `createBuffer(bytes)` returns a storage buffer. `createRenderTarget(width, height)` returns an RGBA8
-  unorm colour target. `createPipeline(PipelineKind::rect)` returns the rect pipeline.
-- `uploadRects` copies `RectInstance` records into the frame's transfer buffer and then into a GPU buffer.
-- `drawRects` runs one render pass over the target. It draws `count` instances with one
-  `SDL_DrawGPUPrimitives` call (6 vertices per instance).
+  unorm colour target. `createPipeline(PipelineKind::rect)` and `createPipeline(PipelineKind::shadow)` return the
+rect and shadow pipelines.
+- `upload` copies raw bytes into the frame's transfer buffer and then into a GPU buffer. `uploadRects` is
+  `upload` over `RectInstance` records.
+- `drawPass` runs one render pass over the target. Each `DrawBatch` (pipeline, instance buffer, `first`, `count`)
+  is one instanced draw of 6 vertices per instance. The batch pushes `first` to the shader as a uniform, so one
+  pass draws several runs from one upload. `drawRects` is `drawPass` with one batch.
+- `statistics()` returns the upload, pass and draw counts since the device was created.
 - `readback` copies a target to CPU memory. The caller passes a span, and the device does not allocate.
 
-A frame is `beginFrame`, then any number of `uploadRects` and `drawRects`, then `endFrame`. Calls out of
+A frame is `beginFrame`, then any number of `upload` and `drawPass` calls, then `endFrame`. Calls out of
 order return `gpu.frame-state`. Every failure is a `Result<T>` with a code from the `gpu.*` catalog:
 `device-unavailable`, `backend-failure`, `shader-unavailable`, `shader-format-mismatch`, `stale-handle`,
 `invalid-size`, `frame-state`, `upload-overflow` and `buffer-too-small`.
 
-`RectInstance` is 112 bytes (seven `float4`s: box, radii, fill, border, clip, clip radii, params), checked by
-a `static_assert`. Fill and border colours are premultiplied in the shader, not on the CPU.
+`RectInstance` is 144 bytes: seven `float4`s (box, radii, fill, border, clip, clip radii, params), then the gradient
+start and end as a `float4` and the gradient range as a `uint4` (kind, first stop, stop count). `ShadowInstance` is
+112 bytes and `GradientStopInstance` is 32 bytes. Each size is checked by a `static_assert`. Fill and border colours are premultiplied in the shader, not on the CPU.
 
 ## Backend
 
@@ -52,6 +57,10 @@ the device had to request API 1.1 and enable `shaderDrawParameters` through a ha
 without the feature the pipeline failed validation with `VUID-VkShaderModuleCreateInfo-pCode-08740`.
 
 ## Shader build
+
+`src/gpu/shaders/shadow.slang` is the shadow pipeline and `src/gpu/shaders/common.slang` holds the code both
+modules share: the `View` uniform, the byte arithmetic that mirrors the CPU renderer (`mul255`, `levelOf`,
+premultiplication), and the target macros. `src/gpu/shader-format.cc` names the files per format and pipeline.
 
 `src/gpu/shaders/rect.slang` is compiled at build time by `slangc` (Slang 2026.24.1, from the local recipe
 `conan/recipes/recipes/slang/all`, pinned by sha256 in `conandata.yml`). `src/gpu/CMakeLists.txt` writes the files
@@ -126,7 +135,8 @@ The GPU tests run on lavapipe (Mesa's software Vulkan driver), so a hardware dri
   (`render/paint.cc`). Scenes cover fractional edges, per-corner radii, radii larger than the box, a 9x9 rect
   whose corner arc crosses the centre line, a 9x9 lens of two such arcs, a border ring, a rounded clip and
   translucent overlap. Every scene also has analytic pixel checks, so a bug shared
-  by both paths still fails. The tolerance is 2 per channel.
+  by both paths still fails. The bound is 2 per channel per record whose bounds cover the pixel. ADR 0040 derives it; the measured worst
+difference is 1.
 - `tests/alloc/gpu-device-alloc-test.cc`: 100 frames of 1,000 instances after warm-up, counting
   `operator new` through `nacar::test::allocationCount()` and SDL's allocations through
   `SDL_SetMemoryFunctions`. Both must stay constant. The test runs with validation off: with the
@@ -171,6 +181,13 @@ so this module figure is recorded here and is not enforced.
 
 Skipping: `gpu_test::requireDevice` skips the case when no device can be created, and fails it when
 `NACAR_REQUIRE_GPU=1`. Which CI jobs set it, and why, is under "CI jobs and the device they need".
+
+## Render GPU backend
+
+`src/render/gpu/` draws a `render::DisplayList` through `gpu::Device`. ADR 0040 has the batching, the
+tolerance derivation and the measurements. Its tests are `nacar-test-gpu-render` (equivalence with the CPU renderer,
+20 cases), `nacar-test-render-gpu-alloc` (100 steady frames with zero allocations) and `nacar-bench-render-gpu`
+(10,000 rects). Masks are not drawn; the backend returns `render-gpu.mask-unsupported` for them.
 
 ## CI jobs and the device they need
 
@@ -294,8 +311,8 @@ Measured before E7, not re-measured by E7 (E7 does not change these paths):
 | Measure | Median | Samples (ms or bytes) |
 | --- | --- | --- |
 | Frame of 10,000 rects at 1280x720: begin, upload 1.12 MB, one draw, end, readback 3.69 MB | 26.7 ms | 27.0, 26.5, 26.7, 26.4, 33.9 |
-| GPU bytes per instance | 112 | `sizeof(RectInstance)` |
-| Upload staging bytes per instance | 112 | written into the frame's transfer buffer |
+| GPU bytes per rect instance | 144 | `sizeof(RectInstance)`, after the gradient fields were added; the 26.7 ms row above predates this |
+| Upload staging bytes per rect instance | 144 | written into the frame's transfer buffer |
 | Readback bytes per frame at 1280x720 | 3,686,400 | 4 bytes per pixel |
 
 Binary size of SDL on Linux, before E7, unchanged by E7 (the Linux SDL options are unchanged). SDL 3.4.16 with

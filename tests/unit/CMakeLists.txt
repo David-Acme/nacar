@@ -362,7 +362,7 @@ if(NACAR_PLATFORM MATCHES "^(linux|windows|macos)$")
     target_include_directories(nacar-test-gpu-device-fault PRIVATE ${PROJECT_SOURCE_DIR}/tests/support ${NACAR_EMBED_DIR})
     target_link_options(nacar-test-gpu-device-fault PRIVATE "LINKER:--wrap=SDL_InitSubSystem,--wrap=SDL_CreateProperties,--wrap=SDL_CreateGPUTransferBuffer,--wrap=SDL_CreateGPUBuffer,--wrap=SDL_CreateGPUTexture,--wrap=SDL_CreateGPUShader,--wrap=SDL_CreateGPUGraphicsPipeline,--wrap=SDL_WaitForGPUFences,--wrap=SDL_AcquireGPUCommandBuffer,--wrap=SDL_MapGPUTransferBuffer,--wrap=SDL_SubmitGPUCommandBufferAndAcquireFence,--wrap=SDL_WaitForGPUIdle")
   endif()
-  nacar_unit_test(NAME gpu-render SOURCES gpu-render-test.cc ../support/render-canvas.cc ${NACAR_LSAN_HOOK_SOURCES} DEPENDS nacar::gpu nacar::render nacar::base-json
+  nacar_unit_test(NAME gpu-render SOURCES gpu-render-test.cc ../support/render-canvas.cc ${NACAR_LSAN_HOOK_SOURCES} DEPENDS nacar::gpu nacar::render nacar::render-gpu nacar::base-json
     TEST_PROPERTIES ENVIRONMENT "VK_LAYER_SETTINGS_PATH=${NACAR_GPU_VALIDATION_SETTINGS}" ${NACAR_GPU_DRIVER_PROPERTIES} FAIL_REGULAR_EXPRESSION "Validation (Error|Warning|Performance)")
   target_include_directories(nacar-test-gpu-render PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 endif()
