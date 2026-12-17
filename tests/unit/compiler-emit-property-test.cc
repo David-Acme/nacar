@@ -428,29 +428,31 @@ Value sourceValue(const Inputs& inputs, std::uint32_t source)
 
 std::int64_t saturatedSum(std::int64_t left, std::int64_t right)
 {
-  auto result = std::int64_t{0};
-  if (__builtin_add_overflow(left, right, &result)) {
-    return right > 0 ? LARGEST : SMALLEST;
+  const auto wrapped = static_cast<std::int64_t>(
+      static_cast<std::uint64_t>(left) + static_cast<std::uint64_t>(right));
+  const auto overflowed =
+      (left < 0) == (right < 0) && (wrapped < 0) != (left < 0);
+  if (overflowed) {
+    return left < 0 ? SMALLEST : LARGEST;
   }
-  return result;
+  return wrapped;
 }
 
 std::int64_t saturatedDifference(std::int64_t left, std::int64_t right)
 {
-  auto result = std::int64_t{0};
-  if (__builtin_sub_overflow(left, right, &result)) {
-    return right < 0 ? LARGEST : SMALLEST;
+  const auto wrapped = static_cast<std::int64_t>(
+      static_cast<std::uint64_t>(left) - static_cast<std::uint64_t>(right));
+  const auto overflowed =
+      (left < 0) != (right < 0) && (wrapped < 0) != (left < 0);
+  if (overflowed) {
+    return left < 0 ? SMALLEST : LARGEST;
   }
-  return result;
+  return wrapped;
 }
 
 std::int64_t saturatedNegation(std::int64_t value)
 {
-  auto result = std::int64_t{0};
-  if (__builtin_sub_overflow(std::int64_t{0}, value, &result)) {
-    return LARGEST;
-  }
-  return result;
+  return saturatedDifference(std::int64_t{0}, value);
 }
 
 Value applyNode(const std::vector<Node>& nodes, const Node& node,

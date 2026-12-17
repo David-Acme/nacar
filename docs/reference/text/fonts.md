@@ -189,61 +189,139 @@ owned `Create` or `Copy` result is held by a `unique_ptr` whose deleter calls
 `CFRelease`. Array elements and dictionary values are `Get` results and are not
 released. The file links `CoreFoundation` and `CoreText` (`src/text/fonts/CMakeLists.txt`).
 
-- Enumeration, once in `open()`: `CTFontCollectionCreateFromAvailableFonts` and
-  `CTFontCollectionCreateMatchingFontDescriptors`. From each descriptor the path
-  comes from `kCTFontURLAttribute`, the PostScript name from `kCTFontNameAttribute`,
-  the family from `kCTFontFamilyNameAttribute`, the first entry of
-  `kCTFontLanguagesAttribute`, and the weight and italic bit from
-  `kCTFontTraitsAttribute`. `CTFontManagerCopyAvailableFontURLs` is not used: its
-  header marks it unavailable on iOS.
-- Face index: `CTFontManagerCreateFontDescriptorsFromURL` lists the faces of one
-  file. A face's index is its position in that list, found by PostScript name, and
-  each file is read once. The assumption that the list is in face order is not
-  checked on a device.
-- Weight: `kCTFontWeightTrait` is in [-1, 1]. It maps to the nearest of the nine
-  AppKit `NSFontWeight` values (ultraLight -0.8 is 100, black 0.62 is 900). Italic
-  is the `kCTFontTraitItalic` bit of `kCTFontSymbolicTrait`.
-- `systemUiFont`: `CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, 0.0, nullptr)`.
-  The deprecated `kCTFontSystemFontType` is not used. The family of that font
-  picks a listed face by weight and slant, through the shared ranking. If no listed
-  face has the family, the file of the UI font itself is returned.
-- `findFont`: the shared ranking, as on Linux and Android. An empty family is
-  `text.no-match`.
-- `fallbackFonts`: the base is built from a family descriptor, not from
-  `CTFontCreateWithName`, because that function matches PostScript names first and
-  returns Helvetica when nothing matches. The primary family is put in a dictionary
-  under `kCTFontFamilyNameAttribute`, which `CTFontDescriptorCreateWithAttributes`
-  turns into a descriptor. `CTFontCreateWithFontDescriptor` gives the base; the UI
-  font is the base when the family is empty. A primary family that is not valid
-  UTF-8 is `text.invalid-query`. A primary family that is not installed is not an
-  error: Core Text returns its best match, the same as fontconfig's substitution on
-  Linux, DirectWrite's base-family lookup on Windows and the primary-first ranking on
-  Android. For each code point, `CTFontCreateForString` gives the font Core Text
-  chooses. A font is kept only when `CTFontCopyCharacterSet` covers the code point,
-  and each file is listed once, in order. The locale is not passed to Core Text. Its
-  fallback follows the user's language list, so the locale does not change the
-  result on this platform. The substitute chosen for an uninstalled family was not
-  observed on a device.
+A syntax check against minimal stub CoreFoundation and CoreText headers passes.
+The macOS and iOS builds run on the GitHub macOS runners (ADR 0032).
+
+- `open()` creates the system UI font once, to check that Core Text answers. It
+  no longer enumerates every descriptor. Probe2 on the macOS 15.8.3 runner measured
+  that enumeration at 526 descriptors in 0.112 s.
+- Face index: a Core Text descriptor gives a path (`kCTFontURLAttribute`) and a
+  PostScript name (`kCTFontNameAttribute`). The index comes from the file, not
+  from the descriptor's position in a list:
+  - a file with one face has index 0, when that face is drawable;
+  - otherwise the index is the first drawable face whose PostScript names contain
+    the descriptor's name. The names are name ID 6 and the named-instance names of
+    `fvar`, read by `readFontFileFaces` (`font-file-faces.cc`);
+  - a descriptor that matches no drawable face is dropped. The backend never guesses.
+  Each file is read once and kept for the backend's lifetime. Probe1 found no
+  PostScript name shared by two faces in any sampled file, so the first-match rule
+  is not exercised by that sample.
+- Drawable: every candidate passes `FaceDrawability` (see "Drawable faces") before
+  it is returned. PingFang (`PingFangUI.ttc`, 28 faces) is hvgl-only in probe1, and
+  this build's FreeType cannot draw hvgl, so its faces are dropped.
+- Private families: Core Text matching returns no descriptor for a family whose
+  name starts with `.`. Probe2 measured 0 descriptors for `.SF NS` and for
+  `.Hiragino Sans GB Interface`, and 378 for `System Font`, whose descriptors name
+  the family `.SF NS`. `findFont` on a `.`-prefixed family is `text.no-match`. The
+  test for that is compiled only on macOS and iOS (`NACAR_FONT_CORE_TEXT`,
+  set in `tests/unit/CMakeLists.txt`).
+- `systemUiFont`: `CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, 0.0, nullptr)`,
+  then the file of that font. The deprecated `kCTFontSystemFontType` is not used.
+  A UI font with no drawable face is `text.lookup-failed`. The query's weight and
+  slant are not applied: the system chooses the UI font, and the previous family
+  lookup never matched its `.`-prefixed family, so the result is the same
+  (probe2: UI family `.AppleSystemUIFont`).
+- `findFont`: `CTFontDescriptorCreateMatchingFontDescriptors` with
+  `kCTFontFamilyNameAttribute` as the mandatory attribute. Each matched descriptor
+  becomes a drawable face, and it is kept only when the family name that FreeType
+  reads from its file has the query's key (`familyKeyOfName`). Core Text's family
+  name is not enough: on iOS the hidden `.SFUI-*` names of the system UI font are
+  substituted (the log says `Client requested name ".SFUI-BoldItalic", it will get
+  TimesNewRomanPSMT`), so descriptors for `System Font` can resolve to Times New
+  Roman. The shared ranking picks one kept face. When none is kept and the system UI
+  file (`systemUiFont`) has the query's key, that file is returned at its default
+  instance; the query's weight and slant are not applied, as in `systemUiFont`. Core
+  Text's documented API for the system UI font is `CTFontCreateUIFontForLanguage`
+  (https://developer.apple.com/documentation/coretext/ctfontcreateuifontforlanguage(_:_:_:)).
+  No match is `text.no-match`. The FreeType family read adds one `FT_New_Face` per
+  face the backend first sees; that cost is not measured on Apple.
+- `fallbackFonts`: for each code point, in order:
+  1. `CTFontCreateForString` gives Core Text's choice. It is kept when it is
+     drawable and `CTFontCopyCharacterSet` covers the code point.
+  2. Otherwise, `CTFontDescriptorCreateMatchingFontDescriptors` with
+     `kCTFontCharacterSetAttribute` as the mandatory attribute and a one-code-point
+     `CFCharacterSet` (`CFCharacterSetCreateWithCharactersInRange`, a UTF-32 range).
+     The drawable matches are sorted by path and face index. The shared ranking
+     picks one: the locale against the first language of `CTFontCopySupportedLanguages`,
+     then italic, then weight distance from regular. The pick is appended when it is
+     not already listed.
+  A code point that a listed face already covers is skipped before any Core Text
+  lookup, so a face is listed only when it covers a code point that no earlier
+  listed face covers. The list stops at `MAX_FALLBACK_CANDIDATES` (8). Each face's
+  first supported language and coverage set are cached per (path, face index), so a
+  Core Text font is created once per face.
+- Measured costs (probe2, macOS 15.8.3, descriptor queries only): U+4E00 64
+  descriptors in 0.053 s, U+05D0 32 in 0.006 s, U+0627 41 in 0.016 s, U+1F600 1 in
+  0.033 s. The per-face font creation is cached (see above); the cached path was not
+  measured.
 
 Sources:
 
-- SDK headers, from the macOS 10.13 and 11.3 SDKs mirrored at
-  https://github.com/phracker/MacOSX-SDKs: `CoreText.framework/Versions/A/Headers/`
-  `CTFont.h`, `CTFontCollection.h`, `CTFontDescriptor.h`, `CTFontManager.h`,
-  `CTFontTraits.h`, and `CoreFoundation.framework/Versions/A/Headers/` `CFString.h`,
-  `CFURL.h`, `CFDictionary.h`. The signatures and the availability macros were read
-  from these. The 11.3 SDK marks none of the functions used here as deprecated.
-- Family descriptor: `CTFontCreateWithFontDescriptor` and
-  `CTFontDescriptorCreateWithAttributes` in `CTFont.h` and `CTFontDescriptor.h`. The
-  `kCTFontNameAttribute` comment in `CTFontDescriptor.h` says a name is tried as a
-  PostScript name, then as a family name, then as a display name, and that an
-  unspecified name defaults to "Helvetica". That is the reason `CTFontCreateWithName`
-  is not used for a family. The family-descriptor advice is from WWDC 2012 session
-  226; that video was not fetched.
-- Core Text Functions index: https://developer.apple.com/documentation/coretext/core-text-functions.
-  The pages of the individual functions were not fetched.
+- SDK headers, from the mirror at https://github.com/phracker/MacOSX-SDKs,
+  `MacOSX11.3.sdk/System/Library/Frameworks/CoreText.framework/Versions/A/Headers/`.
+  `CTFontDescriptor.h` declares `CTFontDescriptorCreateMatchingFontDescriptors(
+  CTFontDescriptorRef descriptor, CFSetRef _Nullable mandatoryAttributes)`,
+  returning `CFArrayRef _Nullable`, with `CT_AVAILABLE(macos(10.5), ios(3.2),
+  watchos(2.0), tvos(9.0))`. `CTFontDescriptorCreateWithAttributes(CFDictionaryRef)`
+  has the same availability.
+- The other Core Text calls (`CTFontCreateForString`, `CTFontCopyCharacterSet`,
+  `CTFontCopySupportedLanguages`, `CTFontCreateWithFontDescriptor`,
+  `CTFontCreateUIFontForLanguage`) were read from the same headers in the earlier
+  session, with `CT_AVAILABLE(macos(10.5))`. `CTFontCopyAttribute` and
+  `CTFontCopyPostScriptName` are unchanged from the previous revision and were not
+  re-read.
+- `CFCharacterSetCreateWithCharactersInRange` takes a `CFRange` in UTF-32 code
+  points (`CFCharacterSet.h`, same mirror).
+- Probes: `scratchpad/macprobe/out-49915305382/apple-probe-macos-15-1/` (probe1)
+  and `scratchpad/macprobe/out2/apple-probe-macos-15-1/coretext2.txt` (probe2),
+  from the macOS 15.8.3 runner.
 - NSFontWeight values, from Chromium `ui/gfx/platform_font_mac.mm`:
   https://chromium.googlesource.com/chromium/src/+/master/ui/gfx/platform_font_mac.mm
+
+## Drawable faces
+
+`FaceDrawability` (`font-drawable.cc`) decides whether a face can be drawn. A
+face is drawable when FreeType opens it with `FT_New_Face` at the face index, and
+either:
+
+- some glyph has an outline with points. Glyphs are loaded with
+  `FT_LOAD_NO_SCALE | FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP`, in index order, and
+  the scan stops at the first glyph with points; or
+- the face has a fixed-size strike (`num_fixed_sizes > 0`) and some glyph loads as a
+  bitmap with a non-empty size.
+
+Opening is not enough. On the test font, a copy whose `glyf` tag was renamed to
+`gxyf` opens, reports 428 glyphs, and every glyph loads, yet no glyph has an
+outline point. FreeType's table directory check ignores entries past the end of
+the file (`sfnt/ttload.c`, `check_table_dir`), and loading fails only for the
+tables a glyph needs (`truetype/ttobjs.c`, a non-zero `glyf` without `loca`).
+
+A face is drawable if some glyph draws, not if every glyph does.
+
+PNG strikes are not drawable in this build. Noto Color Emoji stores its strikes
+as PNG (CBDT). The Conan FreeType build does not define `FT_CONFIG_OPTION_USE_PNG`
+(`freetype/config/ftoption.h`, line 276), so `FT_Load_Glyph` fails with
+`Unimplemented_Feature` for every strike, and the face is reported not drawable.
+Apple Color Emoji uses sbix, which is PNG too; it is drawable only through its
+outlines, if any glyph has points, which is not measured here.
+
+HVF is not drawable either. Probe1 found all PingFang faces hvgl-only. The Conan
+FreeType recipe disables `hvf` for FreeType 2.15 and later (`conanfile.py`,
+lines 98-100 of the Conan export), so FreeType cannot draw them.
+
+Costs, measured on an x86-64 Linux debug build (-O0 -g), each figure a fresh
+`FaceDrawability`, so each includes `FT_Init_FreeType`:
+
+- test font `nacar-test-sans.ttf`, face 0 (428 glyphs, outlines): 0.28 to 0.36 ms over
+  three runs;
+- `/usr/share/fonts/noto-cjk/NotoSansCJK-Bold.ttc`, face 0 (CFF outlines): 3.5 to
+  4.2 ms over three runs; faces 0 to 9 on a cold first run took 5 to 15 ms each;
+- the synthetic bitmap-only sfnt of the test (two glyphs, one strike): 0.13 to
+  0.14 ms over three runs.
+
+The loader is more permissive. `FontFace::load` (`FT_New_Memory_Face`) accepts the
+renamed-`glyf` face, so a successful load does not imply drawability. The tested
+direction is the other one: a drawable face loads on the same bytes and index.
 
 ## Ranking
 
@@ -305,66 +383,12 @@ value in `addString`, because fontconfig needs a NUL-terminated string and a
 
 Measured by `text-fonts-alloc`, the Linux-only case "an uncached system UI lookup with a
 locale allocates a fixed number of times" (build define `NACAR_LINUX_LOOKUP_ALLOCATION_TEST`):
-one uncached `systemUiFont` call with the locale `ja-JP` makes 4 allocations on the
-debug build on this host, and the test requires at most 4. The counter replaces
+one uncached `systemUiFont` call with the locale `ja-JP` makes 4 allocations on an
+x86-64 Linux debug build (-O0 -g), and the test requires at most 4. The counter replaces
 `operator new`, not `malloc`, so allocations inside libfontconfig are not counted. The
 `addString` copy of `ja-JP` does not allocate: a 5-character string fits the
 small-string buffer, so the 4 do not come from `addString`. A locale longer than 15
 characters would make that copy allocate; this was not measured. The breakdown of the 4 was not traced.
-
-## Test results
-
-Each build below was built in full with zero warnings, then its full ctest was
-run. The tree was commit `5a0c5d1`, which contains the module's changes and the
-fix for the clang-tidy findings of `6306478`.
-
-| Build | Warnings | ctest |
-| --- | --- | --- |
-| gcc debug (`build/debug`) | 0 warnings | 2383 of 2383 passed |
-| clang debug (`build/clang-debug`) | 0 warnings | 2383 of 2383 passed; tidy 0 findings |
-| asan, ASan and UBSan (`build/asan`) | 0 warnings | 2383 of 2383 passed, no LeakSanitizer suppression |
-| release (`build/release-fd`) | 0 warnings | 2383 of 2383 passed |
-| MinGW x86_64 under Wine (`build/mingw-fd`) | 0 warnings | 2173 of 2173 passed; 14 skipped, none font-related |
-| Android x86_64 on emulator-5580 (`build/android-fd`) | 0 warnings | 2101 of 2101 passed; 1 skipped, a CLI FIFO test |
-
-The same tree also passes the eight `nacar-gate` gates (`comments`, `banned`,
-`layout`, `log-content`, `licenses`, `abi`, `deps`, `includes`), the format check
-(466 files clean) and the Apple syntax check for macOS and iOS (no output). The
-Windows tests run under Wine, not on Windows. The Android tests ran on the
-emulator; the Catch2 output of the real-backend tests showed no skip or warning:
-the system UI font (4 assertions), fallback for Hebrew, Arabic, CJK and emoji
-(8), `findFont` with no match (2), `findFont` returns the named family (5), the
-system UI file loads (2), and a repeated system UI query allocates nothing (2).
-
-Not run here: Apple (only the syntax check against the SDK headers, see
-above), the CI jobs in `.github/workflows/ci.yml`, and a run on a physical
-Windows, macOS or iOS device.
-
-Commit `3fdf96d` changed six helpers to take parameter structs (RULES.md,
-"Parameters and dependencies"). After that change the full matrix above was not
-repeated; the text-fonts binaries were re-run instead: the fontconfig, system, alloc,
-ranking and discovery tests on clang-debug, ASan (no LeakSanitizer suppression) and
-release, all passing; the full clang-debug build with 0 warnings; the full tidy target
-with 0 findings; format (466 files clean); the 8 gates, all exit 0. MinGW under Wine
-(a private prefix) ran 45 of 45 selected tests, and Android on emulator-5580 ran 44 of
-44. The selection is every test in the text-fonts binaries built for that platform, by
-name, so a name shared by two binaries counts twice.
-
-Round D re-run, on this commit's tree. Each build of the debug and clang-debug
-presets was cleaned and rebuilt in full. Each text-fonts binary was run on its own,
-with `LSAN_OPTIONS` unset.
-
-| Build | Warnings | Result |
-| --- | --- | --- |
-| gcc debug (`build/debug`) | 0 | five binaries pass: text-fonts 109 assertions, ranking 31, system 59, fontconfig 96, alloc 9 |
-| clang debug (`build/clang-debug`) | 0 | the same five pass; tidy target 0 errors |
-| asan (`build/asan`) | 0 | the same five pass |
-| release (`build/release-fd`) | 0 | the same five pass |
-| MinGW x86_64 under Wine (`build/mingw-fd`), private prefix | 0 | 45 of 45 pass, 0 skipped, with `NACAR_REQUIRE_SYSTEM_FONTS=1` |
-| Android x86_64 on emulator-5580 (`build/android-fd`) | 0 | 44 of 44 pass, 0 skipped, with `NACAR_REQUIRE_SYSTEM_FONTS=1` forwarded by the launcher |
-
-Format: 466 files clean. The eight gates exit 0. The Apple syntax check and the
-Apple tidy run for macOS and iOS exit 0 with no output.
 
 ## System font test gate
 
@@ -386,6 +410,19 @@ Where CI sets it, to `1`, in every job whose host has a system font set:
 
 The variable is not set in `fuzz` (it runs only `ctest -L fuzz`), `manylinux` (no
 ctest), `ios-device` (build only) or the gates job (no tests).
+
+The fallback test checks that an installed font covers each of four scripts: Hebrew,
+Arabic, CJK and emoji. With the variable set to `1`, a script that the backend maps to
+no font fails the test instead of passing with a warning. The exception is the list in
+`NACAR_FALLBACK_EXEMPT_SCRIPTS`, a comma-separated set of the keys `hebrew`, `arabic`,
+`cjk` and `emoji`. The list is read only when the variable is `1`, an unknown key fails
+the test, and each exempt script that no font covers prints a `not checked` warning, so
+the log shows what was not checked. An exempt script that a font does cover still
+passes. CI sets the list only in `mingw-wine`, to `emoji`, because Wine's DirectWrite
+system fallback table (`system_fallback_config` in `dlls/dwrite/analyzer.c`, wine-mirror
+commit `ebef8a7e271b403529f7f757c1e3e9e699165ff9`) has no emoji range. Hebrew, Arabic and
+CJK come from the `fonts-noto-core` and `fonts-noto-cjk` packages that the same step
+installs.
 
 Why: with the variable unset, a backend that cannot open or find a font is reported
 as skipped, so the platform passes. The `|| true` test steps of `mingw-wine` and
@@ -428,6 +465,11 @@ fontconfig honours `FONTCONFIG_FILE`: the font count changes from 1003 to 0 with
   APK test. Until then the iterator's ordering approximates the system's fallback
   order.
 - Linux: family aliases (fontconfig `<alias>`) are not followed.
-- Apple: the face index assumes that `CTFontManagerCreateFontDescriptorsFromURL`
-  lists a file's faces in face order; the Core Text backend has not run on a
-  device or simulator yet. Core Text's fallback ignores the locale argument.
+- Variable fonts: a named instance resolves to its face's default instance, because
+  `FontFile` carries no instance. Selecting an instance needs a field that is not
+  added here.
+- Apple: the Core Text backend has not run on a device, a simulator, or a Mac
+  in this session. The SDK calls are cited above; the runtime behaviour is open.
+  Core Text's fallback ignores the locale argument.
+- Drawable: a face with only some glyphs drawable is accepted. A file that FreeType
+  can draw only in part is not split.

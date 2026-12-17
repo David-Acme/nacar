@@ -67,3 +67,11 @@ foreach(FIND_CASE IN ITEMS stray-control stray-blocked nested-system-search)
     -DWORK=${CMAKE_CURRENT_BINARY_DIR}/find-conan-package/${FIND_CASE}
     -P ${CMAKE_CURRENT_SOURCE_DIR}/find-conan-package-check.cmake)
 endforeach()
+
+if(NACAR_PLATFORM STREQUAL "linux")
+  find_program(NACAR_READELF NAMES readelf llvm-readelf REQUIRED)
+  add_test(NAME platform-linkage-no-x11-wayland-glib COMMAND ${CMAKE_COMMAND}
+    -DREADELF=${NACAR_READELF}
+    "-DFILES=$<TARGET_FILE:nacar-test-platform>;$<TARGET_FILE:nacar-test-platform-window>;$<TARGET_FILE:nacar-test-platform-no-display>"
+    -P ${PROJECT_SOURCE_DIR}/cmake/nacar-check-linkage.cmake)
+endif()

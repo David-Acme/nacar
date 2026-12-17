@@ -3,3 +3,6 @@ nacar_module(NAME platform SOURCES platform.cc events.cc clipboard.cc DEPENDS na
 if(NACAR_PLATFORM STREQUAL "macos")
   target_link_libraries(nacar_platform PUBLIC "-framework IOKit")
 endif()
+if(NACAR_PLATFORM STREQUAL "linux")
+  target_link_options(nacar_platform INTERFACE "LINKER:--as-needed")
+endif()

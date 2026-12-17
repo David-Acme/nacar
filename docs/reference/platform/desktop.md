@@ -15,7 +15,10 @@ not build it; their hosts own their windows and input.
   environment variable such as `SDL_VIDEODRIVER` cannot change it. After
   `SDL_Init`, the active driver must equal the requested name, or start fails
   with `platform.driver-mismatch`. An empty name uses SDL's own choice, which
-  honours the environment.
+  honours the environment. If that fails and no `SDL_VIDEODRIVER` is set, start
+  fails with `platform.no-display`, because no display server was reachable and
+  no driver was named. With the variable set, the failure is
+  `platform.init-failed`.
 - A second start while one platform is alive fails with
   `platform.already-started`. The check is SDL's own video state, so any code
   that started SDL video in the process counts too.
@@ -60,6 +63,7 @@ then drains the rest of the queue. A negative timeout fails with
 |---|---|---|
 | `QuitRequested` | `SDL_EVENT_QUIT` | none |
 | `WindowCloseRequested` | `SDL_EVENT_WINDOW_CLOSE_REQUESTED` | window |
+| `WindowShown` | `SDL_EVENT_WINDOW_SHOWN` | window |
 | `WindowResized` | `SDL_EVENT_WINDOW_RESIZED`, `SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED` | window, metrics |
 | `WindowScaleChanged` | `SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED` | window, metrics |
 | `PointerMoved` | `SDL_EVENT_MOUSE_MOTION` | window, x, y |
@@ -100,6 +104,7 @@ rules first, so invalid text fails with `platform.invalid-text` on any driver.
 | `platform.not-started` | the platform is moved from or not started |
 | `platform.wrong-thread` | the call or destruction came from a thread other than the one that started the platform |
 | `platform.init-failed` | SDL could not start video and events; the detail has SDL's text |
+| `platform.no-display` | no driver was named, no `SDL_VIDEODRIVER` is set, and SDL found no reachable display; the detail has SDL's text |
 | `platform.driver-mismatch` | SDL started another driver than the one requested |
 | `platform.invalid-window-size` | width or height is not a whole number from 1 to 16384 |
 | `platform.invalid-text` | title or clipboard text is not UTF-8, or has a NUL |
@@ -116,17 +121,50 @@ rules first, so invalid text fails with `platform.invalid-text` on any driver.
 https://www.libsdl.org) on `Linux`, `Windows` and `Macos`. Its options are
 reduced to the video subsystem: audio, camera, GPU, render, joystick, haptic,
 HID, power, sensor, dialogs, tray, OpenGL, OpenGL ES and Vulkan are off, plus
-DirectX on Windows, Metal on macOS, and on Linux X11, Wayland, D-Bus and libudev.
+DirectX on Windows, Metal on macOS, and on Linux Wayland, D-Bus and libudev.
+X11 stays on, so a Linux build has the `x11` video driver.
 
-Linux therefore has no window system in this build. The SDL video drivers
-that remain are `offscreen` and `dummy`. Its reasons:
+On Linux, `xorg/system` is the only package the change adds to the host graph
+(`conan graph info`, recorded in `licenses/conan-graph.txt`). It needs the
+X.Org development packages, which the CI jobs and the distribution images
+install. Its licence record and notice are in `licenses/third-party.txt` and
+`docs/THIRD-PARTY-NOTICES.md`.
 
-- X11 needs `xorg/system`, and the recipe checks the `libxres` system package,
-  which is not installed on the development machine. Installing it needs root.
-- Wayland pulls libdecor, cairo and pango, and cairo pulls `xorg/system` too.
+SDL loads X11 at run time with `dlopen` (`SDL_X11_SHARED`): `libX11.so.6`,
+`libXcursor.so.1`, `libXext.so.6`, `libXfixes.so.3`, `libXi.so.6`,
+`libXrandr.so.2`, `libXss.so.1` and `libXtst.so.6`. nacar does not redistribute
+these libraries; the user's system provides them. SDL's X11 build compiles in the
+X.Org headers listed under `## xorg` in `docs/THIRD-PARTY-NOTICES.md`, whose
+complete COPYING notices are quoted there. The linker would still record X11 as
+`DT_NEEDED`, so `src/platform/CMakeLists.txt` passes
+`--as-needed` on Linux, and the platform binaries then carry no X11 library
+entries. `libnacar.so` does not link the platform module at all.
 
-Enabling real Linux windows is an owner decision: install `libxres` for X11, or
-accept the Wayland chain and the same system package requirement.
+Release sizes, stripped, x86_64 Linux, with the same toolchain. "Before" is the
+base commit `55a27e4` built on its own:
+
+| Binary | Before | After |
+|---|---|---|
+| `libnacar.so` | 14,232 bytes | 14,232 bytes |
+| `nacar-test-platform` | 3,318,768 bytes | 3,531,984 bytes |
+| `nacar-test-platform-window` | not built | 2,401,296 bytes |
+| `nacar-test-platform-no-display` | not built | 3,339,440 bytes |
+
+Peak RSS of each test run, with `DISPLAY`, `WAYLAND_DISPLAY` and
+`SDL_VIDEODRIVER` unset: 13,848 KB before for `nacar-test-platform` (base
+commit), and for the release builds 13,892 KB for `nacar-test-platform` and
+13,956 KB for `nacar-test-platform-no-display`.
+
+## Not built yet
+
+- Native Wayland. The `sdl` recipe would link `libwayland-client` and
+  `libdecor` statically. With `wayland` on, the host graph also pulls cairo
+  (LGPL-2.1 or MPL-1.1), pango, glib, dbus (AFL or GPL) and more, which the
+  licence gate rejects, so Wayland stays off. The planned path, for a later
+  task: a local recipe variant of `sdl` in the repository's local recipes index,
+  with `SDL_WAYLAND_SHARED` and `SDL_WAYLAND_LIBDECOR_SHARED` on, so that
+  `libwayland-client` and `libdecor` are loaded with `dlopen`. Known limit: under
+  XWayland, fractional scaling is blurry.
 
 ## Not in this module
 
@@ -138,3 +176,27 @@ cursors, multi-monitor enumeration, and Android or iOS hosts.
 `tests/unit/platform-*-test.cc` (target `nacar-test-platform`) use only the
 `offscreen` and `dummy` drivers and never open a window on a desktop. The
 thread rule is tested from a second thread, including the destructor path.
+
+`tests/unit/platform-no-display-test.cc` (Linux only; target
+`nacar-test-platform-no-display`, ctest `platform-no-display`) runs with
+`DISPLAY`, `WAYLAND_DISPLAY` and `SDL_VIDEODRIVER` unset. The CTest executor is
+a wrapper that unsets them, set by `nacar_unit_test(... NO_DISPLAY)`. The test
+environment also names `SDL_VIDEODRIVER=nacar-missing-driver`, so a run without
+the wrapper fails in every environment, CI included. The wrapper passes the
+test time zone on. The test checks that a start with no driver name and no
+display fails with `platform.no-display`, and that the failed start leaves no
+SDL video or events subsystem running.
+
+`platform-linkage-no-x11-wayland-glib` (Linux only; `tests/cmake`) runs
+`cmake/nacar-check-linkage.cmake` with the `readelf` that CMake finds. It reads
+the `DT_NEEDED` entries of the three platform binaries and fails on any X11,
+Wayland, decor, D-Bus, GLib, GObject or GIO library, because SDL loads them with
+`dlopen`.
+
+`tests/display/platform-window-smoke.cc` (target `nacar-test-platform-window`,
+ctest `display-platform-window-smoke`) opens one 320 by 320 window with the
+empty driver and checks its logical and pixel size. It exits with code 77, which
+CTest reports as skipped, unless `NACAR_DISPLAY_TESTS` is `1`. The `display-smoke`
+CI job runs it under Xvfb with `SDL_VIDEODRIVER=x11`. Local runs must not set
+`NACAR_DISPLAY_TESTS`. The test waits for the `WindowShown` event of its window
+and fails if none arrives within 5 seconds, then checks the window size.
