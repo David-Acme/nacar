@@ -24,7 +24,6 @@ namespace test = nacar::test;
 constexpr std::uint32_t WIDTH = 1280;
 constexpr std::uint32_t HEIGHT = 720;
 constexpr std::uint32_t RECTS = 1000;
-constexpr std::uint32_t SHADOWS = 50;
 constexpr std::size_t WARM_UP_FRAMES = 3;
 constexpr std::size_t MEASURED_FRAMES = 100;
 
