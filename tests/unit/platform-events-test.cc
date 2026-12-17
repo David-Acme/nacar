@@ -572,7 +572,7 @@ TEST_CASE("unknown SDL event types are skipped and counted without a crash")
   clipboard.type = SDL_EVENT_CLIPBOARD_UPDATE;
   push(clipboard);
   auto user = SDL_Event{};
-  user.type = SDL_EVENT_USER;
+  user.type = SDL_EVENT_USER + 0x100;
   push(user);
   const auto events = drain(platform);
 
