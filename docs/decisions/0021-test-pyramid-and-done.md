@@ -59,11 +59,9 @@ What CI runs (`.github/workflows/ci.yml` and `platforms.yml`):
   3600 s per target on the nightly schedule.
 - `gates`: the four gate checks, the format check and the `tidy` target.
 - `platforms.yml`: Windows (MSVC, clang-cl, arm64), macOS (Xcode 26), the iOS
-  simulator, the Android emulator and Wine. On Windows, macOS and the iOS
-  simulator, a failing test fails the job. The Android and Wine steps run ctest
-  with `|| true`, and then compare the failing tests with the lists in
-  `.github/expected-failures/`. The MinGW expected-failure lists are empty
-  (`docs/reference/platforms/windows.md`).
+  simulator, the Android emulator and Wine. On every platform in this file, a failing
+  build or test fails the job. No step hides failures, and no expected-failure
+  list exists (ADR 0031; `docs/reference/platforms/windows.md`).
 
 The definition of done is in `RULES.md` (section Definition of done). It has seven
 bullets: no warnings with `-Werror` on GCC and Clang, no clang-tidy diagnostics,
@@ -108,8 +106,7 @@ The CI matrix (§19.2) against the repository:
 - Windows with MSVC: `platforms.yml` (`windows-msvc-debug` and release).
 - Windows with clang-cl: `platforms.yml` (`windows-clang-cl-debug`).
 - macOS with AppleClang: `platforms.yml` (Xcode 26), without sanitizers.
-- Android NDK on an emulator: `platforms.yml`, with the failures allowed by the
-  expected list.
+- Android NDK on an emulator: `platforms.yml`, where a failing test fails the job.
 - iOS simulator: `platforms.yml`.
 - A nightly device farm: not in the repository.
 
@@ -141,7 +138,7 @@ The CI matrix (§19.2) against the repository:
   `tests/`, `tests/fuzz/CMakeLists.txt`, `tests/unit/CMakeLists.txt`,
   `tests/probes/CMakeLists.txt`, `tests/abi/CMakeLists.txt`,
   `.github/workflows/ci.yml`, `.github/workflows/platforms.yml`,
-  `.github/expected-failures/`, `docs/reference/fuzzing.md`,
+  `docs/reference/fuzzing.md`,
   `docs/reference/platforms/windows.md`.
 - Michael Nygard, "Documenting Architecture Decisions", 15 November 2011, which
   the proposal cites for the ADR format: https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions
