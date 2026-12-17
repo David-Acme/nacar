@@ -91,16 +91,55 @@ if(NACAR_BUILD_EXAMPLES)
 endif()
 nacar_test_time_zone_defaults("${PROJECT_SOURCE_DIR}")
 nacar_write_benchmark_manifest("${PROJECT_BINARY_DIR}/nacar-benchmarks.txt")
-find_program(NACAR_RUN_CLANG_TIDY NAMES run-clang-tidy run-clang-tidy-23)
-if(NACAR_RUN_CLANG_TIDY)
+option(NACAR_TIDY "Build the clang-tidy plugin and the tidy target" OFF)
+if(NACAR_TIDY)
+  if(NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+    message(FATAL_ERROR "NACAR_TIDY is ON on host ${CMAKE_HOST_SYSTEM_NAME}: the plugin links no Clang or LLVM library and resolves their symbols from the clang-tidy process at load time. That link rule is verified only on Linux. Configure the tidy target from a Linux host.")
+  endif()
+  if(CMAKE_CROSSCOMPILING)
+    message(FATAL_ERROR "NACAR_TIDY is ON but this configuration cross-compiles: the clang-tidy plugin is a host tool, so configure the tidy target from a native preset")
+  endif()
+  find_program(NACAR_RUN_CLANG_TIDY NAMES run-clang-tidy run-clang-tidy-23)
+  if(NOT NACAR_RUN_CLANG_TIDY)
+    message(FATAL_ERROR "NACAR_TIDY is ON but run-clang-tidy was not found: install the LLVM tools of the Clang major, or set NACAR_RUN_CLANG_TIDY")
+  endif()
+  get_filename_component(NACAR_CLANG_TIDY_DIR "${NACAR_RUN_CLANG_TIDY}" DIRECTORY)
+  find_program(NACAR_CLANG_TIDY NAMES clang-tidy clang-tidy-23 HINTS "${NACAR_CLANG_TIDY_DIR}")
+  if(NOT NACAR_CLANG_TIDY)
+    message(FATAL_ERROR "NACAR_TIDY is ON but clang-tidy was not found next to run-clang-tidy (${NACAR_CLANG_TIDY_DIR}) or on PATH: install clang-tidy of the same LLVM major, or set NACAR_CLANG_TIDY")
+  endif()
+  set(NACAR_TIDY_JOBS "0" CACHE STRING "clang-tidy processes the tidy target runs at once; 0 means one per core")
+  if(NOT NACAR_TIDY_JOBS MATCHES "^[0-9]+$")
+    message(FATAL_ERROR "NACAR_TIDY_JOBS must be a whole number, got '${NACAR_TIDY_JOBS}'")
+  endif()
+  set(NACAR_TIDY_JOB_ARGS "")
+  if(NACAR_TIDY_JOBS GREATER 0)
+    set(NACAR_TIDY_JOB_ARGS -j ${NACAR_TIDY_JOBS})
+  endif()
+  find_program(NACAR_READELF NAMES readelf llvm-readelf)
+  if(NOT NACAR_READELF)
+    message(FATAL_ERROR "NACAR_TIDY is ON but readelf was not found: install binutils, the plugin link test reads DT_NEEDED with it")
+  endif()
+  add_subdirectory(tools/tidy)
+  if(NACAR_BUILD_TESTS)
+    add_subdirectory(tests/tidy)
+  endif()
   set(NACAR_TIDY_SOURCE "${PROJECT_SOURCE_DIR}")
   foreach(NACAR_TIDY_CHAR IN ITEMS "\\" "." "^" "$" "*" "+" "?" "{" "}" "[" "]" "|" "(" ")")
     string(REPLACE "${NACAR_TIDY_CHAR}" "\\${NACAR_TIDY_CHAR}" NACAR_TIDY_SOURCE "${NACAR_TIDY_SOURCE}")
   endforeach()
   add_custom_target(tidy
-    COMMAND ${NACAR_RUN_CLANG_TIDY} -p ${CMAKE_BINARY_DIR} -quiet "^${NACAR_TIDY_SOURCE}/(src|tools|tests|examples)/"
+    COMMAND ${CMAKE_COMMAND} -DNACAR_CLANG_TIDY=${NACAR_CLANG_TIDY}
+      "-DNACAR_TIDY_PLUGIN=$<TARGET_FILE:nacar-tidy-parameter-struct>"
+      -DFIXTURE=${PROJECT_SOURCE_DIR}/tests/tidy/parameter-struct/red/free-function.cc
+      -DEXPECTED_COUNT=1 -DFUNCTION=freeFunction
+      -P ${PROJECT_SOURCE_DIR}/cmake/nacar-check-parameter-struct.cmake
+    COMMAND ${NACAR_RUN_CLANG_TIDY} ${NACAR_TIDY_JOB_ARGS} -clang-tidy-binary=${NACAR_CLANG_TIDY} -p ${CMAKE_BINARY_DIR} -quiet
+      "-load=$<TARGET_FILE:nacar-tidy-parameter-struct>" "-warnings-as-errors=*,-nacar-parameter-struct"
+      "^${NACAR_TIDY_SOURCE}/(src|tools|tests|examples)/"
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
     VERBATIM)
+  add_dependencies(tidy nacar-tidy-parameter-struct)
   get_property(NACAR_EMBED_TARGETS GLOBAL PROPERTY NACAR_EMBED_TARGETS)
   if(NACAR_EMBED_TARGETS)
     add_dependencies(tidy ${NACAR_EMBED_TARGETS})

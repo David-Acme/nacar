@@ -1,9 +1,7 @@
 #include "bench-metrics.hxx"
 #include "bench-scene.hxx"
-#include "scene/geometry.hxx"
 #include "scene/scene.hxx"
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
