@@ -68,6 +68,15 @@ foreach(FIND_CASE IN ITEMS stray-control stray-blocked nested-system-search)
     -P ${CMAKE_CURRENT_SOURCE_DIR}/find-conan-package-check.cmake)
 endforeach()
 
+foreach(EMBED_CASE IN ITEMS default qualified single digit-start trailing-colons leading-colons empty space)
+  add_test(NAME cmake-embed-namespace-${EMBED_CASE} COMMAND ${CMAKE_COMMAND}
+    -DCASE=${EMBED_CASE}
+    -DGENERATOR=${CMAKE_GENERATOR}
+    -DMODULE=${PROJECT_SOURCE_DIR}/cmake/nacar-embed.cmake
+    -DWORK=${CMAKE_CURRENT_BINARY_DIR}/embed-namespace/${EMBED_CASE}
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/embed-namespace-check.cmake)
+endforeach()
+
 if(NACAR_PLATFORM STREQUAL "linux")
   find_program(NACAR_READELF NAMES readelf llvm-readelf REQUIRED)
   add_test(NAME platform-linkage-no-x11-wayland-glib COMMAND ${CMAKE_COMMAND}

@@ -109,6 +109,7 @@ nacar_unit_test(NAME base-id-property SOURCES base-id-property-test.cc ../suppor
 target_include_directories(nacar-test-base-id-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_unit_test(NAME embed-files SOURCES embed-files-test.cc)
 nacar_embed_files(TARGET nacar-test-embed-files NAME embedFixtureFiles FILES ${PROJECT_SOURCE_DIR}/tests/data/embed-fixture/zero-byte.bin ${PROJECT_SOURCE_DIR}/tests/data/embed-fixture/nul-byte.bin)
+nacar_embed_files(TARGET nacar-test-embed-files NAME embedNamespacedFiles NAMESPACE nacar::embedtest FILES ${PROJECT_SOURCE_DIR}/tests/data/embed-fixture/nul-byte.bin)
 nacar_unit_test(NAME render SOURCES render-validate-test.cc render-blend-test.cc render-paint-test.cc render-shadow-test.cc render-damage-test.cc render-math-test.cc render-golden-test.cc render-property-test.cc ../support/render-canvas.cc ../support/property.cc DEPENDS nacar::render)
 target_include_directories(nacar-test-render PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 if(NOT MSVC)
