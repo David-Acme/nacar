@@ -173,6 +173,16 @@ MouseButton buttonOf(std::uint8_t button)
 }
 
 template <typename Payload>
+std::optional<Event> windowOnly(PlatformState& state, SDL_WindowID sdlId)
+{
+  const auto window = detail::windowIdOf(state, sdlId);
+  if (!window) {
+    return std::nullopt;
+  }
+  return Payload{.window = *window};
+}
+
+template <typename Payload>
 std::optional<Event> windowWithMetrics(PlatformState& state, SDL_WindowID sdlId)
 {
   const auto window = detail::windowIdOf(state, sdlId);
@@ -191,13 +201,10 @@ std::optional<Event> translate(PlatformState& state, const SDL_Event& event)
   switch (event.type) {
     case SDL_EVENT_QUIT:
       return QuitRequested{};
-    case SDL_EVENT_WINDOW_CLOSE_REQUESTED: {
-      const auto window = detail::windowIdOf(state, event.window.windowID);
-      if (!window) {
-        return std::nullopt;
-      }
-      return WindowCloseRequested{.window = *window};
-    }
+    case SDL_EVENT_WINDOW_SHOWN:
+      return windowOnly<WindowShown>(state, event.window.windowID);
+    case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+      return windowOnly<WindowCloseRequested>(state, event.window.windowID);
     case SDL_EVENT_WINDOW_RESIZED:
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
       return windowWithMetrics<WindowResized>(state, event.window.windowID);

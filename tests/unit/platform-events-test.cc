@@ -40,6 +40,7 @@ using nacar::platform::WindowDesc;
 using nacar::platform::WindowId;
 using nacar::platform::WindowResized;
 using nacar::platform::WindowScaleChanged;
+using nacar::platform::WindowShown;
 namespace platform_errors = nacar::platform_errors;
 using nacar::platform::test::moveOutOf;
 
@@ -421,6 +422,35 @@ TEST_CASE("quit and window close requests are translated")
   CHECK(std::get<QuitRequested>(events[0]) == QuitRequested{});
   CHECK(std::get<WindowCloseRequested>(events[1]) ==
         WindowCloseRequested{.window = window});
+}
+
+TEST_CASE("a window shown event is translated to the window")
+{
+  auto platform = startOffscreen();
+  const auto window = openWindow(platform);
+  drain(platform);
+
+  auto shown = SDL_Event{};
+  shown.window.type = SDL_EVENT_WINDOW_SHOWN;
+  shown.window.windowID = sdlIdOf(onlyWindow());
+  push(shown);
+  const auto events = drain(platform);
+
+  REQUIRE(events.size() == 1);
+  CHECK(std::get<WindowShown>(events[0]) == WindowShown{.window = window});
+}
+
+TEST_CASE("showing a hidden window makes SDL report it as shown")
+{
+  auto platform = startOffscreen();
+  const auto window = openWindow(platform);
+  drain(platform);
+
+  SDL_ShowWindow(onlyWindow());
+  const auto events = drain(platform);
+
+  REQUIRE(events.size() == 1);
+  CHECK(std::get<WindowShown>(events[0]) == WindowShown{.window = window});
 }
 
 TEST_CASE("a resize reports the new logical and pixel size")
