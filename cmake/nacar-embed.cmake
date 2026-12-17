@@ -1,6 +1,6 @@
 set(NACAR_EMBED_DIR ${PROJECT_BINARY_DIR}/generated/embed)
 set(NACAR_EMBED_GENERATE ${CMAKE_CURRENT_LIST_DIR}/nacar-embed-generate.cmake)
-file(CONFIGURE OUTPUT ${NACAR_EMBED_DIR}/embedded-file.hxx CONTENT "#pragma once\n\n#include <cstdint>\n#include <span>\n#include <string_view>\n\nnamespace nacar::embed\n{\nstruct EmbeddedFile\n{\n  std::string_view name;\n  std::span<const std::uint8_t> bytes;\n};\n}\n\nnamespace nacar::test\n{\nusing EmbeddedFile = nacar::embed::EmbeddedFile;\n}\n")
+file(CONFIGURE OUTPUT ${NACAR_EMBED_DIR}/embedded-file.hxx CONTENT "#pragma once\n\n#include <cstdint>\n#include <span>\n#include <string_view>\n\nnamespace nacar::embed\n{\nstruct EmbeddedFile\n{\n  std::string_view name;\n  std::span<const std::uint8_t> bytes;\n};\n}\n\nnamespace nacar::test\n{\nusing nacar::embed::EmbeddedFile;\n}\n")
 
 function(nacar_embed_files)
   cmake_parse_arguments(ARG "" "TARGET;NAME;NAMESPACE" "FILES" ${ARGN})
