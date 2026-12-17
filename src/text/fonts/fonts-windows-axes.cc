@@ -32,6 +32,10 @@ Result<void> axesOf(IDWriteFontFace* face, FontFile& out)
   if (count > MAX_FONT_AXES) {
     return fail(text_errors::TOO_MANY_AXES);
   }
+  if (count == 0) {
+    out.axisCount = 0;
+    return {};
+  }
   constexpr auto UNSET_AXIS =
       DWRITE_FONT_AXIS_VALUE{.axisTag = DWRITE_FONT_AXIS_TAG_WEIGHT,
                              .value = 0.0F};
