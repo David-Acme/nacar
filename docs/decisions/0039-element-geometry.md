@@ -19,7 +19,7 @@ The spec's Switch example (§8) reads `track.height` and `track.width`, which ar
 
 ## Decision
 
-1. Explicit properties. The blob records, for each element, which of its geometry properties the program writes. A property is explicit when the emitter lowers a binding that writes its slot, or when it is one side of a two-way alias `a <=> path`. Both sides of an alias are writers, because both must be writable and they share one storage. The record is a 32-bit mask per element (blob version 3, see [vm.md](../reference/runtime/vm.md)). Bit `i` is the local property `i` of the element. A catalog element has a bit for each of its catalog properties. A non-state component element (a root or an instance) has bits for its five `Item` properties only, because its declared properties are not geometry. A state component has no `Item` properties, so it has no bits.
+1. Explicit properties. The blob records, for each element, which of its geometry properties the program writes. A property is explicit when the emitter lowers a binding that writes its slot, or when it is one side of a two-way alias `a <=> path`. Both sides of an alias are writers, because both must be writable and they share one storage. The record is a 32-bit mask per element (blob version 4, see [vm.md](../reference/runtime/vm.md)). Bit `i` is the local property `i` of the element. A catalog element has a bit for each of its catalog properties. A non-state component element (a root or an instance) has bits for its five `Item` properties only, because its declared properties are not geometry. A state component has no `Item` properties, so it has no bits.
 
 2. Placement. Every catalog element and every component instance that is not a root is `positionType absolute` in its parent.
    - `left` is `inset` if `inset` is explicit, otherwise `x`.
@@ -28,11 +28,11 @@ The spec's Switch example (§8) reads `track.height` and `track.width`, which ar
    - `width` and `height` are the explicit value, otherwise automatic.
    - Both `left` and `right` are set when `inset` is explicit. Layout then follows CSS over-constrained resolution, so with `width` set `right` is ignored in LTR.
 
-3. The top root. The first root of a program maps to `scene.root()`. Its `x`, `y` and `inset` have no effect, because the scene root cannot be moved (scene.md) and a relative offset would shift the whole scene. Its `width` and `height` are the explicit values, otherwise the viewport size that `Scene::update` lays out. A program with more than one root (a file that declares more than one component) is refused with `bridge.multiple-roots`, because choosing the scene's root is an application decision. That is an open item (see Open).
+3. The top root. The visual root of a program maps to `scene.root()`. Its `x`, `y` and `inset` have no effect, because the scene root cannot be moved (scene.md) and a relative offset would shift the whole scene. Its `width` and `height` are the explicit values, otherwise the viewport size that `Scene::update` lays out. A state root is not visual and maps to no node. A program with more than one visual root (a file that declares more than one visual component) is refused with `bridge.multiple-roots`, because choosing the scene's root is an application decision. That is an open item (see Open).
 
 4. Checker. A binding that reads `x`, `y`, `width`, `height` or `inset` of an element where that property is not explicit is rejected with `check.unset-geometry-read`. The diagnostic is placed on the reading binding and names the element and the property. The reason is that the real value of an unset property is a layout result, and reading layout results is not designed. The check applies to any read, including a read of the scope's own root property and of a child element's property.
 
-5. Mapping to scene nodes. A component root or an `Item` becomes a `group`. `Rect` becomes a `rect`, with its fill from `color` and all four corners from `radius`. `Toggle` becomes a hit-testable `group` with no visual; its `enabled` and `checked` are kept as state only. `Text` is refused until the scene-text work lands (see Open).
+5. Mapping to scene nodes. A component root or an `Item` becomes a `group`. `Rect` becomes a `rect`, with its fill from `color` and all four corners from `radius`. `Toggle` becomes a hit-testable `group` with no visual; its `enabled` and `checked` are kept as state only. `Text` becomes a `text` node (see the Amendment of 2026-12-17).
 
 6. Errors of the scene are not converted. A negative width, a negative radius or another invalid value returns the scene's or layout's own error code.
 
@@ -46,10 +46,32 @@ The spec's Switch example (§8) reads `track.height` and `track.width`, which ar
 ## Open
 
 - Readback. A binding that reads a layout result (the spec's `track.height`, `track.width`) is rejected. Reading layout results needs a designed readback and a dependency on the layout pass. This is for F2, and the Switch example needs it.
-- The scene root when a file declares several components. The bridge refuses the program. Choosing the entry component (for example the exported one) is a decision for F2.
-- Text. Mapping `Text` to the scene's text node needs the scene-text API. Until then the bridge refuses a `Text` element with `bridge.unsupported-element`.
-- State instances. The blob does not record which component elements are states, so a state instance in a visual tree is mapped as a group and its locals 0 to 4 are read as geometry. The fix is a per-element kind in a later blob version.
-- Component instances. In the emitter, a component's own root bindings are not lowered in an instance copy (`buildUnits` skips them for copies). A width written in a component's declaration therefore does not reach an instance. That is an emitter question outside this record.
+- The scene root when a file declares several visual components. The bridge refuses the program. Choosing the entry component (for example the exported one) is a decision for F2.
+
+## Amendment 2026-12-17: Text, component instances and state instances
+
+Decision items 1, 3 and 5 and the Open items were updated in place to the current behaviour. This
+record says why.
+
+- Text. The bridge maps `Text` to a `text` node whose resource is the element index. The text store
+  measures and lays it out. The string comes from `text`, the colour from `color` (the node fill), and
+  the size from `fontSize` (14dp when unset). The earlier refusal with `bridge.unsupported-element` no
+  longer applies to `Text`.
+- Component instances. A component's root bindings now apply to every instance. The emitter lowers a
+  declaration's binding in each instance copy, and an instance-site binding to the same property
+  replaces it for that instance only. A property bound at neither keeps the catalog default and sets no
+  mask bit. A property bound by the declaration sets its mask bit in every instance, so it is explicit
+  for placement. A declaration that reads its component's own property reads the instance's value. The
+  checker counts an instance's geometry as set when the component's declaration binds it.
+  Judgement call for the owner: an instance-site `when` whose condition is false gives the zero
+  default, as a `when` inside one frame already does, and does not fall back to the declaration.
+- State instances. A `state` cannot be an element type in source. The checker refuses it with
+  `check.unknown-element-type`, so no state instance can be written, and that closes the open item. The
+  blob still records each element's role (byte 1 of its entry: `0` visual, `1` state, blob version 4).
+  So a state is never a visual root, and its locals are never read as geometry. The bridge creates no node
+  for it, and `nodeOf` refuses it with `bridge.no-node`. A file may declare a state beside its one visual
+  root. A state has no children, and the verifier rejects one (`vm.bad-element-role`), so no element can
+  sit under a state.
 
 ## Sources
 

@@ -17,7 +17,7 @@ The pieces, in the order a blob is loaded:
 | `machine.hxx`, `machine.cc` | Owns the graph, the interpreter and the store. The host API. |
 | `loader.hxx`, `loader.cc` | `loadBlob(bytes)`: decode, verify, build, start. |
 
-## Blob format, version 3
+## Blob format, version 4
 
 All integers are little-endian. The blob has a 16-byte header, a table of seven sections, and
 the seven section payloads in the same order.
@@ -25,7 +25,7 @@ the seven section payloads in the same order.
 | Offset | Size | Field |
 |---|---|---|
 | 0 | 4 | Magic `S3BC` |
-| 4 | 2 | Version, `3` |
+| 4 | 2 | Version, `4` |
 | 6 | 2 | Section count, `7` |
 | 8 | 4 | Total size, which must equal the input size |
 | 12 | 4 | Reserved. Written as zero, ignored on read |
@@ -40,7 +40,7 @@ Each section table entry is 12 bytes: kind (`u32`, 1 to 7 in order), offset and 
 | 4 | Code | 8 | opcode (`u8`), type (`u8`), 2 reserved, operand (`u32`) |
 | 5 | Bindings | 20 | target, code begin, code count, dependency begin, dependency count |
 | 6 | Dependencies | 4 | slot (`u32`) |
-| 7 | Elements | 16 | kind (`u8`, `0` for a component, otherwise catalog index plus 1), 3 reserved, parent (`u32`, `NO_PARENT` for a root), first slot (`u32`), explicit mask (`u32`) |
+| 7 | Elements | 16 | kind (`u8`, `0` for a component, otherwise catalog index plus 1), role (`u8`, `0` visual, `1` state), 2 reserved, parent (`u32`, `NO_PARENT` for a root), first slot (`u32`), explicit mask (`u32`) |
 
 Value types: boolean 1, string 2, length 3, duration 4, colour 5. A boolean constant is `0` or `1`. A colour constant is `0` to `0xFFFFFFFF`, packed as `R<<24 | G<<16 | B<<8 | A`.
 The explicit mask holds bit `i` for local property `i` of the element. Bit `i` is set when
@@ -52,14 +52,16 @@ Reserved bytes are zero on write and ignored on read. Jump operands are absolute
 instruction index times 8.
 
 Decoding rejects, in this order: a blob above `MAX_BLOB_BYTES`, a blob shorter than its
-header, a wrong magic, a wrong version (version 2 is rejected), a section table that is not the
+header, a wrong magic, a wrong version (versions 2 and 3 are rejected), a section table that is not the
 expected one, a total size that differs from the input, a section that runs past the end
 (`vm.truncated-section`), a section size that is not a multiple of its entry size, any
-count above its `MAX_*` limit, and an explicit mask with a bit beyond its element's properties
+count above its `MAX_*` limit, an element whose reserved bytes are not zero or whose kind byte is
+out of range (`vm.bad-element-kind`), an element role other than visual or state
+(`vm.bad-element-role`), and an explicit mask with a bit beyond its element's properties
 (`vm.bad-element-mask`). Decoding does not check the meaning of the code. That is the
 verifier's job.
 
-`blob.cc` asserts at compile time that the section table and the entries at their limits fit in `MAX_BLOB_BYTES`, so the encoder stays within that size for any program within the count limits. Version 3 needs 17 MiB for that: at `MAX_ELEMENTS` the elements alone take 4 more bytes each than in version 2, which put the total 100 bytes past 16 MiB. The limit is 17 MiB, and no count limit changed (see [ADR 0039](../../decisions/0039-element-geometry.md)).
+`blob.cc` asserts at compile time that the section table and the entries at their limits fit in `MAX_BLOB_BYTES`, so the encoder stays within that size for any program within the count limits. Version 3 needed 17 MiB for that: at `MAX_ELEMENTS` the elements alone take 4 more bytes each than in version 2, which put the total 100 bytes past 16 MiB. Version 4 keeps the 16-byte element entry and only gives one of its reserved bytes the role, so the total is unchanged and the limit stays 17 MiB. No count limit changed (see [ADR 0039](../../decisions/0039-element-geometry.md)).
 
 ## Instructions
 
@@ -102,7 +104,8 @@ own code in `vm_errors`.
 | The element table is a pre-order forest: element 0 starts at slot 0, first slots never decrease and stay within the slots, each parent is an earlier element on the chain of ancestors, and a root is a component | `vm.bad-element-tree`, `vm.bad-element-slots` |
 | A catalog element's kind is in the catalog, its slot range holds exactly the catalog's properties, and each slot type is the catalog's type for that property | `vm.bad-element-kind`, `vm.bad-element-slots`, `vm.type-mismatch` |
 | A colour constant is in `0` to `0xFFFFFFFF` | `vm.bad-constant` |
-| An element's explicit mask has no bit beyond its properties (a component: its five `Item` properties) | `vm.bad-element-mask` |
+| An element's explicit mask has no bit beyond its properties (a component: its five `Item` properties; a state: none) | `vm.bad-element-mask` |
+| A state element has no catalog kind and no children, and its parent is never a state | `vm.bad-element-role` |
 
 The stack check is a forward pass per binding. It needs no fixed point, because a jump may
 only go forward. The cycle check reuses `reactive::GraphBuilder::freeze`. A cycle surfaces as
@@ -171,10 +174,11 @@ control case that shows the counter does see allocations.
 
 ## Tests
 
-- `tests/unit/runtime-vm-blob-test.cc`: round trip, header, bad magic, version (version 2 is
+- `tests/unit/runtime-vm-blob-test.cc`: round trip, header, bad magic, version (versions 2 and 3 are
   rejected) and trailing bytes, the explicit mask of each element (16-byte entries, the catalog and
-  component bounds), a truncated section, a bad section size, and every count limit at its accepted and
-  rejected side. It also checks `MAX_BLOB_BYTES`.
+  component bounds), the role byte of each element (stored in byte 1 and round-tripped, and a role
+  other than visual or state rejected), a truncated section, a bad section size, and every count
+  limit at its accepted and rejected side. It also checks `MAX_BLOB_BYTES`.
 - `tests/unit/runtime-vm-verifier-test.cc`: one case per verifier rule, including a flipped
   index in a blob, a misaligned, backward and out-of-range jump, an unreachable instruction,
   stack underflow, stack overflow at `MAX_STACK_DEPTH` (accepted) and one above (rejected),
