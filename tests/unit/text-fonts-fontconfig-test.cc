@@ -34,6 +34,7 @@ using nacar::text::fonts::REGULAR_STRETCH;
 using nacar::text::fonts::REGULAR_WEIGHT;
 using nacar::text::fonts::Slant;
 using nacar::text_errors::BACKEND_UNAVAILABLE;
+using nacar::text_errors::NO_MATCH;
 
 class FailureMode
 {
@@ -240,7 +241,8 @@ TEST_CASE("the fake fontconfig answers system, find and fallback queries")
                                            .codePoints = points},
                              candidates)
               .has_value());
-  CHECK(candidates.size() == 2);
+  REQUIRE(candidates.size() == 1);
+  CHECK(candidates[0].path == "/fake/fonts/sans.ttf");
 }
 
 TEST_CASE("each failing fontconfig call is reported with that call's name")
@@ -259,7 +261,8 @@ TEST_CASE("each failing fontconfig call is reported with that call's name")
   }
 }
 
-TEST_CASE("a font without a file or a duplicate font is handled by the backend")
+TEST_CASE("a font without a file, a charset or a duplicate is skipped by the "
+          "backend")
 {
   auto backend = openFontconfigFrom(NACAR_FAKE_FONTCONFIG);
   REQUIRE(backend->open().has_value());
@@ -274,11 +277,100 @@ TEST_CASE("a font without a file or a duplicate font is handled by the backend")
     CHECK(files.empty());
   }
   {
+    const auto mode = FailureMode{"FcPatternGetCharSet"};
+    auto files = std::vector<FontFile>{};
+    REQUIRE(backend->fallbackFonts(request, files).has_value());
+    CHECK(files.empty());
+  }
+  {
     const auto mode = FailureMode{"FcFontSort:duplicate"};
     auto files = std::vector<FontFile>{};
     REQUIRE(backend->fallbackFonts(request, files).has_value());
-    CHECK(files.size() == 2);
+    REQUIRE(files.size() == 1);
+    CHECK(files[0].path == "/fake/fonts/sans.ttf");
   }
+}
+
+TEST_CASE("a fallback candidate that covers no requested code point is dropped")
+{
+  auto fonts = FontDiscovery{openFontconfigFrom(NACAR_FAKE_FONTCONFIG)};
+  const auto points = std::vector<char32_t>{U'\u4E00'};
+  auto candidates = std::vector<FontFile>{};
+
+  REQUIRE(fonts
+              .fallbackFonts(FallbackQuery{.primaryFamily = {},
+                                           .locale = {},
+                                           .codePoints = points},
+                             candidates)
+              .has_value());
+  REQUIRE(candidates.size() == 1);
+  CHECK(candidates[0].path == "/fake/fonts/symbols.ttf");
+  CHECK(candidates[0].faceIndex == 0);
+}
+
+TEST_CASE("a fallback candidate is kept only for a code point no earlier "
+          "candidate covers")
+{
+  auto fonts = FontDiscovery{openFontconfigFrom(NACAR_FAKE_FONTCONFIG)};
+  const auto points = std::vector<char32_t>{U'A'};
+  auto candidates = std::vector<FontFile>{};
+
+  REQUIRE(fonts
+              .fallbackFonts(FallbackQuery{.primaryFamily = {},
+                                           .locale = {},
+                                           .codePoints = points},
+                             candidates)
+              .has_value());
+  REQUIRE(candidates.size() == 1);
+  CHECK(candidates[0].path == "/fake/fonts/sans.ttf");
+}
+
+TEST_CASE("a fallback candidate covering a later code point is kept after a "
+          "candidate that adds nothing")
+{
+  auto fonts = FontDiscovery{openFontconfigFrom(NACAR_FAKE_FONTCONFIG)};
+  const auto points = std::vector<char32_t>{U'A', U'\u4E00'};
+  auto candidates = std::vector<FontFile>{};
+
+  REQUIRE(fonts
+              .fallbackFonts(FallbackQuery{.primaryFamily = {},
+                                           .locale = {},
+                                           .codePoints = points},
+                             candidates)
+              .has_value());
+  REQUIRE(candidates.size() == 2);
+  CHECK(candidates[0].path == "/fake/fonts/sans.ttf");
+  CHECK(candidates[1].path == "/fake/fonts/symbols.ttf");
+}
+
+TEST_CASE("a fallback query that no candidate covers is reported as no match")
+{
+  auto fonts = FontDiscovery{openFontconfigFrom(NACAR_FAKE_FONTCONFIG)};
+  const auto points = std::vector<char32_t>{U'\u05D0'};
+  auto candidates = std::vector<FontFile>{};
+
+  const auto result = fonts.fallbackFonts(FallbackQuery{.primaryFamily = {},
+                                                        .locale = {},
+                                                        .codePoints = points},
+                                          candidates);
+
+  REQUIRE(!result.has_value());
+  CHECK(is(result.error(), NO_MATCH));
+  CHECK(candidates.empty());
+}
+
+TEST_CASE("a fontconfig without FcCharSetHasChar is reported with that "
+          "symbol's name")
+{
+  auto fonts = FontDiscovery{
+      openFontconfigFrom(NACAR_FAKE_FONTCONFIG_NO_CHARSET_HAS_CHAR)};
+  auto file = FontFile{};
+
+  const auto result = fonts.systemUiFont(FontQuery{}, file);
+
+  REQUIRE(!result.has_value());
+  CHECK(is(result.error(), BACKEND_UNAVAILABLE));
+  CHECK(result.error().detail == "missing fontconfig symbol FcCharSetHasChar");
 }
 
 TEST_CASE("the backend uses a private configuration and never calls FcFini")

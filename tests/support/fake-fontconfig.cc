@@ -70,13 +70,22 @@ struct FakeFace
   std::string_view family;
   std::string_view file;
   int index;
+  std::u32string_view covers;
 };
 
-inline constexpr auto FACES = std::array<FakeFace, 2>{
-    FakeFace{.family = "Fake Sans", .file = "/fake/fonts/sans.ttf", .index = 0},
+inline constexpr auto FACES = std::array<FakeFace, 3>{
+    FakeFace{.family = "Fake Sans",
+             .file = "/fake/fonts/sans.ttf",
+             .index = 0,
+             .covers = U"A"},
     FakeFace{.family = "Fake Serif",
              .file = "/fake/fonts/serif.ttc",
-             .index = 2},
+             .index = 2,
+             .covers = U"A"},
+    FakeFace{.family = "Fake Symbols",
+             .file = "/fake/fonts/symbols.ttf",
+             .index = 0,
+             .covers = U"\u4e00"},
 };
 
 bool failing(std::string_view function, std::string_view object = {})
@@ -123,17 +132,18 @@ void deallocate(T* value)
   std::unique_ptr<T>{value};
 }
 
+struct FcCharSet
+{
+  std::vector<std::uint32_t> chars;
+};
+
 struct FcPattern
 {
   std::string family;
   std::string lang;
   std::string file;
   int index = 0;
-};
-
-struct FcCharSet
-{
-  std::vector<std::uint32_t> chars;
+  FcCharSet charset;
 };
 
 struct FcFontSet
@@ -150,6 +160,7 @@ FcPattern* patternFor(const FakeFace& face)
   pattern->family = std::string{face.family};
   pattern->file = std::string{face.file};
   pattern->index = face.index;
+  pattern->charset.chars.assign(face.covers.begin(), face.covers.end());
   return pattern;
 }
 }
@@ -375,6 +386,19 @@ int fcPatternGetInteger(const FcPattern* pattern, const char* object, int id,
   return RESULT_MATCH;
 }
 
+int fcPatternGetCharSet(FcPattern* pattern, const char* object, int id,
+                        FcCharSet** out) __asm__("FcPatternGetCharSet");
+int fcPatternGetCharSet(FcPattern* pattern, const char* object, int id,
+                        FcCharSet** out)
+{
+  if (failing("FcPatternGetCharSet", object) || id != 0 ||
+      std::string_view{object} != "charset" || pattern->file.empty()) {
+    return RESULT_NO_MATCH;
+  }
+  *out = &pattern->charset;
+  return RESULT_MATCH;
+}
+
 FcCharSet* fcCharSetCreate() __asm__("FcCharSetCreate");
 FcCharSet* fcCharSetCreate()
 {
@@ -391,6 +415,15 @@ int fcCharSetAddChar(FcCharSet* set, std::uint32_t character)
   set->chars.push_back(character);
   return 1;
 }
+
+#ifndef NACAR_FAKE_NO_CHARSET_HAS_CHAR
+int fcCharSetHasChar(const FcCharSet* set,
+                     std::uint32_t character) __asm__("FcCharSetHasChar");
+int fcCharSetHasChar(const FcCharSet* set, std::uint32_t character)
+{
+  return std::ranges::find(set->chars, character) != set->chars.end() ? 1 : 0;
+}
+#endif
 
 void fcCharSetDestroy(FcCharSet* set) __asm__("FcCharSetDestroy");
 void fcCharSetDestroy(FcCharSet* set)

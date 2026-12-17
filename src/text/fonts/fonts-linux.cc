@@ -61,8 +61,11 @@ using PatternAddCharSetFn = int (*)(FcPattern*, const char*, const FcCharSet*);
 using PatternGetStringFn = int (*)(const FcPattern*, const char*, int,
                                    FcChar8**);
 using PatternGetIntegerFn = int (*)(const FcPattern*, const char*, int, int*);
+using PatternGetCharSetFn = int (*)(const FcPattern*, const char*, int,
+                                    FcCharSet**);
 using CharSetCreateFn = FcCharSet* (*)();
 using CharSetAddCharFn = int (*)(FcCharSet*, std::uint32_t);
+using CharSetHasCharFn = int (*)(const FcCharSet*, std::uint32_t);
 using CharSetDestroyFn = void (*)(FcCharSet*);
 using FontMatchFn = FcPattern* (*)(FcConfig*, FcPattern*, int*);
 using FontSortFn = FcFontSet* (*)(FcConfig*, FcPattern*, int, FcCharSet**,
@@ -84,8 +87,10 @@ struct Api
   PatternAddCharSetFn patternAddCharSet = nullptr;
   PatternGetStringFn patternGetString = nullptr;
   PatternGetIntegerFn patternGetInteger = nullptr;
+  PatternGetCharSetFn patternGetCharSet = nullptr;
   CharSetCreateFn charSetCreate = nullptr;
   CharSetAddCharFn charSetAddChar = nullptr;
+  CharSetHasCharFn charSetHasChar = nullptr;
   CharSetDestroyFn charSetDestroy = nullptr;
   FontMatchFn fontMatch = nullptr;
   FontSortFn fontSort = nullptr;
@@ -167,8 +172,10 @@ Result<void> loadApi(void* library, Api& api)
   load("FcPatternAddCharSet", api.patternAddCharSet);
   load("FcPatternGetString", api.patternGetString);
   load("FcPatternGetInteger", api.patternGetInteger);
+  load("FcPatternGetCharSet", api.patternGetCharSet);
   load("FcCharSetCreate", api.charSetCreate);
   load("FcCharSetAddChar", api.charSetAddChar);
+  load("FcCharSetHasChar", api.charSetHasChar);
   load("FcCharSetDestroy", api.charSetDestroy);
   load("FcFontMatch", api.fontMatch);
   load("FcFontSort", api.fontSort);
@@ -334,6 +341,8 @@ public:
       return fail(text_errors::LOOKUP_FAILED, "FcFontSort returned no set");
     }
     out.clear();
+    auto uncovered =
+        std::vector<char32_t>{query.codePoints.begin(), query.codePoints.end()};
     for (auto index = 0; index < sorted->nfont; ++index) {
       auto candidate = FontFile{};
       if (!fileOf(sorted->fonts[index], candidate)) {
@@ -344,7 +353,7 @@ public:
             return known.path == candidate.path &&
                    known.faceIndex == candidate.faceIndex;
           });
-      if (!duplicate) {
+      if (!duplicate && addsCoverage(sorted->fonts[index], uncovered)) {
         out.push_back(std::move(candidate));
       }
     }
@@ -462,6 +471,23 @@ private:
       ++position;
     }
     return false;
+  }
+
+  bool addsCoverage(const FcPattern* pattern,
+                    std::vector<char32_t>& uncovered) const
+  {
+    auto* charset = static_cast<FcCharSet*>(nullptr);
+    if (api_.patternGetCharSet(pattern, FC_CHARSET, 0, &charset) !=
+            FC_RESULT_MATCH ||
+        charset == nullptr) {
+      return false;
+    }
+    const auto before = uncovered.size();
+    std::erase_if(uncovered, [this, charset](char32_t codePoint) {
+      return api_.charSetHasChar(charset,
+                                 static_cast<std::uint32_t>(codePoint)) != 0;
+    });
+    return uncovered.size() != before;
   }
 
   Result<void> fileOf(const FcPattern* pattern, FontFile& out) const
