@@ -81,6 +81,7 @@ float4 mixStops(float4 from, float4 to, float fraction)
                   alpha);
 }
 
+#if !defined(NACAR_STAGE_VERTEX)
 float4 gradientColour(RectInstance rect, float2 point)
 {
     const uint first = rect.gradientRange.y;
@@ -103,6 +104,7 @@ float4 gradientColour(RectInstance rect, float2 point)
     }
     return premultiplied(gradientStops[first + count - 1u].color);
 }
+#endif
 
 #if !defined(NACAR_STAGE_FRAGMENT)
 [shader("vertex")]
