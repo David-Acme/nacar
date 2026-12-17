@@ -22,19 +22,6 @@ constexpr std::string_view SOURCE_DIRECTORY = "src";
 constexpr std::string_view SOURCE_EXTENSION = ".nac";
 }
 
-Result<void> checkRegularFile(const std::filesystem::path& path)
-{
-  auto error = std::error_code{};
-  if (!std::filesystem::exists(path, error) || error) {
-    return fail(cli_errors::MISSING_FILE, path.string());
-  }
-  error.clear();
-  if (!std::filesystem::is_regular_file(path, error) || error) {
-    return fail(cli_errors::NOT_REGULAR_FILE, path.string());
-  }
-  return {};
-}
-
 Result<std::vector<SourceFile>>
 findSources(const std::filesystem::path& projectRoot)
 {

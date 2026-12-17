@@ -2,12 +2,16 @@
 #include "cli/check-command.hxx"
 #include "cli/cli-errors.hxx"
 #include "cli/cli.hxx"
+#include "path-lock.hxx"
 #include "scratch-directory.hxx"
+#if !defined(NACAR_HAS_MKFIFO)
+#include "cli/project-files.hxx"
+#include "named-pipe.hxx"
+#endif
 
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <filesystem>
-#include <fstream>
 #include <ios>
 #include <nacar/base/error/error-definition.hxx>
 #include <sstream>
@@ -24,8 +28,9 @@ namespace
 using nacar::cli::MAX_MANIFEST_BYTES;
 using nacar::cli::versionText;
 using nacar::test_support::invoke;
-using nacar::test_support::RestoredPermissions;
+using nacar::test_support::ReadLock;
 using nacar::test_support::ScratchDirectory;
+using nacar::test_support::StatLock;
 using nacar::test_support::writeFile;
 
 constexpr std::string_view VALID = "[app]\nname = \"app\"\n"
@@ -195,9 +200,8 @@ TEST_CASE("check on a file the process cannot read exits 2")
   const auto scratch = ScratchDirectory{};
   const auto file = scratch.path() / "nacar.toml";
   writeFile(file, VALID);
-  const auto restore = RestoredPermissions{file};
-  std::filesystem::permissions(file, std::filesystem::perms::none);
-  if (std::ifstream{file}.is_open()) {
+  const auto lock = ReadLock{file};
+  if (!lock.enforced()) {
     SKIP("the process can still read a file without read permission");
   }
   const auto result = invoke({"check", file.string()});
@@ -217,9 +221,7 @@ TEST_CASE("check on a nacar.toml that is a directory exits 2 with "
 
 TEST_CASE("check on a FIFO exits 2 with cli.not-regular-file")
 {
-#if !defined(NACAR_HAS_MKFIFO)
-  SKIP("mkfifo is POSIX only");
-#else
+#if defined(NACAR_HAS_MKFIFO)
   const auto scratch = ScratchDirectory{};
   const auto fifo = scratch.path() / "nacar.toml";
   if (mkfifo(fifo.c_str(), S_IRUSR | S_IWUSR) != 0) {
@@ -232,7 +234,67 @@ TEST_CASE("check on a FIFO exits 2 with cli.not-regular-file")
   const auto result = invoke({"check", fifo.string()});
   CHECK(result.code == 2);
   CHECK(result.err.find("cli.not-regular-file") != std::string::npos);
+#else
+  const auto pipe = nacar::test_support::PipeServer{
+      nacar::test_support::PipeState::available};
+  REQUIRE(pipe.valid());
+  const auto result = invoke({"check", pipe.name().string()});
+  CHECK(result.code == 2);
+  CHECK(result.err.find("cli.not-regular-file") != std::string::npos);
 #endif
+}
+
+#if !defined(NACAR_HAS_MKFIFO)
+TEST_CASE("a named pipe with a free instance is not a regular file")
+{
+  const auto pipe = nacar::test_support::PipeServer{
+      nacar::test_support::PipeState::available};
+  REQUIRE(pipe.valid());
+  const auto checked = nacar::cli::checkRegularFile(pipe.name());
+  REQUIRE_FALSE(checked.has_value());
+  CHECK(nacar::is(checked.error(), nacar::cli_errors::NOT_REGULAR_FILE));
+}
+
+TEST_CASE("check on a named pipe whose only instance is busy exits 2 with "
+          "cli.not-regular-file")
+{
+  const auto pipe =
+      nacar::test_support::PipeServer{nacar::test_support::PipeState::busy};
+  REQUIRE(pipe.valid());
+  const auto result = invoke({"check", pipe.name().string()});
+  CHECK(result.code == 2);
+  CHECK(result.err.find("cli.not-regular-file") != std::string::npos);
+}
+
+TEST_CASE("check on a path Windows does not allow exits 2 with "
+          "cli.unreadable-file")
+{
+  const auto result = invoke({"check", "nacar?.toml"});
+  CHECK(result.code == 2);
+  CHECK(result.err.find("cli.unreadable-file") != std::string::npos);
+}
+
+TEST_CASE("check on the NUL device exits 2 with cli.not-regular-file")
+{
+  const auto result = invoke({"check", "NUL"});
+  CHECK(result.code == 2);
+  CHECK(result.err.find("cli.not-regular-file") != std::string::npos);
+}
+#endif
+
+TEST_CASE("check on a file below a directory the process cannot search exits "
+          "2 with cli.unreadable-file")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto file = scratch.path() / "locked" / "nacar.toml";
+  writeFile(file, VALID);
+  const auto lock = StatLock{file};
+  if (!lock.enforced()) {
+    SKIP("the process can still stat a file in a directory it cannot search");
+  }
+  const auto result = invoke({"check", file.string()});
+  CHECK(result.code == 2);
+  CHECK(result.err.find("cli.unreadable-file") != std::string::npos);
 }
 
 TEST_CASE("a manifest of exactly the size limit is accepted")
