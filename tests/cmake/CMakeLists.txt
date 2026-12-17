@@ -75,3 +75,5 @@ if(NACAR_PLATFORM STREQUAL "linux")
     "-DFILES=$<TARGET_FILE:nacar-test-platform>;$<TARGET_FILE:nacar-test-platform-window>;$<TARGET_FILE:nacar-test-platform-no-display>"
     -P ${PROJECT_SOURCE_DIR}/cmake/nacar-check-linkage.cmake)
 endif()
+include(${CMAKE_CURRENT_SOURCE_DIR}/tidy-configure-case.cmake)
+nacar_tidy_configure_case(NAME tidy-off-clang-unreachable CASE off TIDY OFF)
