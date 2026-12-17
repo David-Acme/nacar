@@ -22,7 +22,7 @@ Targets: `mingw-x86_64-debug` and `mingw-x86_64-release` (cross-compiled from Li
 - With `TZ` unset, the zone name comes from `GetDynamicTimeZoneInformation`. An empty `TimeZoneKeyName` fails with `TZDATA_UNAVAILABLE` and the detail `GetDynamicTimeZoneInformation returned an empty time zone key`. It used to fail with `UNKNOWN_TIME_ZONE` and an empty detail.
 - A `TZ` value that is not valid UTF-16 fails with `INVALID_TIME_ZONE_NAME` and the detail `TZ is not valid UTF-16`. It used to be read as unset, so the system zone was used instead.
 - The name a Windows zone reports is the IANA name that CLDR `windowsZones.xml` maps the key to (ADR 0005).
-- Tests: `nacar-test-base-time-tz-windows` (unit, run under Wine) covers the empty and unknown keys and the UTF-16 conversion of an environment value. The banned gate forbids environment writers everywhere, so no test sets `TZ` to an invalid value in a process; the conversion is tested directly.
+- Tests: `nacar-test-base-time-tz-windows` (unit, run under Wine) covers the empty and unknown keys and the UTF-16 conversion of an environment value. The banned gate forbids environment writers everywhere, so no test sets `TZ` to an invalid value in a process; the conversion is tested directly. The probe `base-time-env` (run under Wine) covers the propagation to `loadZoneData` and `findSystemTimeZone`: it starts a child with `CreateProcessW` and a UTF-16 environment block whose `TZ` is a lone surrogate, and the child asserts `INVALID_TIME_ZONE_NAME` from both. The parent only builds the block for the new process and writes no environment.
 
 ## Toolchain
 

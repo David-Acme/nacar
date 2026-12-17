@@ -1,0 +1,8 @@
+state Store {
+    model rows: Row by id
+    callback notify()
+    property count: length = 0
+    Rect {
+        width: 1dp
+    }
+}

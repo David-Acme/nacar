@@ -282,3 +282,32 @@ TEST_CASE("writer copies a parsed value byte for byte in canonical form")
       *written ==
       R"({"a":[1,2.5,"x ",null,true,{}],"n":-0,"big":9223372036854775808,"e":1E2})");
 }
+
+TEST_CASE("writer ignores every write after the first error")
+{
+  auto writer = nacar::json::Writer{};
+  writer.key("a");
+  writer.null();
+  writer.boolean(true);
+  writer.integer(1);
+  writer.number(1.5);
+  writer.string("text");
+  writer.beginArray();
+  writer.endArray();
+  writer.beginObject();
+  writer.key("b");
+  writer.endObject();
+
+  CHECK(failsWith(writer.finish(), errors::INVALID_STATE));
+}
+
+TEST_CASE("writer ignores a parsed value written after the first error")
+{
+  const auto document = nacar::json::parse("[1]");
+  REQUIRE(document.has_value());
+  auto writer = nacar::json::Writer{};
+  writer.key("a");
+  writer.value(document->root());
+
+  CHECK(failsWith(writer.finish(), errors::INVALID_STATE));
+}

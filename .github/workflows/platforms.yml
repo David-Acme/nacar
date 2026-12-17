@@ -368,18 +368,22 @@ jobs:
             runner: macos-15
             profile: macos
             build_type: Debug
+            require_gpu: true
           - preset: macos-release
             runner: macos-15
             profile: macos
             build_type: Release
+            require_gpu: true
           - preset: macos-debug
             runner: macos-15-intel
             profile: macos-x86_64
             build_type: Debug
+            require_gpu: false
           - preset: macos-release
             runner: macos-15-intel
             profile: macos-x86_64
             build_type: Release
+            require_gpu: false
     steps:
       - name: Check out the repository (actions/checkout v7.0.1)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -415,6 +419,9 @@ jobs:
         run: |
           cmake --preset "$PRESET" -DCMAKE_CXX_COMPILER_LAUNCHER=
           cmake --build --preset "$PRESET" --parallel 4 -- -k 0
+      - name: Require a GPU device on arm64 runners (ADR 0032)
+        if: matrix.require_gpu
+        run: echo "NACAR_REQUIRE_GPU=1" >> "$GITHUB_ENV"
       - name: Run the tests
         timeout-minutes: 60
         env:

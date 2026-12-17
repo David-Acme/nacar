@@ -101,6 +101,13 @@ struct WindowCloseRequested
                          const WindowCloseRequested&) = default;
 };
 
+struct WindowShown
+{
+  WindowId window;
+
+  friend bool operator==(const WindowShown&, const WindowShown&) = default;
+};
+
 struct WindowResized
 {
   WindowId window;
@@ -187,8 +194,8 @@ struct TextInput
   friend bool operator==(const TextInput&, const TextInput&) = default;
 };
 
-using Event = std::variant<QuitRequested, WindowCloseRequested, WindowResized,
-                           WindowScaleChanged, PointerMoved, PointerPressed,
-                           PointerReleased, PointerWheel, KeyPressed,
-                           KeyReleased, TextInput>;
+using Event = std::variant<QuitRequested, WindowCloseRequested, WindowShown,
+                           WindowResized, WindowScaleChanged, PointerMoved,
+                           PointerPressed, PointerReleased, PointerWheel,
+                           KeyPressed, KeyReleased, TextInput>;
 }

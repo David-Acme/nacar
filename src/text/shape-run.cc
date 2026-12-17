@@ -8,7 +8,6 @@
 #include <cstdint>
 #include <harfbuzz/hb.h>
 #include <limits>
-#include <memory>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <nacar/base/text/text-errors.hxx>
@@ -25,14 +24,6 @@ namespace
 constexpr std::size_t ISO_15924_TAG_LENGTH = 4;
 constexpr std::size_t BCP_47_MAX_SUBTAG_LENGTH = 8;
 constexpr std::size_t OPENTYPE_TAG_LENGTH = 4;
-
-struct HarfBuzzBufferDeleter
-{
-  void operator()(hb_buffer_t* buffer) const noexcept
-  {
-    hb_buffer_destroy(buffer);
-  }
-};
 
 bool isAsciiLower(char value)
 {
@@ -113,8 +104,27 @@ hb_feature_t toHarfBuzzFeature(const OpenTypeFeature& feature)
 }
 }
 
-Result<std::vector<ShapedGlyph>> shapeRun(const ShapeRunParams& params)
+void HarfBuzzBufferDeleter::operator()(hb_buffer_t* buffer) const noexcept
 {
+  hb_buffer_destroy(buffer);
+}
+
+ShapeScratch::ShapeScratch() : buffer_{hb_buffer_create()} {}
+
+ShapeScratch::ShapeScratch(ShapeScratch&& other) noexcept = default;
+
+ShapeScratch& ShapeScratch::operator=(ShapeScratch&& other) noexcept = default;
+
+ShapeScratch::~ShapeScratch() = default;
+
+hb_buffer_t* ShapeScratch::harfBuzzBuffer() const noexcept
+{
+  return buffer_.get();
+}
+
+Result<void> shapeRunInto(const ShapeRunParams& params, ShapeRunOutput output)
+{
+  output.glyphs.clear();
   if (params.text.size() >
       static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
     return fail(font_errors::TEXT_TOO_LONG);
@@ -138,48 +148,59 @@ Result<std::vector<ShapedGlyph>> shapeRun(const ShapeRunParams& params)
     }
   }
 
-  auto glyphs = std::vector<ShapedGlyph>{};
   if (params.text.empty()) {
-    return glyphs;
+    return {};
   }
 
   auto* font = params.face.harfBuzzFont();
   hb_font_set_scale(font, scale.value(), scale.value());
 
-  const auto buffer =
-      std::unique_ptr<hb_buffer_t, HarfBuzzBufferDeleter>(hb_buffer_create());
+  auto* buffer = output.scratch.harfBuzzBuffer();
+  hb_buffer_clear_contents(buffer);
   const auto text = std::span<const char>(params.text);
   const auto length = static_cast<int>(text.size());
-  hb_buffer_add_utf8(buffer.get(), text.data(), length, 0, length);
-  hb_buffer_set_direction(buffer.get(), params.direction == TextDirection::ltr
-                                            ? HB_DIRECTION_LTR
-                                            : HB_DIRECTION_RTL);
-  hb_buffer_set_script(buffer.get(), hb_script_from_iso15924_tag(
-                                         toHarfBuzzTag(params.script)));
-  hb_buffer_set_language(buffer.get(), toHarfBuzzLanguage(params.language));
+  hb_buffer_add_utf8(buffer, text.data(), length, 0, length);
+  hb_buffer_set_direction(buffer, params.direction == TextDirection::ltr
+                                      ? HB_DIRECTION_LTR
+                                      : HB_DIRECTION_RTL);
+  hb_buffer_set_script(buffer, hb_script_from_iso15924_tag(
+                                   toHarfBuzzTag(params.script)));
+  hb_buffer_set_language(buffer, toHarfBuzzLanguage(params.language));
 
   auto features = std::vector<hb_feature_t>{};
   features.reserve(params.features.size());
   for (const auto& feature : params.features) {
     features.push_back(toHarfBuzzFeature(feature));
   }
-  hb_shape(font, buffer.get(), features.data(),
+  hb_shape(font, buffer, features.data(),
            static_cast<unsigned int>(features.size()));
-  if (!hb_buffer_allocation_successful(buffer.get())) {
+  if (!hb_buffer_allocation_successful(buffer)) {
     return fail(font_errors::SHAPE_FAILED);
   }
 
-  const auto count = hb_buffer_get_length(buffer.get());
-  const auto* infos = hb_buffer_get_glyph_infos(buffer.get(), nullptr);
-  const auto* positions = hb_buffer_get_glyph_positions(buffer.get(), nullptr);
-  glyphs.reserve(count);
+  const auto count = hb_buffer_get_length(buffer);
+  const auto* infos = hb_buffer_get_glyph_infos(buffer, nullptr);
+  const auto* positions = hb_buffer_get_glyph_positions(buffer, nullptr);
+  output.glyphs.reserve(count);
   for (unsigned int index = 0; index < count; ++index) {
-    glyphs.push_back(ShapedGlyph{.glyphId = infos[index].codepoint,
-                                 .cluster = infos[index].cluster,
-                                 .xAdvance = positions[index].x_advance,
-                                 .yAdvance = positions[index].y_advance,
-                                 .xOffset = positions[index].x_offset,
-                                 .yOffset = positions[index].y_offset});
+    output.glyphs.push_back(ShapedGlyph{.glyphId = infos[index].codepoint,
+                                        .cluster = infos[index].cluster,
+                                        .xAdvance = positions[index].x_advance,
+                                        .yAdvance = positions[index].y_advance,
+                                        .xOffset = positions[index].x_offset,
+                                        .yOffset = positions[index].y_offset});
+  }
+  return {};
+}
+
+Result<std::vector<ShapedGlyph>> shapeRun(const ShapeRunParams& params)
+{
+  auto scratch = ShapeScratch{};
+  auto glyphs = std::vector<ShapedGlyph>{};
+  const auto shaped = shapeRunInto(params, ShapeRunOutput{.scratch = scratch,
+                                                          .glyphs = glyphs});
+  if (!shaped) {
+    return tl::unexpected<Error>{shaped.error()};
   }
   return glyphs;
 }

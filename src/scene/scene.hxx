@@ -103,6 +103,13 @@ struct ComponentRows
   std::size_t resources = 0;
 };
 
+struct DisplayChanges
+{
+  std::vector<NodeHandle> nodes;
+  bool shape = false;
+  bool resync = true;
+};
+
 class Scene final
 {
 public:
@@ -154,6 +161,8 @@ public:
   std::size_t layoutNodeCount() const;
   ComponentRows componentRows() const;
   UpdateCounters counters() const;
+  bool hasNode(NodeHandle node) const;
+  void takeDisplayChanges(const void* consumer, DisplayChanges& changes);
 
 private:
   struct Node
@@ -166,18 +175,38 @@ private:
     std::uint32_t childCount = 0;
     NodeId layout{};
     Frame bounds{};
-    std::optional<Frame> clip = std::nullopt;
+    Frame clip{};
+    Edges subtree = EMPTY_EDGES;
     NodeKind kind = NodeKind::group;
-    bool visible = true;
-    bool hitTestable = true;
-    bool clipsChildren = false;
-    bool paintDirty = false;
-    bool layoutDirty = false;
-    bool shown = false;
+    bool visible : 1 = true;
+    bool hitTestable : 1 = true;
+    bool clipsChildren : 1 = false;
+    bool paintDirty : 1 = false;
+    bool layoutDirty : 1 = false;
+    bool shown : 1 = false;
+    bool hasClip : 1 = false;
+    bool edgesDirty : 1 = false;
+    bool displayDirty : 1 = false;
+
+    std::optional<Frame> clipFrame() const
+    {
+      if (!hasClip) {
+        return std::nullopt;
+      }
+      return clip;
+    }
+
+    void setClipFrame(const std::optional<Frame>& value)
+    {
+      hasClip = value.has_value();
+      clip = value.value_or(Frame{});
+    }
 
     Presentation presentation() const
     {
-      return Presentation{.shown = shown, .bounds = bounds, .clip = clip};
+      return Presentation{.shown = shown,
+                          .bounds = bounds,
+                          .clip = clipFrame()};
     }
   };
 
@@ -211,9 +240,22 @@ private:
   void markLayoutSubtree(std::uint32_t index);
   void markPaint(std::uint32_t index);
   void markPaintSubtree(std::uint32_t index);
+  void markDisplay(std::uint32_t index);
+  void markDisplaySubtree(std::uint32_t index);
 
   void collectSubtree(std::uint32_t index,
                       std::vector<std::uint32_t>& order) const;
+  std::uint32_t deepestLast(std::uint32_t index) const;
+  std::uint32_t predecessor(std::uint32_t top, std::uint32_t index) const;
+  Edges reachOf(const Node& node) const;
+  Edges subtreeEdgesOf(std::uint32_t index) const;
+  void refreshSubtreeEdges(std::uint32_t top);
+  void refreshSubtreeEdgesUp(std::uint32_t index);
+  void growSubtreeEdgesUp(std::uint32_t index, Edges added);
+  void markEdgesDirty(std::uint32_t index);
+  std::uint32_t firstMarkedFrom(std::uint32_t index) const;
+  void refreshMarkedEdges();
+  const Node* candidateFrom(std::uint32_t& index, Point point) const;
   bool isAncestorOrSelf(std::uint32_t ancestor, std::uint32_t index) const;
   std::uint32_t positionOf(std::uint32_t parent, std::uint32_t sibling) const;
   void linkLast(std::uint32_t parent, std::uint32_t child);
@@ -237,9 +279,15 @@ private:
   std::vector<std::uint32_t> layoutDirty_;
   std::vector<std::uint32_t> paintDirty_;
   std::vector<Frame> pending_;
+  bool edgesPending_ = false;
   std::vector<Frame> damage_;
+  std::vector<NodeHandle> displayDirty_;
+  bool displayShape_ = false;
+  const void* displayConsumer_ = nullptr;
   Viewport viewport_{};
   UpdateCounters counters_{};
+
+  friend struct SceneTestAccess;
 };
 
 template <typename Visitor>
@@ -250,7 +298,7 @@ void Scene::forEachInPaintOrder(Visitor visit) const
   while (index != memory::NULL_INDEX) {
     const auto* node = nodeAt(index);
     if (node->visible) {
-      visit(handleOf(index), node->kind, node->bounds, node->clip);
+      visit(handleOf(index), node->kind, node->bounds, node->clipFrame());
       index = following(top, index);
     }
     else {

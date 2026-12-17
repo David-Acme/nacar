@@ -1,0 +1,10 @@
+export component Compare {
+    in property wide: length
+    in property flag: bool
+    property a: bool = wide < 2dp
+    property b: bool = wide >= 0
+    property c: bool = wide == 1dp
+    property d: bool = flag == true
+    property e: bool = flag && !flag || false
+    property f: bool = 0 != wide
+}

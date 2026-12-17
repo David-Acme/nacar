@@ -8,6 +8,9 @@
 #include <array>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
+#ifdef NACAR_FONT_CORE_TEXT
+#include <chrono>
+#endif
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -16,7 +19,7 @@
 #include <freetype/fttypes.h>
 #include <fstream>
 #include <ios>
-#include <iterator>
+#include <map>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <span>
@@ -73,11 +76,31 @@ bool systemFontsAvailable(const Result<void>& result)
 std::vector<std::byte> readFontFile(const std::string& path)
 {
   auto stream = std::ifstream{path, std::ios::binary};
-  const auto text = std::string{std::istreambuf_iterator<char>{stream},
-                                std::istreambuf_iterator<char>{}};
-  const auto bytes = std::as_bytes(std::span{text});
-  return std::vector<std::byte>{bytes.begin(), bytes.end()};
+  auto bytes = std::vector<std::byte>{};
+  auto chunk = std::array<char, 1U << 16U>{};
+  while (
+      stream.read(chunk.data(), static_cast<std::streamsize>(chunk.size())) ||
+      stream.gcount() > 0) {
+    const auto view = std::as_bytes(
+        std::span{chunk.data(), static_cast<std::size_t>(stream.gcount())});
+    bytes.insert(bytes.end(), view.begin(), view.end());
+  }
+  return bytes;
 }
+
+#ifdef NACAR_FONT_FACE_NAMES
+using FontBytesByPath = std::map<std::string, std::vector<std::byte>>;
+
+const std::vector<std::byte>& cachedFontFile(FontBytesByPath& cache,
+                                             const std::string& path)
+{
+  const auto found = cache.find(path);
+  if (found != cache.end()) {
+    return found->second;
+  }
+  return cache.emplace(path, readFontFile(path)).first->second;
+}
+#endif
 
 std::string tagAt(std::span<const std::byte> bytes, std::size_t offset)
 {
@@ -248,6 +271,92 @@ TEST_CASE("a fallback font covers Hebrew, Arabic, CJK and emoji code points")
   }
 }
 
+#ifdef NACAR_FONT_CORE_TEXT
+TEST_CASE("findFont does not offer a private system family such as .SF NS")
+{
+  auto fonts = FontDiscovery{openPlatformBackend()};
+  auto probe = FontFile{};
+  if (!systemFontsAvailable(fonts.systemUiFont(FontQuery{}, probe))) {
+    SKIP("this platform has no system UI font through its backend");
+  }
+
+  auto file = FontFile{};
+  const auto result = fonts.findFont(FontQuery{.family = ".SF NS",
+                                               .locale = {},
+                                               .weight = REGULAR_WEIGHT,
+                                               .slant = Slant::upright,
+                                               .stretch = REGULAR_STRETCH},
+                                     file);
+
+  REQUIRE(!result.has_value());
+  CHECK(is(result.error(), NO_MATCH));
+}
+
+TEST_CASE("findFont System Font resolves a drawable face and reports its time")
+{
+  auto fonts = FontDiscovery{openPlatformBackend()};
+  auto file = FontFile{};
+  const auto started = std::chrono::steady_clock::now();
+  const auto result = fonts.findFont(FontQuery{.family = "System Font",
+                                               .locale = {},
+                                               .weight = REGULAR_WEIGHT,
+                                               .slant = Slant::upright,
+                                               .stretch = REGULAR_STRETCH},
+                                     file);
+  const auto elapsed = std::chrono::duration<double, std::milli>(
+      std::chrono::steady_clock::now() - started);
+  WARN("findFont(\"System Font\") took " << elapsed.count() << " ms");
+  REQUIRE(result.has_value());
+  const auto bytes = readFontFile(file.path);
+  CHECK(FontFace::load(bytes, file.faceIndex).has_value());
+}
+
+TEST_CASE("a fallback query over CJK, Hebrew and Arabic lists only faces that "
+          "add coverage")
+{
+  auto fonts = FontDiscovery{openPlatformBackend()};
+  auto probe = FontFile{};
+  REQUIRE(fonts.systemUiFont(FontQuery{}, probe).has_value());
+  auto points = std::vector<char32_t>{};
+  for (auto point = char32_t{0x4E00}; point < 0x4E00 + 128; ++point) {
+    points.push_back(point);
+  }
+  for (auto point = char32_t{0x05D0}; point <= 0x05EA; ++point) {
+    points.push_back(point);
+  }
+  for (auto point = char32_t{0x0621}; point <= 0x064A; ++point) {
+    points.push_back(point);
+  }
+  auto listed = std::vector<FontFile>{};
+  const auto started = std::chrono::steady_clock::now();
+  const auto result = fonts.fallbackFonts(FallbackQuery{.primaryFamily = {},
+                                                        .locale = {},
+                                                        .codePoints = points},
+                                          listed);
+  const auto elapsed = std::chrono::duration<double, std::milli>(
+      std::chrono::steady_clock::now() - started);
+  WARN("fallbackFonts over " << points.size() << " code points took "
+                             << elapsed.count() << " ms and listed "
+                             << listed.size() << " faces");
+  REQUIRE(result.has_value());
+  CHECK(listed.size() <= nacar::text::fonts::MAX_FALLBACK_CANDIDATES);
+  auto covered = std::vector<bool>(points.size(), false);
+  for (const auto& candidate : listed) {
+    CAPTURE(candidate.path, candidate.faceIndex);
+    const auto bytes = readFontFile(candidate.path);
+    const auto face = FontFace::load(bytes, candidate.faceIndex);
+    REQUIRE(face.has_value());
+    auto adds = false;
+    for (auto point = std::size_t{0}; point < points.size(); ++point) {
+      const auto has = covers(*face, points[point]);
+      adds = adds || (has && !covered[point]);
+      covered[point] = covered[point] || has;
+    }
+    CHECK(adds);
+  }
+}
+#endif
+
 #ifdef NACAR_FONT_FACE_NAMES
 TEST_CASE(
     "each face of an installed collection is found by its own family name")
@@ -270,7 +379,8 @@ TEST_CASE(
     SKIP("no installed font collection covers the CJK code point");
   }
 
-  const auto bytes = readFontFile(collection->path);
+  auto files = FontBytesByPath{};
+  const auto& bytes = cachedFontFile(files, collection->path);
   const auto first = FontFace::load(bytes, 0);
   INFO(describeLoad(collection->path, bytes, first));
   REQUIRE(first.has_value());
@@ -287,15 +397,21 @@ TEST_CASE(
     }
     CAPTURE(index, family);
     auto found = FontFile{};
-    REQUIRE(fonts
-                .findFont(FontQuery{.family = family,
-                                    .locale = {},
-                                    .weight = REGULAR_WEIGHT,
-                                    .slant = Slant::upright,
-                                    .stretch = REGULAR_STRETCH},
-                          found)
-                .has_value());
-    const auto foundBytes = readFontFile(found.path);
+    const auto lookup = fonts.findFont(FontQuery{.family = family,
+                                                 .locale = {},
+                                                 .weight = REGULAR_WEIGHT,
+                                                 .slant = Slant::upright,
+                                                 .stretch = REGULAR_STRETCH},
+                                       found);
+#ifdef NACAR_FONT_CORE_TEXT
+    if (family.starts_with('.')) {
+      REQUIRE(!lookup.has_value());
+      CHECK(is(lookup.error(), NO_MATCH));
+      continue;
+    }
+#endif
+    REQUIRE(lookup.has_value());
+    const auto& foundBytes = cachedFontFile(files, found.path);
     const auto foundFace = FontFace::load(foundBytes, found.faceIndex);
     REQUIRE(foundFace.has_value());
     CHECK(familyNameOf(*foundFace) == family);

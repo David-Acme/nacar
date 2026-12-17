@@ -1,0 +1,46 @@
+name: Pull a container image with retries
+description: >-
+  Pulls the image before the job's docker run, which then runs with --pull never
+  and so never pulls on its own. Anonymous registries throttle the addresses that
+  hosted runners share (ECR Public allows one unauthenticated pull per second per
+  address), so each source is retried with growing, jittered waits. When the
+  image stays refused, the same image from the mirror is pulled and tagged with
+  the image's name.
+inputs:
+  image:
+    description: The image reference the job's docker run uses.
+    required: true
+  mirror:
+    description: The same image from another registry, tried when the image stays refused.
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Pull ${{ inputs.image }}
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        MIRROR: ${{ inputs.mirror }}
+      run: |
+        pull() {
+          for wait in 10 20 40 60 0; do
+            if docker pull --quiet "$1"; then
+              return 0
+            fi
+            if test "$wait" = 0; then
+              return 1
+            fi
+            sleep $((wait + RANDOM % 10))
+          done
+        }
+        if pull "$IMAGE"; then
+          exit 0
+        fi
+        if test -n "$MIRROR" && pull "$MIRROR"; then
+          docker tag "$MIRROR" "$IMAGE"
+          echo "::notice::pulled $MIRROR in place of $IMAGE"
+          exit 0
+        fi
+        echo "could not pull $IMAGE${MIRROR:+ or $MIRROR}" >&2
+        exit 1

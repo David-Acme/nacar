@@ -68,6 +68,8 @@ nacar_find_conan_package(yoga)
 nacar_find_conan_package(yyjson)
 nacar_find_conan_package(harfbuzz)
 nacar_find_conan_package(freetype)
+nacar_find_conan_package(SheenBidi)
+nacar_find_conan_package(libunibreak)
 find_package(Threads REQUIRED)
 
 if(NACAR_BUILD_TESTS)

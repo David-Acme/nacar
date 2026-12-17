@@ -1,3 +1,4 @@
+#include "display-list-bytes.hxx"
 #include "frame/display-list-builder.hxx"
 #include "frame/frame-paint.hxx"
 #include "frame/repaint-rects.hxx"
@@ -6,6 +7,7 @@
 #include "render/paint.hxx"
 #include "scene/scene.hxx"
 
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
@@ -27,6 +29,8 @@ using nacar::frame::RegionPaint;
 using nacar::frame::RepaintInput;
 using nacar::frame::repaintRects;
 using nacar::render::PixelRect;
+using nacar::render_test::serialize;
+using nacar::render_test::serializeCounters;
 using nacar::scene::Border;
 using nacar::scene::Color;
 using nacar::scene::Corners;
@@ -40,8 +44,11 @@ constexpr auto PROPERTY_SEED = std::uint64_t{20261216};
 constexpr auto WIDTH = std::uint32_t{64};
 constexpr auto HEIGHT = std::uint32_t{48};
 constexpr auto VIEWPORT = Viewport{.width = 64.0F, .height = 48.0F};
+constexpr auto SMALL_VIEWPORT = Viewport{.width = 40.0F, .height = 30.0F};
 constexpr auto STEPS_PER_CASE = std::size_t{12};
-constexpr auto MAX_OPERATIONS_PER_STEP = std::uint64_t{5};
+constexpr auto MAX_BATCH = std::size_t{5};
+constexpr auto VIEWPORT_SWITCH_ODDS = std::size_t{12};
+constexpr auto FOREIGN_BUILD_ODDS = std::size_t{20};
 
 nacar::Length points(float value)
 {
@@ -90,155 +97,301 @@ Color randomColour(Random& random)
   };
 }
 
-NodeHandle randomNode(Random& random, const std::vector<NodeHandle>& nodes)
+enum class Operation : std::uint8_t
 {
-  return nodes[random.below(nodes.size())];
-}
-
-struct Playground
-{
-  Scene& scene;
-  Random& random;
-  std::vector<NodeHandle>& nodes;
+  create,
+  insertBefore,
+  fill,
+  opacity,
+  border,
+  corners,
+  visible,
+  clipsChildren,
+  resize,
+  move,
+  reorder,
+  remove,
+  idle,
+  foreignBuild,
 };
 
-void mutate(Playground playground)
+constexpr auto OPERATIONS = std::array<Operation, 14>{
+    Operation::create,  Operation::insertBefore,  Operation::fill,
+    Operation::opacity, Operation::border,        Operation::corners,
+    Operation::visible, Operation::clipsChildren, Operation::resize,
+    Operation::move,    Operation::reorder,       Operation::remove,
+    Operation::idle,    Operation::foreignBuild,
+};
+
+constexpr auto NODE_KINDS = std::array<NodeKind, 4>{
+    NodeKind::group,
+    NodeKind::rect,
+    NodeKind::text,
+    NodeKind::image,
+};
+
+struct Mutation
 {
-  auto& scene = playground.scene;
-  auto& random = playground.random;
-  auto& nodes = playground.nodes;
-  const auto kinds = std::vector<NodeKind>{NodeKind::group, NodeKind::rect,
-                                           NodeKind::text, NodeKind::image};
-  const auto opacities = std::vector<float>{0.0F, 0.25F, 0.5F, 0.75F, 1.0F};
-  const auto borderWidths = std::vector<float>{0.0F, 1.0F, 2.5F, 4.0F};
-  const auto radii = std::vector<float>{0.0F, 3.0F, 9.0F};
-  const auto operation = random.below(10);
-  const auto target = randomNode(random, nodes);
-  switch (operation) {
-    case 0: {
-      const auto kind = kinds[random.below(kinds.size())];
-      const auto created = scene.createNode(kind);
+  Operation operation = Operation::idle;
+  std::uint64_t target = 0;
+  std::uint64_t parent = 0;
+  std::uint64_t value = 0;
+  nacar::Frame box{};
+  Color colour{};
+  NodeKind kind = NodeKind::rect;
+};
+
+Mutation drawMutation(Random& random)
+{
+  return Mutation{
+      .operation = OPERATIONS.at(random.below(OPERATIONS.size())),
+      .target = random.next(),
+      .parent = random.next(),
+      .value = random.next(),
+      .box = randomBox(random),
+      .colour = randomColour(random),
+      .kind = NODE_KINDS.at(random.below(NODE_KINDS.size())),
+  };
+}
+
+std::optional<NodeHandle> applyMutation(Scene& scene,
+                                        const std::vector<NodeHandle>& nodes,
+                                        const Mutation& mutation)
+{
+  const auto target = nodes[mutation.target % nodes.size()];
+  const auto parent = nodes[mutation.parent % nodes.size()];
+  const auto opacities = std::array<float, 5>{0.0F, 0.25F, 0.5F, 0.75F, 1.0F};
+  const auto borderWidths = std::array<float, 4>{0.0F, 1.0F, 2.5F, 4.0F};
+  const auto radii = std::array<float, 3>{0.0F, 3.0F, 9.0F};
+  switch (mutation.operation) {
+    case Operation::create:
+    case Operation::insertBefore: {
+      const auto created = scene.createNode(mutation.kind);
       if (!created.has_value()) {
-        return;
+        return std::nullopt;
       }
-      static_cast<void>(scene.setStyle(*created, boxStyle(randomBox(random))));
-      static_cast<void>(scene.appendChild(target, *created));
-      nodes.push_back(*created);
-      return;
+      static_cast<void>(scene.setStyle(*created, boxStyle(mutation.box)));
+      const auto placed = mutation.operation == Operation::create
+                              ? scene.appendChild(target, *created)
+                              : scene.insertBefore(target, *created);
+      static_cast<void>(placed);
+      return *created;
     }
-    case 1:
-      static_cast<void>(scene.setFill(target, randomColour(random)));
-      return;
-    case 2:
+    case Operation::fill:
+      static_cast<void>(scene.setFill(target, mutation.colour));
+      break;
+    case Operation::opacity:
       static_cast<void>(
-          scene.setOpacity(target, opacities[random.below(opacities.size())]));
-      return;
-    case 3:
+          scene.setOpacity(target,
+                           opacities.at(mutation.value % opacities.size())));
+      break;
+    case Operation::border:
       static_cast<void>(
-          scene.setBorder(target, Border{.width = borderWidths[random.below(
-                                             borderWidths.size())],
-                                         .colour = randomColour(random)}));
-      return;
-    case 4: {
-      const auto radius = radii[random.below(radii.size())];
+          scene.setBorder(target,
+                          Border{.width = borderWidths.at(mutation.value %
+                                                          borderWidths.size()),
+                                 .colour = mutation.colour}));
+      break;
+    case Operation::corners: {
+      const auto radius = radii.at(mutation.value % radii.size());
       static_cast<void>(
           scene.setCorners(target, Corners{.topLeft = radius,
                                            .topRight = radius,
                                            .bottomRight = radius,
                                            .bottomLeft = radius}));
-      return;
+      break;
     }
-    case 5:
-      static_cast<void>(scene.setVisible(target, random.below(4) != 0));
-      return;
-    case 6:
-      static_cast<void>(scene.setClipsChildren(target, random.below(2) != 0));
-      return;
-    case 7:
-      static_cast<void>(scene.setStyle(target, boxStyle(randomBox(random))));
-      return;
-    case 9:
-      static_cast<void>(scene.reparent(target, randomNode(random, nodes)));
-      return;
-    default:
+    case Operation::visible:
+      static_cast<void>(scene.setVisible(target, mutation.value % 4U != 0U));
+      break;
+    case Operation::clipsChildren:
+      static_cast<void>(
+          scene.setClipsChildren(target, mutation.value % 2U != 0U));
+      break;
+    case Operation::resize:
+      static_cast<void>(scene.setStyle(target, boxStyle(mutation.box)));
+      break;
+    case Operation::move:
+      static_cast<void>(scene.reparent(target, parent));
+      break;
+    case Operation::reorder: {
+      const auto info = scene.info(target);
+      if (info.has_value() && info->parent.has_value()) {
+        static_cast<void>(scene.reparent(target, *info->parent));
+      }
+      break;
+    }
+    case Operation::remove:
       if (target != scene.root()) {
         static_cast<void>(scene.removeSubtree(target));
       }
-      return;
+      break;
+    case Operation::idle:
+    case Operation::foreignBuild:
+      break;
   }
+  return std::nullopt;
 }
 
-std::optional<std::string> runCase(std::uint64_t caseSeed)
+struct Twin
 {
-  auto random = Random{caseSeed};
+  Scene incremental;
+  Scene reference;
+  DisplayListBuilder builder;
+  DisplayListBuilder foreign;
+  std::vector<NodeHandle> nodes;
+  support::Canvas partial;
+  support::Canvas full;
+  std::vector<PixelRect> rects;
+  Viewport viewport = VIEWPORT;
+};
+
+Scene makeScene()
+{
   auto created = Scene::create();
-  if (!created.has_value()) {
-    return "scene creation failed";
-  }
-  auto scene = std::move(*created);
-  auto nodes = std::vector<NodeHandle>{scene.root()};
-  auto builder = DisplayListBuilder{};
-  auto partial = support::makeCanvas(WIDTH, HEIGHT);
-  auto full = support::makeCanvas(WIDTH, HEIGHT);
-  auto rects = std::vector<PixelRect>{};
+  return std::move(*created);
+}
+
+std::optional<std::string> checkFrame(Twin& twin, bool viewportChanged,
+                                      const std::string& where)
+{
   const auto surface = PixelRect{
       .x = 0,
       .y = 0,
       .width = static_cast<std::int32_t>(WIDTH),
       .height = static_cast<std::int32_t>(HEIGHT),
   };
+  const auto damage = twin.incremental.update(twin.viewport);
+  if (!damage.has_value()) {
+    return "update failed " + where;
+  }
+  repaintRects(RepaintInput{.damage = *damage, .surface = surface}, twin.rects);
+  if (!twin.reference.update(twin.viewport).has_value()) {
+    return "reference update failed " + where;
+  }
+  if (!twin.builder.build(twin.incremental, twin.viewport).has_value()) {
+    return "incremental build failed " + where;
+  }
+  auto fresh = DisplayListBuilder{};
+  if (!fresh.build(twin.reference, twin.viewport).has_value()) {
+    return "reference build failed " + where;
+  }
+  if (serialize(twin.builder.list()) != serialize(fresh.list())) {
+    return "incremental display list differs from a full rebuild " + where;
+  }
+  if (serializeCounters(twin.builder.counters()) !=
+      serializeCounters(fresh.counters())) {
+    return "incremental counters differ from a full rebuild " + where;
+  }
+  if (!paintFull(fresh.list(), support::targetOf(twin.full)).has_value()) {
+    return "reference paint failed " + where;
+  }
+  if (viewportChanged) {
+    if (!paintFull(twin.builder.list(), support::targetOf(twin.partial))
+             .has_value()) {
+      return "incremental full paint failed " + where;
+    }
+  }
+  else if (!paintRegions(RegionPaint{
+                             .list = twin.builder.list(),
+                             .target = support::targetOf(twin.partial),
+                             .regions = twin.rects,
+                         })
+                .has_value()) {
+    return "incremental partial paint failed " + where;
+  }
+  if (twin.partial.pixels != twin.full.pixels) {
+    return "incremental paint differs from a full rebuild paint " + where;
+  }
+  return std::nullopt;
+}
 
-  if (!scene.update(VIEWPORT).has_value() ||
-      !builder.build(scene, VIEWPORT).has_value() ||
-      !paintFull(builder.list(), support::targetOf(partial)).has_value()) {
-    return "the first frame failed";
+std::optional<std::string> runCase(std::uint64_t caseSeed, std::size_t maxBatch)
+{
+  auto random = Random{caseSeed};
+  auto twin = Twin{
+      .incremental = makeScene(),
+      .reference = makeScene(),
+      .builder = DisplayListBuilder{},
+      .foreign = DisplayListBuilder{},
+      .nodes = {},
+      .partial = support::makeCanvas(WIDTH, HEIGHT),
+      .full = support::makeCanvas(WIDTH, HEIGHT),
+      .rects = {},
+      .viewport = VIEWPORT,
+  };
+  twin.nodes.push_back(twin.incremental.root());
+
+  if (auto failure = checkFrame(twin, false, "on the first frame");
+      failure.has_value()) {
+    return failure;
   }
 
   for (auto step = std::size_t{0}; step < STEPS_PER_CASE; ++step) {
-    const auto operations = 1U + random.below(MAX_OPERATIONS_PER_STEP);
-    for (auto operation = std::uint64_t{0}; operation < operations;
-         ++operation) {
-      mutate(Playground{.scene = scene, .random = random, .nodes = nodes});
-    }
-    const auto damage = scene.update(VIEWPORT);
-    if (!damage.has_value()) {
-      return "update failed at step " + std::to_string(step);
-    }
-    repaintRects(RepaintInput{.damage = *damage, .surface = surface}, rects);
-    if (!builder.build(scene, VIEWPORT).has_value()) {
-      return "build failed at step " + std::to_string(step);
-    }
-    const auto regional = paintRegions(RegionPaint{
-        .list = builder.list(),
-        .target = support::targetOf(partial),
-        .regions = rects,
-    });
-    if (!regional.has_value()) {
-      return "partial paint failed at step " + std::to_string(step);
-    }
-    if (!paintFull(builder.list(), support::targetOf(full)).has_value()) {
-      return "full paint failed at step " + std::to_string(step);
-    }
-    if (partial.pixels != full.pixels) {
-      return "partial repaint differs from full repaint at step " +
-             std::to_string(step);
+    const auto batch = std::size_t{1} + random.below(maxBatch);
+    auto viewportChanged = false;
+    for (auto position = std::size_t{0}; position < batch; ++position) {
+      if (random.below(VIEWPORT_SWITCH_ODDS) == 0U) {
+        twin.viewport =
+            twin.viewport.width == VIEWPORT.width ? SMALL_VIEWPORT : VIEWPORT;
+        viewportChanged = true;
+      }
+      const auto mutation = drawMutation(random);
+      const auto where = "at step " + std::to_string(step) + ", mutation " +
+                         std::to_string(position);
+      if (mutation.operation == Operation::foreignBuild ||
+          random.below(FOREIGN_BUILD_ODDS) == 0U) {
+        static_cast<void>(twin.foreign.build(twin.incremental, twin.viewport));
+      }
+      const auto created =
+          applyMutation(twin.incremental, twin.nodes, mutation);
+      static_cast<void>(applyMutation(twin.reference, twin.nodes, mutation));
+      if (created.has_value()) {
+        twin.nodes.push_back(*created);
+      }
+      const auto last = position + 1U == batch;
+      if (last) {
+        if (auto failure = checkFrame(twin, viewportChanged, where);
+            failure.has_value()) {
+          return failure;
+        }
+      }
     }
   }
   return std::nullopt;
 }
 }
 
-TEST_CASE("random scenes and random mutations: a partial repaint equals the "
-          "full repaint byte for byte",
+TEST_CASE("random scenes and random mutations: after every mutation the "
+          "incremental display list, its counters and its paint equal a full "
+          "rebuild",
           "[frame][property]")
 {
   nacar::test_support::checkProperty(nacar::test_support::PropertySpec{
-      .name = "frame partial repaint",
+      .name = "frame incremental build after every mutation",
       .seed = PROPERTY_SEED,
       .generate = [](Random& random) { return random.next(); },
       .check =
           [](std::uint64_t caseSeed) {
-            auto failure = runCase(caseSeed);
+            auto failure = runCase(caseSeed, 1);
+            if (failure.has_value()) {
+              *failure += " (case seed " + std::to_string(caseSeed) + ")";
+            }
+            return failure;
+          }});
+}
+
+TEST_CASE("random scenes and random batches of mutations: the incremental "
+          "display list equals a full rebuild after each batch",
+          "[frame][property]")
+{
+  nacar::test_support::checkProperty(nacar::test_support::PropertySpec{
+      .name = "frame incremental build after each batch",
+      .seed = PROPERTY_SEED + 1U,
+      .generate = [](Random& random) { return random.next(); },
+      .check =
+          [](std::uint64_t caseSeed) {
+            auto failure = runCase(caseSeed, MAX_BATCH);
             if (failure.has_value()) {
               *failure += " (case seed " + std::to_string(caseSeed) + ")";
             }

@@ -1,0 +1,5 @@
+export component Choice {
+    in property wide: bool
+    width: wide ? 20dp : 0
+    height: wide ? 0 : 5dp
+}

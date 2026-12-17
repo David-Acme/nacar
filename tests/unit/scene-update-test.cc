@@ -1,9 +1,11 @@
+#include "scene/damage.hxx"
 #include "scene/geometry.hxx"
 #include "scene/scene-errors.hxx"
 #include "scene/scene.hxx"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cstddef>
 #include <limits>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
@@ -11,6 +13,7 @@
 #include <nacar/layout/style.hxx>
 #include <span>
 #include <utility>
+#include <vector>
 
 using nacar::Frame;
 using nacar::Length;
@@ -285,6 +288,31 @@ TEST_CASE("a clipping ancestor limits the damage of its children",
                Frame{.x = 0.0F, .y = 0.0F, .width = 10.0F, .height = 10.0F}));
 }
 
+TEST_CASE(
+    "a rounded child that moves inside a fully covered clip damages the clip",
+    "[scene][damage]")
+{
+  auto scene = makeScene();
+  const auto clip =
+      makeSized(scene,
+                Sized{.parent = scene.root(), .width = 10.0F, .height = 10.0F});
+  REQUIRE(scene.setClipsChildren(clip, true).has_value());
+  const auto child =
+      makeSized(scene, Sized{.parent = clip, .width = 50.0F, .height = 50.0F});
+  REQUIRE(scene.setFill(child, Color{.red = 1}).has_value());
+  REQUIRE(scene.setCorners(child, Corners{.topLeft = 6.0F}).has_value());
+  update(scene);
+
+  auto style = sizedStyle(50.0F, 50.0F);
+  style.positionType = PositionType::absolute;
+  style.inset.left = Length{.unit = LengthUnit::points, .value = -3.0F};
+  style.inset.top = Length{.unit = LengthUnit::points, .value = -3.0F};
+  REQUIRE(scene.setStyle(child, style).has_value());
+  const auto damage = update(scene);
+  CHECK(infoOf(scene, child).bounds.x == -3.0F);
+  CHECK(covers(damage, nacar::scene::Point{.x = 1.0F, .y = 1.0F}));
+}
+
 TEST_CASE("invalid viewports are rejected and the scene keeps working",
           "[scene][update][errors]")
 {
@@ -496,4 +524,69 @@ TEST_CASE("moving a shown subtree under a detached node damages where it was",
   CHECK(covers(damage, nacar::scene::Point{.x = 5.0F, .y = 5.0F}));
   CHECK(hitAt(scene, nacar::scene::Point{.x = 5.0F, .y = 5.0F}) ==
         scene.root());
+}
+
+namespace
+{
+Style scatteredAt(std::size_t index, float shift)
+{
+  auto style = sizedStyle(4.0F, 4.0F);
+  style.positionType = PositionType::absolute;
+  const auto column = index % 8U;
+  const auto row = index / 8U;
+  style.inset.left =
+      Length{.unit = LengthUnit::points,
+             .value = shift + 20.0F * static_cast<float>(column)};
+  style.inset.top = Length{.unit = LengthUnit::points,
+                           .value = 20.0F * static_cast<float>(row)};
+  return style;
+}
+
+std::vector<NodeHandle> makeScattered(Scene& scene, std::size_t count)
+{
+  auto nodes = std::vector<NodeHandle>{};
+  for (auto index = std::size_t{0}; index < count; ++index) {
+    const auto node = makeNode(scene, NodeKind::rect);
+    REQUIRE(scene.setStyle(node, scatteredAt(index, 0.0F)).has_value());
+    REQUIRE(scene.appendChild(scene.root(), node).has_value());
+    nodes.push_back(node);
+  }
+  update(scene);
+  return nodes;
+}
+
+void shiftFirst(Scene& scene, const std::vector<NodeHandle>& nodes,
+                std::size_t count)
+{
+  for (auto index = std::size_t{0}; index < count; ++index) {
+    REQUIRE(
+        scene.setStyle(nodes[index], scatteredAt(index, 10.0F)).has_value());
+  }
+}
+}
+
+TEST_CASE("four moved nodes fill the damage list to exactly the cap",
+          "[scene][damage]")
+{
+  auto scene = makeScene();
+  const auto nodes = makeScattered(scene, 40U);
+  shiftFirst(scene, nodes, 4U);
+  const auto damage = update(scene);
+  CHECK(damage.size() == nacar::scene::MAX_DAMAGE_RECTS);
+  CHECK(covers(damage, nacar::scene::Point{.x = 2.0F, .y = 2.0F}));
+  CHECK(covers(damage, nacar::scene::Point{.x = 12.0F, .y = 2.0F}));
+}
+
+TEST_CASE("a worst-case update of many scattered nodes keeps the cap",
+          "[scene][damage]")
+{
+  auto scene = makeScene();
+  const auto nodes = makeScattered(scene, 40U);
+  shiftFirst(scene, nodes, nodes.size());
+  const auto damage = update(scene);
+  CHECK(damage.size() <= nacar::scene::MAX_DAMAGE_RECTS);
+  CHECK(damage.size() >= 1U);
+  CHECK(covers(damage, nacar::scene::Point{.x = 2.0F, .y = 2.0F}));
+  CHECK(covers(damage, nacar::scene::Point{.x = 12.0F, .y = 2.0F}));
+  CHECK(covers(damage, nacar::scene::Point{.x = 152.0F, .y = 82.0F}));
 }

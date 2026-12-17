@@ -353,12 +353,18 @@ std::vector<Geometry> expectedGeometry(const Model& model, Viewport viewport)
   return result;
 }
 
-std::optional<std::size_t> naiveHit(const Model& model, const Point& point)
+struct HitOracle
+{
+  const Model& model;
+  std::vector<std::size_t> order;
+};
+
+std::optional<std::size_t> naiveHit(const HitOracle& oracle, const Point& point)
 {
   auto hit = std::optional<std::size_t>{};
-  for (const auto index : attachedOrder(model)) {
-    if (model.nodes[index].hitTestable &&
-        containsPoint(model.geometry[index].painted, point)) {
+  for (const auto index : oracle.order) {
+    if (oracle.model.nodes[index].hitTestable &&
+        containsPoint(oracle.model.geometry[index].painted, point)) {
       hit = index;
     }
   }
@@ -684,6 +690,11 @@ std::optional<std::string> mutate(Run& run)
   return std::nullopt;
 }
 
+std::string nodeText(std::size_t index)
+{
+  return " (node " + std::to_string(index) + ")";
+}
+
 std::optional<std::string> checkStructure(const Scene& scene,
                                           const Model& model)
 {
@@ -723,10 +734,9 @@ std::optional<std::string> checkStructure(const Scene& scene,
     if (!node.alive) {
       continue;
     }
-    const auto text = " (node " + std::to_string(index) + ")";
     const auto info = scene.info(node.handle);
     if (!info.has_value()) {
-      return "a live node was rejected" + text;
+      return "a live node was rejected" + nodeText(index);
     }
     const auto expectedFirst = node.children.empty()
                                    ? std::optional<NodeHandle>{}
@@ -742,15 +752,16 @@ std::optional<std::string> checkStructure(const Scene& scene,
         info->firstChild != expectedFirst || info->lastChild != expectedLast ||
         info->previousSibling != linkTo(previous[index]) ||
         info->nextSibling != linkTo(next[index])) {
-      return "links or flags differ from the model" + text;
+      return "links or flags differ from the model" + nodeText(index);
     }
     if (attached(model, index)) {
       const auto& expected = model.geometry[index];
       if (!sameExact(info->frame, expected.frame)) {
-        return "layout frame differs from the child order" + text;
+        return "layout frame differs from the child order" + nodeText(index);
       }
       if (!sameExact(info->bounds, expected.bounds)) {
-        return "absolute bounds differ from the naive recomputation" + text;
+        return "absolute bounds differ from the naive recomputation" +
+               nodeText(index);
       }
     }
   }
@@ -777,11 +788,13 @@ std::optional<std::string> checkDamage(const Model& model,
 
 std::optional<std::string> checkHitTests(Run& run)
 {
+  const auto oracle =
+      HitOracle{.model = run.model, .order = attachedOrder(run.model)};
   for (auto test = std::size_t{0}; test < HIT_TESTS_PER_STEP; ++test) {
     const auto point =
         Point{.x = static_cast<float>(run.random.between(-10, 310)),
               .y = static_cast<float>(run.random.between(-10, 310))};
-    const auto expected = naiveHit(run.model, point);
+    const auto expected = naiveHit(oracle, point);
     const auto actual = run.scene.hitTest(point);
     if (expected.has_value() != actual.has_value() ||
         (expected.has_value() && handleOf(run, *expected) != *actual)) {

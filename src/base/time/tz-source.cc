@@ -71,14 +71,11 @@ readTzifFile(const std::filesystem::path& file, std::string_view detail)
   if (!std::filesystem::is_regular_file(file, error)) {
     return fail(time_errors::TZDATA_UNAVAILABLE, std::string{detail});
   }
-  const auto size = std::filesystem::file_size(file, error);
-  if (error) {
-    return fail(time_errors::TZDATA_UNAVAILABLE, std::string{detail});
+  auto contents = readZoneFile(file);
+  if (!contents) {
+    return fail(*contents.error().definition, std::string{detail});
   }
-  if (size > MAX_TZIF_FILE_SIZE) {
-    return fail(time_errors::INVALID_TZIF, std::string{detail});
-  }
-  return readZoneFile(file);
+  return contents;
 }
 
 SystemZone namedZone(std::string name)

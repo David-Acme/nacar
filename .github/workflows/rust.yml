@@ -37,9 +37,14 @@ jobs:
           key: bindgen-cli-0.73.2-${{ runner.os }}-${{ runner.arch }}
       - name: Create the bindgen-cli directory for the container
         run: mkdir -p "$RUNNER_TEMP/bindgen-cli"
+      - name: Pull public.ecr.aws/docker/library/ubuntu:24.04
+        uses: ./.github/actions/pull-image
+        with:
+          image: public.ecr.aws/docker/library/ubuntu:24.04
+          mirror: mirror.gcr.io/library/ubuntu:24.04
       - name: Build nacar_capi, run cargo test and the hello world, then the ABI checks in ubuntu:24.04
         run: |
-          docker run --rm --name nacar-rust-linux \
+          docker run --rm --pull never --name nacar-rust-linux \
             -e CONAN_HOME=/conan-home \
             -v "$GITHUB_WORKSPACE:/work" \
             -v "$RUNNER_TEMP/conan-home:/conan-home" \
@@ -48,7 +53,7 @@ jobs:
             public.ecr.aws/docker/library/ubuntu:24.04 \
             bash -euxo pipefail -c '
               apt-get update
-              apt-get install -y --no-install-recommends build-essential ccache cmake ninja-build python3-venv curl ca-certificates libclang-dev
+              apt-get install -y --no-install-recommends build-essential ccache cmake ninja-build python3-venv curl ca-certificates libclang-dev libx11-dev libx11-xcb-dev libfontenc-dev libice-dev libsm-dev libxau-dev libxaw7-dev libxcomposite-dev libxcursor-dev libxdamage-dev libxdmcp-dev libxext-dev libxfixes-dev libxi-dev libxinerama-dev libxkbfile-dev libxmu-dev libxmuu-dev libxpm-dev libxrandr-dev libxrender-dev libxres-dev libxss-dev libxt-dev libxtst-dev libxv-dev libxxf86vm-dev libxcb-glx0-dev libxcb-render0-dev libxcb-render-util0-dev libxcb-xkb-dev libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-sync-dev libxcb-xfixes0-dev libxcb-xinerama0-dev libxcb-dri3-dev uuid-dev libxcb-cursor-dev libxcb-dri2-0-dev libxcb-present-dev libxcb-composite0-dev libxcb-ewmh-dev libxcb-res0-dev libxcb-util-dev
               curl --fail --location --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 --output /tmp/rustup-init https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-unknown-linux-gnu/rustup-init
               echo "b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55  /tmp/rustup-init" | sha256sum --check
               chmod +x /tmp/rustup-init

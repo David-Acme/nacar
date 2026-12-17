@@ -1,3 +1,5 @@
+#include "base/time/zone-fields.hxx"
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <chrono>
@@ -592,4 +594,13 @@ TEST_CASE(
   CHECK(zone.dateOf(instantOf("2026-03-01T04:00:00Z")) == 2026y / 2 / 28);
   CHECK(zone.timeOf(instantOf("2026-03-01T04:00:00Z")).hours() ==
         std::chrono::hours{23});
+}
+
+TEST_CASE(
+    "zone fields accept the last supported second and reject the one after it")
+{
+  const auto last = nacar::zone_fields::LAST_SUPPORTED_SECOND;
+
+  CHECK(nacar::zone_fields::instantOfSeconds(last).has_value());
+  CHECK_FALSE(nacar::zone_fields::instantOfSeconds(last + 1).has_value());
 }

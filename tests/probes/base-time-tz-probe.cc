@@ -203,5 +203,18 @@ int main(int argc, char* const* argv)
     report(std::string{UTC_FALLBACK});
     return 0;
   }
+  if (scenario == "system-zone-broken-data") {
+    const auto tzdir = std::filesystem::path{std::getenv("TZDIR")};
+    if (!writeText(tzdir / "Asia/Tokyo", "not a TZif file\n")) {
+      return 1;
+    }
+    const auto zone = nacar::findSystemTimeZone();
+    if (zone || !nacar::is(zone.error(), nacar::time_errors::INVALID_TZIF) ||
+        !isUtcEverywhere(nacar::systemTimeZone())) {
+      return 1;
+    }
+    report(std::string{UTC_FALLBACK});
+    return 0;
+  }
   return 2;
 }

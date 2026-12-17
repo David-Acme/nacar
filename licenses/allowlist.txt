@@ -12,3 +12,8 @@ LicenseRef-Public-Domain
 OFL-1.1
 MIT-Modern-Variant
 LicenseRef-utf8proc-unicode-data-1991-2007
+MIT-open-group
+X11
+HPND
+HPND-sell-variant
+LicenseRef-nacar-SGI-HPND

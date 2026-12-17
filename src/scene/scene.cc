@@ -2,6 +2,7 @@
 
 #include "base/memory/slot-map.hxx"
 #include "scene/component-table.hxx"
+#include "scene/damage.hxx"
 #include "scene/scene-errors.hxx"
 
 #include <cmath>
@@ -59,6 +60,8 @@ Scene::Footprint Scene::footprint()
 Result<Scene> Scene::create()
 {
   auto scene = Scene{};
+  scene.pending_.reserve(DAMAGE_LIST_CAPACITY);
+  scene.damage_.reserve(DAMAGE_LIST_CAPACITY);
   scene.layout_ = std::make_unique<LayoutTree>();
   auto root = scene.addNode(Node{.kind = NodeKind::group});
   if (!root) {
@@ -130,6 +133,7 @@ Result<void> Scene::setClipsChildren(NodeHandle node, bool clipsChildren)
   }
   if (nodeAt(*index)->clipsChildren != clipsChildren) {
     nodeAt(*index)->clipsChildren = clipsChildren;
+    refreshSubtreeEdgesUp(*index);
     markPaintSubtree(*index);
   }
   return {};
@@ -234,6 +238,11 @@ Result<NodeInfo> Scene::info(NodeHandle node) const
                   .border = valueOf(borders_, *index),
                   .corners = valueOf(corners_, *index),
                   .resource = valueOf(resources_, *index)};
+}
+
+bool Scene::hasNode(NodeHandle node) const
+{
+  return nodes_.find(node.slot) != nullptr;
 }
 
 std::size_t Scene::nodeCount() const
@@ -359,6 +368,7 @@ void Scene::markPaint(std::uint32_t index)
     node->paintDirty = true;
     paintDirty_.push_back(index);
   }
+  markDisplay(index);
 }
 
 void Scene::markPaintSubtree(std::uint32_t index)
@@ -367,5 +377,37 @@ void Scene::markPaintSubtree(std::uint32_t index)
        node = following(index, node)) {
     markPaint(node);
   }
+}
+
+void Scene::markDisplay(std::uint32_t index)
+{
+  auto* node = nodeAt(index);
+  if (!node->displayDirty) {
+    node->displayDirty = true;
+    displayDirty_.push_back(handleOf(index));
+  }
+}
+
+void Scene::markDisplaySubtree(std::uint32_t index)
+{
+  for (auto node = index; node != memory::NULL_INDEX;
+       node = following(index, node)) {
+    markDisplay(node);
+  }
+}
+
+void Scene::takeDisplayChanges(const void* consumer, DisplayChanges& changes)
+{
+  changes.nodes.clear();
+  changes.nodes.swap(displayDirty_);
+  for (const auto handle : changes.nodes) {
+    if (auto* node = nodes_.find(handle.slot); node != nullptr) {
+      node->displayDirty = false;
+    }
+  }
+  changes.shape = displayShape_;
+  changes.resync = consumer != displayConsumer_;
+  displayShape_ = false;
+  displayConsumer_ = consumer;
 }
 }

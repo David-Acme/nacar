@@ -3,10 +3,13 @@
 #include "text/font-face.hxx"
 
 #include <cstdint>
+#include <memory>
 #include <nacar/base/error/result.hxx>
 #include <span>
 #include <string_view>
 #include <vector>
+
+struct hb_buffer_t;
 
 namespace nacar::text
 {
@@ -43,5 +46,33 @@ struct ShapedGlyph
   std::int32_t yOffset;
 };
 
+struct HarfBuzzBufferDeleter
+{
+  void operator()(hb_buffer_t* buffer) const noexcept;
+};
+
+class ShapeScratch
+{
+public:
+  ShapeScratch();
+  ShapeScratch(ShapeScratch&& other) noexcept;
+  ShapeScratch& operator=(ShapeScratch&& other) noexcept;
+  ShapeScratch(const ShapeScratch&) = delete;
+  ShapeScratch& operator=(const ShapeScratch&) = delete;
+  ~ShapeScratch();
+
+  hb_buffer_t* harfBuzzBuffer() const noexcept;
+
+private:
+  std::unique_ptr<hb_buffer_t, HarfBuzzBufferDeleter> buffer_;
+};
+
+struct ShapeRunOutput
+{
+  ShapeScratch& scratch;
+  std::vector<ShapedGlyph>& glyphs;
+};
+
 Result<std::vector<ShapedGlyph>> shapeRun(const ShapeRunParams& params);
+Result<void> shapeRunInto(const ShapeRunParams& params, ShapeRunOutput output);
 }

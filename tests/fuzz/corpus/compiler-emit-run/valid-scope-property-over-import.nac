@@ -1,0 +1,8 @@
+import nacar.ui { gap }
+
+export component Spacing {
+    in property gap: length = 3dp
+    Rect {
+        radius: gap
+    }
+}

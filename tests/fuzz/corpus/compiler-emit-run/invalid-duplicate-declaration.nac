@@ -1,0 +1,4 @@
+export component Card {
+    in property weight: length
+    out property weight: length
+}
