@@ -20,6 +20,5 @@ add_library(nacar-tidy-parameter-struct MODULE parameter-struct-check.cc paramet
 set_target_properties(nacar-tidy-parameter-struct PROPERTIES PREFIX "")
 target_include_directories(nacar-tidy-parameter-struct PRIVATE ${PROJECT_SOURCE_DIR}/tools)
 target_include_directories(nacar-tidy-parameter-struct SYSTEM PRIVATE ${CLANG_INCLUDE_DIRS})
-target_link_libraries(nacar-tidy-parameter-struct PRIVATE clang-cpp)
 nacar_apply_no_exceptions(nacar-tidy-parameter-struct)
 nacar_apply_warnings(nacar-tidy-parameter-struct)
