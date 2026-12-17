@@ -31,6 +31,14 @@ constexpr auto VIEWPORT = Viewport{.width = 800.0F, .height = 600.0F};
 constexpr auto AMOUNT_LOCAL = std::size_t{5};
 constexpr auto MICRO_PER_DP = std::int64_t{1000000};
 
+struct Run
+{
+  Machine& machine;
+  Bridge& bridge;
+  std::size_t failures = 0;
+  std::size_t allocated = 0;
+};
+
 std::string manyRects()
 {
   auto source =
@@ -63,30 +71,28 @@ std::size_t amountSlot(const Machine& machine)
   return machine.program().elements[0].firstSlot + AMOUNT_LOCAL;
 }
 
-std::size_t frame(Machine& machine, Bridge& bridge, std::int64_t step,
-                  std::size_t& allocated)
+void frame(Run& run, std::int64_t step)
 {
-  auto failures = std::size_t{0};
-  if (!machine.begin().has_value()) {
-    ++failures;
+  if (!run.machine.begin().has_value()) {
+    ++run.failures;
   }
-  if (!machine
-           .writeLength(static_cast<std::uint32_t>(amountSlot(machine)),
+  if (!run.machine
+           .writeLength(static_cast<std::uint32_t>(amountSlot(run.machine)),
                         step * MICRO_PER_DP)
            .has_value()) {
-    ++failures;
+    ++run.failures;
   }
-  const auto committed = machine.commit();
+  const auto committed = run.machine.commit();
   if (!committed.has_value()) {
-    return failures + 1;
+    ++run.failures;
+    return;
   }
   const auto before = nacar::test::allocationCount();
-  const auto applied = bridge.apply(*committed);
-  allocated += nacar::test::allocationCount() - before;
+  const auto applied = run.bridge.apply(*committed);
+  run.allocated += nacar::test::allocationCount() - before;
   if (!applied.has_value()) {
-    ++failures;
+    ++run.failures;
   }
-  return failures;
 }
 }
 
@@ -100,22 +106,18 @@ TEST_CASE("applying a frame's changed slots allocates nothing after warm-up",
   REQUIRE(bridge.has_value());
   REQUIRE(scene->update(VIEWPORT).has_value());
 
-  auto warmAllocated = std::size_t{0};
+  auto warm = Run{.machine = *machine, .bridge = *bridge};
   for (auto step = std::size_t{0}; step < WARM_UP_FRAMES; ++step) {
-    static_cast<void>(frame(*machine, *bridge, static_cast<std::int64_t>(step),
-                            warmAllocated));
+    frame(warm, static_cast<std::int64_t>(step));
   }
 
-  auto failures = std::size_t{0};
-  auto allocated = std::size_t{0};
+  auto run = Run{.machine = *machine, .bridge = *bridge};
   for (auto step = std::size_t{0}; step < FRAMES; ++step) {
-    failures +=
-        frame(*machine, *bridge,
-              static_cast<std::int64_t>(step + WARM_UP_FRAMES), allocated);
+    frame(run, static_cast<std::int64_t>(step + WARM_UP_FRAMES));
   }
 
-  CHECK(failures == 0);
-  CHECK(allocated == 0);
+  CHECK(run.failures == 0);
+  CHECK(run.allocated == 0);
 }
 
 TEST_CASE(
@@ -123,8 +125,8 @@ TEST_CASE(
     "[runtime-bridge][alloc]")
 {
   const auto before = nacar::test::allocationCount();
-  auto probe = std::make_unique<std::uint64_t>(7);
+  const auto probe = std::vector<std::uint64_t>(before % 7U + 16U);
   const auto allocated = nacar::test::allocationCount() - before;
-  CHECK(*probe == 7);
+  CHECK(probe.size() >= 16U);
   CHECK(allocated > 0);
 }

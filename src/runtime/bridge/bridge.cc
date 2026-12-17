@@ -2,12 +2,15 @@
 
 #include "runtime/bridge/bridge-errors.hxx"
 #include "runtime/catalog/element-catalog.hxx"
+#include "runtime/vm/machine.hxx"
 #include "runtime/vm/program.hxx"
+#include "scene/scene.hxx"
 
 #include <cstddef>
 #include <cstdint>
 #include <nacar/base/error/result.hxx>
 #include <nacar/layout/style.hxx>
+#include <span>
 #include <string>
 #include <tl/expected.hpp>
 
@@ -15,9 +18,9 @@ namespace nacar::bridge
 {
 namespace
 {
-inline constexpr std::uint8_t GEOMETRY_PART = 1;
-inline constexpr std::uint8_t FILL_PART = 2;
-inline constexpr std::uint8_t CORNERS_PART = 4;
+inline constexpr std::uint32_t GEOMETRY_PART = 1;
+inline constexpr std::uint32_t FILL_PART = 2;
+inline constexpr std::uint32_t CORNERS_PART = 4;
 inline constexpr std::uint32_t X_LOCAL = 0;
 inline constexpr std::uint32_t Y_LOCAL = 1;
 inline constexpr std::uint32_t WIDTH_LOCAL = 2;
@@ -41,7 +44,7 @@ Result<scene::NodeKind> kindOf(const vm::Element& element)
   return fail(bridge_errors::UNSUPPORTED_ELEMENT, std::string{name});
 }
 
-std::uint8_t partsOf(const scene::NodeKind kind, const std::uint32_t local)
+std::uint32_t partsOf(const scene::NodeKind kind, const std::uint32_t local)
 {
   if (local < catalog::ITEM_PROPERTY_COUNT) {
     return GEOMETRY_PART;
@@ -55,7 +58,7 @@ std::uint8_t partsOf(const scene::NodeKind kind, const std::uint32_t local)
   return 0;
 }
 
-std::uint8_t allPartsOf(const scene::NodeKind kind)
+std::uint32_t allPartsOf(const scene::NodeKind kind)
 {
   if (kind == scene::NodeKind::rect) {
     return GEOMETRY_PART | FILL_PART | CORNERS_PART;
@@ -195,7 +198,7 @@ Result<void> Bridge::apply(std::span<const std::uint32_t> changedSlots)
       if (dirty_[element] == 0) {
         dirtyList_.push_back(element);
       }
-      dirty_[element] = static_cast<std::uint8_t>(dirty_[element] | parts);
+      dirty_[element] |= parts;
     }
   }
   auto result = Result<void>{};
@@ -212,7 +215,7 @@ Result<void> Bridge::apply(std::span<const std::uint32_t> changedSlots)
 }
 
 Result<void> Bridge::update(const std::uint32_t element,
-                            const std::uint8_t parts)
+                            const std::uint32_t parts)
 {
   const auto node = nodes_[element];
   const auto first = elements_[element].firstSlot;
@@ -315,11 +318,10 @@ bool Bridge::isExplicit(const std::uint32_t element,
   return (elements_[element].explicitMask & (std::uint32_t{1} << local)) != 0;
 }
 
-std::optional<scene::NodeHandle>
-Bridge::nodeOf(const std::uint32_t element) const
+Result<scene::NodeHandle> Bridge::nodeOf(const std::uint32_t element) const
 {
   if (element >= nodes_.size()) {
-    return std::nullopt;
+    return fail(bridge_errors::UNKNOWN_ELEMENT);
   }
   return nodes_[element];
 }

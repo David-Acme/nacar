@@ -12,6 +12,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
 #include <memory>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <nacar/layout/layout-errors.hxx>
 #include <optional>
@@ -51,10 +52,15 @@ Scene newScene()
   return std::move(*scene);
 }
 
-std::uint32_t slotOf(const Machine& machine, std::uint32_t element,
-                     std::uint32_t local)
+struct SlotParams
 {
-  return machine.program().elements[element].firstSlot + local;
+  std::uint32_t element = 0;
+  std::uint32_t local = 0;
+};
+
+std::uint32_t slotOf(const Machine& machine, SlotParams params)
+{
+  return machine.program().elements[params.element].firstSlot + params.local;
 }
 
 Color colourOf(std::uint32_t packed)
@@ -247,7 +253,7 @@ TEST_CASE("the root takes the viewport size, and its own width overrides it "
 )");
   REQUIRE(machine.has_value());
   auto scene = newScene();
-  auto bridge = Bridge::create(**machine, scene);
+  const auto bridge = Bridge::create(**machine, scene);
   REQUIRE(bridge.has_value());
   REQUIRE(scene.update(VIEWPORT).has_value());
   const auto root = scene.info(scene.root());
@@ -265,7 +271,7 @@ TEST_CASE("the root takes the viewport size, and its own width overrides it "
 )");
   REQUIRE(sized.has_value());
   auto sizedScene = newScene();
-  auto sizedBridge = Bridge::create(**sized, sizedScene);
+  const auto sizedBridge = Bridge::create(**sized, sizedScene);
   REQUIRE(sizedBridge.has_value());
   REQUIRE(sizedScene.update(VIEWPORT).has_value());
   const auto sizedRoot = sizedScene.info(sizedScene.root());
@@ -335,7 +341,10 @@ TEST_CASE("a host write moves only the node whose x it reaches",
 
   REQUIRE((**machine).begin().has_value());
   REQUIRE(
-      (**machine).writeLength(slotOf(**machine, 0, 5), 12000000).has_value());
+      (**machine)
+          .writeLength(slotOf(**machine, SlotParams{.element = 0, .local = 5}),
+                       12000000)
+          .has_value());
   const auto committed = (**machine).commit();
   REQUIRE(committed.has_value());
   REQUIRE(bridge->apply(*committed).has_value());
@@ -385,7 +394,10 @@ TEST_CASE(
 
   REQUIRE((**machine).begin().has_value());
   REQUIRE(
-      (**machine).writeColor(slotOf(**machine, 0, 5), 0x0000FFFFU).has_value());
+      (**machine)
+          .writeColor(slotOf(**machine, SlotParams{.element = 0, .local = 5}),
+                      0x0000FFFFU)
+          .has_value());
   const auto committed = (**machine).commit();
   REQUIRE(committed.has_value());
   REQUIRE(bridge->apply(*committed).has_value());
@@ -419,7 +431,11 @@ TEST_CASE("a toggle's state changes no node", "[runtime-bridge][apply]")
   scene.takeDisplayChanges(&consumer, changes);
 
   REQUIRE((**machine).begin().has_value());
-  REQUIRE((**machine).writeBool(slotOf(**machine, 0, 5), true).has_value());
+  REQUIRE(
+      (**machine)
+          .writeBool(slotOf(**machine, SlotParams{.element = 0, .local = 5}),
+                     true)
+          .has_value());
   const auto committed = (**machine).commit();
   REQUIRE(committed.has_value());
   REQUIRE(bridge->apply(*committed).has_value());

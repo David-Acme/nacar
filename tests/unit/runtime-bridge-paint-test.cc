@@ -4,7 +4,6 @@
 #include "frame/display-list-builder.hxx"
 #include "frame/frame-paint.hxx"
 #include "render-canvas.hxx"
-#include "render/paint.hxx"
 #include "runtime/bridge/bridge.hxx"
 #include "runtime/vm/blob.hxx"
 #include "runtime/vm/loader.hxx"
@@ -13,7 +12,6 @@
 
 #include <array>
 #include <catch2/catch_test_macros.hpp>
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <nacar/base/error/result.hxx>
@@ -25,7 +23,6 @@ namespace
 using nacar::bridge::Bridge;
 using nacar::frame::DisplayListBuilder;
 using nacar::frame::paintFull;
-using nacar::render_test::Canvas;
 using nacar::render_test::makeCanvas;
 using nacar::render_test::pixelAt;
 using nacar::render_test::targetOf;
@@ -76,7 +73,7 @@ TEST_CASE("a Rect inside an Item paints its colour inside its frame and "
   auto machine = loadText(PAINT_SOURCE);
   auto scene = Scene::create();
   REQUIRE(scene.has_value());
-  auto bridge = Bridge::create(*machine, *scene);
+  const auto bridge = Bridge::create(*machine, *scene);
   REQUIRE(bridge.has_value());
   REQUIRE(scene->update(VIEWPORT).has_value());
 

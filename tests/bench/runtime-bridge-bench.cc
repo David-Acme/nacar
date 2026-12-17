@@ -13,8 +13,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <nacar/base/error/result.hxx>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -86,7 +86,7 @@ int main()
               .count()));
     }
   }
-  std::sort(nanoseconds.begin(), nanoseconds.end());
+  std::ranges::sort(nanoseconds);
   const auto p95 = nanoseconds[static_cast<std::size_t>(
       PERCENT_95 * static_cast<double>(nanoseconds.size() - 1))];
 

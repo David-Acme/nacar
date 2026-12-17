@@ -15,6 +15,10 @@ inline constexpr ErrorDefinition
                               "the scene takes exactly one"};
 
 inline constexpr ErrorDefinition
+    UNKNOWN_ELEMENT{.code = "bridge.unknown-element",
+                    .message = "The program has no element with this index"};
+
+inline constexpr ErrorDefinition
     UNSUPPORTED_ELEMENT{.code = "bridge.unsupported-element",
                         .message = "This element kind has no scene node yet"};
 }

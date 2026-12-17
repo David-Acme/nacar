@@ -116,8 +116,7 @@ void Checker::reportUnsetGeometry()
     }
     auto unset = std::string{};
     for (const auto& dependency : model_.dependenciesOf(index)) {
-      if (dependency.property == OPAQUE_PROPERTY ||
-          dependency.property >= catalog::ITEM_PROPERTY_COUNT ||
+      if (dependency.property >= catalog::ITEM_PROPERTY_COUNT ||
           explicitSlot[slotOf(dependency.element, dependency.property)]) {
         continue;
       }
