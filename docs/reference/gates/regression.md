@@ -9,13 +9,20 @@ same runner. The decision and its reasons are in
 - `nacar-gate wall-clock <head-root> <base-root>` compares the timing metrics of
   each benchmark with a two-sided Mann-Whitney U test over interleaved runs. Its
   budget kind is `wall-clock`.
+- `nacar-gate benchmark-targets <instructions|wall-clock> <root>` prints the
+  distinct benchmark targets of the Linux budgets of that kind, one per line and
+  sorted. CI builds exactly these targets, so a budget adds its benchmark to CI
+  without an edit to `.github/workflows/perf.yml`.
 
 Sources are in `tools/gates/regression-gate.{hxx,cc}`, the test statistic is
 `mannWhitneyPValue` in `tools/gates/budget-math.{hxx,cc}`, the manifest reader is
 in `tools/gates/benchmark-manifest.{hxx,cc}`, and the table printer is in
 `tools/gates/report.{hxx,cc}`. Their fixtures are the `gate-instructions-*` and
 `gate-wall-clock-*` tests in `tests/gates/CMakeLists.txt`, driven by
-`tests/gates/two-root-check.cmake`.
+`tests/gates/two-root-check.cmake`. The `benchmarkTargets` function and the
+gates share one selection, `linuxBudgetsOf`, so they cannot disagree about which
+budgets apply. Its fixtures are the `gate-benchmark-targets-*` tests, driven by
+`tests/gates/benchmark-targets-check.cmake`.
 
 ## Inputs
 
@@ -89,10 +96,16 @@ rejected when the file is read.
 PATH="$HOME/.local/share/nacar-toolchains/valgrind-3.28.1/bin:$PATH" \
   build/release/tools/gates/nacar-gate instructions . <base-root>
 build/release/tools/gates/nacar-gate wall-clock . <base-root>
+build/release/tools/gates/nacar-gate benchmark-targets instructions .
 ```
 
 `instructions` needs `valgrind` on `PATH`. A missing Valgrind is an error
 (exit 2), not a pass. Both gates need the release build of both roots.
+
+`benchmark-targets` needs only `budgets/budgets.toml` and exits 0 with the
+targets on stdout. It exits 2 for an unknown kind, an unreadable or invalid
+budgets file, or a kind with no Linux budget. The workflow builds the head
+targets it prints, then the base targets that the base manifest registers.
 
 ## Output
 
@@ -112,8 +125,8 @@ is never accepted. The gate binary does not change. Only repository writers can
 set a label, and the pull request timeline records who added or removed it.
 ADR 0033, Decision 9, records the decision.
 
-In CI, a base that does not register `nacar-bench-scene` or `nacar-bench-hit` is not
-built for that bench. The job prints `::notice::base does not register <bench>`, and the
+In CI, a base that does not register a benchmark of the job's kind is not built for
+that benchmark. The job prints `::notice::base does not register <bench>`, and the
 gate reports the target as pending with exit 0.
 
 ## Fixtures
@@ -128,7 +141,7 @@ data, so the gates are tested without Valgrind and without timing noise:
 - `bench/fixture-bench` in each wall-clock case prints one value per run from
   `samples.txt`, next to `unit.txt`, and does nothing else.
 
-Run them with `ctest --test-dir build/release -R "gate-instructions|gate-wall-clock"`.
+Run them with `ctest --test-dir build/release -R "gate-instructions|gate-wall-clock|gate-benchmark-targets"`.
 
 ## Not decided
 
