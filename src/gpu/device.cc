@@ -37,6 +37,7 @@ constexpr const char* VERTEX_ENTRY = "vertexMain";
 constexpr const char* FRAGMENT_ENTRY = "fragmentMain";
 constexpr std::size_t PLACEHOLDER_STOP_COUNT = 1;
 constexpr std::size_t MAX_SDL_BYTES = std::numeric_limits<Uint32>::max();
+constexpr Uint32 VULKAN_API_VERSION_1_1 = (1U << 22U) | (1U << 12U);
 
 struct BufferRecord
 {
@@ -195,6 +196,17 @@ Result<Device> Device::create(DeviceParameters parameters)
   SDL_SetBooleanProperty(properties,
                          SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN,
                          parameters.validation);
+  auto vulkanOptions =
+      SDL_GPUVulkanOptions{.vulkan_api_version = VULKAN_API_VERSION_1_1,
+                           .feature_list = nullptr,
+                           .vulkan_10_physical_device_features = nullptr,
+                           .device_extension_count = 0,
+                           .device_extension_names = nullptr,
+                           .instance_extension_count = 0,
+                           .instance_extension_names = nullptr};
+  SDL_SetPointerProperty(properties,
+                         SDL_PROP_GPU_DEVICE_CREATE_VULKAN_OPTIONS_POINTER,
+                         &vulkanOptions);
   impl->device = SDL_CreateGPUDeviceWithProperties(properties);
   SDL_DestroyProperties(properties);
   if (impl->device == nullptr) {

@@ -20,8 +20,9 @@ decision is in ADR 0033.
    benchmark is written by `nacar_benchmark(TARGET [ARGUMENTS ...])` in
    `cmake/nacar-benchmark.cmake`.
 2. The gate runs each benchmark 5 times. Each run gets the environment
-   `PATH` and `LC_ALL=C`, and `NACAR_BENCH_METRICS_FILE` pointing at a new file
-   under `build/release/gate-perf`.
+   `PATH` and `LC_ALL=C`, `VK_DRIVER_FILES` when the caller sets it (the
+   render-gpu benchmark needs it, see ADR 0033), and `NACAR_BENCH_METRICS_FILE`
+   pointing at a new file under `build/release/gate-perf`.
 3. A benchmark writes one line per metric to that file: `name value unit`, with
    the value in full precision. Its stdout is captured and not shown.
 4. The gate takes the median of the 5 values of each metric and compares it with

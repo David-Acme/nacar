@@ -277,6 +277,36 @@ until someone edited the workflow by hand. The first real run of the workflow,
 on PR #2, also failed with `ccache: not found`, because the jobs did not install
 ccache, which the release preset uses as the compiler launcher.
 
+## Amendment, 2026-12-17: VK_DRIVER_FILES reaches the measured children
+
+The render-gpu benchmark draws through Vulkan. The Vulkan loader on a Linux
+runner enumerates every installed ICD, including the Intel, Radeon and nouveau
+drivers that `mesa-vulkan-drivers` also installs, so without a pin the device
+would be whichever driver answers first. The benchmark has to run on lavapipe
+(`lvp_icd*.json`), and the rule for GPU binaries is that `VK_DRIVER_FILES` names
+that file.
+
+- `measurementEnvironment` now forwards `VK_DRIVER_FILES` when the calling
+  process sets it. Nothing else is added, so the children still get `PATH`,
+  `LC_ALL=C` and the metrics file, and nothing from the caller's environment
+  leaks in. A bench that needs a driver pin must read it from its environment
+  rather than set it itself: `setenv` is on the banned list in
+  `tools/gates/banned-gate.cc`, and the gate applies it to `tests/` too.
+- `nacar-bench-render-gpu` refuses to run when `VK_DRIVER_FILES` is unset, so a
+  measurement is never taken from an unpinned loader.
+- The wall-clock job of the perf workflow sets `VK_DRIVER_FILES` to the first
+  `lvp_icd*.json` on the runner before its gate runs, because it runs the device
+  benchmark. The instructions job runs only device-free benchmarks and does not
+  set it.
+- Lavapipe threads are not pinned (`LP_NUM_THREADS` is not set). Measured on the
+  same bench (build and upload only): unset 1 314 052 853, `LP_NUM_THREADS=0`
+  1 313 814 502, `LP_NUM_THREADS=4` 1 313 998 090 instructions, a spread of
+  0.018 %. That was measured while `render-gpu-instructions` still counted the
+  device bench. The budget now counts `nacar-bench-render-gpu-build`, which
+  creates no device (ADR 0040), so lavapipe reaches no instructions budget. The
+  instructions budgets are `scene-instructions`, `hit-instructions`,
+  `text-frame-instructions` and `render-gpu-instructions`.
+
 ## Sources
 
 Listed in Context. Repository facts: `tests/bench/scene-bench.cc`,

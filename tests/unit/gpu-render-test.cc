@@ -25,7 +25,12 @@ namespace support = nacar::render_test;
 
 constexpr std::uint32_t WIDTH = 64;
 constexpr std::uint32_t HEIGHT = 48;
-constexpr int RECORD_TOLERANCE = 2;
+constexpr int FILL_RECORD_TOLERANCE = 2;
+constexpr int GRADIENT_RECORD_TOLERANCE = 4;
+constexpr int BORDERED_RECORD_TOLERANCE = 5;
+constexpr int BORDERED_GRADIENT_RECORD_TOLERANCE = 7;
+constexpr std::uint32_t SWEEP_WIDTH = 256;
+constexpr std::uint32_t SWEEP_HEIGHT = 64;
 constexpr std::size_t RGBA_BYTES = 4;
 constexpr std::uint32_t MANY_RECTS = 10000;
 constexpr float BOUNDS_MARGIN = 1.0F;
@@ -56,43 +61,66 @@ struct ShadowCase
   render::Point offset;
 };
 
+struct Target
+{
+  std::uint32_t width = WIDTH;
+  std::uint32_t height = HEIGHT;
+};
+
 struct GpuFrame
 {
   std::vector<std::uint8_t> pixels;
   gpu::DeviceStatistics statistics;
 };
 
-GpuFrame renderOnGpu(const render::DisplayList& list)
+GpuFrame renderOnGpu(const render::DisplayList& list, Target target)
 {
   auto device = gpu_test::requireDevice();
   auto renderer = render_gpu::Renderer::create(device);
   REQUIRE(renderer.has_value());
-  auto target = device.createRenderTarget(WIDTH, HEIGHT);
-  REQUIRE(target.has_value());
-  REQUIRE(renderer->paint(list, *target).has_value());
+  auto surface = device.createRenderTarget(target.width, target.height);
+  REQUIRE(surface.has_value());
+  REQUIRE(renderer->paint(list, *surface).has_value());
   auto frame = GpuFrame{
-      .pixels = std::vector<std::uint8_t>(static_cast<std::size_t>(WIDTH) *
-                                          HEIGHT * RGBA_BYTES),
+      .pixels = std::vector<std::uint8_t>(
+          static_cast<std::size_t>(target.width) * target.height * RGBA_BYTES),
       .statistics = device.statistics(),
   };
-  REQUIRE(device.readback(*target, frame.pixels).has_value());
+  REQUIRE(device.readback(*surface, frame.pixels).has_value());
   return frame;
 }
 
-std::vector<int> recordsCoveringEachPixel(const render::DisplayList& list)
+int toleranceOf(const render::RectRecord& rect)
 {
-  auto covering = std::vector<int>(static_cast<std::size_t>(WIDTH) * HEIGHT, 0);
+  const auto bordered = rect.borderWidth > 0.0F && rect.borderColor.alpha > 0;
+  const auto gradient = rect.fill.gradient.has_value();
+  if (bordered) {
+    return gradient ? BORDERED_GRADIENT_RECORD_TOLERANCE
+                    : BORDERED_RECORD_TOLERANCE;
+  }
+  return gradient ? GRADIENT_RECORD_TOLERANCE : FILL_RECORD_TOLERANCE;
+}
+
+std::vector<int> toleranceEachPixel(const render::DisplayList& list,
+                                    Target target)
+{
+  auto tolerance =
+      std::vector<int>(static_cast<std::size_t>(target.width) * target.height,
+                       0);
   for (const auto& ref : list.order) {
     auto left = 0.0F;
     auto top = 0.0F;
     auto right = 0.0F;
     auto bottom = 0.0F;
+    auto recordTolerance = FILL_RECORD_TOLERANCE;
     if (ref.kind == render::PrimitiveKind::rect) {
-      const auto& box = list.rects[ref.index].shape.box;
+      const auto& rect = list.rects[ref.index];
+      const auto& box = rect.shape.box;
       left = box.x - BOUNDS_MARGIN;
       top = box.y - BOUNDS_MARGIN;
       right = box.x + box.width + BOUNDS_MARGIN;
       bottom = box.y + box.height + BOUNDS_MARGIN;
+      recordTolerance = toleranceOf(rect);
     }
     else {
       const auto reach = render::shadowReach(list.shadows[ref.index]);
@@ -102,19 +130,19 @@ std::vector<int> recordsCoveringEachPixel(const render::DisplayList& list)
       bottom = static_cast<float>(reach.bottom) + BOUNDS_MARGIN;
     }
     for (auto y = std::max(0, static_cast<int>(std::floor(top)));
-         y < std::min(static_cast<int>(HEIGHT),
+         y < std::min(static_cast<int>(target.height),
                       static_cast<int>(std::ceil(bottom)));
          ++y) {
       for (auto x = std::max(0, static_cast<int>(std::floor(left)));
-           x < std::min(static_cast<int>(WIDTH),
+           x < std::min(static_cast<int>(target.width),
                         static_cast<int>(std::ceil(right)));
            ++x) {
-        covering[static_cast<std::size_t>(y) * WIDTH +
-                 static_cast<std::size_t>(x)] += 1;
+        tolerance[static_cast<std::size_t>(y) * target.width +
+                  static_cast<std::size_t>(x)] += recordTolerance;
       }
     }
   }
-  return covering;
+  return tolerance;
 }
 
 std::vector<int> pixelOf(const std::vector<std::uint8_t>& pixels,
@@ -126,23 +154,23 @@ std::vector<int> pixelOf(const std::vector<std::uint8_t>& pixels,
                           pixels[offset + 2], pixels[offset + 3]};
 }
 
-void requireMatchesReference(const render::DisplayList& list)
+int requireMatchesReferenceOn(const render::DisplayList& list, Target target)
 {
-  auto canvas = support::makeCanvas(WIDTH, HEIGHT);
+  auto canvas = support::makeCanvas(target.width, target.height);
   std::ranges::fill(canvas.pixels, std::byte{0});
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  const auto gpu = renderOnGpu(list);
+  const auto gpu = renderOnGpu(list, target);
   REQUIRE(gpu.pixels.size() == canvas.pixels.size());
-  const auto covering = recordsCoveringEachPixel(list);
+  const auto tolerance = toleranceEachPixel(list, target);
   auto worst = 0;
   auto failures = 0;
-  for (std::size_t pixel = 0; pixel < covering.size(); ++pixel) {
+  for (std::size_t pixel = 0; pixel < tolerance.size(); ++pixel) {
     for (std::size_t channel = 0; channel < RGBA_BYTES; ++channel) {
       const auto index = pixel * RGBA_BYTES + channel;
       const auto expected = std::to_integer<std::uint8_t>(canvas.pixels[index]);
       const auto difference = std::abs(int{gpu.pixels[index]} - int{expected});
       worst = std::max(worst, difference);
-      if (difference > RECORD_TOLERANCE * covering[pixel]) {
+      if (difference > tolerance[pixel]) {
         ++failures;
       }
     }
@@ -150,6 +178,12 @@ void requireMatchesReference(const render::DisplayList& list)
   INFO("worst channel difference from the CPU reference: " << worst);
   INFO("channels over the per-record bound: " << failures);
   CHECK(failures == 0);
+  return worst;
+}
+
+void requireMatchesReference(const render::DisplayList& list)
+{
+  requireMatchesReferenceOn(list, Target{});
 }
 
 void requireExact(const std::vector<int>& actual,
@@ -166,7 +200,8 @@ void requireNear(const std::vector<int>& actual,
 {
   for (std::size_t channel = 0; channel < RGBA_BYTES; ++channel) {
     INFO("channel " << channel);
-    CHECK(std::abs(actual[channel] - expected[channel]) <= RECORD_TOLERANCE);
+    CHECK(std::abs(actual[channel] - expected[channel]) <=
+          FILL_RECORD_TOLERANCE);
   }
 }
 
@@ -231,7 +266,7 @@ TEST_CASE("solid rect with fractional edges matches the CPU reference and the "
                                             support::color(40, 200, 90, 255),
                                             support::everything()));
   requireMatchesReference(list);
-  const auto gpu = renderOnGpu(list);
+  const auto gpu = renderOnGpu(list, Target{});
   requireExact(pixelOf(gpu.pixels, PixelPosition{.x = 10, .y = 8}),
                {40, 200, 90, 255});
   requireNear(pixelOf(gpu.pixels, PixelPosition{.x = 0, .y = 0}), {0, 0, 0, 0});
@@ -252,7 +287,7 @@ TEST_CASE("per-corner radii match the CPU reference and clip the corners")
                                    .bottomLeft = 4};
   support::addRect(list, rect);
   requireMatchesReference(list);
-  const auto gpu = renderOnGpu(list);
+  const auto gpu = renderOnGpu(list, Target{});
   requireNear(pixelOf(gpu.pixels, PixelPosition{.x = 2, .y = 2}), {0, 0, 0, 0});
   requireNear(pixelOf(gpu.pixels, PixelPosition{.x = 10, .y = 10}),
               {30, 120, 220, 255});
@@ -315,7 +350,7 @@ TEST_CASE("a border ring matches the CPU reference and sits over the fill")
   rect.borderColor = support::color(255, 255, 255, 200);
   support::addRect(list, rect);
   requireMatchesReference(list);
-  const auto gpu = renderOnGpu(list);
+  const auto gpu = renderOnGpu(list, Target{});
   requireNear(pixelOf(gpu.pixels, PixelPosition{.x = 20, .y = 7}),
               {206, 213, 247, 255});
   requireExact(pixelOf(gpu.pixels, PixelPosition{.x = 20, .y = 15}),
@@ -362,7 +397,7 @@ TEST_CASE("a rounded clip cuts fills and borders like the CPU reference")
   rect.shape.radii = render::Radii{};
   support::addRect(list, rect);
   requireMatchesReference(list);
-  const auto gpu = renderOnGpu(list);
+  const auto gpu = renderOnGpu(list, Target{});
   requireNear(pixelOf(gpu.pixels, PixelPosition{.x = 0, .y = 0}), {0, 0, 0, 0});
   requireNear(pixelOf(gpu.pixels, PixelPosition{.x = 12, .y = 10}),
               {0, 0, 0, 0});
@@ -386,7 +421,7 @@ TEST_CASE("translucent rects over each other composite like the CPU reference")
                                             support::color(0, 0, 255, 128),
                                             support::everything()));
   requireMatchesReference(list);
-  const auto gpu = renderOnGpu(list);
+  const auto gpu = renderOnGpu(list, Target{});
   requireExact(pixelOf(gpu.pixels, PixelPosition{.x = 25, .y = 20}),
                {64, 0, 128, 192});
 }
@@ -513,6 +548,40 @@ TEST_CASE("shadows with zero, small and large blur match the CPU reference")
   }
 }
 
+TEST_CASE("a gradient across every colour level under anti-aliased edges stays "
+          "within the derived bound")
+{
+  auto list = render::DisplayList{};
+  for (std::uint32_t row = 0; row < 8; ++row) {
+    const auto fraction = static_cast<float>(row) / 8.0F;
+    addGradientRect(
+        list,
+        GradientRect{
+            .box =
+                render::Box{.x = fraction,
+                            .y = 1.0F + 7.5F * static_cast<float>(row) +
+                                 fraction,
+                            .width = static_cast<float>(SWEEP_WIDTH) - fraction,
+                            .height = 5.0F},
+            .kind = render::GradientKind::linear,
+            .start = render::Point{.x = 0.0F, .y = 0.0F},
+            .end =
+                render::Point{.x = static_cast<float>(SWEEP_WIDTH), .y = 0.0F},
+            .stops = {render::GradientStop{.offset = 0.0F,
+                                           .color =
+                                               support::color(0, 0, 0, 255)},
+                      render::GradientStop{.offset = 1.0F,
+                                           .color = support::color(255, 255,
+                                                                   255, 255)}},
+        });
+  }
+  const auto worst =
+      requireMatchesReferenceOn(list, Target{.width = SWEEP_WIDTH,
+                                             .height = SWEEP_HEIGHT});
+  WARN("measured worst channel difference in the gradient sweep: "
+       << worst << " (derived bound " << GRADIENT_RECORD_TOLERANCE << ")");
+}
+
 TEST_CASE("shadows with positive and negative spread match the CPU reference")
 {
   for (const auto spread : {3.0F, -2.0F}) {
@@ -628,7 +697,7 @@ TEST_CASE("a frame of ten thousand rects is one draw and one upload")
                                               support::color(10, 200, 30, 90),
                                               support::everything()));
   }
-  const auto gpu = renderOnGpu(list);
+  const auto gpu = renderOnGpu(list, Target{});
   CHECK(gpu.statistics.passes == 1);
   CHECK(gpu.statistics.draws == 1);
   CHECK(gpu.statistics.uploads == 1);
@@ -665,7 +734,7 @@ TEST_CASE("a frame that interleaves kinds draws one call per consecutive run")
                                                         .height = 10},
                                             support::color(0, 0, 255, 255),
                                             support::everything()));
-  const auto gpu = renderOnGpu(list);
+  const auto gpu = renderOnGpu(list, Target{});
   CHECK(gpu.statistics.draws == 3);
   CHECK(gpu.statistics.uploads == 2);
   requireMatchesReference(list);

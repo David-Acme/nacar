@@ -199,50 +199,59 @@ Result<void> Renderer::reserve(BufferSlot& slot, std::size_t count)
   return {};
 }
 
-Result<void> Renderer::build(const render::DisplayList& list)
+Result<void> buildInstances(const render::DisplayList& list,
+                            InstanceBatch& batch)
 {
   if (auto valid = render::validateList(list); !valid) {
     return valid;
   }
-  rectInstances_.clear();
-  shadowInstances_.clear();
-  stopInstances_.clear();
-  runs_.clear();
-  batches_.clear();
+  batch.rects.clear();
+  batch.shadows.clear();
+  batch.stops.clear();
+  batch.runs.clear();
   for (const auto& stop : list.stops) {
-    stopInstances_.push_back(stopInstance(stop));
+    batch.stops.push_back(stopInstance(stop));
   }
   for (const auto& ref : list.order) {
     if (ref.kind == render::PrimitiveKind::mask) {
       return fail(render_gpu_errors::MASK_UNSUPPORTED);
     }
     const auto isRect = ref.kind == render::PrimitiveKind::rect;
-    if (runs_.empty() || runs_.back().kind != ref.kind) {
-      runs_.push_back(Run{
+    if (batch.runs.empty() || batch.runs.back().kind != ref.kind) {
+      batch.runs.push_back(Run{
           .kind = ref.kind,
-          .first = static_cast<std::uint32_t>(isRect ? rectInstances_.size()
-                                                     : shadowInstances_.size()),
+          .first = static_cast<std::uint32_t>(isRect ? batch.rects.size()
+                                                     : batch.shadows.size()),
           .count = 0,
       });
     }
     if (isRect) {
-      rectInstances_.push_back(rectInstance(list.rects[ref.index]));
+      batch.rects.push_back(rectInstance(list.rects[ref.index]));
     }
     else {
-      shadowInstances_.push_back(shadowInstance(list.shadows[ref.index]));
+      batch.shadows.push_back(shadowInstance(list.shadows[ref.index]));
     }
-    ++runs_.back().count;
+    ++batch.runs.back().count;
   }
-  if (auto reserved = reserve(rects_, rectInstances_.size()); !reserved) {
+  return {};
+}
+
+Result<void> Renderer::build(const render::DisplayList& list)
+{
+  if (auto built = buildInstances(list, instances_); !built) {
+    return built;
+  }
+  if (auto reserved = reserve(rects_, instances_.rects.size()); !reserved) {
     return reserved;
   }
-  if (auto reserved = reserve(shadows_, shadowInstances_.size()); !reserved) {
+  if (auto reserved = reserve(shadows_, instances_.shadows.size()); !reserved) {
     return reserved;
   }
-  if (auto reserved = reserve(stops_, stopInstances_.size()); !reserved) {
+  if (auto reserved = reserve(stops_, instances_.stops.size()); !reserved) {
     return reserved;
   }
-  for (const auto& run : runs_) {
+  batches_.clear();
+  for (const auto& run : instances_.runs) {
     const auto isRect = run.kind == render::PrimitiveKind::rect;
     batches_.push_back(gpu::DrawBatch{
         .pipeline = isRect ? rectPipeline_ : shadowPipeline_,
@@ -269,26 +278,26 @@ Result<void> Renderer::drawFrame(gpu::TextureHandle target)
     return began;
   }
   auto drawn = [this, target]() -> Result<void> {
-    if (!rectInstances_.empty()) {
+    if (!instances_.rects.empty()) {
       if (auto uploaded =
               device_.upload(rects_.handle,
-                             std::as_bytes(std::span{rectInstances_}));
+                             std::as_bytes(std::span{instances_.rects}));
           !uploaded) {
         return uploaded;
       }
     }
-    if (!shadowInstances_.empty()) {
+    if (!instances_.shadows.empty()) {
       if (auto uploaded =
               device_.upload(shadows_.handle,
-                             std::as_bytes(std::span{shadowInstances_}));
+                             std::as_bytes(std::span{instances_.shadows}));
           !uploaded) {
         return uploaded;
       }
     }
-    if (!stopInstances_.empty()) {
+    if (!instances_.stops.empty()) {
       if (auto uploaded =
               device_.upload(stops_.handle,
-                             std::as_bytes(std::span{stopInstances_}));
+                             std::as_bytes(std::span{instances_.stops}));
           !uploaded) {
         return uploaded;
       }

@@ -34,6 +34,17 @@ struct Run
   std::uint32_t count = 0;
 };
 
+struct InstanceBatch
+{
+  std::vector<gpu::RectInstance> rects;
+  std::vector<gpu::ShadowInstance> shadows;
+  std::vector<gpu::GradientStopInstance> stops;
+  std::vector<Run> runs;
+};
+
+Result<void> buildInstances(const render::DisplayList& list,
+                            InstanceBatch& batch);
+
 class Renderer
 {
 public:
@@ -61,10 +72,7 @@ private:
   BufferSlot rects_;
   BufferSlot shadows_;
   BufferSlot stops_;
-  std::vector<gpu::RectInstance> rectInstances_;
-  std::vector<gpu::ShadowInstance> shadowInstances_;
-  std::vector<gpu::GradientStopInstance> stopInstances_;
-  std::vector<Run> runs_;
+  InstanceBatch instances_;
   std::vector<gpu::DrawBatch> batches_;
 };
 }

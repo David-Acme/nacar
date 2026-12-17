@@ -62,11 +62,12 @@ The driver comes from a per-platform source file selected in CMake:
 Both hints are reset once `SDL_InitSubSystem` returns, so a window the application opens later uses the
 normal driver choice.
 
-The Vulkan backend uses SDL's default options: Vulkan API 1.0, with no feature chain and no
-`SDL_GPUVulkanOptions`. The shaders need no optional Vulkan feature. The vertex shader uses `SV_VulkanVertexID`
-and `SV_VulkanInstanceID`, so no `DrawParameters` capability is declared (see Shader build). Before that change
-the device had to request API 1.1 and enable `shaderDrawParameters` through a hand-declared feature struct, and
-without the feature the pipeline failed validation with `VUID-VkShaderModuleCreateInfo-pCode-08740`.
+The Vulkan backend requests Vulkan API 1.1 through `SDL_GPUVulkanOptions` (`VULKAN_API_VERSION_1_1` in
+`device.cc`) and no feature chain. Vulkan 1.1 is the floor of SPIR-V 1.3 (ADR 0037, amendment). A driver that
+offers only Vulkan 1.0 fails device creation. The shaders need no optional Vulkan feature. The vertex shader uses
+`SV_VulkanVertexID` and `SV_VulkanInstanceID`, so no `DrawParameters` capability is declared (see Shader build).
+Without that choice the pipeline would need `shaderDrawParameters` enabled through a feature struct, and without the
+feature it fails validation with `VUID-VkShaderModuleCreateInfo-pCode-08740`.
 
 ## Shader build
 
@@ -81,7 +82,7 @@ table is `nacar::gpu::shaders::gpuShaders()`. Each platform builds the formats i
 
 | Platform | Embedded files | SDL format | slangc command |
 | --- | --- | --- | --- |
-| Linux | `rect.spv` (both stages) | SPIR-V | `-target spirv -profile spirv_1_0`, then `spirv-val --target-env vulkan1.0` when it is found |
+| Linux | `rect.spv`, `shadow.spv` (both stages) | SPIR-V | `-target spirv -profile spirv_1_3`, then `spirv-val --target-env vulkan1.1`, which is required (configure fails without it) |
 | Windows | `rect.spv`, `rect.vertex.dxil`, `rect.fragment.dxil` | SPIR-V and DXIL | `-target dxil -profile sm_6_0 -DNACAR_TARGET_D3D12`, one stage per compile |
 | macOS | `rect.vertex.metallib`, `rect.fragment.metallib` | Metal library | `-target metallib -DNACAR_TARGET_METAL`, one stage per compile |
 
@@ -264,7 +265,7 @@ log by hand, as noted below.
 | M5 fence wait skipped (`waitForSlot`) | device: `frames in flight keep each uploaded instance until its draw runs`, failing at c3856ed in two runs (28 and 40 validation messages) and at 69656a3 (31); the count varies. At 8c9ba15 the Catch2 cases passed and only the CTest validation regex `VUID-vkResetFences-pFences-01123` killed it (1 message). The outcome varies with timing under load; the cause was not isolated. |
 | M6 readback row pitch wrong (`pixels_per_row + 1`) | device: `headless device clears a target and reads back every pixel`; render and alloc crash (SIGSEGV) |
 | M7 transfer buffer recreated per frame | alloc: `steady-state GPU frames allocate nothing from the C++ or SDL heap`; device and render pass |
-| M8 `SV_VulkanVertexID` changed back to `SV_VertexID` | build: spirv-val rejects `OpCapability DrawParameters` at `--target-env vulkan1.0` (`Invalid SPIR-V binary version 1.3`) before any test runs |
+| M8 `SV_VulkanVertexID` changed back to `SV_VertexID` | survives (equivalent): it builds, because spirv-val at `vulkan1.1` accepts `DrawParameters`, and all 378 assertions of `gpu-render` pass. The two semantics differ only by the first-vertex offset, and the device always draws with first vertex 0 (`SDL_DrawGPUPrimitives(..., 0, 0)` in `src/gpu/device.cc`) |
 | C1 corner dropped (the `(1, 1)` call removed) | render: `a rounded clip cuts fills and borders like the CPU reference`, `per-corner radii match the CPU reference and clip the corners`, `two corner arcs that cross the centre line form a lens like the CPU reference`, `a border ring matches the CPU reference and sits over the fill`, `radii larger than the box are scaled like the CPU reference` |
 | C2 `delta.x > 0.0` changed to `delta.x >= 0.0` | survived all three binaries. Equivalent: when `delta.x` is 0 the arc distance `length(delta) - radius` equals `delta.y - radius`, which is the box's side distance on that side. `distance` is never below that side distance (`length(outside)` already includes it, and `cornerDistance` only raises the value), so `max` returns `distance` and no output changes. Derived analytically; no test covers the equal case. |
 | C3 `max` changed to `min` in `cornerDistance` | render: six cases, including the two new corner-arc parity cases |
