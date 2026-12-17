@@ -28,6 +28,7 @@ class DxcConan(ConanFile):
 
     def package_id(self):
         del self.info.settings.build_type
+        del self.info.settings.compiler.cppstd
 
     def validate(self):
         if str(self.settings.os) not in ("Linux", "Windows"):
@@ -51,6 +52,7 @@ class DxcConan(ConanFile):
 
     def generate(self):
         tc = CMakeToolchain(self, generator="Ninja")
+        tc.blocks.remove("cppstd")
         tc.generate()
 
     def build(self):
