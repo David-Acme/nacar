@@ -65,6 +65,7 @@ jobs:
               /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
+              printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
               conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
               conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20
               cmake --preset release
@@ -118,6 +119,7 @@ jobs:
         shell: pwsh
         run: |
           conan profile detect --force
+          Add-Content -LiteralPath (Join-Path (conan config home) 'global.conf') -Value 'core.download:retry=6', 'core.download:retry_wait=20', 'tools.files.download:retry=6', 'tools.files.download:retry_wait=20'
           conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
           conan install . -pr:h=conan/profiles/windows-msvc -pr:b=default --output-folder=build/conan-windows-msvc-release --build=missing -s build_type=Release
       - name: Build nacar_capi with windows-msvc-release
@@ -175,6 +177,7 @@ jobs:
         timeout-minutes: 60
         run: |
           conan profile detect --force
+          printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
           conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
           conan install . -pr:h=conan/profiles/macos -pr:b=default --output-folder=build/conan-macos-release --build=missing -s build_type=Release
       - name: Build nacar_capi with macos-release

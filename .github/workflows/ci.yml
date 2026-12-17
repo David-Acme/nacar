@@ -53,6 +53,7 @@ jobs:
       - name: Conan install for the debug and clang-debug presets
         run: |
           conan profile detect --force
+          printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
           conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
           conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
       - name: Build nacar-gate (debug preset)
@@ -182,6 +183,7 @@ jobs:
               /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
+              printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
               conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
               conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
               cmake --preset debug -DNACAR_TEST_TZ=random
@@ -237,6 +239,7 @@ jobs:
               /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
+              printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
               conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
               conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
               cmake --preset "$PRESET" -DNACAR_TEST_TZ=random
@@ -281,6 +284,7 @@ jobs:
       - name: Conan install for the coverage preset
         run: |
           conan profile detect --force
+          printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
           conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
           conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
       - name: Build the coverage preset
@@ -347,6 +351,7 @@ jobs:
       - name: Conan install for the debug preset
         run: |
           conan profile detect --force
+          printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
           conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
           conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
       - name: Configure the debug preset and build the window smoke binary
@@ -385,6 +390,7 @@ jobs:
       - name: Conan install for the release preset
         run: |
           conan profile detect --force
+          printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
           conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
           conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20
       - name: Build the gate tool, the C ABI, the CLI and the benchmarks (release preset)
@@ -435,6 +441,7 @@ jobs:
               /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
+              printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
               conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
               conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
               cmake --preset fuzz -DNACAR_FUZZ_SECONDS="$NACAR_FUZZ_SECONDS"
@@ -498,6 +505,7 @@ jobs:
               /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0 cmake==3.31.6 ninja==1.13.2
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
+              printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
               conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
               conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20
               cmake --preset release -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DCMAKE_CXX_COMPILER_LAUNCHER= -DNACAR_BUILD_TESTS=OFF "-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc" "-DCMAKE_SHARED_LINKER_FLAGS=-static-libstdc++ -static-libgcc"
@@ -588,6 +596,7 @@ jobs:
               /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0 cmake==3.31.6 ninja==1.13.2
               export PATH=/opt/conan/bin:$PATH
               conan profile detect --force
+              printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
               conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
               conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20
               cmake --preset release -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DCMAKE_CXX_COMPILER_LAUNCHER= -DNACAR_BUILD_TESTS=OFF "-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc" "-DCMAKE_SHARED_LINKER_FLAGS=-static-libstdc++ -static-libgcc"
