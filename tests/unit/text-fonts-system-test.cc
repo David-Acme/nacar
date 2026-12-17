@@ -113,6 +113,7 @@ std::vector<std::byte> readFontFile(const std::string& path)
   return bytes;
 }
 
+#ifdef NACAR_FONT_FACE_NAMES
 using FontBytesByPath = std::map<std::string, std::vector<std::byte>>;
 
 const std::vector<std::byte>& cachedFontFile(FontBytesByPath& cache,
@@ -124,6 +125,7 @@ const std::vector<std::byte>& cachedFontFile(FontBytesByPath& cache,
   }
   return cache.emplace(path, readFontFile(path)).first->second;
 }
+#endif
 
 std::string familyNameOf(const FontFace& face)
 {
