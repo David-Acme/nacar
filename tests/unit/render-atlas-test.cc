@@ -502,3 +502,38 @@ TEST_CASE("the pixels of a plot hold the bytes written at each location",
   CHECK(atlas.plotPixels(placed->page + 1U, 0).empty());
   CHECK(atlas.plotPixels(0, 1).empty());
 }
+
+TEST_CASE("the pixels at a location in a later plot are read from that plot",
+          "[render][atlas]")
+{
+  auto created = Atlas::create(AtlasConfig{.pageSize = 512,
+                                           .maxPages = 1,
+                                           .padding = 1,
+                                           .plotSize = 256});
+  REQUIRE(created.has_value());
+  auto atlas = std::move(created).value();
+  const auto whole = atlas.allocate(256, 256);
+  REQUIRE(whole.has_value());
+  const auto placed = atlas.allocate(3, 2);
+  REQUIRE(placed.has_value());
+  REQUIRE(placed->plot != whole->plot);
+  const auto bytes = std::array<std::uint8_t, 6>{7, 8, 9, 10, 11, 12};
+  REQUIRE(atlas.write(*placed, AtlasBitmap{.pitch = 3, .pixels = bytes})
+              .has_value());
+
+  const auto pixels = atlas.pixelsAt(*placed);
+  REQUIRE(pixels.size() >= 256U * 2U + 3U);
+  for (auto row = std::size_t{0}; row < 2; ++row) {
+    for (auto column = std::size_t{0}; column < 3; ++column) {
+      CHECK(pixels[row * 256U + column] == bytes[row * 3U + column]);
+    }
+  }
+  CHECK(atlas
+            .pixelsAt(AtlasLocation{.page = 0,
+                                    .plot = 0,
+                                    .x = 9999,
+                                    .y = 0,
+                                    .width = 1,
+                                    .height = 1})
+            .empty());
+}

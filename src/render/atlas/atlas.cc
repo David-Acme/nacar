@@ -325,4 +325,24 @@ Atlas::plotPixels(std::uint32_t page, std::uint32_t plot) const noexcept
   }
   return pages_[page].plots[plot].pixels;
 }
+
+std::span<const std::uint8_t>
+Atlas::pixelsAt(const AtlasLocation& location) const noexcept
+{
+  const auto pixels = plotPixels(location.page, location.plot);
+  const auto originX = (location.plot % plotsPerRow_) * config_.plotSize;
+  const auto originY = (location.plot / plotsPerRow_) * config_.plotSize;
+  if (location.x < originX || location.y < originY ||
+      location.x - originX >= config_.plotSize ||
+      location.y - originY >= config_.plotSize) {
+    return {};
+  }
+  const auto offset =
+      static_cast<std::size_t>(location.y - originY) * config_.plotSize +
+      static_cast<std::size_t>(location.x - originX);
+  if (offset >= pixels.size()) {
+    return {};
+  }
+  return pixels.subspan(offset);
+}
 }
