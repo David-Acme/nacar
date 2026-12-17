@@ -203,12 +203,22 @@ the coverage-listing test with `NACAR_FONT_COVERAGE_LISTING` (macOS, iOS and
 Android, `tests/unit/CMakeLists.txt`).
 
 `AFontMatcher` is not used. In a process started outside the Android framework,
-`AFontMatcher_match` crashed inside libminikin (`FontCollection::getFamilyForChar`
-with a null collection) for every family and text tried, on emulator-5580
-(API 35, x86_64). `ASystemFontIterator_open` works in the same process. The
+`AFontMatcher_match` crashed inside libminikin (`FontCollection::getFamilyForChar`,
+reached from `FontCollection::itemize`) on the first call of each of three probe
+runs, with the family `sans-serif` and Latin text, on emulator-5580 (API 35,
+x86_64). `ASystemFontIterator_open` works in the same process. The
 collection of system fonts is filled by the framework in Zygote-forked app
 processes. The iterator reads `/system/etc/fonts.xml` when that collection is
-empty. See https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/native/android/system_fonts.cpp.
+empty. `AFontMatcher_match` takes the collection from
+`minikin::SystemFonts::findFontCollection` and calls `fc->itemize` without a null
+check (https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/native/android/system_fonts.cpp,
+`AFontMatcher_match` and `ASystemFontIterator_open`, read at `main`).
+
+On emulator-5580 (API 35, x86_64, debug), the first `systemUiFont`, `findFont` or
+`fallbackFonts` call after the open reads the family of every listed face, which
+costs 35 to 51 ms, and each repeated `fallbackFonts` call costs 2.1 ms against
+0.2 ms before the change. The table is in "Android backend cost, same conditions"
+below.
 
 ### Apple: Core Text, macOS and iOS
 
@@ -553,10 +563,14 @@ fontconfig honours `FONTCONFIG_FILE`: the font count changes from 1003 to 0 with
 - User font directories: only the platform's own font set is searched. Directories
   the user adds (for example fontconfig `<dir>` entries or a nacar font path)
   are not read.
-- Android: `AFontMatcher` inside an app process, once nacar has in-app detection
-  (for example `JNI_GetCreatedJavaVMs`, public from API 31) and an instrumented
-  APK test. Until then the iterator's ordering approximates the system's fallback
-  order.
+- Android: `AFontMatcher` only where the host guarantees an app process. That
+  needs in-app detection (for example `JNI_GetCreatedJavaVMs`, public from API 31)
+  and an instrumented APK test that shows the matcher works there. Until then the
+  iterator's ordering approximates the system's fallback order.
+- Android: a per-device cache of family names, keyed by `ro.build.fingerprint`,
+  would remove the first-call family read (35 to 51 ms on the emulator, above).
+  Not built. The cache file, its invalidation and its test are not written, and the
+  cost on a phone is not measured.
 - Linux: family aliases (fontconfig `<alias>`) are not followed.
 - Variable fonts: a named instance resolves to its face's default instance, because
   `FontFile` carries no instance. Selecting an instance needs a field that is not
