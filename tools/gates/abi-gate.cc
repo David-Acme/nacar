@@ -123,16 +123,22 @@ std::string render(const std::vector<Token>& tokens)
   return text;
 }
 
-bool validParameters(const std::vector<Token>& tokens, std::size_t begin,
-                     std::size_t end)
+struct ParameterListSpec
 {
-  if (begin == end) {
+  const std::vector<Token>& tokens;
+  std::size_t begin;
+  std::size_t end;
+};
+
+bool validParameters(ParameterListSpec spec)
+{
+  if (spec.begin == spec.end) {
     return true;
   }
   auto segmentEmpty = true;
   auto segmentHasType = false;
-  for (auto index = begin; index < end; ++index) {
-    if (isPunct(tokens[index], ",")) {
+  for (auto index = spec.begin; index < spec.end; ++index) {
+    if (isPunct(spec.tokens[index], ",")) {
       if (segmentEmpty || !segmentHasType) {
         return false;
       }
@@ -140,12 +146,12 @@ bool validParameters(const std::vector<Token>& tokens, std::size_t begin,
       segmentHasType = false;
       continue;
     }
-    if (!isTypeToken(tokens[index])) {
+    if (!isTypeToken(spec.tokens[index])) {
       return false;
     }
     segmentEmpty = false;
     segmentHasType =
-        segmentHasType || tokens[index].kind == TokenKind::identifier;
+        segmentHasType || spec.tokens[index].kind == TokenKind::identifier;
   }
   return !segmentEmpty && segmentHasType;
 }
@@ -165,7 +171,9 @@ bool isPrototype(const std::vector<Token>& tokens)
       return false;
     }
   }
-  return validParameters(tokens, open + 1, tokens.size() - 1);
+  return validParameters(ParameterListSpec{.tokens = tokens,
+                                           .begin = open + 1,
+                                           .end = tokens.size() - 1});
 }
 
 std::optional<std::int64_t> integerValue(std::string_view text)

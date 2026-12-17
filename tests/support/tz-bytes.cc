@@ -39,16 +39,24 @@ void appendInteger(std::vector<std::uint8_t>& bytes, const Integer& integer)
   }
 }
 
-void appendHeader(std::vector<std::uint8_t>& bytes, std::uint8_t version,
-                  const HeaderCounts& counts)
+struct HeaderSpec
 {
-  for (const auto value : {MAGIC_T, MAGIC_Z, MAGIC_I, MAGIC_F, version}) {
-    bytes.push_back(value);
+  std::vector<std::uint8_t>& bytes;
+  std::uint8_t version;
+  HeaderCounts counts;
+};
+
+void appendHeader(HeaderSpec header)
+{
+  for (const auto value :
+       {MAGIC_T, MAGIC_Z, MAGIC_I, MAGIC_F, header.version}) {
+    header.bytes.push_back(value);
   }
-  bytes.insert(bytes.end(), 15, std::uint8_t{0});
-  for (const auto value : {counts.isUtc, counts.isStd, counts.leap, counts.time,
-                           counts.type, counts.chars}) {
-    appendInteger(bytes, u32(value));
+  header.bytes.insert(header.bytes.end(), 15, std::uint8_t{0});
+  for (const auto value :
+       {header.counts.isUtc, header.counts.isStd, header.counts.leap,
+        header.counts.time, header.counts.type, header.counts.chars}) {
+    appendInteger(header.bytes, u32(value));
   }
 }
 }
@@ -71,25 +79,24 @@ Integer i64(std::int64_t value)
 std::vector<std::uint8_t> encodeTzif(const TzifSpec& spec)
 {
   auto bytes = std::vector<std::uint8_t>{};
-  appendHeader(bytes, spec.version, HeaderCounts{.type = 1, .chars = 1});
+  appendHeader(HeaderSpec{.bytes = bytes,
+                          .version = spec.version,
+                          .counts = HeaderCounts{.type = 1, .chars = 1}});
   appendInteger(bytes, i32(0));
   bytes.push_back(0);
   bytes.push_back(0);
   bytes.push_back(0);
 
-  appendHeader(bytes, spec.version,
-               HeaderCounts{.isUtc = static_cast<std::uint32_t>(
-                                spec.utcIndicators.size()),
-                            .isStd = static_cast<std::uint32_t>(
-                                spec.standardIndicators.size()),
-                            .leap = static_cast<std::uint32_t>(
-                                spec.leapTimes.size()),
-                            .time = static_cast<std::uint32_t>(
-                                spec.transitionTimes.size()),
-                            .type =
-                                static_cast<std::uint32_t>(spec.types.size()),
-                            .chars = static_cast<std::uint32_t>(
-                                spec.designations.size())});
+  appendHeader(HeaderSpec{
+      .bytes = bytes,
+      .version = spec.version,
+      .counts = HeaderCounts{
+          .isUtc = static_cast<std::uint32_t>(spec.utcIndicators.size()),
+          .isStd = static_cast<std::uint32_t>(spec.standardIndicators.size()),
+          .leap = static_cast<std::uint32_t>(spec.leapTimes.size()),
+          .time = static_cast<std::uint32_t>(spec.transitionTimes.size()),
+          .type = static_cast<std::uint32_t>(spec.types.size()),
+          .chars = static_cast<std::uint32_t>(spec.designations.size())}});
   for (const auto time : spec.transitionTimes) {
     appendInteger(bytes, i64(time));
   }

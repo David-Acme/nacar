@@ -39,9 +39,16 @@ void expectError(const nacar::Result<nacar::Money>& result,
   CHECK(nacar::is(result.error(), definition));
 }
 
-void expectSum(std::int64_t left, std::int64_t right, std::int64_t expected)
+struct SumSpec
 {
-  expectMinor(nacar::add(usd(left), usd(right)), expected);
+  std::int64_t left;
+  std::int64_t right;
+  std::int64_t expected;
+};
+
+void expectSum(SumSpec spec)
+{
+  expectMinor(nacar::add(usd(spec.left), usd(spec.right)), spec.expected);
 }
 
 void expectSumOverflows(std::int64_t left, std::int64_t right)
@@ -50,10 +57,16 @@ void expectSumOverflows(std::int64_t left, std::int64_t right)
               nacar::money_errors::ARITHMETIC_OVERFLOW);
 }
 
-void expectDifference(std::int64_t left, std::int64_t right,
-                      std::int64_t expected)
+struct DifferenceSpec
 {
-  expectMinor(nacar::subtract(usd(left), usd(right)), expected);
+  std::int64_t left;
+  std::int64_t right;
+  std::int64_t expected;
+};
+
+void expectDifference(DifferenceSpec spec)
+{
+  expectMinor(nacar::subtract(usd(spec.left), usd(spec.right)), spec.expected);
 }
 
 void expectDifferenceOverflows(std::int64_t left, std::int64_t right)
@@ -62,10 +75,16 @@ void expectDifferenceOverflows(std::int64_t left, std::int64_t right)
               nacar::money_errors::ARITHMETIC_OVERFLOW);
 }
 
-void expectProduct(std::int64_t minor, nacar::Ratio ratio,
-                   std::int64_t expected)
+struct ProductSpec
 {
-  expectMinor(nacar::multiply(usd(minor), ratio), expected);
+  std::int64_t minor;
+  nacar::Ratio ratio;
+  std::int64_t expected;
+};
+
+void expectProduct(ProductSpec spec)
+{
+  expectMinor(nacar::multiply(usd(spec.minor), spec.ratio), spec.expected);
 }
 
 void expectProductOverflows(std::int64_t minor, nacar::Ratio ratio)
@@ -86,16 +105,19 @@ TEST_CASE("Money add returns the sum in the currency of its operands")
 
 TEST_CASE("Money add accepts sums that land on the int64 limits")
 {
-  expectSum(MAX_INT64, 0, MAX_INT64);
-  expectSum(MIN_INT64, 0, MIN_INT64);
-  expectSum(MAX_INT64, MIN_INT64, -1);
-  expectSum(MIN_INT64, MAX_INT64, -1);
-  expectSum(MAX_INT64, -1, MAX_INT64 - 1);
-  expectSum(MIN_INT64, 1, MIN_INT64 + 1);
-  expectSum(TWO_TO_62, TWO_TO_62 - 1, MAX_INT64);
-  expectSum(-TWO_TO_62, -TWO_TO_62, MIN_INT64);
-  expectSum(MAX_INT64 - 1, 1, MAX_INT64);
-  expectSum(MIN_INT64 + 1, -1, MIN_INT64);
+  expectSum(SumSpec{.left = MAX_INT64, .right = 0, .expected = MAX_INT64});
+  expectSum(SumSpec{.left = MIN_INT64, .right = 0, .expected = MIN_INT64});
+  expectSum(SumSpec{.left = MAX_INT64, .right = MIN_INT64, .expected = -1});
+  expectSum(SumSpec{.left = MIN_INT64, .right = MAX_INT64, .expected = -1});
+  expectSum(SumSpec{.left = MAX_INT64, .right = -1, .expected = MAX_INT64 - 1});
+  expectSum(SumSpec{.left = MIN_INT64, .right = 1, .expected = MIN_INT64 + 1});
+  expectSum(SumSpec{.left = TWO_TO_62,
+                    .right = TWO_TO_62 - 1,
+                    .expected = MAX_INT64});
+  expectSum(
+      SumSpec{.left = -TWO_TO_62, .right = -TWO_TO_62, .expected = MIN_INT64});
+  expectSum(SumSpec{.left = MAX_INT64 - 1, .right = 1, .expected = MAX_INT64});
+  expectSum(SumSpec{.left = MIN_INT64 + 1, .right = -1, .expected = MIN_INT64});
 }
 
 TEST_CASE("Money add reports overflow one unit past the int64 limits")
@@ -158,17 +180,31 @@ TEST_CASE(
 
 TEST_CASE("Money subtract accepts differences that land on the int64 limits")
 {
-  expectDifference(-1, MAX_INT64, MIN_INT64);
-  expectDifference(MIN_INT64, -1, MIN_INT64 + 1);
-  expectDifference(MAX_INT64, 1, MAX_INT64 - 1);
-  expectDifference(MAX_INT64, 0, MAX_INT64);
-  expectDifference(MIN_INT64, 0, MIN_INT64);
-  expectDifference(0, -MAX_INT64, MAX_INT64);
-  expectDifference(MIN_INT64, MIN_INT64, 0);
-  expectDifference(MAX_INT64, MAX_INT64, 0);
-  expectDifference(-TWO_TO_62, TWO_TO_62, MIN_INT64);
-  expectDifference(MAX_INT64 - 1, -1, MAX_INT64);
-  expectDifference(MIN_INT64 + 1, 1, MIN_INT64);
+  expectDifference(
+      DifferenceSpec{.left = -1, .right = MAX_INT64, .expected = MIN_INT64});
+  expectDifference(DifferenceSpec{.left = MIN_INT64,
+                                  .right = -1,
+                                  .expected = MIN_INT64 + 1});
+  expectDifference(
+      DifferenceSpec{.left = MAX_INT64, .right = 1, .expected = MAX_INT64 - 1});
+  expectDifference(
+      DifferenceSpec{.left = MAX_INT64, .right = 0, .expected = MAX_INT64});
+  expectDifference(
+      DifferenceSpec{.left = MIN_INT64, .right = 0, .expected = MIN_INT64});
+  expectDifference(
+      DifferenceSpec{.left = 0, .right = -MAX_INT64, .expected = MAX_INT64});
+  expectDifference(
+      DifferenceSpec{.left = MIN_INT64, .right = MIN_INT64, .expected = 0});
+  expectDifference(
+      DifferenceSpec{.left = MAX_INT64, .right = MAX_INT64, .expected = 0});
+  expectDifference(DifferenceSpec{.left = -TWO_TO_62,
+                                  .right = TWO_TO_62,
+                                  .expected = MIN_INT64});
+  expectDifference(DifferenceSpec{.left = MAX_INT64 - 1,
+                                  .right = -1,
+                                  .expected = MAX_INT64});
+  expectDifference(
+      DifferenceSpec{.left = MIN_INT64 + 1, .right = 1, .expected = MIN_INT64});
 }
 
 TEST_CASE("Money subtract reports overflow one unit past the int64 limits")
@@ -223,25 +259,32 @@ TEST_CASE("Money negate keeps the currency")
 
 TEST_CASE("Money multiply rounds a half to the even neighbour")
 {
-  expectProduct(25, ratioOf(1, 10), 2);
-  expectProduct(35, ratioOf(1, 10), 4);
-  expectProduct(-25, ratioOf(1, 10), -2);
-  expectProduct(-35, ratioOf(1, 10), -4);
-  expectProduct(15, ratioOf(1, 10), 2);
-  expectProduct(5, ratioOf(1, 2), 2);
-  expectProduct(7, ratioOf(1, 2), 4);
-  expectProduct(1, ratioOf(1, 2), 0);
-  expectProduct(3, ratioOf(1, 2), 2);
+  expectProduct(
+      ProductSpec{.minor = 25, .ratio = ratioOf(1, 10), .expected = 2});
+  expectProduct(
+      ProductSpec{.minor = 35, .ratio = ratioOf(1, 10), .expected = 4});
+  expectProduct(
+      ProductSpec{.minor = -25, .ratio = ratioOf(1, 10), .expected = -2});
+  expectProduct(
+      ProductSpec{.minor = -35, .ratio = ratioOf(1, 10), .expected = -4});
+  expectProduct(
+      ProductSpec{.minor = 15, .ratio = ratioOf(1, 10), .expected = 2});
+  expectProduct(ProductSpec{.minor = 5, .ratio = ratioOf(1, 2), .expected = 2});
+  expectProduct(ProductSpec{.minor = 7, .ratio = ratioOf(1, 2), .expected = 4});
+  expectProduct(ProductSpec{.minor = 1, .ratio = ratioOf(1, 2), .expected = 0});
+  expectProduct(ProductSpec{.minor = 3, .ratio = ratioOf(1, 2), .expected = 2});
 }
 
 TEST_CASE("Money multiply rounds a fraction below or above one half")
 {
-  expectProduct(1, ratioOf(1, 3), 0);
-  expectProduct(2, ratioOf(1, 3), 1);
-  expectProduct(-1, ratioOf(1, 3), 0);
-  expectProduct(-2, ratioOf(1, 3), -1);
-  expectProduct(7, ratioOf(1, 3), 2);
-  expectProduct(8, ratioOf(1, 3), 3);
+  expectProduct(ProductSpec{.minor = 1, .ratio = ratioOf(1, 3), .expected = 0});
+  expectProduct(ProductSpec{.minor = 2, .ratio = ratioOf(1, 3), .expected = 1});
+  expectProduct(
+      ProductSpec{.minor = -1, .ratio = ratioOf(1, 3), .expected = 0});
+  expectProduct(
+      ProductSpec{.minor = -2, .ratio = ratioOf(1, 3), .expected = -1});
+  expectProduct(ProductSpec{.minor = 7, .ratio = ratioOf(1, 3), .expected = 2});
+  expectProduct(ProductSpec{.minor = 8, .ratio = ratioOf(1, 3), .expected = 3});
 }
 
 TEST_CASE("Money multiply returns exact products and keeps the currency")
@@ -251,31 +294,54 @@ TEST_CASE("Money multiply returns exact products and keeps the currency")
   REQUIRE(product.has_value());
   CHECK(*product == usd(1875));
   CHECK(product->currency == nacar::currencies::USD);
-  expectProduct(1250, ratioOf(0, 5), 0);
-  expectProduct(MAX_INT64, ratioOf(0, 1), 0);
-  expectProduct(MIN_INT64, ratioOf(0, 7), 0);
+  expectProduct(
+      ProductSpec{.minor = 1250, .ratio = ratioOf(0, 5), .expected = 0});
+  expectProduct(
+      ProductSpec{.minor = MAX_INT64, .ratio = ratioOf(0, 1), .expected = 0});
+  expectProduct(
+      ProductSpec{.minor = MIN_INT64, .ratio = ratioOf(0, 7), .expected = 0});
 }
 
 TEST_CASE("Money multiply accepts the int64 limits with unit ratios")
 {
-  expectProduct(MAX_INT64, ratioOf(1, 1), MAX_INT64);
-  expectProduct(MIN_INT64, ratioOf(1, 1), MIN_INT64);
-  expectProduct(MIN_INT64, ratioOf(1, 2), -TWO_TO_62);
-  expectProduct(MIN_INT64, ratioOf(-1, 2), TWO_TO_62);
+  expectProduct(ProductSpec{.minor = MAX_INT64,
+                            .ratio = ratioOf(1, 1),
+                            .expected = MAX_INT64});
+  expectProduct(ProductSpec{.minor = MIN_INT64,
+                            .ratio = ratioOf(1, 1),
+                            .expected = MIN_INT64});
+  expectProduct(ProductSpec{.minor = MIN_INT64,
+                            .ratio = ratioOf(1, 2),
+                            .expected = -TWO_TO_62});
+  expectProduct(ProductSpec{.minor = MIN_INT64,
+                            .ratio = ratioOf(-1, 2),
+                            .expected = TWO_TO_62});
 }
 
 TEST_CASE("Money multiply keeps an intermediate wider than 64 bits exact")
 {
-  expectProduct(MAX_INT64, ratioOf(3, 3), MAX_INT64);
-  expectProduct(MAX_INT64, ratioOf(MAX_INT64, MAX_INT64), MAX_INT64);
-  expectProduct(MIN_INT64, ratioOf(MAX_INT64, MAX_INT64), MIN_INT64);
+  expectProduct(ProductSpec{.minor = MAX_INT64,
+                            .ratio = ratioOf(3, 3),
+                            .expected = MAX_INT64});
+  expectProduct(ProductSpec{.minor = MAX_INT64,
+                            .ratio = ratioOf(MAX_INT64, MAX_INT64),
+                            .expected = MAX_INT64});
+  expectProduct(ProductSpec{.minor = MIN_INT64,
+                            .ratio = ratioOf(MAX_INT64, MAX_INT64),
+                            .expected = MIN_INT64});
 }
 
 TEST_CASE("Money multiply rounds a result at the int64 limit by half even")
 {
-  expectProduct(MAX_INT64, ratioOf(1, 2), TWO_TO_62);
-  expectProduct(-MAX_INT64, ratioOf(1, 2), -TWO_TO_62);
-  expectProduct(-1, ratioOf(MAX_INT64, 2), -TWO_TO_62);
+  expectProduct(ProductSpec{.minor = MAX_INT64,
+                            .ratio = ratioOf(1, 2),
+                            .expected = TWO_TO_62});
+  expectProduct(ProductSpec{.minor = -MAX_INT64,
+                            .ratio = ratioOf(1, 2),
+                            .expected = -TWO_TO_62});
+  expectProduct(ProductSpec{.minor = -1,
+                            .ratio = ratioOf(MAX_INT64, 2),
+                            .expected = -TWO_TO_62});
 }
 
 TEST_CASE(
@@ -299,7 +365,9 @@ TEST_CASE("Money multiply reports overflow when rounding pushes the result "
 TEST_CASE("Money multiply rounds a negative result past the int64 minimum to "
           "the minimum")
 {
-  expectProduct(-3, ratioOf(6148914691236517205LL, 2), MIN_INT64);
+  expectProduct(ProductSpec{.minor = -3,
+                            .ratio = ratioOf(6148914691236517205LL, 2),
+                            .expected = MIN_INT64});
 }
 
 TEST_CASE("Money multiply rejects a zero, negative or minimum denominator")
@@ -322,9 +390,14 @@ TEST_CASE("Money multiply checks the denominator before the overflow")
 
 TEST_CASE("Money multiply handles a sign change in the ratio numerator")
 {
-  expectProduct(MAX_INT64, ratioOf(-1, 1), -MAX_INT64);
-  expectProduct(-MAX_INT64, ratioOf(-1, 1), MAX_INT64);
-  expectProduct(-1, ratioOf(-1, 2), 0);
+  expectProduct(ProductSpec{.minor = MAX_INT64,
+                            .ratio = ratioOf(-1, 1),
+                            .expected = -MAX_INT64});
+  expectProduct(ProductSpec{.minor = -MAX_INT64,
+                            .ratio = ratioOf(-1, 1),
+                            .expected = MAX_INT64});
+  expectProduct(
+      ProductSpec{.minor = -1, .ratio = ratioOf(-1, 2), .expected = 0});
 }
 
 TEST_CASE("Money multiply matches an int64 oracle with half even rounding for "

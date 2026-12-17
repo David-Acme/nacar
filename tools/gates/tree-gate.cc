@@ -31,19 +31,25 @@ constexpr auto GATES =
                                     "log-content", "licenses", "abi",
                                     "deps",        "includes"};
 
-std::vector<Violation> checkWith(std::string_view gate, std::string_view path,
-                                 std::string_view text)
+struct GateCheckSpec
 {
-  if (gate == "comments") {
-    return checkComments(path, text);
+  std::string_view gate;
+  std::string_view path;
+  std::string_view text;
+};
+
+std::vector<Violation> checkWith(GateCheckSpec spec)
+{
+  if (spec.gate == "comments") {
+    return checkComments(spec.path, spec.text);
   }
-  if (gate == "banned") {
-    return checkBanned(path, text);
+  if (spec.gate == "banned") {
+    return checkBanned(spec.path, spec.text);
   }
-  if (gate == "log-content") {
-    return checkLogContent(path, text);
+  if (spec.gate == "log-content") {
+    return checkLogContent(spec.path, spec.text);
   }
-  return checkLayout(path, text);
+  return checkLayout(spec.path, spec.text);
 }
 }
 
@@ -82,7 +88,8 @@ Result<std::vector<Violation>> checkTree(std::string_view gate,
           Violation{.path = file, .line = 0, .message = "file cannot be read"});
       continue;
     }
-    const auto found = checkWith(gate, file, *text);
+    const auto found =
+        checkWith(GateCheckSpec{.gate = gate, .path = file, .text = *text});
     violations.insert(violations.end(), found.begin(), found.end());
   }
   return violations;

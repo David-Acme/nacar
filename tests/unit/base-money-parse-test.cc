@@ -50,97 +50,168 @@ std::string formatted(nacar::Money value)
   return *text;
 }
 
-void expectParsed(std::string_view text, nacar::Currency currency,
-                  std::int64_t expected)
+struct ParsedSpec
 {
-  const auto money = nacar::parseMoney(text, currency);
+  std::string_view text;
+  nacar::Currency currency;
+  std::int64_t expected;
+};
+
+void expectParsed(ParsedSpec spec)
+{
+  const auto money = nacar::parseMoney(spec.text, spec.currency);
 
   REQUIRE(money.has_value());
-  CHECK(money->minor == expected);
-  CHECK(money->currency == currency);
+  CHECK(money->minor == spec.expected);
+  CHECK(money->currency == spec.currency);
 }
 
-void expectParseError(std::string_view text, nacar::Currency currency,
-                      const nacar::ErrorDefinition& definition)
+struct ParseErrorSpec
 {
-  const auto money = nacar::parseMoney(text, currency);
+  std::string_view text;
+  nacar::Currency currency;
+  const nacar::ErrorDefinition& definition;
+};
+
+void expectParseError(ParseErrorSpec spec)
+{
+  const auto money = nacar::parseMoney(spec.text, spec.currency);
 
   REQUIRE(!money.has_value());
-  CHECK(nacar::is(money.error(), definition));
+  CHECK(nacar::is(money.error(), spec.definition));
 }
 }
 
 TEST_CASE("Money parse reads two-decimal amounts in USD")
 {
-  expectParsed("0", nacar::currencies::USD, 0);
-  expectParsed("0.00", nacar::currencies::USD, 0);
-  expectParsed("12.34", nacar::currencies::USD, 1234);
-  expectParsed("-12.34", nacar::currencies::USD, -1234);
-  expectParsed("0.01", nacar::currencies::USD, 1);
-  expectParsed("-0.01", nacar::currencies::USD, -1);
-  expectParsed("1500", nacar::currencies::USD, 150000);
+  expectParsed(ParsedSpec{.text = "0",
+                          .currency = nacar::currencies::USD,
+                          .expected = 0});
+  expectParsed(ParsedSpec{.text = "0.00",
+                          .currency = nacar::currencies::USD,
+                          .expected = 0});
+  expectParsed(ParsedSpec{.text = "12.34",
+                          .currency = nacar::currencies::USD,
+                          .expected = 1234});
+  expectParsed(ParsedSpec{.text = "-12.34",
+                          .currency = nacar::currencies::USD,
+                          .expected = -1234});
+  expectParsed(ParsedSpec{.text = "0.01",
+                          .currency = nacar::currencies::USD,
+                          .expected = 1});
+  expectParsed(ParsedSpec{.text = "-0.01",
+                          .currency = nacar::currencies::USD,
+                          .expected = -1});
+  expectParsed(ParsedSpec{.text = "1500",
+                          .currency = nacar::currencies::USD,
+                          .expected = 150000});
 }
 
 TEST_CASE("Money parse pads a short fraction with zeros")
 {
-  expectParsed("0.5", nacar::currencies::USD, 50);
-  expectParsed("1.5", nacar::currencies::USD, 150);
+  expectParsed(ParsedSpec{.text = "0.5",
+                          .currency = nacar::currencies::USD,
+                          .expected = 50});
+  expectParsed(ParsedSpec{.text = "1.5",
+                          .currency = nacar::currencies::USD,
+                          .expected = 150});
 }
 
 TEST_CASE("Money parse accepts a negative zero as zero")
 {
-  expectParsed("-0", nacar::currencies::USD, 0);
-  expectParsed("-0.00", nacar::currencies::USD, 0);
-  expectParsed("-0", nacar::currencies::CLF, 0);
+  expectParsed(ParsedSpec{.text = "-0",
+                          .currency = nacar::currencies::USD,
+                          .expected = 0});
+  expectParsed(ParsedSpec{.text = "-0.00",
+                          .currency = nacar::currencies::USD,
+                          .expected = 0});
+  expectParsed(ParsedSpec{.text = "-0",
+                          .currency = nacar::currencies::CLF,
+                          .expected = 0});
 }
 
 TEST_CASE("Money parse accepts leading zeros")
 {
-  expectParsed("000000000000000000000000000001.10", nacar::currencies::USD,
-               110);
-  expectParsed("-000.05", nacar::currencies::USD, -5);
+  expectParsed(ParsedSpec{.text = "000000000000000000000000000001.10",
+                          .currency = nacar::currencies::USD,
+                          .expected = 110});
+  expectParsed(ParsedSpec{.text = "-000.05",
+                          .currency = nacar::currencies::USD,
+                          .expected = -5});
 }
 
 TEST_CASE("Money parse reads whole pesos in CLP with no fraction")
 {
-  expectParsed("1500", nacar::currencies::CLP, 1500);
-  expectParsed("0", nacar::currencies::CLP, 0);
-  expectParsed("-1", nacar::currencies::CLP, -1);
+  expectParsed(ParsedSpec{.text = "1500",
+                          .currency = nacar::currencies::CLP,
+                          .expected = 1500});
+  expectParsed(ParsedSpec{.text = "0",
+                          .currency = nacar::currencies::CLP,
+                          .expected = 0});
+  expectParsed(ParsedSpec{.text = "-1",
+                          .currency = nacar::currencies::CLP,
+                          .expected = -1});
 }
 
 TEST_CASE("Money parse reads four decimals in CLF")
 {
-  expectParsed("0.0005", nacar::currencies::CLF, 5);
-  expectParsed("-0.0001", nacar::currencies::CLF, -1);
-  expectParsed("1", nacar::currencies::CLF, 10000);
-  expectParsed("0.0000", nacar::currencies::CLF, 0);
+  expectParsed(ParsedSpec{.text = "0.0005",
+                          .currency = nacar::currencies::CLF,
+                          .expected = 5});
+  expectParsed(ParsedSpec{.text = "-0.0001",
+                          .currency = nacar::currencies::CLF,
+                          .expected = -1});
+  expectParsed(ParsedSpec{.text = "1",
+                          .currency = nacar::currencies::CLF,
+                          .expected = 10000});
+  expectParsed(ParsedSpec{.text = "0.0000",
+                          .currency = nacar::currencies::CLF,
+                          .expected = 0});
 }
 
 TEST_CASE("Money parse reads three decimals in BHD")
 {
-  expectParsed("1.234", nacar::currencies::BHD, 1234);
-  expectParsed("1.2", nacar::currencies::BHD, 1200);
+  expectParsed(ParsedSpec{.text = "1.234",
+                          .currency = nacar::currencies::BHD,
+                          .expected = 1234});
+  expectParsed(ParsedSpec{.text = "1.2",
+                          .currency = nacar::currencies::BHD,
+                          .expected = 1200});
 }
 
 TEST_CASE("Money parse accepts the int64 limits in USD")
 {
-  expectParsed("92233720368547758.07", nacar::currencies::USD, MAX_INT64);
-  expectParsed("-92233720368547758.08", nacar::currencies::USD, MIN_INT64);
+  expectParsed(ParsedSpec{.text = "92233720368547758.07",
+                          .currency = nacar::currencies::USD,
+                          .expected = MAX_INT64});
+  expectParsed(ParsedSpec{.text = "-92233720368547758.08",
+                          .currency = nacar::currencies::USD,
+                          .expected = MIN_INT64});
 }
 
 TEST_CASE("Money parse accepts the int64 limits with no fraction digits")
 {
-  expectParsed("9223372036854775807", withMinorUnits(0), MAX_INT64);
-  expectParsed("-9223372036854775808", withMinorUnits(0), MIN_INT64);
+  expectParsed(ParsedSpec{.text = "9223372036854775807",
+                          .currency = withMinorUnits(0),
+                          .expected = MAX_INT64});
+  expectParsed(ParsedSpec{.text = "-9223372036854775808",
+                          .currency = withMinorUnits(0),
+                          .expected = MIN_INT64});
 }
 
 TEST_CASE("Money parse accepts the int64 limits at eighteen minor digits")
 {
   const auto eighteen = withMinorUnits(18);
 
-  expectParsed("9.223372036854775807", eighteen, MAX_INT64);
-  expectParsed("-9.223372036854775808", eighteen, MIN_INT64);
-  expectParsed("0.000000000000000001", eighteen, 1);
+  expectParsed(ParsedSpec{.text = "9.223372036854775807",
+                          .currency = eighteen,
+                          .expected = MAX_INT64});
+  expectParsed(ParsedSpec{.text = "-9.223372036854775808",
+                          .currency = eighteen,
+                          .expected = MIN_INT64});
+  expectParsed(ParsedSpec{.text = "0.000000000000000001",
+                          .currency = eighteen,
+                          .expected = 1});
 }
 
 TEST_CASE("Money parse rejects malformed text with INVALID_AMOUNT")
@@ -154,61 +225,97 @@ TEST_CASE("Money parse rejects malformed text with INVALID_AMOUNT")
                "\xD9\xA1", "\xD9\xA1.5", "1\n", "\t1", ".", "-.", "--", "1..0",
                "1.5-");
 
-  expectParseError(text, nacar::currencies::USD,
-                   nacar::money_errors::INVALID_AMOUNT);
+  expectParseError(
+      ParseErrorSpec{.text = text,
+                     .currency = nacar::currencies::USD,
+                     .definition = nacar::money_errors::INVALID_AMOUNT});
 }
 
 TEST_CASE("Money parse rejects a fraction longer than the minor units")
 {
-  expectParseError("1.234", nacar::currencies::USD,
-                   nacar::money_errors::INVALID_AMOUNT);
-  expectParseError("0.001", nacar::currencies::USD,
-                   nacar::money_errors::INVALID_AMOUNT);
-  expectParseError("1500.0", nacar::currencies::CLP,
-                   nacar::money_errors::INVALID_AMOUNT);
-  expectParseError("1.5", nacar::currencies::CLP,
-                   nacar::money_errors::INVALID_AMOUNT);
-  expectParseError("0.00001", nacar::currencies::CLF,
-                   nacar::money_errors::INVALID_AMOUNT);
+  expectParseError(
+      ParseErrorSpec{.text = "1.234",
+                     .currency = nacar::currencies::USD,
+                     .definition = nacar::money_errors::INVALID_AMOUNT});
+  expectParseError(
+      ParseErrorSpec{.text = "0.001",
+                     .currency = nacar::currencies::USD,
+                     .definition = nacar::money_errors::INVALID_AMOUNT});
+  expectParseError(
+      ParseErrorSpec{.text = "1500.0",
+                     .currency = nacar::currencies::CLP,
+                     .definition = nacar::money_errors::INVALID_AMOUNT});
+  expectParseError(
+      ParseErrorSpec{.text = "1.5",
+                     .currency = nacar::currencies::CLP,
+                     .definition = nacar::money_errors::INVALID_AMOUNT});
+  expectParseError(
+      ParseErrorSpec{.text = "0.00001",
+                     .currency = nacar::currencies::CLF,
+                     .definition = nacar::money_errors::INVALID_AMOUNT});
 }
 
 TEST_CASE("Money parse reports malformed text before an overflow")
 {
   const auto digits = std::string(400, '9');
 
-  expectParseError(digits + "x", nacar::currencies::USD,
-                   nacar::money_errors::INVALID_AMOUNT);
-  expectParseError(digits + ".001", nacar::currencies::USD,
-                   nacar::money_errors::INVALID_AMOUNT);
+  expectParseError(
+      ParseErrorSpec{.text = digits + "x",
+                     .currency = nacar::currencies::USD,
+                     .definition = nacar::money_errors::INVALID_AMOUNT});
+  expectParseError(
+      ParseErrorSpec{.text = digits + ".001",
+                     .currency = nacar::currencies::USD,
+                     .definition = nacar::money_errors::INVALID_AMOUNT});
 }
 
 TEST_CASE("Money parse reports an amount one unit past the int64 limits as "
           "ARITHMETIC_OVERFLOW")
 {
-  expectParseError("92233720368547758.08", nacar::currencies::USD,
-                   nacar::money_errors::ARITHMETIC_OVERFLOW);
-  expectParseError("92233720368547758.10", nacar::currencies::USD,
-                   nacar::money_errors::ARITHMETIC_OVERFLOW);
-  expectParseError("-92233720368547758.09", nacar::currencies::USD,
-                   nacar::money_errors::ARITHMETIC_OVERFLOW);
-  expectParseError("92233720368547759", nacar::currencies::USD,
-                   nacar::money_errors::ARITHMETIC_OVERFLOW);
-  expectParseError("-9223372036854775809", withMinorUnits(0),
-                   nacar::money_errors::ARITHMETIC_OVERFLOW);
-  expectParseError("9.223372036854775808", withMinorUnits(18),
-                   nacar::money_errors::ARITHMETIC_OVERFLOW);
-  expectParseError("-9.223372036854775809", withMinorUnits(18),
-                   nacar::money_errors::ARITHMETIC_OVERFLOW);
+  expectParseError(
+      ParseErrorSpec{.text = "92233720368547758.08",
+                     .currency = nacar::currencies::USD,
+                     .definition = nacar::money_errors::ARITHMETIC_OVERFLOW});
+  expectParseError(
+      ParseErrorSpec{.text = "92233720368547758.10",
+                     .currency = nacar::currencies::USD,
+                     .definition = nacar::money_errors::ARITHMETIC_OVERFLOW});
+  expectParseError(
+      ParseErrorSpec{.text = "-92233720368547758.09",
+                     .currency = nacar::currencies::USD,
+                     .definition = nacar::money_errors::ARITHMETIC_OVERFLOW});
+  expectParseError(
+      ParseErrorSpec{.text = "92233720368547759",
+                     .currency = nacar::currencies::USD,
+                     .definition = nacar::money_errors::ARITHMETIC_OVERFLOW});
+  expectParseError(
+      ParseErrorSpec{.text = "-9223372036854775809",
+                     .currency = withMinorUnits(0),
+                     .definition = nacar::money_errors::ARITHMETIC_OVERFLOW});
+  expectParseError(
+      ParseErrorSpec{.text = "9.223372036854775808",
+                     .currency = withMinorUnits(18),
+                     .definition = nacar::money_errors::ARITHMETIC_OVERFLOW});
+  expectParseError(
+      ParseErrorSpec{.text = "-9.223372036854775809",
+                     .currency = withMinorUnits(18),
+                     .definition = nacar::money_errors::ARITHMETIC_OVERFLOW});
 }
 
 TEST_CASE("Money parse reports a very long amount as ARITHMETIC_OVERFLOW")
 {
-  expectParseError("9999999999999999999999", nacar::currencies::USD,
-                   nacar::money_errors::ARITHMETIC_OVERFLOW);
-  expectParseError(std::string(400, '9'), nacar::currencies::USD,
-                   nacar::money_errors::ARITHMETIC_OVERFLOW);
-  expectParseError("-" + std::string(400, '9'), nacar::currencies::USD,
-                   nacar::money_errors::ARITHMETIC_OVERFLOW);
+  expectParseError(
+      ParseErrorSpec{.text = "9999999999999999999999",
+                     .currency = nacar::currencies::USD,
+                     .definition = nacar::money_errors::ARITHMETIC_OVERFLOW});
+  expectParseError(
+      ParseErrorSpec{.text = std::string(400, '9'),
+                     .currency = nacar::currencies::USD,
+                     .definition = nacar::money_errors::ARITHMETIC_OVERFLOW});
+  expectParseError(
+      ParseErrorSpec{.text = "-" + std::string(400, '9'),
+                     .currency = nacar::currencies::USD,
+                     .definition = nacar::money_errors::ARITHMETIC_OVERFLOW});
 }
 
 TEST_CASE("Money parse and format reject minor units outside zero to eighteen")
@@ -218,7 +325,10 @@ TEST_CASE("Money parse and format reject minor units outside zero to eighteen")
                withMinorUnits(std::numeric_limits<std::int32_t>::max()),
                withMinorUnits(std::numeric_limits<std::int32_t>::min()));
 
-  expectParseError("1", currency, nacar::money_errors::INVALID_CURRENCY);
+  expectParseError(
+      ParseErrorSpec{.text = "1",
+                     .currency = currency,
+                     .definition = nacar::money_errors::INVALID_CURRENCY});
   const auto text =
       nacar::formatMoneyPlain(nacar::Money{.minor = 1, .currency = currency});
   REQUIRE(!text.has_value());
@@ -227,18 +337,26 @@ TEST_CASE("Money parse and format reject minor units outside zero to eighteen")
 
 TEST_CASE("Money parse reports an invalid currency before a malformed amount")
 {
-  expectParseError("not money", withMinorUnits(19),
-                   nacar::money_errors::INVALID_CURRENCY);
-  expectParseError("", withMinorUnits(19),
-                   nacar::money_errors::INVALID_CURRENCY);
+  expectParseError(
+      ParseErrorSpec{.text = "not money",
+                     .currency = withMinorUnits(19),
+                     .definition = nacar::money_errors::INVALID_CURRENCY});
+  expectParseError(
+      ParseErrorSpec{.text = "",
+                     .currency = withMinorUnits(19),
+                     .definition = nacar::money_errors::INVALID_CURRENCY});
 }
 
 TEST_CASE("Money accepts eighteen minor units in both directions")
 {
   const auto eighteen = withMinorUnits(18);
 
-  expectParsed("0.000000000000000001", eighteen, 1);
-  expectParsed("9.223372036854775807", eighteen, MAX_INT64);
+  expectParsed(ParsedSpec{.text = "0.000000000000000001",
+                          .currency = eighteen,
+                          .expected = 1});
+  expectParsed(ParsedSpec{.text = "9.223372036854775807",
+                          .currency = eighteen,
+                          .expected = MAX_INT64});
   CHECK(formatted(nacar::Money{.minor = 1, .currency = eighteen}) ==
         "0.000000000000000001");
   CHECK(formatted(nacar::Money{.minor = MAX_INT64, .currency = eighteen}) ==
@@ -403,9 +521,13 @@ TEST_CASE("Money parse and format handle a single minor unit")
 {
   const auto tenths = withMinorUnits(1);
 
-  expectParsed("0.5", tenths, 5);
-  expectParsed("-12.3", tenths, -123);
-  expectParseError("0.55", tenths, nacar::money_errors::INVALID_AMOUNT);
+  expectParsed(ParsedSpec{.text = "0.5", .currency = tenths, .expected = 5});
+  expectParsed(
+      ParsedSpec{.text = "-12.3", .currency = tenths, .expected = -123});
+  expectParseError(
+      ParseErrorSpec{.text = "0.55",
+                     .currency = tenths,
+                     .definition = nacar::money_errors::INVALID_AMOUNT});
   CHECK(formatted(nacar::Money{.minor = 5, .currency = tenths}) == "0.5");
   CHECK(formatted(nacar::Money{.minor = -123, .currency = tenths}) == "-12.3");
   CHECK(formatted(nacar::Money{.minor = 40, .currency = tenths}) == "4.0");

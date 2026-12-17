@@ -114,11 +114,19 @@ std::vector<std::string> zoneNames()
   return names;
 }
 
+struct ComparisonSpec
+{
+  const TimeZone& expected;
+  const TimeZone& actual;
+  std::string zone;
+};
+
 class Comparison
 {
 public:
-  Comparison(const TimeZone& expected, const TimeZone& actual, std::string zone)
-      : expected_{expected}, actual_{actual}, zone_{std::move(zone)}
+  Comparison(ComparisonSpec spec)
+      : expected_{spec.expected}, actual_{spec.actual},
+        zone_{std::move(spec.zone)}
   {
   }
 
@@ -227,7 +235,8 @@ TEST_CASE("TzifTimeZone matches ChronoTimeZone on every zone of tzdata.zi")
     REQUIRE(zone != nullptr);
     const auto expected = nacar::test_support::ChronoTimeZone{name, *zone};
 
-    auto comparison = Comparison{expected, **engine, name};
+    auto comparison = Comparison{
+        ComparisonSpec{.expected = expected, .actual = **engine, .zone = name}};
     for (auto sample = std::size_t{0}; sample < RANDOM_SAMPLES; ++sample) {
       comparison.instant(instantAt(instantSeconds(random)));
       comparison.local(inputAt(localSeconds(random)));

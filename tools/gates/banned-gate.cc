@@ -183,6 +183,13 @@ std::vector<Violation> builtinViolations(std::string_view path,
   return violations;
 }
 
+struct DirectiveSpan
+{
+  std::size_t index;
+  std::size_t end;
+  std::string_view name;
+};
+
 class BannedChecker
 {
 public:
@@ -523,7 +530,7 @@ private:
     }
     else if (name == "if" || name == "ifdef" || name == "ifndef" ||
              name == "elif") {
-      checkConditional(index, end, name);
+      checkConditional(DirectiveSpan{.index = index, .end = end, .name = name});
     }
     else if (name == "else" || name == "endif") {
       checkBranchEnd(index, name);
@@ -552,16 +559,15 @@ private:
     }
   }
 
-  bool conditionAllowed(std::size_t index, std::size_t end,
-                        std::string_view name)
+  bool conditionAllowed(DirectiveSpan span)
   {
-    if (name == "ifdef" || name == "ifndef") {
-      return index + 2 < end &&
-             tokens_[index + 2].kind == TokenKind::identifier &&
-             allowedCondition(tokens_[index + 2].text);
+    if (span.name == "ifdef" || span.name == "ifndef") {
+      return span.index + 2 < span.end &&
+             tokens_[span.index + 2].kind == TokenKind::identifier &&
+             allowedCondition(tokens_[span.index + 2].text);
     }
     auto identifiers = std::size_t{0};
-    for (auto cursor = index + 2; cursor < end; ++cursor) {
+    for (auto cursor = span.index + 2; cursor < span.end; ++cursor) {
       if (tokens_[cursor].kind != TokenKind::identifier ||
           tokens_[cursor].text == "defined") {
         continue;
@@ -574,22 +580,22 @@ private:
     return identifiers > 0;
   }
 
-  void checkConditional(std::size_t index, std::size_t end,
-                        std::string_view name)
+  void checkConditional(DirectiveSpan span)
   {
-    const auto allowed = conditionAllowed(index, end, name);
-    if (name == "elif") {
+    const auto allowed = conditionAllowed(span);
+    if (span.name == "elif") {
       if (conditionals_.empty()) {
-        report(index, "#elif without #if");
+        report(span.index, "#elif without #if");
       }
       else if (!allowed) {
-        report(index, "conditionals are only allowed on NACAR_ macros");
+        report(span.index, "conditionals are only allowed on NACAR_ macros");
       }
       return;
     }
-    conditionals_.push_back(Conditional{.allowed = allowed, .index = index});
+    conditionals_.push_back(
+        Conditional{.allowed = allowed, .index = span.index});
     if (!allowed) {
-      report(index, "conditionals are only allowed on NACAR_ macros");
+      report(span.index, "conditionals are only allowed on NACAR_ macros");
     }
   }
 

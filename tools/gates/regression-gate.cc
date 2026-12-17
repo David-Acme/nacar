@@ -108,13 +108,18 @@ Result<void> requireBuilt(const Benchmark& benchmark)
   return {};
 }
 
-Result<std::uint64_t> instructionsOf(const std::filesystem::path& scratch,
-                                     std::string_view side,
-                                     const Benchmark& benchmark)
+struct SideMeasurementSpec
 {
-  const auto prefix = std::string{side} + "-" + benchmark.name;
-  const auto output = scratch / (prefix + ".cachegrind");
-  const auto log = scratch / (prefix + ".valgrind.log");
+  const std::filesystem::path& scratch;
+  std::string_view side;
+  const Benchmark& benchmark;
+};
+
+Result<std::uint64_t> instructionsOf(SideMeasurementSpec spec)
+{
+  const auto prefix = std::string{spec.side} + "-" + spec.benchmark.name;
+  const auto output = spec.scratch / (prefix + ".cachegrind");
+  const auto log = spec.scratch / (prefix + ".valgrind.log");
   auto error = std::error_code{};
   std::filesystem::remove(output, error);
   auto arguments =
@@ -122,9 +127,9 @@ Result<std::uint64_t> instructionsOf(const std::filesystem::path& scratch,
                                std::string{CACHE_SIMULATION_OFF},
                                std::string{CACHEGRIND_OUTPUT} + output.string(),
                                std::string{VALGRIND_LOG} + log.string(),
-                               benchmark.path.string()};
-  arguments.insert(arguments.end(), benchmark.arguments.begin(),
-                   benchmark.arguments.end());
+                               spec.benchmark.path.string()};
+  arguments.insert(arguments.end(), spec.benchmark.arguments.begin(),
+                   spec.benchmark.arguments.end());
   const auto result = runProcess(
       ProcessRequest{.program = std::filesystem::path{std::string{VALGRIND}},
                      .arguments = arguments,
@@ -134,7 +139,7 @@ Result<std::uint64_t> instructionsOf(const std::filesystem::path& scratch,
   }
   if (result->exitCode != 0) {
     return fail(gate_errors::MEASUREMENT_FAILED,
-                benchmark.name + " under valgrind exited with " +
+                spec.benchmark.name + " under valgrind exited with " +
                     std::to_string(result->exitCode));
   }
   const auto text = readFile(output);
@@ -145,27 +150,34 @@ Result<std::uint64_t> instructionsOf(const std::filesystem::path& scratch,
   return parseCachegrindSummary(*text);
 }
 
-Result<void> appendRun(const std::filesystem::path& scratch,
-                       std::string_view side, const Benchmark& benchmark,
-                       std::size_t run,
-                       std::vector<std::vector<MetricLine>>& samples)
+struct RunSpec
 {
-  const auto file = scratch / (std::string{side} + "-" + benchmark.name + "-" +
-                               std::to_string(run) + ".metrics");
+  const std::filesystem::path& scratch;
+  std::string_view side;
+  const Benchmark& benchmark;
+  std::size_t run;
+  std::vector<std::vector<MetricLine>>& samples;
+};
+
+Result<void> appendRun(RunSpec spec)
+{
+  const auto file =
+      spec.scratch / (std::string{spec.side} + "-" + spec.benchmark.name + "-" +
+                      std::to_string(spec.run) + ".metrics");
   auto error = std::error_code{};
   std::filesystem::remove(file, error);
   auto environment = measurementEnvironment();
   environment.push_back(std::string{METRICS_VARIABLE} + file.string());
   const auto result =
-      runProcess(ProcessRequest{.program = benchmark.path,
-                                .arguments = benchmark.arguments,
+      runProcess(ProcessRequest{.program = spec.benchmark.path,
+                                .arguments = spec.benchmark.arguments,
                                 .environment = environment});
   if (!result) {
     return tl::unexpected<Error>{result.error()};
   }
   if (result->exitCode != 0) {
     return fail(gate_errors::MEASUREMENT_FAILED,
-                benchmark.name + " exited with " +
+                spec.benchmark.name + " exited with " +
                     std::to_string(result->exitCode));
   }
   auto metrics = std::vector<MetricLine>{};
@@ -176,27 +188,48 @@ Result<void> appendRun(const std::filesystem::path& scratch,
     }
     metrics = *parsed;
   }
-  samples.push_back(std::move(metrics));
+  spec.samples.push_back(std::move(metrics));
   return {};
 }
 
-Result<Runs> measureInterleaved(const std::filesystem::path& scratch,
-                                const Benchmark& headBenchmark,
-                                const Benchmark& baseBenchmark)
+struct InterleavedSpec
+{
+  const std::filesystem::path& scratch;
+  const Benchmark& headBenchmark;
+  const Benchmark& baseBenchmark;
+};
+
+Result<Runs> measureInterleaved(InterleavedSpec spec)
 {
   auto runs = Runs{};
   for (auto run = std::size_t{0}; run < WALL_CLOCK_RUNS; ++run) {
     auto ran = Result<void>{};
     if (run % 2U == 0U) {
-      ran = appendRun(scratch, "base", baseBenchmark, run, runs.base);
+      ran = appendRun(RunSpec{.scratch = spec.scratch,
+                              .side = "base",
+                              .benchmark = spec.baseBenchmark,
+                              .run = run,
+                              .samples = runs.base});
       if (ran) {
-        ran = appendRun(scratch, "head", headBenchmark, run, runs.head);
+        ran = appendRun(RunSpec{.scratch = spec.scratch,
+                                .side = "head",
+                                .benchmark = spec.headBenchmark,
+                                .run = run,
+                                .samples = runs.head});
       }
     }
     else {
-      ran = appendRun(scratch, "head", headBenchmark, run, runs.head);
+      ran = appendRun(RunSpec{.scratch = spec.scratch,
+                              .side = "head",
+                              .benchmark = spec.headBenchmark,
+                              .run = run,
+                              .samples = runs.head});
       if (ran) {
-        ran = appendRun(scratch, "base", baseBenchmark, run, runs.base);
+        ran = appendRun(RunSpec{.scratch = spec.scratch,
+                                .side = "base",
+                                .benchmark = spec.baseBenchmark,
+                                .run = run,
+                                .samples = runs.base});
       }
     }
     if (!ran) {
@@ -278,11 +311,17 @@ Result<bool> runInstructionsGate(const std::filesystem::path& head,
     if (const auto built = requireBuilt(*baseBenchmark); !built) {
       return tl::unexpected<Error>{built.error()};
     }
-    const auto headCount = instructionsOf(*scratch, "head", *headBenchmark);
+    const auto headCount =
+        instructionsOf(SideMeasurementSpec{.scratch = *scratch,
+                                           .side = "head",
+                                           .benchmark = *headBenchmark});
     if (!headCount) {
       return tl::unexpected<Error>{headCount.error()};
     }
-    const auto baseCount = instructionsOf(*scratch, "base", *baseBenchmark);
+    const auto baseCount =
+        instructionsOf(SideMeasurementSpec{.scratch = *scratch,
+                                           .side = "base",
+                                           .benchmark = *baseBenchmark});
     if (!baseCount) {
       return tl::unexpected<Error>{baseCount.error()};
     }
@@ -362,7 +401,10 @@ Result<bool> runWallClockGate(const std::filesystem::path& head,
       return tl::unexpected<Error>{built.error()};
     }
     if (!measured.contains(budget.target)) {
-      auto runs = measureInterleaved(*scratch, *headBenchmark, *baseBenchmark);
+      auto runs =
+          measureInterleaved(InterleavedSpec{.scratch = *scratch,
+                                             .headBenchmark = *headBenchmark,
+                                             .baseBenchmark = *baseBenchmark});
       if (!runs) {
         return tl::unexpected<Error>{runs.error()};
       }

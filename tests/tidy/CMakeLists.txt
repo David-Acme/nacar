@@ -23,11 +23,13 @@ nacar_tidy_parameter_struct_case(NAME red-extern-c FIXTURE red/extern-c.cc COUNT
 nacar_tidy_parameter_struct_case(NAME green-external-virtual FIXTURE green/external-virtual/override.cc COUNT 0 FUNCTION getText SYSTEM_DIR green/external-virtual/external)
 nacar_tidy_parameter_struct_case(NAME green-external-address FIXTURE green/external-address/address.cc COUNT 0 FUNCTION measure SYSTEM_DIR green/external-address/external)
 nacar_tidy_parameter_struct_case(NAME green-external-lambda FIXTURE green/external-address/lambda.cc COUNT 0 FUNCTION "operator()" SYSTEM_DIR green/external-address/external)
+nacar_tidy_parameter_struct_case(NAME green-external-callback FIXTURE green/external-callback/callback.cc COUNT 0 FUNCTION "operator()" SYSTEM_DIR green/external-callback/external)
 nacar_tidy_parameter_struct_case(NAME green-replaceable-new FIXTURE green/replaceable-new/allocation.cc COUNT 0 FUNCTION "operator new")
 nacar_tidy_parameter_struct_case(NAME green-redeclared-system FIXTURE green/redeclared-system/redeclaration.cc COUNT 0 FUNCTION memcpy)
 nacar_tidy_parameter_struct_case(NAME negative-external-virtual FIXTURE negative/external-virtual.cc COUNT 2 FUNCTION getText)
 nacar_tidy_parameter_struct_case(NAME negative-external-address FIXTURE negative/external-address.cc COUNT 1 FUNCTION measure)
 nacar_tidy_parameter_struct_case(NAME negative-external-lambda FIXTURE negative/external-lambda.cc COUNT 1 FUNCTION "operator()")
+nacar_tidy_parameter_struct_case(NAME negative-external-callback FIXTURE negative/external-callback.cc COUNT 1 FUNCTION "operator()")
 nacar_tidy_parameter_struct_case(NAME negative-operator-new FIXTURE negative/operator-new.cc COUNT 1 FUNCTION "operator new")
 nacar_tidy_parameter_struct_case(NAME negative-redeclaration FIXTURE negative/redeclaration.cc COUNT 1 FUNCTION repeated)
 

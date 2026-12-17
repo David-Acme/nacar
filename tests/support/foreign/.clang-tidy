@@ -1,0 +1,3 @@
+InheritParentConfig: true
+CheckOptions:
+  misc-const-correctness.AnalyzeParameters: false

@@ -12,34 +12,43 @@ namespace nacar
 {
 namespace
 {
-Result<PluralCategory> selectFor(locale_detail::PluralKind kind,
-                                 std::string_view locale,
-                                 const PluralOperands& operands)
+struct PluralSelectSpec
 {
-  const auto canonical = locale_detail::canonicalLocale(locale);
+  locale_detail::PluralKind kind;
+  std::string_view locale;
+  const PluralOperands& operands;
+};
+
+Result<PluralCategory> selectFor(PluralSelectSpec spec)
+{
+  const auto canonical = locale_detail::canonicalLocale(spec.locale);
   if (!canonical) {
     return tl::unexpected{canonical.error()};
   }
-  if (!locale_detail::isValidOperands(operands)) {
+  if (!locale_detail::isValidOperands(spec.operands)) {
     return fail(locale_errors::INVALID_OPERAND);
   }
   return locale_detail::selectPluralCategory(
       locale_detail::bundledPlurals(),
-      locale_detail::PluralQuery{.kind = kind,
+      locale_detail::PluralQuery{.kind = spec.kind,
                                  .canonicalLocale = *canonical,
-                                 .operands = operands});
+                                 .operands = spec.operands});
 }
 }
 
 Result<PluralCategory> cardinalCategory(std::string_view locale,
                                         const PluralOperands& operands)
 {
-  return selectFor(locale_detail::PluralKind::cardinal, locale, operands);
+  return selectFor(PluralSelectSpec{.kind = locale_detail::PluralKind::cardinal,
+                                    .locale = locale,
+                                    .operands = operands});
 }
 
 Result<PluralCategory> ordinalCategory(std::string_view locale,
                                        const PluralOperands& operands)
 {
-  return selectFor(locale_detail::PluralKind::ordinal, locale, operands);
+  return selectFor(PluralSelectSpec{.kind = locale_detail::PluralKind::ordinal,
+                                    .locale = locale,
+                                    .operands = operands});
 }
 }

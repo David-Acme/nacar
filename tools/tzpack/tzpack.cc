@@ -53,12 +53,18 @@ bool hasTzifMagic(const Bytes& bytes)
                             });
 }
 
-void appendText(Bytes& out, std::string_view text, std::size_t fieldSize)
+struct TextFieldSpec
 {
-  for (const auto value : text) {
+  std::string_view text;
+  std::size_t size;
+};
+
+void appendText(Bytes& out, TextFieldSpec field)
+{
+  for (const auto value : field.text) {
     out.push_back(static_cast<std::uint8_t>(value));
   }
-  out.resize(out.size() + fieldSize - text.size(), 0);
+  out.resize(out.size() + field.size - field.text.size(), 0);
 }
 
 void appendU32(Bytes& out, std::uint32_t value)
@@ -159,7 +165,7 @@ Result<Bytes> packZoneTree(const std::filesystem::path& root,
     if (placement.second) {
       data.insert(data.end(), blob.begin(), blob.end());
     }
-    appendText(index, name, NAME_FIELD_SIZE);
+    appendText(index, TextFieldSpec{.text = name, .size = NAME_FIELD_SIZE});
     appendU32(index, static_cast<std::uint32_t>(placement.first->second));
     appendU32(index, static_cast<std::uint32_t>(blob.size()));
     appendU32(index, 0);
@@ -172,8 +178,9 @@ Result<Bytes> packZoneTree(const std::filesystem::path& root,
   }
   auto out = Bytes{};
   out.reserve(*totalSize);
-  appendText(out, std::string{VERSION_PREFIX} + std::string{version},
-             VERSION_FIELD_SIZE);
+  const auto versionName = std::string{VERSION_PREFIX} + std::string{version};
+  appendText(out,
+             TextFieldSpec{.text = versionName, .size = VERSION_FIELD_SIZE});
   appendU32(out, static_cast<std::uint32_t>(indexOffset));
   appendU32(out, static_cast<std::uint32_t>(dataOffset));
   appendU32(out, *totalSize);

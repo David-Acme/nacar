@@ -29,6 +29,8 @@ private:
   void
   recordFunctionPointerArguments(const clang::FunctionDecl* callee,
                                  llvm::ArrayRef<const clang::Expr*> arguments);
+  void recordLambdaArguments(const clang::FunctionDecl* callee,
+                             llvm::ArrayRef<const clang::Expr*> arguments);
   void recordAddress(const clang::Expr* argument);
 
   std::vector<const clang::FunctionDecl*> candidates_;

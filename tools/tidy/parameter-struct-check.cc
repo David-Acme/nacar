@@ -68,6 +68,44 @@ const clang::LambdaExpr* lambdaConvertedBy(const clang::Expr* expression)
   }
   return llvm::dyn_cast<clang::LambdaExpr>(object);
 }
+
+const clang::Expr* transparentOperand(const clang::Expr* expression)
+{
+  if (const auto* cast = llvm::dyn_cast<clang::ImplicitCastExpr>(expression)) {
+    return cast->getSubExpr();
+  }
+  if (const auto* cast =
+          llvm::dyn_cast<clang::CXXFunctionalCastExpr>(expression)) {
+    return cast->getSubExpr();
+  }
+  if (const auto* temporary =
+          llvm::dyn_cast<clang::MaterializeTemporaryExpr>(expression)) {
+    return temporary->getSubExpr();
+  }
+  if (const auto* bind =
+          llvm::dyn_cast<clang::CXXBindTemporaryExpr>(expression)) {
+    return bind->getSubExpr();
+  }
+  if (const auto* cleanups =
+          llvm::dyn_cast<clang::ExprWithCleanups>(expression)) {
+    return cleanups->getSubExpr();
+  }
+  if (const auto* construct =
+          llvm::dyn_cast<clang::CXXConstructExpr>(expression);
+      construct != nullptr && construct->getNumArgs() == 1) {
+    return construct->getArg(0);
+  }
+  return nullptr;
+}
+
+const clang::LambdaExpr* lambdaPassedThrough(const clang::Expr* expression)
+{
+  const auto* current = expression->IgnoreParens();
+  while (const auto* operand = transparentOperand(current)) {
+    current = operand->IgnoreParens();
+  }
+  return llvm::dyn_cast<clang::LambdaExpr>(current);
+}
 }
 
 ParameterStructCheck::ParameterStructCheck(
@@ -100,9 +138,11 @@ void ParameterStructCheck::check(
     const auto* callee = call->getDirectCallee();
     if (callee != nullptr &&
         isSystemDeclaration(*result.SourceManager, callee)) {
-      recordFunctionPointerArguments(
-          callee, llvm::ArrayRef<const clang::Expr*>(call->getArgs(),
-                                                     call->getNumArgs()));
+      const auto arguments =
+          llvm::ArrayRef<const clang::Expr*>(call->getArgs(),
+                                             call->getNumArgs());
+      recordFunctionPointerArguments(callee, arguments);
+      recordLambdaArguments(callee, arguments);
     }
     return;
   }
@@ -154,6 +194,20 @@ void ParameterStructCheck::recordFunctionPointerArguments(
        index < callee->getNumParams() && index < arguments.size(); ++index) {
     if (callee->getParamDecl(index)->getType()->isFunctionPointerType()) {
       recordAddress(arguments[index]);
+    }
+  }
+}
+
+void ParameterStructCheck::recordLambdaArguments(
+    const clang::FunctionDecl* callee,
+    llvm::ArrayRef<const clang::Expr*> arguments)
+{
+  for (unsigned index = 0;
+       index < callee->getNumParams() && index < arguments.size(); ++index) {
+    if (!callee->getParamDecl(index)->getType()->isFunctionPointerType()) {
+      if (const auto* lambda = lambdaPassedThrough(arguments[index])) {
+        exempt_.insert(lambda->getCallOperator()->getCanonicalDecl());
+      }
     }
   }
 }
