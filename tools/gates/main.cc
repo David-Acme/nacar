@@ -1,4 +1,5 @@
 #include "gates/perf-gate.hxx"
+#include "gates/regression-gate.hxx"
 #include "gates/size-gate.hxx"
 #include "gates/tree-gate.hxx"
 #include "gates/violation.hxx"
@@ -38,10 +39,26 @@ int exitCodeOf(const Result<bool>& outcome)
 
 int runGate(int argc, char* const* argv)
 {
+  const auto name = argc >= 2 ? std::string_view{argv[1]} : std::string_view{};
+  if (name == "instructions" || name == "wall-clock") {
+    if (argc != 4) {
+      fmt::print(stderr,
+                 "usage: nacar-gate <instructions|wall-clock> <head-root> "
+                 "<base-root>\n");
+      return EXIT_USAGE;
+    }
+    const auto outcome =
+        name == "instructions"
+            ? runInstructionsGate(std::filesystem::path{argv[2]},
+                                  std::filesystem::path{argv[3]})
+            : runWallClockGate(std::filesystem::path{argv[2]},
+                               std::filesystem::path{argv[3]});
+    return exitCodeOf(outcome);
+  }
   if (argc != 3) {
     fmt::print(stderr,
                "usage: nacar-gate <comments|banned|layout|log-content|licenses|"
-               "abi|deps|includes|size|perf> <root>\n");
+               "abi|deps|includes|size|perf|instructions|wall-clock> <root>\n");
     return EXIT_USAGE;
   }
   if (std::string_view{argv[1]} == "size") {

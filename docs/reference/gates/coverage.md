@@ -80,8 +80,9 @@ cmake -DJSON=build/coverage/summary.json -DSOURCE_ROOT="$PWD" -P cmake/nacar-che
     a non-zero hash. `llvm-cov` pairs them by name, sees different hashes and skips the placeholder. The
     placeholder has no executed code, so skipping it removes no line: the lines are counted through the
     emitting copy.
-  - 2 `main` functions, in `nacar-bench-frame` and `nacar-bench-scene`. Both binaries are instrumented, but
-    the suite never runs them, so the profile has no record for their `main` hash. Neither is in `src/`.
+  - 3 `main` functions, in `nacar-bench-frame`, `nacar-bench-scene` and `nacar-bench-hit` (the last was added after
+    this section was measured). The suite never runs them, so the profile has no record for their `main` hash.
+    None is in `src/`.
 - No function has two different non-zero hashes across translation units, so the warnings are not an ODR
   violation. `main` is the only name with one hash per program.
 - Some emitted functions also have hash 0 in the object and in the profile (`log::configure` is one). The

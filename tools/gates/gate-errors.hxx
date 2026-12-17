@@ -59,4 +59,13 @@ inline constexpr ErrorDefinition
     UNSUPPORTED_PLATFORM{.code = "gate.unsupported-platform",
                          .message = "This host does not measure sizes or "
                                     "timings"};
+
+inline constexpr ErrorDefinition
+    CACHEGRIND_SUMMARY_INVALID{.code = "gate.cachegrind-summary-invalid",
+                               .message = "Cachegrind did not write a valid "
+                                          "summary of instructions"};
+
+inline constexpr ErrorDefinition
+    TOO_FEW_RUNS{.code = "gate.too-few-runs",
+                 .message = "A comparison needs at least 8 runs on each side"};
 }

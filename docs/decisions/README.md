@@ -72,3 +72,4 @@ maps each Appendix C number to the record that covers it.
 | 0022 | Plugin `sqlite`: escritor + lectores + `watch` | [0030](0030-sqlite-plugin.md) | |
 | 0023 | Bucle de desarrollo y runtime dinámico (resultado de S6) | [0012](0012-development-loop.md) | Numbering differs. |
 | 0024 | Pirámide de pruebas y definición de "terminado" | [0021](0021-test-pyramid-and-done.md) | |
+| 0033 | CPU performance gate: instruction counts and relative wall clock (Proposed) | [0033](0033-cpu-performance-gate.md) | Numbering differs. Written after Appendix C. |

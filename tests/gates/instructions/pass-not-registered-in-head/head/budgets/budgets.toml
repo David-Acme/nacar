@@ -1,0 +1,8 @@
+[[budget]]
+name = "fixture-instructions"
+spec = "fixture: instruction count against the base root"
+kind = "instructions"
+target = "fixture-bench"
+unit = "count"
+margin_percent = 1
+platforms = ["linux"]
