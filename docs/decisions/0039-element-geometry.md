@@ -48,6 +48,7 @@ The spec's Switch example (§8) reads `track.height` and `track.width`, which ar
 - Readback. A binding that reads a layout result (the spec's `track.height`, `track.width`) is rejected. Reading layout results needs a designed readback and a dependency on the layout pass. This is for F2, and the Switch example needs it.
 - The scene root when a file declares several components. The bridge refuses the program. Choosing the entry component (for example the exported one) is a decision for F2.
 - Text. Mapping `Text` to the scene's text node needs the scene-text API. Until then the bridge refuses a `Text` element with `bridge.unsupported-element`.
+- State instances. The blob does not record which component elements are states, so a state instance in a visual tree is mapped as a group and its locals 0 to 4 are read as geometry. The fix is a per-element kind in a later blob version.
 - Component instances. In the emitter, a component's own root bindings are not lowered in an instance copy (`buildUnits` skips them for copies). A width written in a component's declaration therefore does not reach an instance. That is an emitter question outside this record.
 
 ## Sources
