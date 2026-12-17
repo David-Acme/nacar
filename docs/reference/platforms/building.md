@@ -59,7 +59,7 @@ NACAR_ANDROID_SERIAL=emulator-5554 NACAR_ANDROID_RUN_ID=ci ctest --preset androi
 
 Run the Android tests with `-j 1`: the emulator handles one `adb` session at a time, and each test is a separate process that the runner pushes again.
 
-Catch2 discovery runs when CTest starts, not at build time, because the `CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE` cache variable is `PRE_TEST` in the cross presets. Discovery must run on the target, so it goes through the runner as well.
+Catch2 discovery runs when CTest starts, not at build time, because `nacar_module` passes `DISCOVERY_MODE PRE_TEST` to `catch_discover_tests`. Discovery must run on the target, so it goes through the runner as well.
 
 ## Emulator runner contract
 

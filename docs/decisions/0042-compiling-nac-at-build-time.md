@@ -114,7 +114,7 @@ One mutant per rule was run against these tests. Each mutant is a copy of `cmake
 - A cross configure that builds tests needs `NACAR_HOST_TOOLS_DIR`, and so does every CI cross job. A developer builds `nacar` in a native tree once and then configures.
 - A host CLI built from another source tree fails the cross stamp, and a CLI built before this check, which prints no fingerprint, fails the same way. The fingerprint does not cover CMake files or the host CLI's build flags, so a host CLI built with other flags passes it. The target runtime still decodes and verifies the embedded blob, so a blob format the target runtime rejects fails the test for that fixture.
 - The native fingerprint is recomputed when an input changes: about the time in Measurements, then the CLI relinks, and the blobs recompile because the CLI is their dependency.
-- The Android and iOS presets no longer set `CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE`. `nacar_module` passes `DISCOVERY_MODE PRE_TEST` itself, so the variable was never read, and every Android configure printed a warning. The MinGW presets still set it. Nothing reads it there either, and removing it is a separate change.
+- The Android, iOS and MinGW presets no longer set `CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE`. `nacar_module` passes `DISCOVERY_MODE PRE_TEST` itself, so the variable was never read, and every Android configure printed a warning.
 - A rebuild of the native CLI rebuilds every cross blob. This is the intended link between the compiler and its output.
 - `nacar_compile_nac` uses `nacar_embed_files`, so each call adds an embed target to the global list that `tidy` depends on. Every blob the project embeds must therefore compile. The invalid-source test avoids this by using a separate project.
 
