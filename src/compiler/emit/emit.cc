@@ -319,6 +319,18 @@ Result<void> Emitter::buildLayout()
     bindingsOf_[model_.elements[model_.bindings[binding].element].component]
         .push_back(binding);
   }
+  boundLocals_.assign(elements, {});
+  for (const auto& binding : model_.bindings) {
+    if (binding.kind != check::BindingKind::handler &&
+        binding.target != check::OPAQUE_PROPERTY) {
+      boundLocals_[binding.element].push_back(binding.target);
+    }
+  }
+  for (const auto& alias : model_.aliases) {
+    if (alias.property != check::OPAQUE_PROPERTY) {
+      boundLocals_[alias.element].push_back(alias.property);
+    }
+  }
   frames_.clear();
   for (auto component = std::uint32_t{0}; component < components; ++component) {
     const auto size = componentElements_[component].size();
@@ -384,6 +396,11 @@ Result<void> Emitter::layoutFrame(std::uint32_t frame)
     if (info.type.kind == check::ElementKind::catalog) {
       entry.catalogIndex = info.type.index;
     }
+    if (info.type.kind == check::ElementKind::component &&
+        model_.components[info.type.index].kind ==
+            check::ComponentKind::state) {
+      entry.role = vm::ElementRole::state;
+    }
     const auto index = static_cast<std::uint32_t>(program_.elements.size());
     program_.elements.push_back(entry);
     frames_[frame].slotBase[localIndex_[element]] = base;
@@ -413,7 +430,8 @@ Result<void> Emitter::expandInstance(Placement placement)
   const auto size = componentElements_[target].size();
   frames_.push_back(Frame{.component = target,
                           .slotBase = std::vector<std::uint32_t>(size),
-                          .element = std::vector<std::uint32_t>(size)});
+                          .element = std::vector<std::uint32_t>(size),
+                          .instance = element});
   const auto position = localIndex_[model_.components[target].root];
   frames_[child].slotBase[position] = base;
   frames_[child].element[position] = index;
@@ -501,12 +519,21 @@ void Emitter::buildUnits()
     const auto copy = frame >= model_.components.size();
     const auto root = model_.components[frames_[frame].component].root;
     for (const auto binding : bindingsOf_[frames_[frame].component]) {
-      if (copy && model_.bindings[binding].element == root) {
+      const auto& info = model_.bindings[binding];
+      if (copy && info.element == root &&
+          overridden(frames_[frame].instance, info.target)) {
         continue;
       }
       units_.push_back(Unit{.frame = frame, .binding = binding});
     }
   }
+}
+
+bool Emitter::overridden(const std::uint32_t instance,
+                         const std::uint32_t local) const
+{
+  const auto& bound = boundLocals_[instance];
+  return std::ranges::find(bound, local) != bound.end();
 }
 
 Result<void> Emitter::markWriters()

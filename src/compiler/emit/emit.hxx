@@ -52,6 +52,7 @@ private:
     std::uint32_t component = check::NO_INDEX;
     std::vector<std::uint32_t> slotBase;
     std::vector<std::uint32_t> element;
+    std::uint32_t instance = check::NO_INDEX;
   };
 
   struct Unit
@@ -87,6 +88,7 @@ private:
   Result<void> expandInstance(Placement placement);
   void buildGroups();
   void buildUnits();
+  bool overridden(std::uint32_t instance, std::uint32_t local) const;
   std::uint32_t progSlot(ProgSlotParams params) const;
   Result<void> markWriters();
   Result<void> emitBindings();
@@ -149,6 +151,7 @@ private:
   std::vector<vm::ValueType> slotTypes_;
   std::vector<std::vector<std::uint32_t>> componentElements_;
   std::vector<std::vector<std::uint32_t>> bindingsOf_;
+  std::vector<std::vector<std::uint32_t>> boundLocals_;
   std::vector<std::uint32_t> localIndex_;
   std::vector<std::pair<std::uint32_t, std::uint32_t>> slotOwner_;
   std::vector<Frame> frames_;

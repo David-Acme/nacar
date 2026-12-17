@@ -109,6 +109,26 @@ void Checker::reportUnsetGeometry()
       explicitSlot[slotOf(alias.pathElement, alias.pathProperty)] = true;
     }
   }
+  const auto isState = [this](const std::uint32_t element) {
+    const auto& type = model_.elements[element].type;
+    return type.kind == ElementKind::component &&
+           model_.components[type.index].kind == ComponentKind::state;
+  };
+  for (auto element = std::uint32_t{0}; element < model_.elements.size();
+       ++element) {
+    const auto& type = model_.elements[element].type;
+    if (model_.elements[element].root || type.kind != ElementKind::component ||
+        isState(element)) {
+      continue;
+    }
+    const auto root = model_.components[type.index].root;
+    for (auto local = std::uint32_t{0}; local < catalog::ITEM_PROPERTY_COUNT;
+         ++local) {
+      if (explicitSlot[slotOf(root, local)]) {
+        explicitSlot[slotOf(element, local)] = true;
+      }
+    }
+  }
   for (auto index = std::uint32_t{0}; index < model_.bindings.size(); ++index) {
     const auto& binding = model_.bindings[index];
     if (binding.kind == BindingKind::handler) {
@@ -116,7 +136,8 @@ void Checker::reportUnsetGeometry()
     }
     auto unset = std::string{};
     for (const auto& dependency : model_.dependenciesOf(index)) {
-      if (dependency.property >= catalog::ITEM_PROPERTY_COUNT ||
+      if (isState(dependency.element) ||
+          dependency.property >= catalog::ITEM_PROPERTY_COUNT ||
           explicitSlot[slotOf(dependency.element, dependency.property)]) {
         continue;
       }

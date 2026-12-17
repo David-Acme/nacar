@@ -191,3 +191,40 @@ TEST_CASE("the unset geometry read has its own stable code",
   REQUIRE(checked->diagnostics.size() == 1);
   CHECK(checked->diagnostics.front().code->code == "check.unset-geometry-read");
 }
+
+TEST_CASE("a read of an instance's width that its component's declaration "
+          "binds is accepted",
+          "[compiler-check][geometry]")
+{
+  const auto checked = checkText(R"(component Card {
+    width: 10dp
+    Rect {
+        inset: 0
+    }
+}
+
+export component Sized {
+    Card {
+        id: card
+    }
+    Rect {
+        x: card.width
+    }
+}
+)");
+  REQUIRE(checked.has_value());
+  CHECK(checked->diagnostics.empty());
+}
+
+TEST_CASE("a state field read is not geometry, so an unwritten field is "
+          "accepted",
+          "[compiler-check][geometry]")
+{
+  const auto checked = checkText(R"(state Counter {
+    property a: length
+    property b: length = a + 1dp
+}
+)");
+  REQUIRE(checked.has_value());
+  CHECK(checked->diagnostics.empty());
+}
