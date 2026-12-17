@@ -10,11 +10,9 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <filesystem>
 #include <ratio>
 #include <sstream>
 #include <string_view>
-#include <system_error>
 #include <vector>
 
 namespace
@@ -38,12 +36,7 @@ constexpr std::size_t P95 = 95;
 constexpr float CELL_WIDTH = 12.8F;
 constexpr float CELL_HEIGHT = 7.2F;
 constexpr std::string_view BUILD_UPLOAD_MODE = "build-upload";
-constexpr const char* LAVAPIPE_THREADS_VARIABLE = "LP_NUM_THREADS";
-constexpr const char* LAVAPIPE_SINGLE_THREAD = "0";
 constexpr const char* VULKAN_DRIVER_FILES_VARIABLE = "VK_DRIVER_FILES";
-constexpr const char* LAVAPIPE_ICD_DIRECTORY = "/usr/share/vulkan/icd.d";
-constexpr std::string_view LAVAPIPE_ICD_PREFIX = "lvp_icd";
-constexpr const char* MESA_SHADER_CACHE_VARIABLE = "MESA_SHADER_CACHE_DISABLE";
 
 render::DisplayList sceneOf()
 {
@@ -97,36 +90,16 @@ double percentile(std::vector<double>& samples, std::size_t percent)
 }
 }
 
-#if !defined(_WIN32)
-void pinLavapipe()
+int main(int argc, char* const* argv)
 {
-  if (std::getenv(VULKAN_DRIVER_FILES_VARIABLE) != nullptr) {
-    return;
+  if (std::getenv(VULKAN_DRIVER_FILES_VARIABLE) == nullptr) {
+    static_cast<void>(std::fputs("VK_DRIVER_FILES must name the lavapipe ICD "
+                                 "for the render-gpu benchmark\n",
+                                 stderr));
+    return 1;
   }
-  auto error = std::error_code{};
-  for (const auto& entry :
-       std::filesystem::directory_iterator{LAVAPIPE_ICD_DIRECTORY, error}) {
-    if (entry.path().filename().string().starts_with(LAVAPIPE_ICD_PREFIX)) {
-      static_cast<void>(
-          setenv(VULKAN_DRIVER_FILES_VARIABLE, entry.path().c_str(), 1));
-      return;
-    }
-  }
-}
-#endif
-
-int main(int argc, char** argv)
-{
   const auto buildUploadOnly =
       argc > 1 && std::string_view{argv[1]} == BUILD_UPLOAD_MODE;
-#if !defined(_WIN32)
-  if (buildUploadOnly) {
-    pinLavapipe();
-    static_cast<void>(
-        setenv(LAVAPIPE_THREADS_VARIABLE, LAVAPIPE_SINGLE_THREAD, 1));
-    static_cast<void>(setenv(MESA_SHADER_CACHE_VARIABLE, "true", 1));
-  }
-#endif
   auto device = gpu::Device::create(gpu::DeviceParameters{.validation = false});
   if (!device) {
     static_cast<void>(
