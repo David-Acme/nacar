@@ -3,6 +3,7 @@
 #include "base/memory/slot-map.hxx"
 #include "scene/component-table.hxx"
 #include "scene/damage.hxx"
+#include "scene/geometry.hxx"
 #include "scene/scene-errors.hxx"
 
 #include <cmath>
@@ -11,6 +12,7 @@
 #include <memory>
 #include <nacar/base/error/result.hxx>
 #include <nacar/layout/layout-tree.hxx>
+#include <nacar/layout/measure.hxx>
 #include <nacar/layout/style.hxx>
 #include <optional>
 #include <tl/expected.hpp>
