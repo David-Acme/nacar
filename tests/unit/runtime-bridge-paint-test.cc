@@ -28,6 +28,7 @@ using nacar::frame::DisplayListBuilder;
 using nacar::frame::paintFull;
 using nacar::render_test::makeCanvas;
 using nacar::render_test::pixelAt;
+using nacar::render_test::PixelAtSpec;
 using nacar::render_test::targetOf;
 using nacar::scene::Scene;
 using nacar::scene::Viewport;
@@ -88,11 +89,11 @@ TEST_CASE("a Rect inside an Item paints its colour inside its frame and "
   auto canvas = makeCanvas(CANVAS_SIZE, CANVAS_SIZE);
   REQUIRE(paintFull(builder.list(), targetOf(canvas)).has_value());
 
-  CHECK(pixelAt(canvas, 2, 1) == RED);
-  CHECK(pixelAt(canvas, 5, 3) == RED);
-  CHECK(pixelAt(canvas, 6, 1) == CLEAR);
-  CHECK(pixelAt(canvas, 1, 1) == CLEAR);
-  CHECK(pixelAt(canvas, 2, 4) == CLEAR);
-  CHECK(pixelAt(canvas, 0, 0) == CLEAR);
-  CHECK(pixelAt(canvas, 7, 7) == CLEAR);
+  CHECK(pixelAt(PixelAtSpec{.canvas = canvas, .x = 2, .y = 1}) == RED);
+  CHECK(pixelAt(PixelAtSpec{.canvas = canvas, .x = 5, .y = 3}) == RED);
+  CHECK(pixelAt(PixelAtSpec{.canvas = canvas, .x = 6, .y = 1}) == CLEAR);
+  CHECK(pixelAt(PixelAtSpec{.canvas = canvas, .x = 1, .y = 1}) == CLEAR);
+  CHECK(pixelAt(PixelAtSpec{.canvas = canvas, .x = 2, .y = 4}) == CLEAR);
+  CHECK(pixelAt(PixelAtSpec{.canvas = canvas, .x = 0, .y = 0}) == CLEAR);
+  CHECK(pixelAt(PixelAtSpec{.canvas = canvas, .x = 7, .y = 7}) == CLEAR);
 }
