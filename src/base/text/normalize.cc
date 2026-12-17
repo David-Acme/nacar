@@ -20,7 +20,9 @@ Result<std::string> mapValid(std::string_view text, unsigned int options)
   if (!isValidUtf8(text)) {
     return fail(text_errors::INVALID_UTF8);
   }
-  return text_detail::mapText(text, options, utf8proc_map);
+  return text_detail::mapText(text_detail::MapTextSpec{.text = text,
+                                                       .options = options,
+                                                       .map = utf8proc_map});
 }
 }
 

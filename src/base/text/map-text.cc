@@ -22,12 +22,13 @@ struct Utf8procFree
 };
 }
 
-Result<std::string> mapText(std::string_view text, unsigned int options,
-                            MapFunction map)
+Result<std::string> mapText(MapTextSpec spec)
 {
-  const auto input = std::vector<utf8proc_uint8_t>(text.begin(), text.end());
+  const auto input =
+      std::vector<utf8proc_uint8_t>(spec.text.begin(), spec.text.end());
   utf8proc_uint8_t* raw = nullptr;
-  const auto length = map(input.data(), std::ssize(input), &raw, options);
+  const auto length =
+      spec.map(input.data(), std::ssize(input), &raw, spec.options);
   const auto buffer = std::unique_ptr<utf8proc_uint8_t, Utf8procFree>{raw};
   if (length < 0 || raw == nullptr) {
     return fail(text_errors::NORMALIZATION_FAILED);
