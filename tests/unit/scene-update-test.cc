@@ -555,9 +555,16 @@ std::vector<NodeHandle> makeScattered(Scene& scene, std::size_t count)
   return nodes;
 }
 
-void shiftFirst(Scene& scene, const std::vector<NodeHandle>& nodes,
-                std::size_t count)
+struct ShiftFirstSpec
 {
+  Scene& scene;
+  const std::vector<NodeHandle>& nodes;
+  std::size_t count = 0;
+};
+
+void shiftFirst(ShiftFirstSpec spec)
+{
+  const auto [scene, nodes, count] = spec;
   for (auto index = std::size_t{0}; index < count; ++index) {
     REQUIRE(
         scene.setStyle(nodes[index], scatteredAt(index, 10.0F)).has_value());
@@ -570,7 +577,7 @@ TEST_CASE("four moved nodes fill the damage list to exactly the cap",
 {
   auto scene = makeScene();
   const auto nodes = makeScattered(scene, 40U);
-  shiftFirst(scene, nodes, 4U);
+  shiftFirst(ShiftFirstSpec{.scene = scene, .nodes = nodes, .count = 4U});
   const auto damage = update(scene);
   CHECK(damage.size() == nacar::scene::MAX_DAMAGE_RECTS);
   CHECK(covers(damage, nacar::scene::Point{.x = 2.0F, .y = 2.0F}));
@@ -582,7 +589,8 @@ TEST_CASE("a worst-case update of many scattered nodes keeps the cap",
 {
   auto scene = makeScene();
   const auto nodes = makeScattered(scene, 40U);
-  shiftFirst(scene, nodes, nodes.size());
+  shiftFirst(
+      ShiftFirstSpec{.scene = scene, .nodes = nodes, .count = nodes.size()});
   const auto damage = update(scene);
   CHECK(damage.size() <= nacar::scene::MAX_DAMAGE_RECTS);
   CHECK(damage.size() >= 1U);

@@ -52,9 +52,9 @@ render::Target targetOf(Canvas& canvas)
   };
 }
 
-std::array<std::uint8_t, 4> pixelAt(const Canvas& canvas, std::uint32_t x,
-                                    std::uint32_t y)
+std::array<std::uint8_t, 4> pixelAt(PixelAtSpec spec)
 {
+  const auto [canvas, x, y] = spec;
   const auto offset =
       (static_cast<std::size_t>(y) * canvas.width + x) * RGBA_BYTES;
   return std::array<std::uint8_t, 4>{

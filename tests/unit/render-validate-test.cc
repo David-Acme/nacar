@@ -463,7 +463,14 @@ TEST_CASE("a shadow with a negative blur is rejected")
 TEST_CASE(
     "a shadow with a NaN blur, offset or spread is rejected as non-finite")
 {
-  const auto make = [](float blur, render::Point offset, float spread) {
+  struct MakeShadowSpec
+  {
+    float blur = 0.0F;
+    render::Point offset{};
+    float spread = 0.0F;
+  };
+  const auto make = [](MakeShadowSpec spec) {
+    const auto [blur, offset, spread] = spec;
     auto list = render::DisplayList{};
     support::addShadow(list, render::ShadowRecord{
                                  .box = render::Box{.x = 2,
@@ -479,11 +486,19 @@ TEST_CASE(
                              });
     return list;
   };
-  expectError(paintList(make(NAN_VALUE, render::Point{}, 0)),
+  expectError(paintList(make(MakeShadowSpec{.blur = NAN_VALUE,
+                                            .offset = render::Point{},
+                                            .spread = 0})),
               errors::NON_FINITE);
-  expectError(paintList(make(1, render::Point{.x = NAN_VALUE, .y = 0}, 0)),
+  expectError(paintList(
+                  make(MakeShadowSpec{.blur = 1,
+                                      .offset =
+                                          render::Point{.x = NAN_VALUE, .y = 0},
+                                      .spread = 0})),
               errors::NON_FINITE);
-  expectError(paintList(make(1, render::Point{}, NAN_VALUE)),
+  expectError(paintList(make(MakeShadowSpec{.blur = 1,
+                                            .offset = render::Point{},
+                                            .spread = NAN_VALUE})),
               errors::NON_FINITE);
 }
 

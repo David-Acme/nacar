@@ -371,9 +371,16 @@ TEST_CASE("a partial repaint after each change matches the full repaint byte "
   }
 }
 
-std::array<std::uint8_t, 4> pixelOf(const std::vector<std::byte>& pixels,
-                                    std::uint32_t x, std::uint32_t y)
+struct PixelOfSpec
 {
+  const std::vector<std::byte>& pixels;
+  std::uint32_t x = 0;
+  std::uint32_t y = 0;
+};
+
+std::array<std::uint8_t, 4> pixelOf(PixelOfSpec spec)
+{
+  const auto [pixels, x, y] = spec;
   const auto offset = (static_cast<std::size_t>(y) * WIDTH + x) * 4U;
   return std::array<std::uint8_t, 4>{
       std::to_integer<std::uint8_t>(pixels[offset]),
@@ -388,12 +395,12 @@ TEST_CASE("changed pixels hold the values the renderer gives for the new "
           "[frame][golden]")
 {
   const auto colour = runScenario(SCENARIOS[0]);
-  CHECK(pixelOf(colour.full, 6, 6) ==
+  CHECK(pixelOf(PixelOfSpec{.pixels = colour.full, .x = 6, .y = 6}) ==
         std::array<std::uint8_t, 4>{15, 100, 30, 128});
   const auto removal = runScenario(SCENARIOS[3]);
-  CHECK(pixelOf(removal.full, 20, 12) ==
+  CHECK(pixelOf(PixelOfSpec{.pixels = removal.full, .x = 20, .y = 12}) ==
         std::array<std::uint8_t, 4>{250, 200, 0, 255});
-  CHECK(pixelOf(removal.partial, 20, 12) ==
+  CHECK(pixelOf(PixelOfSpec{.pixels = removal.partial, .x = 20, .y = 12}) ==
         std::array<std::uint8_t, 4>{250, 200, 0, 255});
 }
 

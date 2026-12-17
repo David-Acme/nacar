@@ -59,8 +59,10 @@ TEST_CASE("a region is cleared before it is painted, and bytes outside the "
     for (std::uint32_t x = 0; x < SIZE; ++x) {
       const auto inside = x >= 2 && x < 5 && y >= 2 && y < 5;
       if (inside) {
-        CHECK(support::pixelAt(canvas, x, y) ==
-              support::pixelAt(reference, x, y));
+        CHECK(support::pixelAt(
+                  support::PixelAtSpec{.canvas = canvas, .x = x, .y = y}) ==
+              support::pixelAt(
+                  support::PixelAtSpec{.canvas = reference, .x = x, .y = y}));
       }
       else {
         const auto offset = (static_cast<std::size_t>(y) * SIZE + x) * 4U;
@@ -92,8 +94,10 @@ TEST_CASE("a whole-surface region paint is the same as a full paint",
 TEST_CASE("a region that leaves the target is clipped to it", "[frame][paint]")
 {
   auto canvas = support::makeCanvas(SIZE, SIZE);
-  const auto untouched = support::pixelAt(canvas, 3, 3);
-  const auto cleared = support::pixelAt(canvas, 2, 2);
+  const auto untouched =
+      support::pixelAt(support::PixelAtSpec{.canvas = canvas, .x = 3, .y = 3});
+  const auto cleared =
+      support::pixelAt(support::PixelAtSpec{.canvas = canvas, .x = 2, .y = 2});
   const auto regions = std::vector<render::PixelRect>{
       render::PixelRect{.x = -3, .y = -3, .width = 6, .height = 6}};
 
@@ -102,8 +106,12 @@ TEST_CASE("a region that leaves the target is clipped to it", "[frame][paint]")
                                    .regions = regions})
               .has_value());
 
-  CHECK(support::pixelAt(canvas, 2, 2) == std::array<std::uint8_t, 4>{});
-  CHECK(support::pixelAt(canvas, 3, 3) == untouched);
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 2, .y = 2}) ==
+        std::array<std::uint8_t, 4>{});
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 3, .y = 3}) ==
+        untouched);
   CHECK(cleared != std::array<std::uint8_t, 4>{});
 }
 
