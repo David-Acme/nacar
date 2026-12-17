@@ -265,7 +265,7 @@ struct FtRenderSpec
 
 FT_Error ftRender(FtRenderSpec spec)
 {
-  const auto [face, glyphId, sizePx] = spec;
+  auto [face, glyphId, sizePx] = spec;
   const auto scale = static_cast<FT_F26Dot6>(std::lround(sizePx * 64.0));
   const auto sized = FT_Set_Char_Size(face, scale, scale, 72, 72);
   if (sized != 0) {
