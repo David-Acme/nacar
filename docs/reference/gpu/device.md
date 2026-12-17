@@ -81,6 +81,13 @@ Microsoft binary is used. The Windows rules pass the directory of the DXC librar
 found through the Conan tool path, so the build does not depend on the shell environment. Windows also embeds
 SPIR-V for the case where SDL chooses the Vulkan backend.
 
+The macOS compile needs Xcode's `metal` compiler, which Xcode 26 ships as a separate Metal Toolchain component
+that is mounted on first use. CMake finds it once at configure time with `xcrun --sdk macosx --find metal` and runs
+`metal -v`, the same probe `slangc` uses, which must print `Apple metal version`. Configuration stops with an error
+when either step fails. The rules pass the compiler's directory to `slangc` with `-metal-path`. Without it, each
+`slangc` process runs `xcrun` and `metal -v` again, and two stages compiled in parallel on a fresh CI runner can
+race on the toolchain mount: one of them then fails with `failed to load downstream compiler 'metal'`.
+
 `embeddedShaderFormats` (`src/gpu/shader-format.cc`) sets a format only when both stage files are embedded.
 `chooseShaderFormat` takes the first format in the order DXIL, Metal library, SPIR-V that is both embedded and
 reported by `SDL_GetGPUShaderFormats`. `createPipeline` loads the blobs for that format (`selectShaderBlobs`); a

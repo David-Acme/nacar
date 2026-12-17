@@ -54,13 +54,31 @@ if(NACAR_PLATFORM STREQUAL "windows")
 endif()
 
 if(NACAR_PLATFORM STREQUAL "macos")
+  execute_process(
+    COMMAND xcrun --sdk macosx --find metal
+    RESULT_VARIABLE NACAR_METAL_FIND_RESULT
+    OUTPUT_VARIABLE NACAR_METAL
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET)
+  if(NOT NACAR_METAL_FIND_RESULT EQUAL 0 OR NOT EXISTS "${NACAR_METAL}")
+    message(FATAL_ERROR "xcrun cannot find the metal compiler: install Xcode and its Metal Toolchain component")
+  endif()
+  execute_process(
+    COMMAND ${NACAR_METAL} -v
+    RESULT_VARIABLE NACAR_METAL_PROBE_RESULT
+    OUTPUT_QUIET
+    ERROR_VARIABLE NACAR_METAL_PROBE)
+  if(NOT NACAR_METAL_PROBE_RESULT EQUAL 0 OR NOT NACAR_METAL_PROBE MATCHES "Apple metal version")
+    message(FATAL_ERROR "the metal compiler at ${NACAR_METAL} does not run: ${NACAR_METAL_PROBE}")
+  endif()
+  get_filename_component(NACAR_METAL_DIR ${NACAR_METAL} DIRECTORY)
   set(NACAR_GPU_METALLIB_VERTEX ${NACAR_GPU_SHADER_DIR}/rect.vertex.metallib)
   set(NACAR_GPU_METALLIB_FRAGMENT ${NACAR_GPU_SHADER_DIR}/rect.fragment.metallib)
   add_custom_command(
     OUTPUT ${NACAR_GPU_METALLIB_VERTEX}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${NACAR_GPU_SHADER_DIR}
     COMMAND ${NACAR_SLANGC} ${NACAR_GPU_SHADER_SOURCE}
-      -DNACAR_TARGET_METAL -DNACAR_STAGE_VERTEX
+      -metal-path ${NACAR_METAL_DIR} -DNACAR_TARGET_METAL -DNACAR_STAGE_VERTEX
       -target metallib -stage vertex -entry vertexMain
       -o ${NACAR_GPU_METALLIB_VERTEX}
     DEPENDS ${NACAR_GPU_SHADER_SOURCE}
@@ -69,7 +87,7 @@ if(NACAR_PLATFORM STREQUAL "macos")
     OUTPUT ${NACAR_GPU_METALLIB_FRAGMENT}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${NACAR_GPU_SHADER_DIR}
     COMMAND ${NACAR_SLANGC} ${NACAR_GPU_SHADER_SOURCE}
-      -DNACAR_TARGET_METAL -DNACAR_STAGE_FRAGMENT
+      -metal-path ${NACAR_METAL_DIR} -DNACAR_TARGET_METAL -DNACAR_STAGE_FRAGMENT
       -target metallib -stage fragment -entry fragmentMain
       -o ${NACAR_GPU_METALLIB_FRAGMENT}
     DEPENDS ${NACAR_GPU_SHADER_SOURCE}
