@@ -186,11 +186,16 @@ LOAD_LIBRARY_SEARCH_SYSTEM32)` and `DWriteCreateFactory`. It needs
   stretch is mapped to the nearest of the nine DirectWrite stretch values.
 - File and face: `GetFiles` (one file is required), the file's
   `IDWriteLocalFontFileLoader` path, and `GetIndex` for the face.
-- Axis values: `QueryInterface` to `IDWriteFontFace5`, then
-  `GetFontAxisValueCount` and `GetFontAxisValues` fill `axisCount` and `axes`.
+- Axis values: `QueryInterface` to `IDWriteFontFace5`. A face whose
+  `HasVariations` is false has no axes. Otherwise `GetFontAxisValues` reads
+  every axis value, static ones included, and only the axes whose
+  `IDWriteFontResource::GetFontAxisAttributes` has
+  `DWRITE_FONT_AXIS_ATTRIBUTES_VARIABLE` fill `axisCount` and `axes`, in font
+  order. A static axis (one the `STAT` table describes but `fvar` does not vary)
+  is not a variation the face can be loaded with.
   DirectWrite stores each tag with its first character in the low byte
   (`DWRITE_MAKE_OPENTYPE_TAG`), so each tag is byte-swapped into OpenType order.
-  A face with more than 16 axis values is `text.too-many-axes`. `IDWriteFontFace5`
+  A face with more than 16 variable axes is `text.too-many-axes`. `IDWriteFontFace5`
   needs Windows 10 version 1709, and the platform floor in
   [ADR 0004](../../decisions/0004-platform-support.md) is 1903.
 - Fallback: `IDWriteFontFallback::MapCharacters` over the code points, with a
@@ -198,8 +203,9 @@ LOAD_LIBRARY_SEARCH_SYSTEM32)` and `DWriteCreateFactory`. It needs
   `GetLocaleName`. The primary family is the base family.
 
 Reference: https://learn.microsoft.com/windows/win32/api/dwrite/nf-dwrite-dwritecreatefactory,
-https://learn.microsoft.com/windows/win32/api/dwrite_2/nn-dwrite_2-idwritefactory2 and
-https://learn.microsoft.com/windows/win32/api/dwrite_3/nf-dwrite_3-idwritefontface5-getfontaxisvalues
+https://learn.microsoft.com/windows/win32/api/dwrite_2/nn-dwrite_2-idwritefactory2,
+https://learn.microsoft.com/windows/win32/api/dwrite_3/nf-dwrite_3-idwritefontface5-getfontaxisvalues and
+https://learn.microsoft.com/windows/win32/api/dwrite_3/nf-dwrite_3-idwritefontresource-getfontaxisattributes
 
 ### Android: ASystemFontIterator
 
