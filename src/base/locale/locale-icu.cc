@@ -25,6 +25,7 @@ namespace nacar::icu
 namespace
 {
 using Char = std::uint16_t;
+using Utf16 = std::vector<Char>;
 using ErrorCode = UErrorCode;
 using Date = double;
 using DateFormat = UDateFormat;
@@ -176,10 +177,11 @@ struct BufferSpec
   icu::ErrorCode* status;
 };
 
-template <typename CharType, typename Call>
-Result<std::vector<CharType>> readBuffer(Call call)
+template <typename Container, typename Call>
+Result<Container> readBuffer(Call call)
 {
-  auto buffer = std::vector<CharType>(START_CAPACITY, CharType{});
+  using CharType = Container::value_type;
+  auto buffer = Container(START_CAPACITY, CharType{});
   auto length = std::int32_t{0};
   auto status = icu::OK_STATUS;
   call(BufferSpec<CharType>{.buffer = buffer.data(),
@@ -285,28 +287,22 @@ std::string statusText(icu::ErrorCode status)
   return "ICU status " + std::to_string(status);
 }
 
-Result<std::vector<icu::Char>> toUtf16(const icu::IcuApi& api,
-                                       std::string_view text)
+Result<icu::Utf16> toUtf16(const icu::IcuApi& api, std::string_view text)
 {
-  return readBuffer<icu::Char>([&api, text](BufferSpec<icu::Char> target) {
+  return readBuffer<icu::Utf16>([&api, text](BufferSpec<icu::Char> target) {
     const auto [buffer, capacity, length, status] = target;
     api.fromUtf8(buffer, capacity, length, text.data(),
                  static_cast<std::int32_t>(text.size()), status);
   });
 }
 
-Result<std::string> toUtf8(const icu::IcuApi& api,
-                           const std::vector<icu::Char>& text)
+Result<std::string> toUtf8(const icu::IcuApi& api, const icu::Utf16& text)
 {
-  auto bytes = readBuffer<char>([&api, &text](BufferSpec<char> target) {
+  return readBuffer<std::string>([&api, &text](BufferSpec<char> target) {
     const auto [buffer, capacity, length, status] = target;
     api.toUtf8(buffer, capacity, length, text.data(),
                static_cast<std::int32_t>(text.size()), status);
   });
-  if (!bytes) {
-    return tl::unexpected{bytes.error()};
-  }
-  return std::string(bytes->begin(), bytes->end());
 }
 
 class IcuBackend final : public LocaleBackend
@@ -336,7 +332,7 @@ public:
     }
     const auto handle = *format;
     const auto date = static_cast<icu::Date>(wallMilliseconds(request));
-    auto text = readBuffer<icu::Char>(
+    auto text = readBuffer<icu::Utf16>(
         [this, handle, date](BufferSpec<icu::Char> target) {
           const auto [buffer, capacity, length, status] = target;
           *length =
@@ -398,7 +394,7 @@ public:
       return tl::unexpected{formatter.error()};
     }
     const auto handle = *formatter;
-    auto items = std::vector<std::vector<icu::Char>>{};
+    auto items = std::vector<icu::Utf16>{};
     for (const auto& item : request.items) {
       auto converted = toUtf16(api_, item);
       if (!converted) {
@@ -412,7 +408,7 @@ public:
       pointers.push_back(item.data());
       lengths.push_back(static_cast<std::int32_t>(item.size()));
     }
-    auto text = readBuffer<icu::Char>(
+    auto text = readBuffer<icu::Utf16>(
         [this, handle, &pointers, &lengths](BufferSpec<icu::Char> target) {
           const auto [buffer, capacity, length, status] = target;
           *length = api_.listFormat(handle, pointers.data(), lengths.data(),
@@ -441,8 +437,8 @@ private:
       return fail(locale_errors::FORMAT_FAILED,
                   "udatpg_open " + statusText(status));
     }
-    auto pattern = readBuffer<icu::Char>([this, &generator, &converted](
-                                             BufferSpec<icu::Char> target) {
+    auto pattern = readBuffer<icu::Utf16>([this, &generator, &converted](
+                                              BufferSpec<icu::Char> target) {
       const auto [buffer, capacity, length, error] = target;
       *length = api_.generatorBestPattern(generator.get(), converted->data(),
                                           static_cast<std::int32_t>(
@@ -545,8 +541,8 @@ private:
       return tl::unexpected{format.error()};
     }
     const auto handle = *format;
-    auto text = readBuffer<icu::Char>([this, handle,
-                                       &decimal](BufferSpec<icu::Char> target) {
+    auto text = readBuffer<icu::Utf16>([this, handle, &decimal](
+                                           BufferSpec<icu::Char> target) {
       const auto [buffer, capacity, length, status] = target;
       *length =
           api_.numberFormatDecimal(handle, decimal.data(),
