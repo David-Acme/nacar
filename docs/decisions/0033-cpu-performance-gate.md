@@ -117,10 +117,9 @@ Research, all read on 2026-12-16:
    relies on the owner decision of 2026-12-15 in `docs/reference/gates/licenses.md`
    ("What the gate does not cover"), which places host build and test tools
    outside the gate. Valgrind is not named there. Auditor decision of 2026-12-16:
-   Valgrind is a CI-only host tool, run as a separate process, never linked or
-   shipped, with the same standing as GCC (GPL-3.0-or-later) and binutils, which
-   already build the project. The owner may revisit this. If the owner wants a
-   record, GPL-3.0-or-later must be added to the allowlist first.
+   a CI-only host tool run as a separate process, never linked or shipped, the
+   same standing as GCC (GPL-3.0-or-later) and binutils already used to build; the
+   owner may revisit this.
 6. Platforms, from the Valgrind 3.28.1 NEWS file:
    - Linux x86_64 (the CI runner `ubuntu-24.04`) is supported and is the only
      platform wired here.
