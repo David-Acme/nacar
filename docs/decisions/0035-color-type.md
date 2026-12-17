@@ -1,6 +1,6 @@
 # 0035. The `color` type
 
-Status: Proposed, 2026-12-16. The auditor decides at merge.
+Status: Accepted, 2026-12-16 (auditor).
 
 ## Context
 
@@ -40,6 +40,18 @@ values of this type, so the storage must be exact for an 8-bit sRGB source.
   bits (`vm.bad-constant` otherwise). The interpreter compares colours as numbers.
 - The catalog gives `Rect.color` the default `#00000000` and `Text.color` the
   default `#000000FF`, both in the 32-bit form above.
+- A two-way alias `a <=> path` is one storage (ADR 0024, decision 3). The group
+  starts with the catalog default of `path`, the right-hand side. `a` has no
+  default of its own, and the order in which the two elements are declared does
+  not change this. Sources: QML says a property alias "does not allocate a new,
+  unique storage space" and that "an alias declaration assigns no value"
+  (Qt 6, object attributes). Slint says "the initial value of the linked pair is
+  the value of the right-hand side" (two-way bindings). The emitter makes `path`
+  the group's representative, and the machine applies only the representative's
+  default.
+- An explicit initializer on either side of an alias is `check.duplicate-binding`,
+  so the default rule never has to choose between an initializer and a default.
+  Neither source covers that case, and nacar does not need it.
 
 ## Consequences
 
@@ -47,6 +59,10 @@ values of this type, so the storage must be exact for an 8-bit sRGB source.
   text as written.
 - Two colours compare exactly, with no tolerance and no colour space conversion.
 - A colour is never a length, so `color` cannot be mixed with a unit.
+- A two-way alias starts with the default of its right-hand side. `Rect.color <=>
+  Text.color` starts the Rect at `Text`'s default, `#000000FF` (opaque black), not
+  at `#00000000`. An author who wants the Rect's default writes the alias the other
+  way round, `Text.color <=> Rect.color`.
 - The emitter and the verifier both reject a colour that does not fit the 32-bit
   form, so a hand-built blob cannot carry a wider value.
 
@@ -59,13 +75,12 @@ values of this type, so the storage must be exact for an 8-bit sRGB source.
 - Ordering and arithmetic on colours (interpolation for `animate color`). The
   proposal's example uses `animate color with theme.motion.fast`, which needs a
   decision on the interpolation space before it is built.
-- Aliasing two source properties that have different catalog defaults (for
-  example `Rect.color <=> Text.color`) is refused with `emit.conflicting-defaults`.
-  The owner decides which default wins.
 
 ## Sources
 
 - CSS Color Module Level 4, hexadecimal notation: https://www.w3.org/TR/css-color-4/
+- Qt 6, QML object attributes (property alias): https://doc.qt.io/qt-6/qtqml-syntax-objectattributes.html
+- Slint language reference, two-way bindings: https://docs.slint.dev/latest/docs/slint/reference/language/two-way-bindings/
 - Slint language reference, expressions (colour literals): https://docs.slint.dev/latest/docs/slint/reference/language/expressions/
 - Proposal `propuesta-nacar-v2-cpp.md` (research notes, not in this repository): §8 (`Rect` with `color`, `animate color`).
 - ADR [0022](0022-nac-syntax-and-types.md), decision 3 (the types of `.nac`).

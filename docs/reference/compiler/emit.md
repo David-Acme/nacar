@@ -82,9 +82,9 @@ them after the target is known, through `patch`.
 
 ## Element tree
 
-`buildElements` emits one `vm::Element` for each model element, in the model's order, which is pre-order. Each entry holds `catalogIndex`, which is empty for a component root; `parent`, which is the parent's index or `NO_PARENT` for a root; and `firstSlot`. An element's slots run to the next element's `firstSlot`, or to the end of the slot table for the last element.
+`buildLayout` emits one `vm::Element` for each model element, in pre-order. Each entry holds `catalogIndex`, which is empty for a component root or a component instance; `parent`, which is the parent's index or `NO_PARENT` for a root; and `firstSlot`. An element's slots run to the next element's `firstSlot`, or to the end of the slot table for the last element.
 
-The tree is a forest with one root per component declaration. A nested component instance is refused with `emit.component-instance`, and an opaque (imported) element with `emit.opaque-element`. An element kind the emitter does not know is `emit.malformed-tree`. More than `MAX_ELEMENTS` elements is `emit.too-large`. After the tree is built, `findDefaultConflict` runs: two source slots in one group whose catalog defaults differ give `emit.conflicting-defaults`.
+The tree is a forest with one root per component declaration. A nested component instance is expanded under its instance element. The instance element takes the component's root (empty `catalogIndex`), the component's own slots follow it, and the component's subtree is copied beneath it with its slots after those. The copied bindings are lowered like the original's, and the host's bindings to the instance's own properties (for example `label: "new"`) bind the instance's slots. A component that instantiates itself, directly or through other components, is refused with `emit.recursive-instance`, because its expansion never ends. An opaque (imported) element is refused with `emit.opaque-element`. An element kind the emitter does not know is `emit.malformed-tree`. More than `MAX_ELEMENTS` elements is `emit.too-large`.
 
 ## Limits
 
@@ -130,9 +130,8 @@ source expression stays under `MAX_STACK_DEPTH`. Both `emit.too-deep` and
 | `emit.too-deep` | An expression tree nests more than 96 levels below its root. Not reachable from source. |
 | `emit.inconsistent-input` | The model names a span, index or count that the source or its own tables do not hold. Reached only by a hand-built or mutated pair. |
 | `emit.malformed-tree` | A tree node has a shape the emitter does not accept: a missing or extra child, a token that is not valid for the node, or a non-expression operand. Reached only by a hand-built tree. |
-| `emit.component-instance` | A nested component instance is in the tree. Refused until instances are lowered; see Not built yet. |
+| `emit.recursive-instance` | A component instantiates itself, directly or through other components, so its expansion never ends. The one instance the emitter refuses; the checker has no recursion check. |
 | `emit.opaque-element` | An opaque (imported) element is in the tree. Refused until opaque elements are lowered. |
-| `emit.conflicting-defaults` | Two source slots share a group and their catalog defaults differ. |
 | `emit.too-large` | A limit above was exceeded. |
 
 ## Judgment calls
@@ -152,12 +151,14 @@ source expression stays under `MAX_STACK_DEPTH`. Both `emit.too-deep` and
 - Catalog defaults are not in the blob. The machine applies the default of each writable slot when it is constructed. A per-slot default field in the blob would not fit the `MAX_BLOB_BYTES` budget (see the [VM reference](../runtime/vm.md)).
 - `Text.fontSize` defaults to 14dp, which the proposal does not give. Material Design 3 body text is 14sp, taken from third-party copies of the spec, since the canonical page was not fetched. CSS `font-size` starts at the keyword `medium`, which CSS Fonts 4 does not fix to a pixel value. 14dp is kept. Whether `fontSize` should be sp, which follows the user's text scale, is open.
 - `Toggle.enabled` keeps its zero default, as it did before this change.
-- Two elements in one source group with different defaults are refused with `emit.conflicting-defaults`, so a two-way binding such as `Rect.color <=> Text.color` cannot hide a disagreement.
+- A two-way alias `a <=> path` is one storage group, and the group starts with the catalog default of `path`, the right-hand side. The left side `a` has no default of its own. QML says the same for `property alias`: the alias "does not allocate a new, unique storage space" and "assigns no value" (Qt 6, object attributes). Slint says the same for `<=>`: "The initial value of the linked pair is the value of the right-hand side" (Slint reference, two-way bindings). Element order does not change the result: `valid-alias-rect-default` and `valid-alias-text-default` declare the left side first, so the right side is the later and larger slot, and the rule is not the smallest slot. The machine applies only the representative's default, so the group has one default. An explicit initializer on either side of an alias is a checker duplicate (`check.duplicate-binding`), so the rule never has to choose between an initializer and a default.
 
 ## Tests
 
 - `tests/unit/compiler-emit-lowering-test.cc` checks exact instruction listings for each
-  rule above, the error codes, and the superseded and duplicate writer cases.
+  rule above, the error codes, and the superseded and duplicate writer cases. It also checks
+  the element table of a nested instance, the recursive instance refusal, and the representative
+  of a two-way colour alias in both orders.
 - `tests/unit/compiler-emit-golden-test.cc` runs every `tests/data/nac/check/valid-*.nac`
   through parse, check, emit, blob, load and commit. The expected values are in
   `tests/data/nac/emit/*.values`. Five inputs whose bindings are not lowered yet are pinned
@@ -176,7 +177,6 @@ source expression stays under `MAX_STACK_DEPTH`. Both `emit.too-deep` and
 - `animate`, transitions and the clock.
 - Reads and writes of opaque elements, and the element catalog beyond `Item`, `Rect`, `Toggle` and
   `Text`.
-- Nested component instances. They are refused with `emit.component-instance`, so lowering a property through an instance is open.
 - Opaque elements in the element tree. They are refused with `emit.opaque-element`.
 - `if`, `enter`, `exit`, `slot`, `preview`, `test` and `tr()`.
 - A names section in the blob. Slots are addressed by index.

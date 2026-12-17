@@ -96,7 +96,6 @@ own code in `vm_errors`.
 | The element table is a pre-order forest: element 0 starts at slot 0, first slots never decrease and stay within the slots, each parent is an earlier element on the chain of ancestors, and a root is a component | `vm.bad-element-tree`, `vm.bad-element-slots` |
 | A catalog element's kind is in the catalog, its slot range holds exactly the catalog's properties, and each slot type is the catalog's type for that property | `vm.bad-element-kind`, `vm.bad-element-slots`, `vm.type-mismatch` |
 | A colour constant is in `0` to `0xFFFFFFFF` | `vm.bad-constant` |
-| Source groups that share a catalog default agree on it. A group with a binding target is derived and is not checked | `vm.default-conflict` |
 
 The stack check is a forward pass per binding. It needs no fixed point, because a jump may
 only go forward. The cycle check reuses `reactive::GraphBuilder::freeze`. A cycle surfaces as
@@ -130,7 +129,7 @@ graph. A host works with slots by index.
 - `start()` observes every cell, then evaluates every derived binding once, in position
   order. Positions are a valid evaluation order, so every derived value is consistent before
   the first commit. `loadBlob` calls `start()`.
-- Construction applies the catalog default of each writable slot: the `defaultNumber` or `defaultText` of its catalog property, written through the setters a host uses. A host write replaces it. Derived slots get no default.
+- Construction applies the catalog default of each writable group representative: the `defaultNumber` or `defaultText` of its catalog property, written through the setters a host uses. A group has one representative, which the emitter chooses (for an alias, the right-hand side; see the emit reference), so a group has one default and the other members have none of their own. A host write replaces it. Derived slots get no default.
 - `begin()` opens a transaction. The typed setters `writeLength`, `writeDuration`,
   `writeBool`, `writeString` and `writeColor` write a source. Each checks the slot index, the slot type
   and that the slot is a source, then writes through the graph. A failed call changes
