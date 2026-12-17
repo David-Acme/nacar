@@ -11,14 +11,15 @@
 #include "platform/platform.hxx"
 #include "platform/window.hxx"
 #include "render/paint.hxx"
-#include "scene/geometry.hxx"
 #include "scene/scene.hxx"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <optional>
 #include <span>
@@ -136,18 +137,18 @@ FrameLoop::tick(std::optional<std::chrono::milliseconds> timeout)
     }
     const auto skippedBefore = platform_.skippedEventCount();
     if (!skippedBefore) {
-      return tl::unexpected<Error>{std::move(skippedBefore.error())};
+      return tl::unexpected<Error>{skippedBefore.error()};
     }
     events_.clear();
     const auto waited = bound.has_value()
                             ? platform_.waitEvents(events_, *bound)
                             : platform_.waitEvents(events_);
     if (!waited) {
-      return tl::unexpected<Error>{std::move(waited.error())};
+      return tl::unexpected<Error>{waited.error()};
     }
     const auto skippedAfter = platform_.skippedEventCount();
     if (!skippedAfter) {
-      return tl::unexpected<Error>{std::move(skippedAfter.error())};
+      return tl::unexpected<Error>{skippedAfter.error()};
     }
     if (!events_.empty() || skippedAfter.value() != skippedBefore.value()) {
       counters_.loopWakeups += 1;
@@ -200,7 +201,7 @@ Result<void> FrameLoop::produceIfIdle()
   }
   const auto metrics = platform_.windowMetrics(window_);
   if (!metrics) {
-    return tl::unexpected<Error>{std::move(metrics.error())};
+    return tl::unexpected<Error>{metrics.error()};
   }
   const auto width = static_cast<std::uint32_t>(metrics->pixelWidth);
   const auto height = static_cast<std::uint32_t>(metrics->pixelHeight);
@@ -216,7 +217,7 @@ Result<void> FrameLoop::produceIfIdle()
   };
   const auto damage = scene_.update(viewport);
   if (!damage) {
-    return tl::unexpected<Error>{std::move(damage.error())};
+    return tl::unexpected<Error>{damage.error()};
   }
   const auto surface = render::PixelRect{
       .x = 0,
@@ -248,7 +249,7 @@ Result<void> FrameLoop::produceIfIdle()
   if (!packet) {
     return tl::unexpected<Error>{std::move(packet.error())};
   }
-  shared_->packets[*index] = *packet;
+  shared_->packets.at(*index) = *packet;
   if (auto published = shared_->arenas->publishFrame(); !published) {
     return tl::unexpected<Error>{std::move(published.error())};
   }
@@ -263,13 +264,13 @@ Result<void> FrameLoop::produceIfIdle()
 
 Result<void> FrameLoop::presentFlight()
 {
-  const auto& packet = shared_->packets[flight_];
+  const auto& packet = shared_->packets.at(flight_);
   const auto metrics = platform_.windowMetrics(window_);
   if (!metrics) {
-    return tl::unexpected<Error>{std::move(metrics.error())};
+    return tl::unexpected<Error>{metrics.error()};
   }
-  if (static_cast<std::uint32_t>(metrics->pixelWidth) != packet.width ||
-      static_cast<std::uint32_t>(metrics->pixelHeight) != packet.height) {
+  if (std::cmp_not_equal(metrics->pixelWidth, packet.width) ||
+      std::cmp_not_equal(metrics->pixelHeight, packet.height)) {
     fullRepaint_ = true;
     return {};
   }
@@ -283,7 +284,7 @@ Result<void> FrameLoop::presentFlight()
     });
   }
   const auto view = platform::PixelView{
-      .pixels = std::span<const std::byte>{shared_->targets[flight_]},
+      .pixels = std::span<const std::byte>{shared_->targets.at(flight_)},
       .width = static_cast<std::int32_t>(packet.width),
       .height = static_cast<std::int32_t>(packet.height),
       .stride = packet.stride,

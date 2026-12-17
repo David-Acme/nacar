@@ -7,11 +7,8 @@
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
-#include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <memory>
-#include <nacar/layout/layout-tree.hxx>
 #include <nacar/layout/style.hxx>
 #include <utility>
 

@@ -6,6 +6,7 @@
 #include "render/display-list.hxx"
 #include "render/paint.hxx"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -20,7 +21,7 @@ namespace
 void rasterFrame(FrameShared& shared, render::DisplayList& list,
                  std::size_t index)
 {
-  const auto& packet = shared.packets[index];
+  const auto& packet = shared.packets.at(index);
   loadList(list, packet);
   if (shared.beforeRaster) {
     shared.beforeRaster();
@@ -32,7 +33,7 @@ void rasterFrame(FrameShared& shared, render::DisplayList& list,
               .width = packet.width,
               .height = packet.height,
               .stride = packet.stride,
-              .pixels = std::span<std::byte>{shared.targets[index]},
+              .pixels = std::span<std::byte>{shared.targets.at(index)},
           },
       .regions = packet.repaint,
   });

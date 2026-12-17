@@ -3,7 +3,6 @@
 #include "platform/window.hxx"
 #include "scene/scene.hxx"
 
-#include <SDL3/SDL_pixels.h>
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_surface.h>
 #include <SDL3/SDL_video.h>
@@ -11,7 +10,6 @@
 #include <cstdint>
 #include <cstdio>
 #include <nacar/base/error/result.hxx>
-#include <nacar/layout/layout-tree.hxx>
 #include <nacar/layout/style.hxx>
 #include <string_view>
 #include <utility>

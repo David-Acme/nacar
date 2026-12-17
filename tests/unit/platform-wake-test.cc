@@ -12,7 +12,6 @@
 #include <nacar/base/error/result.hxx>
 #include <thread>
 #include <utility>
-#include <variant>
 #include <vector>
 
 namespace

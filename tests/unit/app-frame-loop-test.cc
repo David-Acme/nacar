@@ -1,27 +1,24 @@
 #include "app/frame-loop.hxx"
 #include "frame/display-list-builder.hxx"
 #include "frame/frame-paint.hxx"
+#include "platform/events.hxx"
 #include "platform/platform.hxx"
 #include "platform/window.hxx"
 #include "render-canvas.hxx"
-#include "render/paint.hxx"
 #include "scene/scene.hxx"
 
 #include <SDL3/SDL_events.h>
-#include <SDL3/SDL_pixels.h>
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_surface.h>
 #include <SDL3/SDL_video.h>
 #include <atomic>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
-#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <nacar/layout/layout-tree.hxx>
 #include <nacar/layout/style.hxx>
-#include <optional>
 #include <semaphore>
 #include <utility>
 #include <variant>
@@ -32,7 +29,6 @@ namespace
 namespace support = nacar::render_test;
 using nacar::app::FrameLoop;
 using nacar::app::FrameLoopDesc;
-using nacar::app::LoopCounters;
 using nacar::platform::Platform;
 using nacar::platform::PlatformDesc;
 using nacar::platform::WindowDesc;
@@ -208,8 +204,14 @@ void openGate(std::atomic<bool>& gate)
 
 struct OpenOnExit
 {
-  std::atomic<bool>& gate;
+  explicit OpenOnExit(std::atomic<bool>& target) : gate{target} {}
   ~OpenOnExit() { openGate(gate); }
+  OpenOnExit(const OpenOnExit&) = delete;
+  OpenOnExit& operator=(const OpenOnExit&) = delete;
+  OpenOnExit(OpenOnExit&&) = delete;
+  OpenOnExit& operator=(OpenOnExit&&) = delete;
+
+  std::atomic<bool>& gate;
 };
 }
 

@@ -2,7 +2,6 @@
 #include "platform/platform.hxx"
 #include "platform/window.hxx"
 
-#include <SDL3/SDL_pixels.h>
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_surface.h>
 #include <SDL3/SDL_video.h>
@@ -157,7 +156,7 @@ TEST_CASE("present rejects a view whose size is not the surface size")
 {
   auto platform = startOffscreen();
   const auto id = openWindow(platform);
-  const auto pixels = std::vector<std::byte>(4U * 4U * 4U);
+  const auto pixels = std::vector<std::byte>(std::size_t{4} * 4U * 4U);
   const auto view = PixelView{
       .pixels = std::span<const std::byte>{pixels},
       .width = 4,
