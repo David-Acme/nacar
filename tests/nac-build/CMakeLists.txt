@@ -37,3 +37,22 @@ add_test(NAME nac-build-bad-source-name COMMAND ${CMAKE_COMMAND}
   -DGENERATOR=${CMAKE_GENERATOR}
   "-DEXPECT=SOURCES must be .nac files named"
   -P ${CMAKE_CURRENT_SOURCE_DIR}/config-check.cmake)
+add_test(NAME nac-build-fingerprint-rules COMMAND ${CMAKE_COMMAND}
+  "-DNACAR_FINGERPRINT_SCRIPT=${PROJECT_SOURCE_DIR}/cmake/nacar-fingerprint.cmake"
+  -DNACAR_WORK=${CMAKE_CURRENT_BINARY_DIR}/fingerprint-rules
+  "-DNACAR_BINARY_SAMPLE=${PROJECT_SOURCE_DIR}/src/base/time/tzdata/bundle.bin"
+  -P ${CMAKE_CURRENT_SOURCE_DIR}/fingerprint-rules.cmake)
+if(CMAKE_CROSSCOMPILING AND NOT CMAKE_HOST_WIN32)
+  foreach(NACAR_STAMP_MODE IN ITEMS match mismatch)
+    add_test(NAME nac-build-host-fingerprint-${NACAR_STAMP_MODE} COMMAND ${CMAKE_COMMAND}
+      -DNACAR_MODE=${NACAR_STAMP_MODE}
+      -DNACAR_WORK=${CMAKE_CURRENT_BINARY_DIR}/host-fingerprint-${NACAR_STAMP_MODE}
+      -DNACAR_CMAKE_DIR=${PROJECT_SOURCE_DIR}/cmake
+      -DNACAR_PROBE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/host-stamp
+      -DNACAR_PROBE_VERSION=${PROJECT_VERSION}
+      -DNACAR_SOURCE_TREE=${PROJECT_SOURCE_DIR}
+      -DNACAR_TOOLCHAIN=${CMAKE_TOOLCHAIN_FILE}
+      -DNACAR_GENERATOR=${CMAKE_GENERATOR}
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/host-stamp-check.cmake)
+  endforeach()
+endif()

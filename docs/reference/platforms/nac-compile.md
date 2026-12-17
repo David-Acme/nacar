@@ -22,6 +22,7 @@ Each `<stem>.nac` becomes `<stem>.nacb` in `build/generated/nac/<NAME>/`. The ta
 - A diagnostic from the compiler fails the build and prints the CLI's line, for example `src/Card.nac:2:12: Number has no unit; only a bare 0 may omit it [check.missing-unit]`.
 - Changing a `.nac` file recompiles its blob and relinks the target.
 - Rebuilding the `nacar` CLI recompiles every blob, because the CLI is a dependency of each compile.
+- In a cross build, changing a source under `src/`, `include/`, `tools/cli/` or `conan/`, or `conanfile.py`, re-checks the host CLI and then recompiles the blobs.
 - An unchanged rebuild does no work.
 
 ## The host CLI
@@ -39,7 +40,9 @@ cmake --preset mingw-x86_64-debug -DNACAR_HOST_TOOLS_DIR="$PWD/build/debug/tools
 
 Configure stops with an error in three cases: the variable is empty, the directory has no `nacar` executable, or `nacar --version` does not print `nacar <version>` of this project. The last case catches a binary built for another host, such as a Windows `.exe` on Linux.
 
-The version check does not compare commits. A CLI of the same version but another revision passes it, so build the host CLI from the same commit as the target.
+A version check alone cannot tell a stale CLI from a current one, so the build checks more. In a cross build, every `.nac` blob waits for a stamp that compares the host CLI with this source tree: `nacar --fingerprint` prints a SHA-256 over the source files the compiler is built from, and the stamp fails when the two values differ. The message names both values and the fix. A CLI built before this check, which prints no fingerprint, fails the same way.
+
+The fingerprint covers `src/`, `include/`, `tools/cli/` and `conan/`, plus `conanfile.py`. It does not cover CMake files or the flags the host CLI was built with, so build the host CLI from the same commit with the same preset as the target.
 
 ## Example
 

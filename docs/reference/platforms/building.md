@@ -31,7 +31,7 @@ The profiles set `tools.cmake.cmaketoolchain:user_presets` to empty, so Conan do
 
 ## Host tools for cross builds
 
-A cross build cannot run its own `nacar` CLI on the build host. Compiling `.nac` sources therefore needs `NACAR_HOST_TOOLS_DIR`, the directory of a native `nacar` CLI. Configure fails with a message when it is missing. Build the native `nacar` target first and give the cross configure its `tools/cli` directory. See [nac-compile.md](nac-compile.md).
+A cross build cannot run its own `nacar` CLI on the build host. Compiling `.nac` sources therefore needs `NACAR_HOST_TOOLS_DIR`, the directory of a native `nacar` CLI. Configure fails with a message when it is missing. The build then checks that the host CLI was built from this source tree, with `nacar --fingerprint`. Build the native `nacar` target first and give the cross configure its `tools/cli` directory. See [nac-compile.md](nac-compile.md).
 
 ## Environment
 

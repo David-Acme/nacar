@@ -38,6 +38,24 @@ function(nacar_compile_nac)
   endif()
   nacar_nac_compiler(NACAR_NAC_TOOL)
   set(NACAR_NAC_OUT ${NACAR_NAC_DIR}/${ARG_NAME})
+  set(NACAR_NAC_DEPENDS ${NACAR_NAC_TOOL})
+  if(CMAKE_CROSSCOMPILING)
+    set(NACAR_NAC_STAMP ${NACAR_NAC_OUT}/host-fingerprint.txt)
+    nacar_source_inputs("${NACAR_FINGERPRINT_ROOT}" NACAR_NAC_INPUTS)
+    add_custom_command(
+      OUTPUT ${NACAR_NAC_STAMP}
+      COMMAND ${CMAKE_COMMAND}
+        -DNACAR_FINGERPRINT_RUN=ON
+        "-DNACAR_SOURCE_DIR=${NACAR_FINGERPRINT_ROOT}"
+        "-DNACAR_FINGERPRINT_OUT=${NACAR_NAC_STAMP}"
+        "-DNACAR_FINGERPRINT_HOST=$<TARGET_FILE:${NACAR_NAC_TOOL}>"
+        -P ${NACAR_FINGERPRINT_SCRIPT}
+      DEPENDS ${NACAR_NAC_INPUTS} ${NACAR_FINGERPRINT_SCRIPT} ${NACAR_NAC_TOOL}
+      COMMENT "Checking the host nacar CLI against this source tree"
+      VERBATIM)
+    add_custom_target(nacar-host-fingerprint-${ARG_NAME} DEPENDS ${NACAR_NAC_STAMP})
+    list(APPEND NACAR_NAC_DEPENDS ${NACAR_NAC_STAMP})
+  endif()
   set(NACAR_NAC_BLOBS)
   set(NACAR_NAC_STEMS)
   foreach(NACAR_NAC_SOURCE IN LISTS ARG_SOURCES)
@@ -56,7 +74,7 @@ function(nacar_compile_nac)
       OUTPUT ${NACAR_NAC_BLOB}
       COMMAND ${CMAKE_COMMAND} -E make_directory ${NACAR_NAC_OUT}
       COMMAND ${NACAR_NAC_TOOL} compile ${NACAR_NAC_SOURCE_PATH} --out ${NACAR_NAC_BLOB}
-      DEPENDS ${NACAR_NAC_SOURCE_PATH} ${NACAR_NAC_TOOL}
+      DEPENDS ${NACAR_NAC_SOURCE_PATH} ${NACAR_NAC_DEPENDS}
       COMMENT "Compiling ${NACAR_NAC_FILE} to ${NACAR_NAC_STEM}.nacb"
       VERBATIM)
     list(APPEND NACAR_NAC_BLOBS ${NACAR_NAC_BLOB})
