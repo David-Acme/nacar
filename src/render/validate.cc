@@ -60,10 +60,16 @@ Result<void> validateRoundedRect(const RoundedRect& rect, const Site& site)
   return {};
 }
 
-Result<void> validateGradient(const Gradient& gradient,
-                              std::span<const GradientStop> stops,
-                              const Site& site)
+struct ValidateGradientSpec
 {
+  const Gradient& gradient;
+  std::span<const GradientStop> stops;
+  const Site& site;
+};
+
+Result<void> validateGradient(ValidateGradientSpec spec)
+{
+  const auto [gradient, stops, site] = spec;
   if (gradient.kind != GradientKind::linear &&
       gradient.kind != GradientKind::radial &&
       gradient.kind != GradientKind::conic) {
@@ -109,22 +115,40 @@ Result<void> validateGradient(const Gradient& gradient,
   return {};
 }
 
-Result<void> validateFill(const Fill& fill, std::span<const GradientStop> stops,
-                          const Site& site)
+struct ValidateFillSpec
 {
+  const Fill& fill;
+  std::span<const GradientStop> stops;
+  const Site& site;
+};
+
+Result<void> validateFill(ValidateFillSpec spec)
+{
+  const auto [fill, stops, site] = spec;
   if (fill.gradient.has_value()) {
-    return validateGradient(*fill.gradient, stops, site);
+    return validateGradient(ValidateGradientSpec{.gradient = *fill.gradient,
+                                                 .stops = stops,
+                                                 .site = site});
   }
   return {};
 }
 
-Result<void> validateRect(const RectRecord& rect,
-                          std::span<const GradientStop> stops, const Site& site)
+struct ValidateRectSpec
 {
+  const RectRecord& rect;
+  std::span<const GradientStop> stops;
+  const Site& site;
+};
+
+Result<void> validateRect(ValidateRectSpec spec)
+{
+  const auto [rect, stops, site] = spec;
   if (auto check = validateRoundedRect(rect.shape, site); !check) {
     return check;
   }
-  if (auto check = validateFill(rect.fill, stops, site); !check) {
+  if (auto check = validateFill(
+          ValidateFillSpec{.fill = rect.fill, .stops = stops, .site = site});
+      !check) {
     return check;
   }
   if (!std::isfinite(rect.borderWidth)) {
@@ -220,7 +244,10 @@ Result<void> validateList(const DisplayList& list)
                       describe(Site{.kind = "order", .index = position}));
         }
         const auto site = Site{.kind = "rect", .index = ref.index};
-        if (auto check = validateRect(list.rects[ref.index], list.stops, site);
+        if (auto check =
+                validateRect(ValidateRectSpec{.rect = list.rects[ref.index],
+                                              .stops = list.stops,
+                                              .site = site});
             !check) {
           return check;
         }
