@@ -335,9 +335,9 @@ Result<void> Platform::waitEvents(std::vector<Event>& out)
   if (!SDL_WaitEvent(&event)) {
     return fail(platform_errors::WAIT_FAILED, SDL_GetError());
   }
-  appendTranslated(state, event, out);
+  appendTranslated({.state = state, .event = event, .out = out});
   while (SDL_PollEvent(&event)) {
-    appendTranslated(state, event, out);
+    appendTranslated({.state = state, .event = event, .out = out});
   }
   return {};
 }
