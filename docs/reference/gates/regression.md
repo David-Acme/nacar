@@ -112,9 +112,9 @@ is never accepted. The gate binary does not change. Only repository writers can
 set a label, and the pull request timeline records who added or removed it.
 ADR 0033, Decision 9, records the decision.
 
-In CI, a base that does not register `nacar-bench-scene` is not built. The job
-prints `::notice::base does not register nacar-bench-scene`, and the gate reports
-the target as pending with exit 0.
+In CI, a base that does not register `nacar-bench-scene` or `nacar-bench-hit` is not
+built for that bench. The job prints `::notice::base does not register <bench>`, and the
+gate reports the target as pending with exit 0.
 
 ## Fixtures
 
@@ -136,6 +136,7 @@ Run them with `ctest --test-dir build/release -R "gate-instructions|gate-wall-cl
   arm64 runner is in CI.
 - Windows and macOS have no deterministic gate.
 - The wall-clock gate has limited power on a shared runner. The smallest effect
-  it can resolve is about one per-run coefficient of variation (ADR 0033,
+  it can resolve is about one per-process coefficient of variation (ADR 0033,
   Consequences). A 5 % margin is a design value that a shared runner does not
-  reach for the timing metrics.
+  reach for most timing metrics. `hit-overlap-skipped-p50-ns` is the exception
+  measured so far.

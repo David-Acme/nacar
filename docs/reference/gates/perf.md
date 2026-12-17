@@ -93,8 +93,13 @@ The provisional entry is:
 | `scene-peak-rss` | `nacar-bench-scene`, `peak-rss` | 14 090 240 B | 20 % | Provisional, not a section 22 row. The median of 5 runs on the release build, with load average 37 to 60. |
 
 The scene bench reports `peak-rss` from the process high-water mark
-(`VmHWM` in `/proc/self/status`). The value was 14.09 to 14.25 MB across runs.
-It is the only provisional budget, because the peak is stable under load.
+(`VmHWM` in `/proc/self/status`). On the release build the gate measured
+15 507 456 B, the median of 5 runs at load average about 40, against a limit of
+16 908 288 B. The budget itself is unchanged. The scene bench holds the canonical
+scene and the nested tree; the hit-test scenes moved to `nacar-bench-hit`, which
+measured 14 831 616 B. That bench has no budget, so the gate prints its peak as a
+no-budget row. The scene peak is the only provisional budget, because it is stable
+under load.
 
 ## Margins and why
 
@@ -106,8 +111,8 @@ runs on this host, so the margin absorbs toolchain drift and small code changes.
 
 Absolute timing budgets for the scene benchmarks (`colour-update-ns`,
 `move-subtree-update-ns`, `hit-tests-10k-ns`) are not in the budgets file. Their
-relative wall-clock budgets (`scene-*-wall`) are checked by `nacar-gate wall-clock`
-(regression.md). The same benchmark gave `hit-tests-10k-ns` of 2.0e9 to 4.6e9 ns on quiet runs and
+relative wall-clock budgets (`scene-*-wall`, and `hit-overlap-skipped-wall` for
+`nacar-bench-hit`) are checked by `nacar-gate wall-clock` (regression.md). The same benchmark gave `hit-tests-10k-ns` of 2.0e9 to 4.6e9 ns on quiet runs and
 1.0e10 ns in the run that collected the medians, with load average 37 to 60. A
 budget set from that run would encode the machine load, not the code, so the
 timings wait for a quiet runner. The reactive benchmark (`nacar-test-runtime-reactive`

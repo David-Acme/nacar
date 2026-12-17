@@ -204,7 +204,8 @@ not the scene budget.
 
 ### Hit testing by subtree bounds
 
-`nacar-bench-scene` builds trees of 10,000 nodes. Each measure is the median of five repeats within one run.
+`nacar-bench-scene` builds the 10,000-node fan-out tree and the nested tree. Each measure is the median of five repeats
+within one run.
 `colour-update-ns` is the mean of 500 updates of one node's fill, each followed by an `update`. `layout-pass-ns` is one
 `setStyle` and one `update`, averaged over 300 passes. Each pass walks every node, so its time includes the scene walk,
 not only Yoga; the split is not measured. The per-query figures time each of 10,000 hit tests on its own, on four trees:
@@ -223,9 +224,10 @@ was 30 to 48 on 16 cores during the runs, so compare figures only within one bat
 | One layout pass, `setStyle` and `update` (`layout-pass-ns`) | 8.89 ms (7.50 to 12.17) | 8.41 ms (4.57 to 8.82) |
 | 10,000 hit tests on `fan-out`, total (`hit-tests-10k-ns`) | 5.21 s (4.75 to 5.47) | 0.63 s (0.45 to 0.88) |
 | Hot bytes per node (`hot-bytes-per-node`) | 88 B | 96 B |
-| Peak resident memory (`peak-rss`) | 37.0 MB | 37.3 MB |
+| Peak resident memory (`peak-rss`), all scenes in one process | 37.0 MB | 37.3 MB |
 
-Per query, p50 and p95 of 10,000 individually timed hit tests:
+Per query, p50 and p95 of 10,000 individually timed hit tests. `nacar-bench-hit` times these four trees, one at a time,
+and also reports `clock-read-ns`, the median cost of one clock read, a floor under every per-query figure:
 
 | Tree | p50 before | p50 after | p95 before | p95 after |
 | --- | --- | --- | --- | --- |

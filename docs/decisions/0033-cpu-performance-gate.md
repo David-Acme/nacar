@@ -11,12 +11,15 @@ runner is a shared VM, so a timing budget set on it encodes the load of the
 machine, not the code. Measured on this host (16 cores, load average 33 to 38
 during the runs):
 
-- `nacar-bench-scene` wall-clock metrics over 10 runs of the same binary have a
-  coefficient of variation of 12.5 % (`colour-update-ns`), 21.4 %
-  (`hit-tests-10k-ns`), 25.8 % (`layout-pass-ns`) and 38.2 %
-  (`move-subtree-update-ns`). Scratch files: `build/scratch-wall-noise/all.txt`.
-- The instruction count of the same benchmark under Cachegrind, over 10 runs,
-  spans 199 instructions out of 20 793 639 454 (range / mean = 9.6e-9).
+- Wall-clock metrics over 10 processes of the same binary on the split tree have a
+  coefficient of variation of 2.9 % (`colour-update-ns`), 27.4 % (`hit-tests-10k-ns`),
+  23.9 % (`layout-pass-ns`), 28.2 % (`move-subtree-update-ns`) and 24.6 %
+  (`nested-layout-pass-ns`) in `nacar-bench-scene`, and 0.75 % for
+  `hit-overlap-skipped-p50-ns` in `nacar-bench-hit`. Scratch files:
+  `build/scratch-merge/noise/`.
+- Before the split, ten Cachegrind runs of the single-measurement bench spanned 199
+  instructions out of 20 793 639 454 (range / mean = 9.6e-9). That bench no longer
+  exists; Decision 7 gives the figures for the split tree.
 - The bench took its median inside one process (five timings). Under the load
   above its wall time was about 3 times its user CPU time in the first native
   run (50.8 s wall, 17.1 s user), so wall clock mostly measures the host.
@@ -66,9 +69,9 @@ Research, all read on 2026-12-16:
 
 ## Decision
 
-1. Two gates for the benchmark `nacar-bench-scene`, both comparing head with
-   base in one job on the same runner, so that glibc's CPU-dependent ifunc
-   selection cannot differ between the two:
+1. Two gates for the benchmarks `nacar-bench-scene` and `nacar-bench-hit`, both
+   comparing head with base in one job on the same runner, so that glibc's
+   CPU-dependent ifunc selection cannot differ between the two:
    - `nacar-gate instructions <head> <base>` runs each binary once under
      `valgrind --tool=cachegrind --cache-sim=no` and reads the `summary:` line.
      Budget kind `instructions`, unit `count`, margin 0.1 %. It is the blocking
@@ -81,12 +84,21 @@ Research, all read on 2026-12-16:
      `tools/gates/budget-math.cc`). A metric is regressed when p is below its
      alpha and the head median is above the base median times (100 + margin) / 100.
      Budget kind `wall-clock`, unit `ns`, margin 5 %, alpha 0.0025 for each of
-     the four metrics (four tests, family-wise about 0.01). It runs nightly.
-2. `nacar-bench-scene` takes one measurement per process. The in-process loop
-   of five repeats and its median were removed, because the gate does the
-   repetition, and each Valgrind run of five repeats took about 10 minutes.
-   The absolute perf gate still takes the median over five processes, so its
-   behaviour is unchanged.
+     the five metrics: the four scene metrics and `hit-overlap-skipped-p50-ns`
+     of `nacar-bench-hit` (five tests, family-wise at most 0.0125). It runs nightly.
+     The instructions budgets are `scene-instructions` and `hit-instructions`.
+2. Each process of `nacar-bench-scene` and `nacar-bench-hit` prints one value per
+   metric, and that value is the sample for the relative gates. `nacar-bench-scene`
+   takes the median of five in-process repeats of each measure. `colour-update-ns`
+   is the mean of 500 updates per repeat, because one update takes about a
+   microsecond and a single timing of it is dominated by the clock.
+   `nacar-bench-hit` takes p50 and p95 of 10,000 individually timed hit tests on
+   each of four trees, building and freeing one tree at a time, and the median
+   `clock-read-ns`. The wall-clock gate treats each process as one sample; the
+   instructions gate counts the whole process. The benches were split because the
+   combined bench measured a peak RSS of 40 MB against the 14 MB scene budget. The
+   absolute perf gate still takes the median over five processes, so its behaviour
+   is unchanged.
 3. Section 22 timing budgets are not checked by CI VMs. They are proven on real
    desktop hardware with `nacar-gate perf` on a quiet machine, with the load
    average recorded and the result stored under `docs/reports/perf/`. That
@@ -129,19 +141,20 @@ Research, all read on 2026-12-16:
      arm64 runners cannot run it. No macOS deterministic gate.
    - Windows is not listed. No Windows deterministic gate.
 7. Margins.
-   - Instructions: 0.1 %. Measured spread of the same binary is 1e-8 across ten
-     runs, and 53 and 176 instructions (below 1e-5) between the two sides of two
-     clean gate runs built from identical bytes. A 1 % margin, which was the first value, would
-     hide every regression under 1 %, and ADR 0031 does not allow a looser budget
-     to hide a symptom.
+   - Instructions: 0.1 %. In the clean run of the split tree, two identical
+     `nacar-bench-scene` binaries differed by 225 instructions (1.0e-8 of
+     22.3 G) and two identical `nacar-bench-hit` binaries by 11 390 (1.1e-6 of
+     10.6 G). The hit bench sorts its timed samples, so its path follows the timings.
+     A 1 % margin, which was the first value, would hide every regression under 1 %,
+     and ADR 0031 does not allow a looser budget to hide a symptom.
    - Wall clock: 5 % with alpha 0.0025. The margin is the design value. The
      p-value does the work of noise rejection, and the measured power limit is
      stated under Consequences.
 8. Pull requests run the instructions gate. The nightly run at 04:17 UTC runs
    the wall-clock gate on the newest commit against the newest commit at least
    25 hours older, so one day of changes is measured together. A base that does
-   not register `nacar-bench-scene` is not built: the job prints a notice, and the
-   gate reports the target as pending with exit 0.
+   not register `nacar-bench-scene` or `nacar-bench-hit` is not built: the job prints
+   a notice for each, and the gate reports the target as pending with exit 0.
 9. An intended increase. The instructions gate exits 1 when a count is over its
    limit. The pull request job accepts that exit when the pull request carries the
    label `perf-regression-accepted`: it prints the comparison, then
@@ -157,23 +170,40 @@ Research, all read on 2026-12-16:
 
 - The instructions gate catches a real code change of the kind planted here.
   The planted regression (a redundant second refresh traversal in
-  `Scene::update`, `src/scene/scene-update.cc`) raised the count from
-  20 793 610 538 to 22 490 961 344 instructions, +8.16 %, against a 0.1 % limit of
-  20 814 404 148, and the gate exited 1 with `instructions: failed`. The clean tree
-  passed with exit 0 (head 20 793 610 545).
+  `Scene::update`, `src/scene/scene-update.cc`), run on the split tree, raised
+  `nacar-bench-scene` from 22 278 729 677 to 32 513 184 022 instructions, +45.97 %,
+  against a 0.1 % limit of 22 301 008 407, and `nacar-bench-hit` from
+  10 588 299 211 to 10 627 255 711, +0.37 %, against a limit of 10 598 887 510.
+  Both budgets failed and the gate exited 1 with `instructions: failed`. The clean
+  tree passed with exit 0 (scene 22 278 729 811 against 22 278 729 586; hit
+  10 588 182 323 against 10 588 193 713). The earlier plant on the pre-split bench
+  gave +8.16 % (20 793 610 538 to 22 490 961 344); that bench measures different
+  work, so the two figures are not comparable.
+- Cost. The instructions gate, both budgets with head and base, took 17.4 minutes
+  in the planted run and 13.1 minutes in the clean run on this host, under a load
+  of about 40 to 45. That is four Cachegrind runs. The job has a 60-minute timeout
+  that also covers the Conan install, the Valgrind build on a cache miss and the
+  builds. None of those was measured on the runner. The wall-clock job runs 60
+  processes per target. Under load the scene bench takes about 21 s per process and
+  the hit bench about 3.5 s, so the nightly job adds about 25 minutes.
 - The instructions gate cannot see time. A change that costs the same instructions
   but more cache misses or branch mispredictions passes. The wall-clock gate is
   the only check of that, and it is weak (below).
 - Wall clock is weak on this host. With n = 30 per side, alpha 0.0025 and 80 %
-  power, the smallest effect the test resolves is about one per-run coefficient
-  of variation: about 12 % for `colour-update-ns`, 21 % for `hit-tests-10k-ns`,
-  26 % for `layout-pass-ns` and 38 % for `move-subtree-update-ns`. A 5 % margin
-  is therefore a design value that this host cannot reach. In the planted run the
-  wall-clock gate found the planted +20.4 % on `layout-pass-ns` (p = 2e-6) and did
-  not find the planted change on `move-subtree-update-ns` (noise of 38 %). The
-  wall-clock gate is a nightly backstop for large regressions, not a precise check.
+  power, the smallest effect the test resolves is about one per-process coefficient
+  of variation. Measured over 10 processes on the split tree, on a host under a load
+  of about 50: 2.9 % for `colour-update-ns`, 27.4 % for `hit-tests-10k-ns`, 23.9 %
+  for `layout-pass-ns`, 28.2 % for `move-subtree-update-ns` and 24.6 % for
+  `nested-layout-pass-ns`, all in `nacar-bench-scene`, and 0.75 % for
+  `hit-overlap-skipped-p50-ns` in `nacar-bench-hit`. A 5 % margin is therefore
+  reachable only for colour and for the hit overlap metric. The planted wall-clock
+  run (+20.4 % on `layout-pass-ns`, p = 2e-6, and no detection on
+  `move-subtree-update-ns`) was made on the pre-split bench and was not repeated on
+  the split bench. The wall-clock gate is a nightly backstop for large regressions,
+  not a precise check.
 - Absolute counts differ by a few instructions between invocations even for an
-  identical binary (53 and 176 in two clean runs). The gate compares
+  identical binary (225 for the scene and 11 390 for the hit bench, in the clean
+  run). The gate compares
   head and base in the same job, and each child gets exactly the environment of
   `measurementEnvironment` (`PATH` and `LC_ALL=C`, plus `NACAR_BENCH_METRICS_FILE`
   in wall-clock runs; `tools/gates/process-linux.cc` passes that list as `envp`),
@@ -182,8 +212,8 @@ Research, all read on 2026-12-16:
   Valgrind from source; that build time was not measured on the runner. The job
   also downloads the tarball from sourceware.org, a host that `ci.yml` does not
   use today.
-- A base that does not register `nacar-bench-scene` (for example `main` before
-  the bench is merged) is not built, so the job does not fail at the build step.
+- A base that does not register `nacar-bench-scene` or `nacar-bench-hit` (for example
+  `main` before the benches are merged) is not built, so the job does not fail at the build step.
   The gate reports the target as pending, and the fixtures
   `gate-instructions-pass-not-registered-in-base` and
   `gate-wall-clock-pass-not-registered-in-base` check that result.
