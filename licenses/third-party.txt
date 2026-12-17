@@ -11,6 +11,7 @@ freetype | 2.15.0 | FTL | link | conan | https://raw.githubusercontent.com/freet
 sdl | 3.4.16 | Zlib | link | conan | https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.16/LICENSE.txt
 sheenbidi | 3.1.0 | Apache-2.0 | link | conan | https://raw.githubusercontent.com/Tehreer/SheenBidi/v3.1.0/LICENSE
 libunibreak | 8.0.1 | Zlib | link | conan | https://raw.githubusercontent.com/adah1972/libunibreak/libunibreak_8_0_1/LICENCE
+xorg | system | MIT AND MIT-open-group AND X11 AND HPND AND HPND-sell-variant AND LicenseRef-nacar-SGI-HPND | link | conan | https://gitlab.freedesktop.org/xorg/lib/libx11/-/raw/libX11-1.8.14/COPYING
 JSONTestSuite | master (fetched 2026-12-15) | MIT | data | tests/data/json-test-suite | https://raw.githubusercontent.com/nst/JSONTestSuite/master/LICENSE
 JSONTestSuite | master (fetched 2026-12-15) | MIT | data | tests/fuzz/corpus/base-json/nan-literal | https://raw.githubusercontent.com/nst/JSONTestSuite/master/LICENSE
 GraphemeBreakTest | 18.0.0 | Unicode-3.0 | data | tests/data/unicode | https://www.unicode.org/license.txt

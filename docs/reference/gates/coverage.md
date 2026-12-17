@@ -72,21 +72,33 @@ cmake -DJSON=build/coverage/summary.json -DSOURCE_ROOT="$PWD" -P cmake/nacar-che
 - `llvm-cov` takes every object, so a line that one test binary covers counts even when another binary
   compiled it. Use `llvm-profdata` and `llvm-cov` from the same LLVM as the clang that built the preset
   (LLVM 23.1.5 in CI).
-- `llvm-cov` prints `warning: 116 functions have mismatched data` at the baseline. Each one is a coverage
-  record with hash 0 that clang writes for an inline or template function the binary does not emit (an
-  unused copy, with zero counts there). The merged profile holds the emitted, instrumented copy of the
-  same name from another binary, with a non-zero hash. `llvm-cov` pairs them by name, sees the hashes
-  differ and skips the unused copy. All 116 warnings report lookup hash `0x0`, and every object with its
-  own profile gives zero warnings when read against that profile.
-- The 116 split into 65 in `tests/support/property-generators.hxx`, 41 in `include/` headers and 10 in
-  `src/base/time/binary-reader.hxx`. The gate counts only `src/`, so only the 10 can reach the numbers.
-  They come from five binaries: `nacar-test-base-time-packed-tzdata`, `nacar-test-base-time-tz-tree`,
-  `nacar-test-tools-tzpack`, `nacar-test-tzpack-read` and `nacar-tzpack`. Leaving those five out of the
-  export changes no `src/` line or branch count (2912 lines and 1313 branches at the baseline), so the
-  effect is bounded at zero lines and zero branches. The gate keeps them in the list anyway, so the
-  measured set does not depend on which test binary carries a header.
-- Limiting the export to `src/` does not remove the warnings, because `llvm-cov` reports them while it
-  loads the mapping. The export still succeeds and the gate reads the summary as it is.
+- `llvm-cov` prints `warning: 216 functions have mismatched data` on the full suite (LLVM 23.1.5, commit
+  7f6da9a). The warnings come from 57 objects, and they have two causes:
+  - 214 placeholders. Clang writes a coverage record with hash 0 for an inline or template function that
+    the translation unit does not define. LLVM's review D20286 describes these placeholders for unused
+    inline functions. The merged profile holds the emitted copy of the same name from another binary, with
+    a non-zero hash. `llvm-cov` pairs them by name, sees different hashes and skips the placeholder. The
+    placeholder has no executed code, so skipping it removes no line: the lines are counted through the
+    emitting copy.
+  - 3 `main` functions, in `nacar-bench-frame`, `nacar-bench-scene` and `nacar-bench-hit` (the last was added after
+    this section was measured). The suite never runs them, so the profile has no record for their `main` hash.
+    None is in `src/`.
+- No function has two different non-zero hashes across translation units, so the warnings are not an ODR
+  violation. `main` is the only name with one hash per program.
+- Some emitted functions also have hash 0 in the object and in the profile (`log::configure` is one). The
+  hashes agree, so `llvm-cov` counts them.
+- Twenty of the skipped records are in `src/`, in three headers: `src/base/time/binary-reader.hxx`
+  (`readI32`, `readI64`), `src/scene/geometry.hxx` (two `contains` overloads) and
+  `src/runtime/reactive/frozen-graph.hxx` (`FrozenGraph::kind`). Each of those functions has an emitting
+  copy in other objects, and no function is missing from every object that contains it.
+- A function that several binaries emit has one profile record, so its counts in each object are the sum
+  over the binaries that ran that body. `scene::contains(Edges, Point)` reports 5221032 for its first region
+  in each of its emitters: 2315872 (`nacar-test-scene-alloc`) + 2905115 (`nacar-test-scene-property`) + 45
+  (`nacar-test-scene`). The gate reads covered and total lines per file from the merged profile, so a line
+  is covered when any binary ran it.
+- To get the counts of one binary alone, group the raw profiles by the binary ID they carry, shown by
+  `llvm-profdata show --binary-ids <file>`, and merge each group. Every raw profile names one binary, and
+  every ID matches an object of the export.
 
 ## Reading the output
 

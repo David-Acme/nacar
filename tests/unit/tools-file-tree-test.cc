@@ -1,5 +1,6 @@
 #include "gates/file-tree.hxx"
 #include "gates/gate-errors.hxx"
+#include "path-lock.hxx"
 
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
@@ -9,7 +10,7 @@
 #include <nacar/base/error/result.hxx>
 #include <random>
 #include <string>
-#include <system_error>
+#include <utility>
 #include <vector>
 
 namespace
@@ -24,16 +25,6 @@ fs::path scratchRoot(const std::string& name)
   fs::remove_all(root);
   fs::create_directories(root);
   return root;
-}
-
-bool readable(const fs::path& path)
-{
-  if (fs::is_directory(path)) {
-    auto error = std::error_code{};
-    static_cast<void>(fs::directory_iterator{path, error});
-    return !error;
-  }
-  return std::ifstream{path}.is_open();
 }
 
 void writeFile(const fs::path& file, const std::string& content)
@@ -137,11 +128,10 @@ TEST_CASE("a subdirectory without read permission fails the listing")
 {
   const auto root = scratchRoot("tree-locked");
   writeFile(root / "locked" / "a.cc", "int a;\n");
-  fs::permissions(root / "locked", fs::perms::none);
-  const auto enforced = !readable(root / "locked");
-
-  const auto result = nacar::gates::listFiles(root);
-  fs::permissions(root / "locked", fs::perms::owner_all);
+  const auto [enforced, result] = [&] {
+    const auto lock = nacar::test_support::ReadLock{root / "locked"};
+    return std::pair{lock.enforced(), nacar::gates::listFiles(root)};
+  }();
 
   if (!enforced) {
     fs::remove_all(root);

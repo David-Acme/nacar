@@ -2,7 +2,10 @@
 
 #include "cli/cli-errors.hxx"
 #include "cli/console.hxx"
+#include "cli/diagnostic.hxx"
 #include "cli/manifest.hxx"
+#include "cli/project-files.hxx"
+#include "cli/source-diagnostics.hxx"
 
 #include <array>
 #include <cstddef>
@@ -19,6 +22,8 @@
 #include <string_view>
 #include <system_error>
 #include <tl/expected.hpp>
+#include <utility>
+#include <vector>
 
 namespace nacar::cli
 {
@@ -29,8 +34,43 @@ constexpr int EXIT_INVALID = 1;
 constexpr int EXIT_USAGE = 2;
 constexpr std::string_view MANIFEST_NAME = "nacar.toml";
 constexpr std::string_view CURRENT_DIRECTORY = ".";
-constexpr std::size_t MAX_ARGUMENTS = 2;
+constexpr std::string_view USAGE_DETAIL = "check [path] [--format=text|json]";
+constexpr std::string_view FORMAT_OPTION = "--format=";
+constexpr std::string_view JSON_FORMAT = "json";
+constexpr std::string_view TEXT_FORMAT = "text";
 constexpr std::size_t CHUNK_BYTES = 4096;
+
+struct CheckArguments
+{
+  std::string_view path = CURRENT_DIRECTORY;
+  bool json = false;
+};
+
+Result<CheckArguments>
+parseArguments(std::span<const std::string_view> arguments)
+{
+  auto parsed = CheckArguments{};
+  auto pathSeen = false;
+  auto formatSeen = false;
+  for (const auto argument : arguments.subspan(1)) {
+    if (argument.starts_with(FORMAT_OPTION)) {
+      const auto value = argument.substr(FORMAT_OPTION.size());
+      if (formatSeen || (value != JSON_FORMAT && value != TEXT_FORMAT)) {
+        return fail(cli_errors::USAGE, std::string{USAGE_DETAIL});
+      }
+      formatSeen = true;
+      parsed.json = value == JSON_FORMAT;
+    }
+    else if (argument.starts_with('-') || pathSeen) {
+      return fail(cli_errors::USAGE, std::string{USAGE_DETAIL});
+    }
+    else {
+      pathSeen = true;
+      parsed.path = argument;
+    }
+  }
+  return parsed;
+}
 
 Result<std::filesystem::path> resolveManifest(std::string_view argument)
 {
@@ -39,13 +79,8 @@ Result<std::filesystem::path> resolveManifest(std::string_view argument)
   if (std::filesystem::is_directory(path, error)) {
     path /= MANIFEST_NAME;
   }
-  error.clear();
-  if (!std::filesystem::exists(path, error) || error) {
-    return fail(cli_errors::MISSING_FILE, path.string());
-  }
-  error.clear();
-  if (!std::filesystem::is_regular_file(path, error) || error) {
-    return fail(cli_errors::NOT_REGULAR_FILE, path.string());
+  if (auto checked = checkRegularFile(path); !checked) {
+    return tl::unexpected(checked.error());
   }
   return path;
 }
@@ -63,27 +98,46 @@ Result<std::string> readManifest(const std::filesystem::path& path)
   return *text;
 }
 
-void printIssues(const std::filesystem::path& file,
-                 const ManifestIssues& issues, const Console& console)
+std::filesystem::path projectRoot(const std::filesystem::path& manifest)
 {
+  return manifest.has_parent_path() ? manifest.parent_path()
+                                    : std::filesystem::path{CURRENT_DIRECTORY};
+}
+
+std::vector<Diagnostic> manifestDiagnostics(const std::filesystem::path& file,
+                                            const ManifestIssues& issues)
+{
+  auto diagnostics = std::vector<Diagnostic>{};
+  diagnostics.reserve(issues.size());
   for (const auto& issue : issues) {
-    if (issue.line == 0) {
-      fmt::print(console.out, "{}: ", file.string());
-    }
-    else {
-      fmt::print(console.out, "{}:{}:{}: ", file.string(), issue.line,
-                 issue.column);
-    }
-    if (!issue.path.empty()) {
-      fmt::print(console.out, "{}: ", issue.path);
-    }
-    fmt::print(console.out, "{} [{}]\n", issue.definition->message,
-               issue.definition->code);
+    diagnostics.push_back(Diagnostic{.file = file.string(),
+                                     .path = issue.path,
+                                     .line = issue.line,
+                                     .column = issue.column,
+                                     .endLine = 0,
+                                     .endColumn = 0,
+                                     .definition = issue.definition,
+                                     .detail = {}});
   }
+  return diagnostics;
+}
+
+Result<std::vector<Diagnostic>> diagnoseSource(const SourceFile& source)
+{
+  const auto text = readSource(source.path);
+  if (!text) {
+    return tl::unexpected(text.error());
+  }
+  const auto analysis = analyzeSource(source.name, *text);
+  if (!analysis) {
+    return tl::unexpected(analysis.error());
+  }
+  return sourceDiagnostics(source.name, *text, *analysis);
 }
 }
 
-Result<std::string> readBoundedText(std::istream& input, std::uintmax_t limit)
+Result<std::string> readBoundedText(std::istream& input, std::uintmax_t limit,
+                                    const ErrorDefinition& tooLarge)
 {
   auto text = std::string{};
   auto chunk = std::array<char, CHUNK_BYTES>{};
@@ -91,7 +145,7 @@ Result<std::string> readBoundedText(std::istream& input, std::uintmax_t limit)
     input.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
     text.append(chunk.data(), static_cast<std::size_t>(input.gcount()));
     if (text.size() > limit) {
-      return fail(cli_errors::MANIFEST_TOO_LARGE);
+      return fail(tooLarge);
     }
   }
   if (input.bad()) {
@@ -103,15 +157,12 @@ Result<std::string> readBoundedText(std::istream& input, std::uintmax_t limit)
 int runCheck(std::span<const std::string_view> arguments,
              const Console& console)
 {
-  if (arguments.size() > MAX_ARGUMENTS) {
-    printError(console, Error{.definition = &cli_errors::USAGE,
-                              .detail = "check [path]",
-                              .fields = {}});
+  const auto parsed = parseArguments(arguments);
+  if (!parsed) {
+    printError(console, parsed.error());
     return EXIT_USAGE;
   }
-  const auto argument =
-      arguments.size() == MAX_ARGUMENTS ? arguments[1] : CURRENT_DIRECTORY;
-  const auto path = resolveManifest(argument);
+  const auto path = resolveManifest(parsed->path);
   if (!path) {
     printError(console, path.error());
     return EXIT_USAGE;
@@ -121,11 +172,36 @@ int runCheck(std::span<const std::string_view> arguments,
     printError(console, text.error());
     return EXIT_USAGE;
   }
-  const auto manifest = parseManifest(*text);
-  if (!manifest) {
-    printIssues(*path, manifest.error(), console);
-    return EXIT_INVALID;
+  auto diagnostics = std::vector<Diagnostic>{};
+  if (const auto manifest = parseManifest(*text); !manifest) {
+    diagnostics = manifestDiagnostics(*path, manifest.error());
   }
-  return EXIT_VALID;
+  const auto sources = findSources(projectRoot(*path));
+  if (!sources) {
+    printError(console, sources.error());
+    return EXIT_USAGE;
+  }
+  for (const auto& source : *sources) {
+    auto found = diagnoseSource(source);
+    if (!found) {
+      printError(console, found.error());
+      return EXIT_USAGE;
+    }
+    for (auto& diagnostic : *found) {
+      diagnostics.push_back(std::move(diagnostic));
+    }
+  }
+  if (parsed->json) {
+    const auto json = diagnosticsJson(diagnostics);
+    if (!json) {
+      printError(console, json.error());
+      return EXIT_USAGE;
+    }
+    fmt::print(console.out, "{}\n", *json);
+  }
+  else {
+    printDiagnostics(console.out, diagnostics);
+  }
+  return diagnostics.empty() ? EXIT_VALID : EXIT_INVALID;
 }
 }

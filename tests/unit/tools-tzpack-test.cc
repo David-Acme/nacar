@@ -1,4 +1,5 @@
 #include "base/time/packed-tzdata.hxx"
+#include "path-lock.hxx"
 #include "scratch-directory.hxx"
 #include "tzpack/pack-errors.hxx"
 #include "tzpack/tzpack.hxx"
@@ -7,7 +8,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <nacar/base/error/error-definition.hxx>
 #include <span>
 #include <string_view>
@@ -24,8 +24,9 @@ using nacar::pack_errors::LINK_OUTSIDE_TREE;
 using nacar::pack_errors::TOO_LARGE;
 using nacar::pack_errors::UNREADABLE_FILE;
 using nacar::pack_errors::UNREADABLE_TREE;
-using nacar::test_support::RestoredPermissions;
+using nacar::test_support::ReadLock;
 using nacar::test_support::ScratchDirectory;
+using nacar::test_support::StatLock;
 using nacar::test_support::toBytes;
 using nacar::test_support::writeFile;
 using nacar::tz_detail::findZone;
@@ -196,9 +197,8 @@ TEST_CASE("an unreadable zone file is reported")
   const auto scratch = ScratchDirectory{};
   const auto file = scratch.path() / "Europe/London";
   writeFile(file, LONDON);
-  const auto restore = RestoredPermissions{file};
-  std::filesystem::permissions(file, std::filesystem::perms::none);
-  if (std::ifstream{file}.is_open()) {
+  const auto lock = ReadLock{file};
+  if (!lock.enforced()) {
     SKIP("the process can still read a file without read permission");
   }
   const auto packed = packZoneTree(scratch.path(), VERSION);
@@ -209,14 +209,11 @@ TEST_CASE("an unreadable zone file is reported")
 TEST_CASE("a zone file the process cannot stat is reported as unreadable")
 {
   const auto scratch = ScratchDirectory{};
-  const auto locked = scratch.path() / "Locked";
-  writeFile(locked / "Zone", LONDON);
-  const auto restore = RestoredPermissions{locked};
-  std::filesystem::permissions(locked, std::filesystem::perms::owner_read);
-  auto error = std::error_code{};
-  static_cast<void>(std::filesystem::status(locked / "Zone", error));
-  if (!error) {
-    SKIP("the process can still search a directory without search permission");
+  const auto file = scratch.path() / "Locked" / "Zone";
+  writeFile(file, LONDON);
+  const auto lock = StatLock{file};
+  if (!lock.enforced()) {
+    SKIP("the process can still stat a file in a directory it cannot search");
   }
   const auto packed = packZoneTree(scratch.path(), VERSION);
   REQUIRE_FALSE(packed.has_value());
@@ -228,11 +225,8 @@ TEST_CASE("an unreadable directory in the zone tree is reported")
   const auto scratch = ScratchDirectory{};
   const auto hidden = scratch.path() / "Hidden";
   writeFile(hidden / "Zone", LONDON);
-  const auto restore = RestoredPermissions{hidden};
-  std::filesystem::permissions(hidden, std::filesystem::perms::none);
-  auto error = std::error_code{};
-  const auto listing = std::filesystem::directory_iterator{hidden, error};
-  if (!error) {
+  const auto lock = ReadLock{hidden};
+  if (!lock.enforced()) {
     SKIP("the process can still list a directory without read permission");
   }
   const auto packed = packZoneTree(scratch.path(), VERSION);

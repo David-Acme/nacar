@@ -23,6 +23,10 @@ constexpr auto BUDGET_ARRAY = std::string_view{"budget"};
 constexpr auto SIZE_KIND = std::string_view{"size"};
 constexpr auto METRIC_KIND = std::string_view{"metric"};
 constexpr auto SIZE_UNIT = std::string_view{"bytes"};
+constexpr auto INSTRUCTIONS_KIND = std::string_view{"instructions"};
+constexpr auto WALL_CLOCK_KIND = std::string_view{"wall-clock"};
+constexpr auto COUNT_UNIT = std::string_view{"count"};
+constexpr auto NANOSECOND_UNIT = std::string_view{"ns"};
 constexpr auto KNOWN_PLATFORMS =
     std::array<std::string_view, 3>{"linux", "windows", "macos"};
 
@@ -136,14 +140,44 @@ Result<Budget> parseEntry(const toml::table& entry, std::size_t index)
     }
     budget.metric = *metric;
   }
+  else if (*kind == INSTRUCTIONS_KIND) {
+    budget.kind = BudgetKind::instructions;
+    if (budget.unit != COUNT_UNIT) {
+      return invalid(index, "unit",
+                     R"(must be "count" for an instructions budget)");
+    }
+  }
+  else if (*kind == WALL_CLOCK_KIND) {
+    budget.kind = BudgetKind::wallClock;
+    auto metric = textField(entry, index, "metric");
+    if (!metric) {
+      return tl::unexpected<Error>{metric.error()};
+    }
+    budget.metric = *metric;
+    if (budget.unit != NANOSECOND_UNIT) {
+      return invalid(index, "unit", R"(must be "ns" for a wall-clock budget)");
+    }
+    auto alpha = numberField(entry, index, "alpha");
+    if (!alpha) {
+      return tl::unexpected<Error>{alpha.error()};
+    }
+    if (*alpha <= 0.0 || *alpha >= 1.0) {
+      return invalid(index, "alpha", "must be above 0 and below 1");
+    }
+    budget.alpha = *alpha;
+  }
   else {
-    return invalid(index, "kind", R"(must be "size" or "metric")");
+    return invalid(
+        index, "kind",
+        R"(must be "size", "metric", "instructions" or "wall-clock")");
   }
-  auto budgetValue = numberField(entry, index, "budget");
-  if (!budgetValue) {
-    return tl::unexpected<Error>{budgetValue.error()};
+  if (budget.kind == BudgetKind::size || budget.kind == BudgetKind::metric) {
+    auto budgetValue = numberField(entry, index, "budget");
+    if (!budgetValue) {
+      return tl::unexpected<Error>{budgetValue.error()};
+    }
+    budget.budget = *budgetValue;
   }
-  budget.budget = *budgetValue;
   auto margin = numberField(entry, index, "margin_percent");
   if (!margin) {
     return tl::unexpected<Error>{margin.error()};

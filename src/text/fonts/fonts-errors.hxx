@@ -30,4 +30,29 @@ inline constexpr ErrorDefinition TOO_MANY_AXES{
     .code = "text.too-many-axes",
     .message = "Too many font axes, expected at most 16 axis values for one "
                "system font face"};
+
+inline constexpr ErrorDefinition
+    FILE_UNREADABLE{.code = "text.font-file-unreadable",
+                    .message = "Font file unreadable, expected a file that "
+                               "can be mapped for reading"};
+
+inline constexpr ErrorDefinition
+    NOT_A_FONT_FILE{.code = "text.font-file-not-a-font",
+                    .message = "Not a font file, expected a face that the "
+                               "table directory describes"};
+
+inline constexpr ErrorDefinition
+    NO_FACES{.code = "text.font-file-no-faces",
+             .message = "Font file without faces, expected a font file that "
+                        "lists at least one face"};
+
+inline constexpr ErrorDefinition
+    FAMILY_UNREADABLE{.code = "text.font-family-unreadable",
+                      .message = "Font family unreadable, expected a face that "
+                                 "FreeType opens at its index"};
+
+inline constexpr ErrorDefinition
+    LIBRARY_INIT_FAILED{.code = "text.font-library-init-failed",
+                        .message = "FreeType could not start, expected memory "
+                                   "for a font library"};
 }

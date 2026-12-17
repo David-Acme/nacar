@@ -1,0 +1,2 @@
+#!/bin/sh
+printf 'other-metric 1 ns\n' >> "$NACAR_BENCH_METRICS_FILE"

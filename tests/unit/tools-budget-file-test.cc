@@ -42,6 +42,38 @@ margin_percent = 0
 platforms = ["linux", "macos"]
 )toml"};
 
+constexpr auto INSTRUCTIONS_ENTRY = std::string_view{R"toml(
+[[budget]]
+name = "scene-instructions"
+spec = "fixture: instruction count"
+kind = "instructions"
+target = "nacar-bench-scene"
+unit = "count"
+margin_percent = 1
+platforms = ["linux"]
+)toml"};
+
+constexpr auto WALL_CLOCK_ENTRY = std::string_view{R"toml(
+[[budget]]
+name = "scene-colour-update"
+spec = "fixture: interleaved wall clock"
+kind = "wall-clock"
+target = "nacar-bench-scene"
+metric = "colour-update-ns"
+unit = "ns"
+margin_percent = 5
+alpha = 0.0025
+platforms = ["linux"]
+)toml"};
+
+std::string withReplaced(std::string_view text, std::string_view from,
+                         std::string_view to)
+{
+  auto result = std::string{text};
+  result.replace(result.find(from), from.size(), to);
+  return result;
+}
+
 nacar::Result<std::vector<nacar::gates::Budget>>
 readText(const ScratchDirectory& scratch, std::string_view text)
 {
@@ -145,4 +177,92 @@ TEST_CASE("A budgets file that cannot be read is an error")
 {
   const auto scratch = ScratchDirectory{};
   CHECK_FALSE(readBudgets(scratch.path() / "absent.toml").has_value());
+}
+
+TEST_CASE("An instructions entry is read with its target, unit and margin")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto budgets = readText(scratch, INSTRUCTIONS_ENTRY);
+  REQUIRE(budgets.has_value());
+  REQUIRE(budgets->size() == 1U);
+  const auto& budget = (*budgets)[0];
+  CHECK(budget.kind == BudgetKind::instructions);
+  CHECK(budget.target == "nacar-bench-scene");
+  CHECK(budget.unit == "count");
+  CHECK(budget.marginPercent == 1.0);
+}
+
+TEST_CASE("A wall-clock entry is read with its metric, unit, margin and alpha")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto budgets = readText(scratch, WALL_CLOCK_ENTRY);
+  REQUIRE(budgets.has_value());
+  REQUIRE(budgets->size() == 1U);
+  const auto& budget = (*budgets)[0];
+  CHECK(budget.kind == BudgetKind::wallClock);
+  CHECK(budget.metric == "colour-update-ns");
+  CHECK(budget.unit == "ns");
+  CHECK(budget.marginPercent == 5.0);
+  CHECK(budget.alpha == 0.0025);
+}
+
+TEST_CASE("An instructions entry whose unit is not count is rejected")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto budgets =
+      readText(scratch, withReplaced(INSTRUCTIONS_ENTRY, R"(unit = "count")",
+                                     R"(unit = "ns")"));
+  REQUIRE_FALSE(budgets.has_value());
+  CHECK(nacar::is(budgets.error(), nacar::gate_errors::BUDGET_FILE_INVALID));
+}
+
+TEST_CASE("A wall-clock entry whose unit is not ns is rejected")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto budgets =
+      readText(scratch, withReplaced(WALL_CLOCK_ENTRY, R"(unit = "ns")",
+                                     R"(unit = "count")"));
+  REQUIRE_FALSE(budgets.has_value());
+  CHECK(nacar::is(budgets.error(), nacar::gate_errors::BUDGET_FILE_INVALID));
+}
+
+TEST_CASE("A wall-clock entry without an alpha is rejected")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto budgets =
+      readText(scratch, withReplaced(WALL_CLOCK_ENTRY, "alpha = 0.0025\n", ""));
+  REQUIRE_FALSE(budgets.has_value());
+  CHECK(nacar::is(budgets.error(), nacar::gate_errors::BUDGET_FILE_INVALID));
+}
+
+TEST_CASE("A wall-clock alpha of zero or of one or more is rejected")
+{
+  const auto scratch = ScratchDirectory{};
+  CHECK_FALSE(readText(scratch, withReplaced(WALL_CLOCK_ENTRY, "alpha = 0.0025",
+                                             "alpha = 0.0"))
+                  .has_value());
+  CHECK_FALSE(readText(scratch, withReplaced(WALL_CLOCK_ENTRY, "alpha = 0.0025",
+                                             "alpha = 1.0"))
+                  .has_value());
+}
+
+TEST_CASE("A wall-clock entry without a metric is rejected")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto budgets =
+      readText(scratch, withReplaced(WALL_CLOCK_ENTRY,
+                                     "metric = \"colour-update-ns\"\n", ""));
+  REQUIRE_FALSE(budgets.has_value());
+  CHECK(nacar::is(budgets.error(), nacar::gate_errors::BUDGET_FILE_INVALID));
+}
+
+TEST_CASE("An unknown kind is rejected and the message lists the four kinds")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto budgets =
+      readText(scratch, withReplaced(METRIC_ENTRY, R"(kind = "metric")",
+                                     R"(kind = "speed")"));
+  REQUIRE_FALSE(budgets.has_value());
+  CHECK(budgets.error().detail.find("instructions") != std::string::npos);
+  CHECK(budgets.error().detail.find("wall-clock") != std::string::npos);
 }

@@ -1,0 +1,99 @@
+#include "cli/project-files.hxx"
+
+#include "cli/check-command.hxx"
+#include "cli/cli-errors.hxx"
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <ios>
+#include <nacar/base/error/result.hxx>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <vector>
+
+namespace nacar::cli
+{
+namespace
+{
+constexpr std::string_view SOURCE_DIRECTORY = "src";
+constexpr std::string_view SOURCE_EXTENSION = ".nac";
+}
+
+Result<void> checkRegularFile(const std::filesystem::path& path)
+{
+  auto error = std::error_code{};
+  if (!std::filesystem::exists(path, error) || error) {
+    return fail(cli_errors::MISSING_FILE, path.string());
+  }
+  error.clear();
+  if (!std::filesystem::is_regular_file(path, error) || error) {
+    return fail(cli_errors::NOT_REGULAR_FILE, path.string());
+  }
+  return {};
+}
+
+Result<std::vector<SourceFile>>
+findSources(const std::filesystem::path& projectRoot)
+{
+  const auto sourceRoot = projectRoot / SOURCE_DIRECTORY;
+  auto error = std::error_code{};
+  const auto present = std::filesystem::exists(sourceRoot, error);
+  if (error) {
+    return fail(cli_errors::UNREADABLE_DIRECTORY, sourceRoot.string());
+  }
+  if (!present) {
+    return std::vector<SourceFile>{};
+  }
+  auto entries =
+      std::filesystem::recursive_directory_iterator{sourceRoot, error};
+  if (error) {
+    return fail(cli_errors::UNREADABLE_DIRECTORY, sourceRoot.string());
+  }
+  const auto end = std::filesystem::recursive_directory_iterator{};
+  auto sources = std::vector<SourceFile>{};
+  while (entries != end) {
+    const auto path = entries->path();
+    if (path.extension() == SOURCE_EXTENSION) {
+      error.clear();
+      if (!entries->is_regular_file(error) && !error) {
+        return fail(cli_errors::NOT_REGULAR_FILE, path.string());
+      }
+      if (error) {
+        return fail(cli_errors::UNREADABLE_FILE, path.string());
+      }
+      if (sources.size() == MAX_SOURCE_FILES) {
+        return fail(cli_errors::TOO_MANY_SOURCES, sourceRoot.string());
+      }
+      sources.push_back(
+          SourceFile{.name =
+                         std::string{SOURCE_DIRECTORY} + "/" +
+                         path.lexically_relative(sourceRoot).generic_string(),
+                     .path = path});
+    }
+    error.clear();
+    entries.increment(error);
+    if (error) {
+      return fail(cli_errors::UNREADABLE_DIRECTORY, sourceRoot.string());
+    }
+  }
+  std::ranges::sort(sources, std::ranges::less{}, &SourceFile::name);
+  return sources;
+}
+
+Result<std::string> readSource(const std::filesystem::path& path)
+{
+  auto file = std::ifstream{path, std::ios::binary};
+  if (!file) {
+    return fail(cli_errors::UNREADABLE_FILE, path.string());
+  }
+  auto text = readBoundedText(file, MAX_SOURCE_FILE_BYTES,
+                              cli_errors::SOURCE_TOO_LARGE);
+  if (!text) {
+    return fail(*text.error().definition, path.string());
+  }
+  return *text;
+}
+}
