@@ -26,7 +26,7 @@ PathStatus classifyPath(const std::filesystem::path& path)
   return {.kind = PathKind::notRegular, .detail = {}};
 }
 
-bool isReparsePoint(const std::filesystem::path& path)
+bool isLinkReparsePoint(const std::filesystem::path& path)
 {
   auto error = std::error_code{};
   return std::filesystem::is_symlink(path, error);

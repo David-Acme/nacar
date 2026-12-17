@@ -18,6 +18,7 @@
 
 namespace
 {
+using nacar::cli::isLinkReparseTag;
 using nacar::cli::MAX_SOURCE_FILE_BYTES;
 using nacar::cli::MAX_SOURCE_FILES;
 using nacar::test_support::invoke;
@@ -258,6 +259,22 @@ TEST_CASE("a directory symlink cycle under src is not followed")
   CHECK(result.out ==
         "src/real/bad.nac:1:18: Unexpected character outside a string or "
         "comment [syntax.unexpected-character]\n");
+}
+
+TEST_CASE("only name surrogate reparse points are not descended by the walker")
+{
+  constexpr auto REPARSE_ATTRIBUTE = std::uint32_t{0x400};
+  constexpr auto MOUNT_POINT_TAG = std::uint32_t{0xA0000003};
+  constexpr auto SYMLINK_TAG = std::uint32_t{0xA000000C};
+  constexpr auto CLOUD_6_TAG = std::uint32_t{0x9000601A};
+  constexpr auto DEDUP_TAG = std::uint32_t{0x80000013};
+  constexpr auto APPEXECLINK_TAG = std::uint32_t{0x8000001B};
+  CHECK(isLinkReparseTag(REPARSE_ATTRIBUTE, MOUNT_POINT_TAG));
+  CHECK(isLinkReparseTag(REPARSE_ATTRIBUTE, SYMLINK_TAG));
+  CHECK_FALSE(isLinkReparseTag(REPARSE_ATTRIBUTE, CLOUD_6_TAG));
+  CHECK_FALSE(isLinkReparseTag(REPARSE_ATTRIBUTE, DEDUP_TAG));
+  CHECK_FALSE(isLinkReparseTag(REPARSE_ATTRIBUTE, APPEXECLINK_TAG));
+  CHECK_FALSE(isLinkReparseTag(0, MOUNT_POINT_TAG));
 }
 
 TEST_CASE("a .nac entry that is a directory exits 2 with cli.not-regular-file")

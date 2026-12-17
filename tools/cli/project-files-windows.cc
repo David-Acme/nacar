@@ -6,6 +6,7 @@
 #include <fileapi.h>
 #include <filesystem>
 #include <handleapi.h>
+#include <minwinbase.h>
 #include <minwindef.h>
 #include <string>
 #include <system_error>
@@ -80,10 +81,14 @@ PathStatus classifyPath(const std::filesystem::path& path)
   return {.kind = PathKind::regular, .detail = {}};
 }
 
-bool isReparsePoint(const std::filesystem::path& path)
+bool isLinkReparsePoint(const std::filesystem::path& path)
 {
-  const auto attributes = GetFileAttributesW(path.c_str());
-  return attributes != INVALID_FILE_ATTRIBUTES &&
-         (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+  auto data = WIN32_FIND_DATAW{};
+  const auto find = FindFirstFileW(path.c_str(), &data);
+  if (find == INVALID_HANDLE_VALUE) {
+    return false;
+  }
+  FindClose(find);
+  return isLinkReparseTag(data.dwFileAttributes, data.dwReserved0);
 }
 }

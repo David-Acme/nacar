@@ -4,6 +4,7 @@
 #include "cli/cli-errors.hxx"
 
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -20,6 +21,14 @@ namespace
 {
 constexpr std::string_view SOURCE_DIRECTORY = "src";
 constexpr std::string_view SOURCE_EXTENSION = ".nac";
+constexpr auto REPARSE_POINT_ATTRIBUTE = std::uint32_t{0x400};
+constexpr auto REPARSE_TAG_NAME_SURROGATE = std::uint32_t{0x20000000};
+}
+
+bool isLinkReparseTag(std::uint32_t attributes, std::uint32_t reparseTag)
+{
+  return (attributes & REPARSE_POINT_ATTRIBUTE) != 0 &&
+         (reparseTag & REPARSE_TAG_NAME_SURROGATE) != 0;
 }
 
 Result<void> requireRegularFile(const std::filesystem::path& path,
@@ -64,7 +73,7 @@ findSources(const std::filesystem::path& projectRoot)
   auto sources = std::vector<SourceFile>{};
   while (entries != end) {
     const auto path = entries->path();
-    if (isReparsePoint(path)) {
+    if (isLinkReparsePoint(path)) {
       entries.disable_recursion_pending();
     }
     if (path.extension() == SOURCE_EXTENSION) {
