@@ -42,6 +42,12 @@ add_test(NAME nac-build-fingerprint-rules COMMAND ${CMAKE_COMMAND}
   -DNACAR_WORK=${CMAKE_CURRENT_BINARY_DIR}/fingerprint-rules
   "-DNACAR_BINARY_SAMPLE=${PROJECT_SOURCE_DIR}/src/base/time/tzdata/bundle.bin"
   -P ${CMAKE_CURRENT_SOURCE_DIR}/fingerprint-rules.cmake)
+add_test(NAME nac-build-fingerprint-flag COMMAND ${CMAKE_COMMAND}
+  -DNACAR_CLI=$<TARGET_FILE:nacar>
+  "-DNACAR_EMULATOR=${CMAKE_CROSSCOMPILING_EMULATOR}"
+  -DNACAR_CMAKE_DIR=${PROJECT_SOURCE_DIR}/cmake
+  -DNACAR_SOURCE_TREE=${PROJECT_SOURCE_DIR}
+  -P ${CMAKE_CURRENT_SOURCE_DIR}/fingerprint-flag-check.cmake)
 if(CMAKE_CROSSCOMPILING AND NOT CMAKE_HOST_WIN32)
   foreach(NACAR_STAMP_MODE IN ITEMS match mismatch)
     add_test(NAME nac-build-host-fingerprint-${NACAR_STAMP_MODE} COMMAND ${CMAKE_COMMAND}
