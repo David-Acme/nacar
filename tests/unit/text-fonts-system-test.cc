@@ -352,7 +352,7 @@ TEST_CASE("findFont System Font resolves a drawable face and reports its time")
   WARN("findFont(\"System Font\") took " << elapsed.count() << " ms");
   REQUIRE(result.has_value());
   const auto bytes = readFontFile(file.path);
-  CHECK(FontFace::load(bytes, file.faceIndex).has_value());
+  CHECK(FontFace::load(bytes, file).has_value());
 }
 
 TEST_CASE("a fallback query over CJK, Hebrew and Arabic lists only faces that "
@@ -388,7 +388,7 @@ TEST_CASE("a fallback query over CJK, Hebrew and Arabic lists only faces that "
   for (const auto& candidate : listed) {
     CAPTURE(candidate.path, candidate.faceIndex);
     const auto bytes = readFontFile(candidate.path);
-    const auto face = FontFace::load(bytes, candidate.faceIndex);
+    const auto face = FontFace::load(bytes, candidate);
     REQUIRE(face.has_value());
     auto adds = false;
     for (auto point = std::size_t{0}; point < points.size(); ++point) {
