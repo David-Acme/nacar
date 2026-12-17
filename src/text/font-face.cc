@@ -4,7 +4,6 @@
 #include "text/fonts/font-query.hxx"
 
 #include <algorithm>
-#include <array>
 #include <bit>
 #include <cmath>
 #include <cstddef>
@@ -32,6 +31,11 @@ constexpr auto MAX_DATA_BYTES =
 constexpr double SCALE_PER_PIXEL = 64.0;
 constexpr double MAX_FONT_SIZE_PX = 4096.0;
 constexpr double FIXED_ONE = 65536.0;
+constexpr std::uint32_t WGHT_TAG = 0x77676874;
+constexpr std::uint32_t ITAL_TAG = 0x6974616C;
+constexpr std::uint32_t SLNT_TAG = 0x736C6E74;
+constexpr double ITALIC_ON = 1.0;
+constexpr double OBLIQUE_SLANT_DEGREES = -14.0;
 
 struct HarfBuzzBlobDeleter
 {
@@ -119,13 +123,54 @@ Result<void> applyNamedInstance(const VariationTarget& target)
   return {};
 }
 
+bool hasAxis(const FT_MM_Var* masters, std::uint32_t tag)
+{
+  return axisPosition(masters, tag).has_value();
+}
+
+bool isExplicit(std::span<const fonts::FontAxisValue> axes, std::uint32_t tag)
+{
+  return std::ranges::any_of(axes, [tag](const fonts::FontAxisValue& axis) {
+    return axis.tag == tag;
+  });
+}
+
+std::vector<fonts::FontAxisValue> requestedAxes(const FT_MM_Var* masters,
+                                                const fonts::FontFile& file)
+{
+  const auto explicitAxes = std::span{file.axes}.first(file.axisCount);
+  auto axes = std::vector<fonts::FontAxisValue>(explicitAxes.begin(),
+                                                explicitAxes.end());
+  if (file.namedInstance != 0) {
+    return axes;
+  }
+  const auto addDefault = [&axes, masters, explicitAxes](std::uint32_t tag,
+                                                         double value) {
+    if (hasAxis(masters, tag) && !isExplicit(explicitAxes, tag)) {
+      axes.push_back(
+          fonts::FontAxisValue{.tag = tag, .value = static_cast<float>(value)});
+    }
+  };
+  if (file.requestedWeight != 0) {
+    addDefault(WGHT_TAG, file.requestedWeight);
+  }
+  if (file.requestedSlant == fonts::Slant::italic &&
+      hasAxis(masters, ITAL_TAG)) {
+    addDefault(ITAL_TAG, ITALIC_ON);
+  }
+  else if (file.requestedSlant != fonts::Slant::upright) {
+    addDefault(SLNT_TAG, OBLIQUE_SLANT_DEGREES);
+  }
+  return axes;
+}
+
 Result<void> applyAxisValues(const VariationTarget& target)
 {
-  if (target.file.axisCount == 0) {
-    return {};
-  }
   if (!FT_HAS_MULTIPLE_MASTERS(target.face)) {
-    return fail(font_errors::UNKNOWN_AXIS);
+    if (target.file.axisCount != 0) {
+      return fail(font_errors::UNKNOWN_AXIS);
+    }
+    return {};
   }
   auto* mastersRaw = static_cast<FT_MM_Var*>(nullptr);
   if (FT_Get_MM_Var(target.face, &mastersRaw) != 0) {
@@ -137,6 +182,10 @@ Result<void> applyAxisValues(const VariationTarget& target)
   if (auto valid = validateAxes(masters.get(), target.file); !valid) {
     return valid;
   }
+  const auto axes = requestedAxes(masters.get(), target.file);
+  if (axes.empty()) {
+    return {};
+  }
 
   const auto count = masters->num_axis;
   auto coordinates = std::vector<FT_Fixed>(count);
@@ -145,9 +194,7 @@ Result<void> applyAxisValues(const VariationTarget& target)
     return fail(font_errors::VARIATION_FAILED);
   }
 
-  auto variations = std::array<hb_variation_t, fonts::MAX_FONT_AXES>{};
-  const auto axes = std::span{target.file.axes}.first(target.file.axisCount);
-  const auto out = std::span{variations}.first(axes.size());
+  auto variations = std::vector<hb_variation_t>(axes.size());
   for (auto index = std::size_t{0}; index < axes.size(); ++index) {
     const auto& requested = axes[index];
     const auto found = axisPosition(masters.get(), requested.tag);
@@ -162,18 +209,19 @@ Result<void> applyAxisValues(const VariationTarget& target)
                    static_cast<double>(axis.maximum) / FIXED_ONE);
     coordinates[position] =
         static_cast<FT_Fixed>(std::lround(clamped * FIXED_ONE));
-    out[index] = hb_variation_t{.tag = requested.tag,
-                                .value = static_cast<float>(
-                                    static_cast<double>(coordinates[position]) /
-                                    FIXED_ONE)};
+    variations[index] =
+        hb_variation_t{.tag = requested.tag,
+                       .value = static_cast<float>(
+                           static_cast<double>(coordinates[position]) /
+                           FIXED_ONE)};
   }
 
   if (FT_Set_Var_Design_Coordinates(target.face, count, coordinates.data()) !=
       0) {
     return fail(font_errors::VARIATION_FAILED);
   }
-  hb_font_set_variations(target.font, out.data(),
-                         static_cast<unsigned int>(out.size()));
+  hb_font_set_variations(target.font, variations.data(),
+                         static_cast<unsigned int>(variations.size()));
   return {};
 }
 }

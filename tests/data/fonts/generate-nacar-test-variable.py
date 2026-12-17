@@ -19,6 +19,14 @@ BASE = HERE / "nacar-test-sans.ttf"
 OUT = HERE / "nacar-test-variable.ttf"
 FAMILY = "Nacar Test Variable"
 AXIS = "Weight"
+ITALIC = "Italic"
+SLANT = "Slant"
+NEUTRAL = {ITALIC: 0, SLANT: 0}
+AXES = (
+    ("wght", AXIS, 400, 400, 900),
+    ("ital", ITALIC, 0, 0, 1),
+    ("slnt", SLANT, -90, 0, 90),
+)
 EMBOLDEN_UNITS = 60
 ADVANCE_GROWTH = 2 * EMBOLDEN_UNITS
 FIXED_TIME = 3786825600
@@ -106,24 +114,25 @@ def build():
     rename(black, "Black")
 
     document = DesignSpaceDocument()
-    axis = AxisDescriptor()
-    axis.tag = "wght"
-    axis.name = AXIS
-    axis.minimum = 400
-    axis.default = 400
-    axis.maximum = 900
-    document.addAxis(axis)
+    for tag, name, minimum, default, maximum in AXES:
+        axis = AxisDescriptor()
+        axis.tag = tag
+        axis.name = name
+        axis.minimum = minimum
+        axis.default = default
+        axis.maximum = maximum
+        document.addAxis(axis)
     document.addSourceDescriptor(
-        name="regular", location={AXIS: 400}, font=regular, familyName=FAMILY, styleName="Regular"
+        name="regular", location={AXIS: 400, **NEUTRAL}, font=regular, familyName=FAMILY, styleName="Regular"
     )
     document.addSourceDescriptor(
-        name="black", location={AXIS: 900}, font=black, familyName=FAMILY, styleName="Black"
+        name="black", location={AXIS: 900, **NEUTRAL}, font=black, familyName=FAMILY, styleName="Black"
     )
     for style, weight in INSTANCES:
         document.addInstanceDescriptor(
             familyName=FAMILY,
             styleName=style,
-            location={AXIS: weight},
+            location={AXIS: weight, **NEUTRAL},
             postScriptFontName=f"NacarTestVariable-{style}",
         )
 
@@ -136,7 +145,11 @@ def build():
 def check():
     font = TTFont(OUT, recalcTimestamp=False)
     axes = font["fvar"].axes
-    assert [(a.axisTag, a.minValue, a.defaultValue, a.maxValue) for a in axes] == [("wght", 400, 400, 900)]
+    assert [(a.axisTag, a.minValue, a.defaultValue, a.maxValue) for a in axes] == [
+        ("wght", 400, 400, 900),
+        ("ital", 0, 0, 1),
+        ("slnt", -90, 0, 90),
+    ], [(a.axisTag, a.minValue, a.defaultValue, a.maxValue) for a in axes]
     names = [font["name"].getDebugName(i.subfamilyNameID) for i in font["fvar"].instances]
     assert names == [style for style, _ in INSTANCES], names
     base = TTFont(BASE)

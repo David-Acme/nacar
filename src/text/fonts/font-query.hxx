@@ -41,6 +41,8 @@ struct FontFile
   std::uint16_t namedInstance = 0;
   std::uint8_t axisCount = 0;
   std::array<FontAxisValue, MAX_FONT_AXES> axes{};
+  std::uint16_t requestedWeight = 0;
+  Slant requestedSlant = Slant::upright;
 };
 
 struct FontQuery
@@ -57,5 +59,7 @@ struct FallbackQuery
   std::string primaryFamily;
   std::string locale;
   std::span<const char32_t> codePoints;
+  std::uint16_t weight = REGULAR_WEIGHT;
+  Slant slant = Slant::upright;
 };
 }

@@ -3,6 +3,7 @@
 #include "text/font-face.hxx"
 #include "text/fonts/font-query.hxx"
 
+#include <algorithm>
 #include <array>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -10,21 +11,28 @@
 #include <cstdint>
 #include <freetype/freetype.h>
 #include <freetype/ftimage.h>
+#include <freetype/ftmm.h>
 #include <freetype/ftoutln.h>
+#include <freetype/fttypes.h>
+#include <harfbuzz/hb-ot.h>
 #include <harfbuzz/hb.h>
 #include <limits>
 #include <nacar/base/error/error-definition.hxx>
 #include <utility>
+#include <vector>
 
 using nacar::is;
 using nacar::text::FontFace;
 using nacar::text::fonts::FontAxisValue;
 using nacar::text::fonts::FontFile;
+using nacar::text::fonts::Slant;
 
 namespace
 {
 constexpr auto WGHT = std::uint32_t{0x77676874};
+constexpr auto ITAL = std::uint32_t{0x6974616C};
 constexpr auto SLNT = std::uint32_t{0x736C6E74};
+constexpr auto OPSZ = std::uint32_t{0x6F70737A};
 constexpr auto REGULAR_INSTANCE = std::uint16_t{1};
 constexpr auto BOLD_INSTANCE = std::uint16_t{2};
 constexpr auto BLACK_INSTANCE = std::uint16_t{3};
@@ -53,11 +61,37 @@ FontFile axisFile(std::uint32_t tag, float value)
   return file;
 }
 
+FontFile requestFile(std::uint16_t weight, Slant slant)
+{
+  auto file = FontFile{};
+  file.requestedWeight = weight;
+  file.requestedSlant = slant;
+  return file;
+}
+
 FontFace loadVariable(const FontFile& file)
 {
   auto face = FontFace::load(nacar::test::textVariableTestFontBytes(), file);
   REQUIRE(face.has_value());
   return std::move(face).value();
+}
+
+double designValue(const FontFace& face, std::uint32_t tag)
+{
+  auto* hbFace = hb_font_get_face(face.harfBuzzFont());
+  const auto count = hb_ot_var_get_axis_count(hbFace);
+  auto infos = std::vector<hb_ot_var_axis_info_t>(count);
+  auto total = count;
+  hb_ot_var_get_axis_infos(hbFace, 0, &total, infos.data());
+  auto coordinates = std::vector<FT_Fixed>(count);
+  REQUIRE(FT_Get_Var_Design_Coordinates(face.freeTypeFace(), count,
+                                        coordinates.data()) == 0);
+  const auto found =
+      std::ranges::find_if(infos, [tag](const hb_ot_var_axis_info_t& info) {
+        return info.tag == tag;
+      });
+  REQUIRE(found != infos.end());
+  return static_cast<double>(coordinates[found->axis_index]) / 65536.0;
 }
 
 hb_codepoint_t glyphOf(const FontFace& face, char32_t codePoint)
@@ -198,7 +232,7 @@ TEST_CASE("a named instance of a font without variations is an error")
 TEST_CASE("an axis tag the font does not declare is an error")
 {
   const auto face = FontFace::load(nacar::test::textVariableTestFontBytes(),
-                                   axisFile(SLNT, 0.0F));
+                                   axisFile(OPSZ, 0.0F));
   REQUIRE_FALSE(face.has_value());
   CHECK(is(face.error(), nacar::font_errors::UNKNOWN_AXIS));
 }
@@ -251,4 +285,76 @@ TEST_CASE("a face index with bits above the low 16 is an error")
                                    faceFile(0x10000));
   REQUIRE_FALSE(face.has_value());
   CHECK(is(face.error(), nacar::font_errors::FACE_INDEX_OUT_OF_RANGE));
+}
+
+TEST_CASE("a requested weight sets the wght axis when no axis value is given")
+{
+  const auto face = loadVariable(requestFile(700, Slant::upright));
+  CHECK(designValue(face, WGHT) == 700.0);
+  auto bold = loadVariable(instanceFile(BOLD_INSTANCE));
+  auto requested = loadVariable(requestFile(700, Slant::upright));
+  requireSameAdvances(requested, bold);
+}
+
+TEST_CASE("a requested weight beyond the axis maximum is clamped to it")
+{
+  const auto weight = GENERATE(std::uint16_t{950}, std::uint16_t{1000});
+  CAPTURE(weight);
+  const auto face = loadVariable(requestFile(weight, Slant::upright));
+  CHECK(designValue(face, WGHT) == 900.0);
+}
+
+TEST_CASE("a requested weight below the axis minimum is clamped to it")
+{
+  const auto weight = GENERATE(std::uint16_t{1}, std::uint16_t{100});
+  CAPTURE(weight);
+  const auto face = loadVariable(requestFile(weight, Slant::upright));
+  CHECK(designValue(face, WGHT) == 400.0);
+}
+
+TEST_CASE("an italic request sets the ital axis to one")
+{
+  const auto face = loadVariable(requestFile(400, Slant::italic));
+  CHECK(designValue(face, ITAL) == 1.0);
+  CHECK(designValue(face, SLNT) == 0.0);
+}
+
+TEST_CASE("an oblique request sets the slnt axis to the CSS default angle")
+{
+  const auto face = loadVariable(requestFile(400, Slant::oblique));
+  CHECK(designValue(face, SLNT) == -14.0);
+  CHECK(designValue(face, ITAL) == 0.0);
+}
+
+TEST_CASE("an upright request leaves the ital and slnt axes at their defaults")
+{
+  const auto face = loadVariable(requestFile(400, Slant::upright));
+  CHECK(designValue(face, ITAL) == 0.0);
+  CHECK(designValue(face, SLNT) == 0.0);
+}
+
+TEST_CASE("an explicit axis value from the backend is not overridden by the "
+          "request")
+{
+  auto file = requestFile(700, Slant::upright);
+  file.axisCount = 1;
+  file.axes[0] = FontAxisValue{.tag = WGHT, .value = 500.0F};
+  const auto face = loadVariable(file);
+  CHECK(designValue(face, WGHT) == 500.0);
+}
+
+TEST_CASE("a named instance is not overridden by the request")
+{
+  auto file = requestFile(950, Slant::italic);
+  file.namedInstance = BOLD_INSTANCE;
+  const auto face = loadVariable(file);
+  CHECK(designValue(face, WGHT) == 700.0);
+  CHECK(designValue(face, ITAL) == 0.0);
+}
+
+TEST_CASE("a request on a font without variations changes nothing")
+{
+  const auto face = FontFace::load(nacar::test::textTestFontBytes(),
+                                   requestFile(700, Slant::italic));
+  REQUIRE(face.has_value());
 }
