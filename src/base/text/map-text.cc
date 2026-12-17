@@ -22,13 +22,20 @@ struct Utf8procFree
 };
 }
 
+utf8proc_ssize_t utf8procMap(const MapCall& call)
+{
+  return utf8proc_map(call.text, call.length, call.destination, call.options);
+}
+
 Result<std::string> mapText(MapTextSpec spec)
 {
   const auto input =
       std::vector<utf8proc_uint8_t>(spec.text.begin(), spec.text.end());
   utf8proc_uint8_t* raw = nullptr;
-  const auto length =
-      spec.map(input.data(), std::ssize(input), &raw, spec.options);
+  const auto length = spec.map(MapCall{.text = input.data(),
+                                       .length = std::ssize(input),
+                                       .destination = &raw,
+                                       .options = spec.options});
   const auto buffer = std::unique_ptr<utf8proc_uint8_t, Utf8procFree>{raw};
   if (length < 0 || raw == nullptr) {
     return fail(text_errors::NORMALIZATION_FAILED);
