@@ -20,6 +20,8 @@ public:
   FaceDrawability& operator=(FaceDrawability&&) = delete;
 
   Result<bool> drawable(const std::string& path, std::uint32_t faceIndex);
+  Result<std::string> familyName(const std::string& path,
+                                 std::uint32_t faceIndex);
 
 private:
   Result<void> ensureLibrary();
