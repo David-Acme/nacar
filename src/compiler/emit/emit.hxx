@@ -67,6 +67,13 @@ private:
     std::uint32_t base = 0;
   };
 
+  struct ProgSlotParams
+  {
+    std::uint32_t frame = 0;
+    std::uint32_t element = 0;
+    std::uint32_t local = 0;
+  };
+
   using ConstantKey = std::tuple<std::uint8_t, std::int64_t, std::string>;
   using OwnerKey = std::pair<std::uint32_t, std::string_view>;
 
@@ -80,8 +87,7 @@ private:
   Result<void> expandInstance(Placement placement);
   void buildGroups();
   void buildUnits();
-  std::uint32_t progSlot(std::uint32_t frame, std::uint32_t element,
-                         std::uint32_t local) const;
+  std::uint32_t progSlot(ProgSlotParams params) const;
   Result<void> markWriters();
   Result<void> emitBindings();
   Result<void> emitBinding(const Unit& unit);

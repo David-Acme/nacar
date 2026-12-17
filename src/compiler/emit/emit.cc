@@ -422,10 +422,10 @@ Result<void> Emitter::expandInstance(Placement placement)
   return laid;
 }
 
-std::uint32_t Emitter::progSlot(std::uint32_t frame, std::uint32_t element,
-                                std::uint32_t local) const
+std::uint32_t Emitter::progSlot(ProgSlotParams params) const
 {
-  return frames_[frame].slotBase[localIndex_[element]] + local;
+  return frames_[params.frame].slotBase[localIndex_[params.element]] +
+         params.local;
 }
 
 void Emitter::buildGroups()
@@ -452,8 +452,12 @@ void Emitter::buildGroups()
           continue;
         }
         const auto [owner, ownerLocal] = slotOwner_[representative];
-        const auto a = find(progSlot(frame, element, local));
-        const auto b = find(progSlot(frame, owner, ownerLocal));
+        const auto a = find(progSlot(ProgSlotParams{.frame = frame,
+                                                    .element = element,
+                                                    .local = local}));
+        const auto b = find(progSlot(ProgSlotParams{.frame = frame,
+                                                    .element = owner,
+                                                    .local = ownerLocal}));
         if (a != b) {
           parent[std::max(a, b)] = std::min(a, b);
         }
@@ -469,8 +473,12 @@ void Emitter::buildGroups()
           alias.pathProperty == check::OPAQUE_PROPERTY) {
         continue;
       }
-      const auto left = find(progSlot(frame, alias.element, alias.property));
-      chosen[left] = progSlot(frame, alias.pathElement, alias.pathProperty);
+      const auto left = find(progSlot(ProgSlotParams{.frame = frame,
+                                                     .element = alias.element,
+                                                     .local = alias.property}));
+      chosen[left] = progSlot(ProgSlotParams{.frame = frame,
+                                             .element = alias.pathElement,
+                                             .local = alias.pathProperty});
     }
   }
   programGroup_.assign(slots, 0);
@@ -504,8 +512,10 @@ Result<void> Emitter::markWriters()
     const auto& binding = model_.bindings[unit.binding];
     if (binding.kind == check::BindingKind::assignment &&
         binding.target != check::OPAQUE_PROPERTY) {
-      hasAssignment_[programGroup_[progSlot(unit.frame, binding.element,
-                                            binding.target)]] = true;
+      hasAssignment_[programGroup_[progSlot(
+          ProgSlotParams{.frame = unit.frame,
+                         .element = binding.element,
+                         .local = binding.target})]] = true;
     }
   }
   auto initializers = std::vector<std::uint32_t>(slots, 0);
@@ -516,7 +526,9 @@ Result<void> Emitter::markWriters()
       continue;
     }
     const auto group =
-        programGroup_[progSlot(unit.frame, binding.element, binding.target)];
+        programGroup_[progSlot(ProgSlotParams{.frame = unit.frame,
+                                              .element = binding.element,
+                                              .local = binding.target})];
     if (!hasAssignment_[group] && ++initializers[group] > 1) {
       return fail(emit_errors::DUPLICATE_WRITER,
                   "storage group " + std::to_string(group));
@@ -535,7 +547,9 @@ Result<void> Emitter::emitBindings()
     if (info.target == check::OPAQUE_PROPERTY) {
       return fail(emit_errors::OPAQUE_WRITE, detailOf(info.span));
     }
-    const auto slot = progSlot(unit.frame, info.element, info.target);
+    const auto slot = progSlot(ProgSlotParams{.frame = unit.frame,
+                                              .element = info.element,
+                                              .local = info.target});
     if (info.kind == check::BindingKind::initializer &&
         hasAssignment_[programGroup_[slot]]) {
       continue;
@@ -552,7 +566,9 @@ Result<void> Emitter::emitBinding(const Unit& unit)
   activeFrame_ = unit.frame;
   const auto binding = unit.binding;
   const auto& info = model_.bindings[binding];
-  const auto slot = progSlot(activeFrame_, info.element, info.target);
+  const auto slot = progSlot(ProgSlotParams{.frame = activeFrame_,
+                                            .element = info.element,
+                                            .local = info.target});
   const auto group = programGroup_[slot];
   const auto target = slotTypes_[group];
   const auto& member = members_[binding];
@@ -623,7 +639,9 @@ Result<void> Emitter::emitBinding(const Unit& unit)
       return fail(emit_errors::OPAQUE_READ, detailOf(info.span));
     }
     program_.dependencies.push_back(
-        progSlot(activeFrame_, dependency.element, dependency.property));
+        progSlot(ProgSlotParams{.frame = activeFrame_,
+                                .element = dependency.element,
+                                .local = dependency.property}));
   }
   program_.bindings.push_back(
       vm::BindingSpec{.target = group,
