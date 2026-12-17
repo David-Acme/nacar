@@ -11,6 +11,7 @@
 #include <cstring>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
+#include <optional>
 #include <span>
 #include <string>
 #include <tl/expected.hpp>

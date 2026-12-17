@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
+#include <optional>
 #include <string>
 #include <vector>
 

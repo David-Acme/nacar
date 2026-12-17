@@ -1,10 +1,8 @@
 #include "runtime/vm/program.hxx"
 
-#include <cstddef>
-#include <cstdint>
-#include <optional>
+#include "runtime/catalog/element-catalog.hxx"
+
 #include <string_view>
-#include <vector>
 
 namespace nacar::vm
 {

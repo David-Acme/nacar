@@ -1,4 +1,3 @@
-#include "compiler/check/check.hxx"
 #include "compiler/check/number-literal.hxx"
 
 #include <catch2/catch_test_macros.hpp>

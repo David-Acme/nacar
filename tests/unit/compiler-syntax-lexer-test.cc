@@ -674,10 +674,11 @@ TEST_CASE("a colour literal ends at the first character that is not a letter, "
           "digit or underscore")
 {
   const auto output = lexed("#12-3");
-  requireLexemes(output, {{TokenKind::colorLiteral, 0, 3},
-                          {TokenKind::minus, 3, 1},
-                          {TokenKind::integer, 4, 1},
-                          {TokenKind::eof, 5, 0}});
+  requireLexemes(output,
+                 {{.kind = TokenKind::colorLiteral, .begin = 0, .length = 3},
+                  {.kind = TokenKind::minus, .begin = 3, .length = 1},
+                  {.kind = TokenKind::integer, .begin = 4, .length = 1},
+                  {.kind = TokenKind::eof, .begin = 5, .length = 0}});
   CHECK(output.diagnostics.empty());
 }
 

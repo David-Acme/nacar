@@ -51,7 +51,7 @@ bool isHex(char digit)
 Expected expectedOf(std::string_view text)
 {
   const auto digits = text.substr(1);
-  if (!std::all_of(digits.begin(), digits.end(), isHex)) {
+  if (!std::ranges::all_of(digits, isHex)) {
     return Expected{.cls = ColorClass::notHex, .rgba = 0};
   }
   const auto size = digits.size();

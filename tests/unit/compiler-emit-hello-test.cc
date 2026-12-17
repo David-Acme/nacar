@@ -7,12 +7,9 @@
 #include "runtime/vm/machine.hxx"
 #include "runtime/vm/program.hxx"
 
-#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <nacar/base/error/result.hxx>
 #include <optional>
 #include <string_view>
 
@@ -56,14 +53,12 @@ TEST_CASE(
   CHECK(program.elements[0].catalogIndex == std::nullopt);
   CHECK(program.elements[0].parent == nacar::vm::NO_PARENT);
   CHECK(program.elements[0].firstSlot == 0);
-  REQUIRE(program.elements[1].catalogIndex.has_value());
-  CHECK(nacar::catalog::catalogElements()[*program.elements[1].catalogIndex]
-            .name == "Rect");
+  REQUIRE(program.elements[1].catalogIndex == std::optional<std::uint32_t>{1U});
+  CHECK(nacar::catalog::catalogElements()[1].name == "Rect");
   CHECK(program.elements[1].parent == 0);
   CHECK(program.elements[1].firstSlot == 5);
-  REQUIRE(program.elements[2].catalogIndex.has_value());
-  CHECK(nacar::catalog::catalogElements()[*program.elements[2].catalogIndex]
-            .name == "Text");
+  REQUIRE(program.elements[2].catalogIndex == std::optional<std::uint32_t>{3U});
+  CHECK(nacar::catalog::catalogElements()[3].name == "Text");
   CHECK(program.elements[2].parent == 0);
   CHECK(program.elements[2].firstSlot == 12);
 

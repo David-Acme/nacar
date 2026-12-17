@@ -388,7 +388,9 @@ Result<void> Emitter::layoutFrame(std::uint32_t frame)
     frames_[frame].slotBase[localIndex_[element]] = base;
     frames_[frame].element[localIndex_[element]] = index;
     if (info.type.kind == check::ElementKind::component && !info.root) {
-      if (auto expanded = expandInstance(element, index, base); !expanded) {
+      if (auto expanded = expandInstance(
+              Placement{.element = element, .index = index, .base = base});
+          !expanded) {
         return expanded;
       }
     }
@@ -396,9 +398,9 @@ Result<void> Emitter::layoutFrame(std::uint32_t frame)
   return {};
 }
 
-Result<void> Emitter::expandInstance(std::uint32_t element, std::uint32_t index,
-                                     std::uint32_t base)
+Result<void> Emitter::expandInstance(Placement placement)
 {
+  const auto [element, index, base] = placement;
   const auto& info = model_.elements[element];
   const auto target = info.type.index;
   for (const auto ancestor : expanding_) {

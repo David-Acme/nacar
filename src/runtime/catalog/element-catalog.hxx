@@ -11,6 +11,7 @@ inline constexpr std::uint32_t ITEM_ELEMENT = 0;
 inline constexpr std::uint32_t ITEM_PROPERTY_COUNT = 5;
 inline constexpr std::uint32_t NOT_FOUND =
     std::numeric_limits<std::uint32_t>::max();
+inline constexpr std::string_view NO_TEXT{};
 
 enum class PropertyType : std::uint8_t
 {
@@ -25,7 +26,7 @@ struct CatalogProperty
   std::string_view name;
   PropertyType type = PropertyType::length;
   std::int64_t defaultNumber = 0;
-  std::string_view defaultText = {};
+  std::string_view defaultText = NO_TEXT;
 };
 
 struct CatalogElement

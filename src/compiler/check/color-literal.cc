@@ -50,19 +50,19 @@ ColorLiteral classifyColor(std::string_view text)
   auto written = std::size_t{0};
   for (const auto digit : digits) {
     const auto value = static_cast<std::uint32_t>(hexValue(digit));
-    nibbles[written++] = value;
+    nibbles.at(written++) = value;
     if (shorthand) {
-      nibbles[written++] = value;
+      nibbles.at(written++) = value;
     }
   }
   if (written == BYTE_NIBBLES * 3) {
-    nibbles[written++] = OPAQUE_NIBBLE;
-    nibbles[written++] = OPAQUE_NIBBLE;
+    nibbles.at(written++) = OPAQUE_NIBBLE;
+    nibbles.at(written++) = OPAQUE_NIBBLE;
   }
   auto rgba = std::uint32_t{0};
   for (auto channel = std::size_t{0}; channel < NIBBLE_COUNT;
        channel += BYTE_NIBBLES) {
-    const auto byte = (nibbles[channel] << 4U) | nibbles[channel + 1];
+    const auto byte = (nibbles.at(channel) << 4U) | nibbles.at(channel + 1);
     rgba = (rgba << BYTE_BITS) | byte;
   }
   return ColorLiteral{.cls = ColorClass::valid, .rgba = rgba};

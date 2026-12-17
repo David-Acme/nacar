@@ -699,10 +699,10 @@ TEST_CASE("element slot ranges cover the slots in order and match their kind",
   shifted.elements[0].firstSlot = 1;
   requireRejected(verifyProgram(shifted), vm_errors::BAD_ELEMENT_SLOTS);
 
-  auto short_ = elementTree();
-  short_.elements.push_back(
+  auto shortened = elementTree();
+  shortened.elements.push_back(
       Element{.catalogIndex = std::nullopt, .parent = 0, .firstSlot = 11});
-  requireRejected(verifyProgram(short_), vm_errors::BAD_ELEMENT_SLOTS);
+  requireRejected(verifyProgram(shortened), vm_errors::BAD_ELEMENT_SLOTS);
 
   auto backwards = elementTree();
   backwards.elements.push_back(

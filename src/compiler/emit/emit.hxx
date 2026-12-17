@@ -60,6 +60,13 @@ private:
     std::uint32_t binding = 0;
   };
 
+  struct Placement
+  {
+    std::uint32_t element = 0;
+    std::uint32_t index = 0;
+    std::uint32_t base = 0;
+  };
+
   using ConstantKey = std::tuple<std::uint8_t, std::int64_t, std::string>;
   using OwnerKey = std::pair<std::uint32_t, std::string_view>;
 
@@ -70,8 +77,7 @@ private:
   void indexMembers(const check::Cursor& root);
   Result<void> buildLayout();
   Result<void> layoutFrame(std::uint32_t frame);
-  Result<void> expandInstance(std::uint32_t element, std::uint32_t index,
-                              std::uint32_t base);
+  Result<void> expandInstance(Placement placement);
   void buildGroups();
   void buildUnits();
   std::uint32_t progSlot(std::uint32_t frame, std::uint32_t element,

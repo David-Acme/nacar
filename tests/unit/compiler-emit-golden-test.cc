@@ -89,8 +89,8 @@ std::string hexColor(std::uint32_t value)
 {
   constexpr auto DIGITS = std::string_view{"0123456789ABCDEF"};
   auto text = std::string{"#"};
-  for (auto shift = 28; shift >= 0; shift -= 4) {
-    text.push_back(DIGITS[(value >> shift) & 0xFU]);
+  for (auto digit = std::uint32_t{8}; digit > 0; --digit) {
+    text.push_back(DIGITS[(value >> (4U * (digit - 1U))) & 0xFU]);
   }
   return text;
 }
