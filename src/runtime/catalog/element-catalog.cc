@@ -19,7 +19,6 @@ constexpr auto ITEM_PROPERTIES = std::to_array<CatalogProperty>({
     {.name = "inset", .type = PropertyType::length},
 });
 
-constexpr auto MICRO_PER_DP = std::int64_t{1000000};
 constexpr auto OPAQUE_BLACK = std::int64_t{0x000000FF};
 
 constexpr auto RECT_PROPERTIES = std::to_array<CatalogProperty>({

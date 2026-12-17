@@ -1,0 +1,20 @@
+#pragma once
+
+#include <nacar/base/error/error-definition.hxx>
+
+namespace nacar::bridge_errors
+{
+inline constexpr ErrorDefinition
+    NO_ROOT{.code = "bridge.no-root",
+            .message = "The program has no root element, so the scene has no "
+                       "node to take it"};
+
+inline constexpr ErrorDefinition
+    MULTIPLE_ROOTS{.code = "bridge.multiple-roots",
+                   .message = "The program has more than one root element, and "
+                              "the scene takes exactly one"};
+
+inline constexpr ErrorDefinition
+    UNSUPPORTED_ELEMENT{.code = "bridge.unsupported-element",
+                        .message = "This element kind has no scene node yet"};
+}
