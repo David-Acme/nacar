@@ -40,6 +40,5 @@ inline gpu::Device requireDevice(gpu::DeviceParameters parameters = {
     FAIL("NACAR_REQUIRE_GPU=1 but no GPU device exists, " << reason);
   }
   SKIP("no GPU device on this host, " << reason);
-  return std::move(*device);
 }
 }
