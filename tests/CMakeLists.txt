@@ -1,3 +1,9 @@
+if(NACAR_PLATFORM MATCHES "^(linux|macos)$")
+  set(NACAR_LSAN_HOOK_SOURCES ${PROJECT_SOURCE_DIR}/tests/support/gpu-lsan-suppressions.cc)
+else()
+  set(NACAR_LSAN_HOOK_SOURCES)
+endif()
+
 if(NACAR_PLATFORM STREQUAL "linux")
   add_compile_definitions(NACAR_PIN_LOADED_MODULES=1)
   if("$ENV{VK_DRIVER_FILES}" STREQUAL "")
