@@ -43,7 +43,7 @@ implementation of `FontBackend` in its own `fonts-<platform>.cc`.
 ### Linux: fontconfig, loaded at run time
 
 `fonts-linux.cc` calls `dlopen("libfontconfig.so.1", RTLD_NOW | RTLD_LOCAL |
-RTLD_NODELETE)` and resolves 18 required symbols with `dlsym`. A missing required
+RTLD_NODELETE)` and resolves 20 required symbols with `dlsym`. A missing required
 symbol is `text.backend-unavailable` and the error names the symbol. One more
 symbol, `FcConfigSetDefaultSubstitute`, is resolved optionally: a null result is
 not an error (see "Default substitution" below). fontconfig is not
@@ -56,9 +56,10 @@ Calls, as declared in the installed `fontconfig/fontconfig.h` (2.18.3):
 substitution" below), `FcPatternCreate`, `FcPatternDestroy`,
 `FcPatternAddString` (`family`, `lang`), `FcPatternAddInteger` (`weight`,
 `slant`, `width`), `FcPatternAddCharSet` (`charset`), `FcPatternGetString`
-(`family`, `file`), `FcPatternGetInteger` (`index`), `FcCharSetCreate`,
-`FcCharSetAddChar`, `FcCharSetDestroy`, `FcFontMatch`, `FcFontSort` with
-`trim = 1`, `FcFontSetDestroy`, `FcWeightFromOpenType`.
+(`family`, `file`), `FcPatternGetInteger` (`index`), `FcPatternGetCharSet`
+(`charset`), `FcCharSetCreate`, `FcCharSetAddChar`, `FcCharSetHasChar`,
+`FcCharSetDestroy`, `FcFontMatch`, `FcFontSort` with `trim = 1`,
+`FcFontSetDestroy`, `FcWeightFromOpenType`.
 
 The backend owns a private configuration and never uses the process's shared one.
 `open` calls `FcInitLoadConfigAndFonts`, which "Loads the default configuration
@@ -132,6 +133,26 @@ run. The real-library evidence is the ASan result and the RSS figures above.
 `findFont` requires the best match to carry the requested family name, compared
 ignoring ASCII case. A family alias that fontconfig would map to another family
 gives `text.no-match`. The aliases are not followed.
+
+`fallbackFonts` keeps a sorted candidate only when its `FC_CHARSET` covers at least
+one requested code point that no earlier kept candidate covers. That is the rule the
+Apple backend applies. The candidate list from `FcFontSort` with `trim = 1` does not
+apply it. `FcSortWalk` in fontconfig 2.18.3 (`src/fcmatch.c`, line 1115, `if (!i ||
+!trim || adds_chars)`) adds the first element of the sorted set without a coverage
+test, so a best match that covers none of the requested code points is returned. The
+trim test compares whole charsets (`FcCharSetMerge` at `src/fcmatch.c` line 1107),
+so it keeps a font that adds any code point, including one nobody asked
+for. The fontconfig reference for `FcFontSort` says that with `trim` set, elements
+"which don't include Unicode coverage not provided by earlier elements in the list"
+are elided (https://www.freedesktop.org/software/fontconfig/fontconfig-devel/fcfontsort.html).
+That sentence does not mention the first element, which is kept even when it covers
+nothing.
+
+A candidate without a file or without `FC_CHARSET` is skipped. A candidate whose
+file and face index were already listed is skipped as well. When no candidate
+covers a requested code point the list is empty, and `FontDiscovery` reports
+`text.no-match`. `FcPatternGetCharSet` and `FcCharSetHasChar` are declared in the
+installed `fontconfig/fontconfig.h` (2.18.3, lines 1031 and 612).
 
 Reference: https://www.freedesktop.org/software/fontconfig/fontconfig-devel/
 (the installed header is the signature source).
@@ -333,9 +354,11 @@ locale match, then the rest, stable within each group. Discovery keeps the first
 8 candidates.
 
 Fallback candidates on Apple are kept only when `CTFontCopyCharacterSet` covers
-the code point. On Android nothing checks coverage: the ordering is the only
-signal. The Android real-backend test checks that a returned candidate covers each
-probe code point and skips only when none does.
+the code point. On Linux a candidate is kept only when its `FC_CHARSET` covers a
+requested code point that no earlier kept candidate covers. On Android nothing
+checks coverage: the ordering is the only signal. The Android real-backend test
+checks that a returned candidate covers each probe code point and skips only when
+none does.
 
 ## Caching
 
@@ -372,6 +395,31 @@ so it excludes the open. Measured with a temporary test case, since removed.
 The two runs differ by up to 3.5 times, so the figures are a range, not a
 benchmark. Android is a debug build, because no release conan folder exists for
 it. Windows under Wine was not timed.
+
+The Linux rows above were measured in an earlier session on the base code before the
+coverage filter, with a query that was not recorded. They are not compared with the
+figures below. The Linux fallback figures were measured again on one host, in one
+session, with the same method: five rounds per run, the median of each. The query is
+`zh-Hans` with the code point U+4E00, or 197 code points (CJK U+4E00 to U+4E7F, Hebrew
+U+05D0 to U+05EA, Arabic U+0621 to U+064A). `systemUiFont` does not run the filter,
+so its Linux figures are unchanged and not repeated. The build is release, g++ `-O2`,
+with fontconfig 2.18.3 and its system configuration (1003 fonts). Each row lists the
+runs of one build, and each run is the median of its five rounds.
+
+| Linux fallback, query | build | fallback first | fallback cached | candidates |
+|---|---|---|---|---|
+| zh-Hans, U+4E00 | before the filter (2d1a807), runs 1 to 3 | 4.50, 4.80, 4.98 ms | 0.122, 0.125, 0.127 us | 8 |
+| zh-Hans, U+4E00 | with the filter, runs 1 to 6 | 4.92 to 5.22 ms | 0.067 to 0.072 us | 1 |
+| 197 code points | before the filter (2d1a807), runs 1 to 3 | 4.54, 4.94, 4.97 ms | 0.525, 0.559, 0.571 us | 8 |
+| 197 code points | with the filter, runs 1 to 6 | 4.70 to 5.08 ms | 0.456 to 0.553 us | 2 |
+
+The candidate count is after the discovery cap of 8. Before the filter the backend
+returned more faces than the cap, so the list reached 8. With the filter the backend
+returns only the faces that add coverage, so the cached copy moves one file instead
+of eight. The first-query ranges overlap only between 4.92 and 4.98 ms, and the spread
+inside each build is about 0.5 ms. This sample does not resolve a cost of the filter
+below that spread. The filter adds one `FcPatternGetCharSet` and one `FcCharSetHasChar`
+call per candidate. Those calls were not timed alone.
 
 ### Performance: allocations per lookup
 
