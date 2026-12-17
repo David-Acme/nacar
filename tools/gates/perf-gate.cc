@@ -1,17 +1,18 @@
 #include "gates/perf-gate.hxx"
 
+#include "gates/benchmark-manifest.hxx"
 #include "gates/budget-file.hxx"
 #include "gates/budget-math.hxx"
 #include "gates/file-tree.hxx"
 #include "gates/gate-errors.hxx"
 #include "gates/process.hxx"
+#include "gates/report.hxx"
 
 #include <algorithm>
 #include <cstddef>
 #include <filesystem>
 #include <fmt/base.h>
 #include <fmt/format.h>
-#include <functional>
 #include <map>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
@@ -32,55 +33,9 @@ constexpr auto BUDGET_FILE = std::string_view{"budgets/budgets.toml"};
 constexpr auto BUILD_DIRECTORY = std::string_view{"build/release"};
 constexpr auto MANIFEST = std::string_view{"nacar-benchmarks.txt"};
 constexpr auto SCRATCH_DIRECTORY = std::string_view{"gate-perf"};
-constexpr auto LOAD_AVERAGE_FILE = std::string_view{"/proc/loadavg"};
 constexpr auto LINUX = std::string_view{"linux"};
 constexpr auto RUNS = std::size_t{5};
-constexpr auto LOAD_FIELDS = std::size_t{3};
 constexpr auto METRICS_VARIABLE = "NACAR_BENCH_METRICS_FILE=";
-
-struct Series
-{
-  std::string unit;
-  std::vector<double> values;
-};
-
-struct Benchmark
-{
-  std::string name;
-  std::filesystem::path path;
-  std::vector<std::string> arguments;
-  std::map<std::string, Series, std::less<>> metrics;
-};
-
-Result<std::vector<Benchmark>> readManifest(const std::filesystem::path& root,
-                                            const std::filesystem::path& file)
-{
-  const auto text = readFile(file);
-  if (!text) {
-    return fail(gate_errors::BUILD_MISSING, file.string());
-  }
-  auto benchmarks = std::vector<Benchmark>{};
-  for (const auto line : splitFields(*text, '\n')) {
-    if (line.empty()) {
-      continue;
-    }
-    const auto fields = splitFields(line, '|');
-    auto path = std::filesystem::path{std::string{fields[0]}};
-    if (path.is_relative()) {
-      path = root / path;
-    }
-    auto benchmark = Benchmark{.name = path.filename().string(),
-                               .path = path,
-                               .arguments = {},
-                               .metrics = {}};
-    for (const auto argument :
-         std::ranges::subrange(fields.begin() + 1, fields.end())) {
-      benchmark.arguments.emplace_back(argument);
-    }
-    benchmarks.push_back(std::move(benchmark));
-  }
-  return benchmarks;
-}
 
 Result<void> record(Benchmark& benchmark, const MetricLine& metric)
 {
@@ -134,38 +89,6 @@ Result<void> runBenchmark(const std::filesystem::path& scratch,
     }
   }
   return {};
-}
-
-std::string loadAverage()
-{
-  const auto text =
-      readFile(std::filesystem::path{std::string{LOAD_AVERAGE_FILE}});
-  if (!text) {
-    return "unknown";
-  }
-  const auto fields = splitFields(*text, ' ');
-  auto load = std::string{};
-  for (auto index = std::size_t{0};
-       index < LOAD_FIELDS && index < fields.size(); ++index) {
-    load += (index == 0U ? "" : " ") + std::string{fields[index]};
-  }
-  return load;
-}
-
-struct Row
-{
-  std::string metric;
-  std::string unit;
-  std::string measured;
-  std::string budget;
-  std::string limit;
-  std::string status;
-};
-
-void printRow(const Row& row)
-{
-  fmt::print("  {:<34}{:<8}{:>16}{:>16}{:>16}  {}\n", row.metric, row.unit,
-             row.measured, row.budget, row.limit, row.status);
 }
 }
 

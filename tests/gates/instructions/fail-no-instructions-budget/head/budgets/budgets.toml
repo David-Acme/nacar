@@ -1,0 +1,10 @@
+[[budget]]
+name = "fixture-size"
+spec = "fixture"
+kind = "size"
+target = "fixture-bench"
+path = "bench/fixture-bench"
+unit = "bytes"
+budget = 10
+margin_percent = 0
+platforms = ["linux"]
