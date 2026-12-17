@@ -7,26 +7,26 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <icu-api.hxx>
 #include <map>
 #include <memory>
 #include <span>
 #include <string>
 #include <string_view>
 
-namespace nacar::test
-{
 namespace
 {
+using nacar::test::FakeIcuFault;
+using nacar::test::FakeIcuPlan;
+
 template <typename Function>
 void* addressOf(Function* function)
 {
   return std::bit_cast<void*>(std::bit_cast<std::uintptr_t>(function));
 }
-using Char = char16_t;
-using ErrorCode = std::int32_t;
 
-inline constexpr ErrorCode FAILURE_STATUS = 1;
-inline constexpr ErrorCode OVERFLOW_STATUS = 15;
+inline constexpr UErrorCode FAILURE_STATUS = static_cast<UErrorCode>(1);
+inline constexpr UErrorCode OVERFLOW_STATUS = static_cast<UErrorCode>(15);
 inline constexpr std::uint8_t VERSION_MAJOR = 78;
 inline constexpr std::uint8_t VERSION_MINOR = 3;
 inline constexpr std::size_t VERSION_BYTES = 4;
@@ -61,7 +61,7 @@ FakeIcuFault nextFault(std::string_view symbol)
   return FakeIcuFault::none;
 }
 
-bool failed(std::string_view symbol, ErrorCode* status)
+bool failed(std::string_view symbol, UErrorCode* status)
 {
   if (nextFault(symbol) != FakeIcuFault::fail) {
     return false;
@@ -82,7 +82,7 @@ struct Output
   std::string_view symbol;
   std::string_view text;
   std::int32_t capacity = 0;
-  ErrorCode* status = nullptr;
+  UErrorCode* status = nullptr;
 };
 
 template <typename CharType>
@@ -104,25 +104,26 @@ std::int32_t emit(const Output& output, CharType* buffer)
   return length;
 }
 
-std::string asciiOf(const Char* source, std::int32_t length)
+std::string asciiOf(const UChar* source, std::int32_t length)
 {
   auto text = std::string(static_cast<std::size_t>(length), '\0');
   std::ranges::transform(std::span{source, static_cast<std::size_t>(length)},
                          text.begin(),
-                         [](Char value) { return static_cast<char>(value); });
+                         [](UChar value) { return static_cast<char>(value); });
   return text;
 }
+}
 
-void fakeVersion(std::uint8_t* version)
+void u_getVersion(std::uint8_t* version)
 {
   const auto bytes = std::span{version, VERSION_BYTES};
   bytes[0] = VERSION_MAJOR;
   bytes[1] = VERSION_MINOR;
 }
 
-Char* fakeFromUtf8(Char* destination, std::int32_t capacity,
-                   std::int32_t* length, const char* source,
-                   std::int32_t sourceLength, ErrorCode* status)
+UChar* u_strFromUTF8(UChar* destination, std::int32_t capacity,
+                     std::int32_t* length, const char* source,
+                     std::int32_t sourceLength, UErrorCode* status)
 {
   *length =
       emit(Output{.symbol = "u_strFromUTF8",
@@ -134,9 +135,9 @@ Char* fakeFromUtf8(Char* destination, std::int32_t capacity,
   return destination;
 }
 
-char* fakeToUtf8(char* destination, std::int32_t capacity, std::int32_t* length,
-                 const Char* source, std::int32_t sourceLength,
-                 ErrorCode* status)
+char* u_strToUTF8(char* destination, std::int32_t capacity,
+                  std::int32_t* length, const UChar* source,
+                  std::int32_t sourceLength, UErrorCode* status)
 {
   const auto text = asciiOf(source, sourceLength);
   *length = emit(Output{.symbol = "u_strToUTF8",
@@ -147,16 +148,16 @@ char* fakeToUtf8(char* destination, std::int32_t capacity, std::int32_t* length,
   return destination;
 }
 
-icu::DateFormatOpaque* fakeDateOpen(std::int32_t, std::int32_t, const char*,
-                                    const Char*, std::int32_t, const Char*,
-                                    std::int32_t, ErrorCode* status)
+UDateFormat* udat_open(UDateFormatStyle, UDateFormatStyle, const char*,
+                       const UChar*, std::int32_t, const UChar*, std::int32_t,
+                       UErrorCode* status)
 {
-  return failed("udat_open", status) ? nullptr
-                                     : handle<icu::DateFormatOpaque>();
+  return failed("udat_open", status) ? nullptr : handle<UDateFormat>();
 }
 
-std::int32_t fakeDateFormat(const icu::DateFormatOpaque*, double, Char* buffer,
-                            std::int32_t capacity, void*, ErrorCode* status)
+std::int32_t udat_format(const UDateFormat*, UDate, UChar* buffer,
+                         std::int32_t capacity, UFieldPosition*,
+                         UErrorCode* status)
 {
   return emit(Output{.symbol = "udat_format",
                      .text = "1/1/26",
@@ -165,19 +166,22 @@ std::int32_t fakeDateFormat(const icu::DateFormatOpaque*, double, Char* buffer,
               buffer);
 }
 
-void fakeDateClose(icu::DateFormatOpaque*) {}
+void udat_close(UDateFormat*) {}
 
-icu::PatternGeneratorOpaque* fakeGeneratorOpen(const char*, ErrorCode* status)
+UDateTimePatternGenerator* udatpg_open(const char*, UErrorCode* status)
 {
   return failed("udatpg_open", status) ? nullptr
-                                       : handle<icu::PatternGeneratorOpaque>();
+                                       : handle<UDateTimePatternGenerator>();
 }
 
-void fakeGeneratorClose(icu::PatternGeneratorOpaque*) {}
+void udatpg_close(UDateTimePatternGenerator*) {}
 
-std::int32_t fakeGeneratorBestPattern(icu::PatternGeneratorOpaque*, const Char*,
-                                      std::int32_t, std::int32_t, Char* buffer,
-                                      std::int32_t capacity, ErrorCode* status)
+std::int32_t udatpg_getBestPatternWithOptions(UDateTimePatternGenerator*,
+                                              const UChar*, std::int32_t,
+                                              UDateTimePatternMatchOptions,
+                                              UChar* buffer,
+                                              std::int32_t capacity,
+                                              UErrorCode* status)
 {
   return emit(Output{.symbol = "udatpg_getBestPatternWithOptions",
                      .text = "d/M/yy",
@@ -186,31 +190,28 @@ std::int32_t fakeGeneratorBestPattern(icu::PatternGeneratorOpaque*, const Char*,
               buffer);
 }
 
-icu::NumberFormatOpaque* fakeNumberOpen(std::int32_t, const Char*, std::int32_t,
-                                        const char* locale, void*,
-                                        ErrorCode* status)
+UNumberFormat* unum_open(UNumberFormatStyle, const UChar*, std::int32_t,
+                         const char* locale, UParseError*, UErrorCode* status)
 {
   numberLocale() = locale;
-  return failed("unum_open", status) ? nullptr
-                                     : handle<icu::NumberFormatOpaque>();
+  return failed("unum_open", status) ? nullptr : handle<UNumberFormat>();
 }
 
-std::int32_t fakeCountAvailable()
+std::int32_t uloc_countAvailable()
 {
   return static_cast<std::int32_t>(AVAILABLE_LOCALES.size());
 }
 
-const char* fakeGetAvailable(std::int32_t index)
+const char* uloc_getAvailable(std::int32_t index)
 {
   return AVAILABLE_LOCALES.at(static_cast<std::size_t>(index));
 }
 
-void fakeNumberClose(icu::NumberFormatOpaque*) {}
+void unum_close(UNumberFormat*) {}
 
-std::int32_t fakeNumberFormatDecimal(const icu::NumberFormatOpaque*,
-                                     const char*, std::int32_t, Char* buffer,
-                                     std::int32_t capacity, void*,
-                                     ErrorCode* status)
+std::int32_t unum_formatDecimal(const UNumberFormat*, const char*, std::int32_t,
+                                UChar* buffer, std::int32_t capacity,
+                                UFieldPosition*, UErrorCode* status)
 {
   return emit(Output{.symbol = "unum_formatDecimal",
                      .text = "1.5",
@@ -219,30 +220,26 @@ std::int32_t fakeNumberFormatDecimal(const icu::NumberFormatOpaque*,
               buffer);
 }
 
-void fakeNumberSetAttribute(icu::NumberFormatOpaque*, std::int32_t,
-                            std::int32_t)
-{
-}
+void unum_setAttribute(UNumberFormat*, UNumberFormatAttribute, std::int32_t) {}
 
-void fakeNumberSetTextAttribute(icu::NumberFormatOpaque*, std::int32_t,
-                                const Char*, std::int32_t, ErrorCode* status)
+void unum_setTextAttribute(UNumberFormat*, UNumberFormatTextAttribute,
+                           const UChar*, std::int32_t, UErrorCode* status)
 {
   failed("unum_setTextAttribute", status);
 }
 
-icu::ListFormatterOpaque* fakeListOpen(const char*, std::int32_t, std::int32_t,
-                                       ErrorCode* status)
+UListFormatter* ulistfmt_openForType(const char*, UListFormatterType,
+                                     UListFormatterWidth, UErrorCode* status)
 {
-  return failed("ulistfmt_openForType", status)
-             ? nullptr
-             : handle<icu::ListFormatterOpaque>();
+  return failed("ulistfmt_openForType", status) ? nullptr
+                                                : handle<UListFormatter>();
 }
 
-void fakeListClose(icu::ListFormatterOpaque*) {}
+void ulistfmt_close(UListFormatter*) {}
 
-std::int32_t fakeListFormat(const icu::ListFormatterOpaque*, const Char* const*,
-                            const std::int32_t*, std::int32_t, Char* buffer,
-                            std::int32_t capacity, ErrorCode* status)
+std::int32_t ulistfmt_format(const UListFormatter*, const UChar* const*,
+                             const std::int32_t*, std::int32_t, UChar* buffer,
+                             std::int32_t capacity, UErrorCode* status)
 {
   return emit(Output{.symbol = "ulistfmt_format",
                      .text = "a and b",
@@ -251,29 +248,33 @@ std::int32_t fakeListFormat(const icu::ListFormatterOpaque*, const Char* const*,
               buffer);
 }
 
+namespace nacar::test
+{
+namespace
+{
 void* resolveFake(std::string_view name)
 {
   const auto symbols = std::map<std::string_view, void*>{
-      {"u_getVersion", addressOf(&fakeVersion)},
-      {"u_strToUTF8", addressOf(&fakeToUtf8)},
-      {"u_strFromUTF8", addressOf(&fakeFromUtf8)},
-      {"udat_open", addressOf(&fakeDateOpen)},
-      {"udat_format", addressOf(&fakeDateFormat)},
-      {"udat_close", addressOf(&fakeDateClose)},
-      {"udatpg_open", addressOf(&fakeGeneratorOpen)},
-      {"udatpg_close", addressOf(&fakeGeneratorClose)},
+      {"u_getVersion", addressOf(&u_getVersion)},
+      {"u_strToUTF8", addressOf(&u_strToUTF8)},
+      {"u_strFromUTF8", addressOf(&u_strFromUTF8)},
+      {"udat_open", addressOf(&udat_open)},
+      {"udat_format", addressOf(&udat_format)},
+      {"udat_close", addressOf(&udat_close)},
+      {"udatpg_open", addressOf(&udatpg_open)},
+      {"udatpg_close", addressOf(&udatpg_close)},
       {"udatpg_getBestPatternWithOptions",
-       addressOf(&fakeGeneratorBestPattern)},
-      {"unum_open", addressOf(&fakeNumberOpen)},
-      {"unum_close", addressOf(&fakeNumberClose)},
-      {"unum_formatDecimal", addressOf(&fakeNumberFormatDecimal)},
-      {"unum_setAttribute", addressOf(&fakeNumberSetAttribute)},
-      {"unum_setTextAttribute", addressOf(&fakeNumberSetTextAttribute)},
-      {"ulistfmt_openForType", addressOf(&fakeListOpen)},
-      {"ulistfmt_close", addressOf(&fakeListClose)},
-      {"ulistfmt_format", addressOf(&fakeListFormat)},
-      {"uloc_countAvailable", addressOf(&fakeCountAvailable)},
-      {"uloc_getAvailable", addressOf(&fakeGetAvailable)},
+       addressOf(&udatpg_getBestPatternWithOptions)},
+      {"unum_open", addressOf(&unum_open)},
+      {"unum_close", addressOf(&unum_close)},
+      {"unum_formatDecimal", addressOf(&unum_formatDecimal)},
+      {"unum_setAttribute", addressOf(&unum_setAttribute)},
+      {"unum_setTextAttribute", addressOf(&unum_setTextAttribute)},
+      {"ulistfmt_openForType", addressOf(&ulistfmt_openForType)},
+      {"ulistfmt_close", addressOf(&ulistfmt_close)},
+      {"ulistfmt_format", addressOf(&ulistfmt_format)},
+      {"uloc_countAvailable", addressOf(&uloc_countAvailable)},
+      {"uloc_getAvailable", addressOf(&uloc_getAvailable)},
   };
   const auto found = symbols.find(name);
   return found == symbols.end() ? nullptr : found->second;

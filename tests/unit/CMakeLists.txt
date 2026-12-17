@@ -9,6 +9,7 @@ nacar_unit_test(NAME base-time SOURCES base-civil-date-test.cc base-civil-time-t
 nacar_unit_test(NAME base-error SOURCES base-error-test.cc DEPENDS nacar::base-error)
 nacar_unit_test(NAME base-locale SOURCES base-locale-plural-operands-test.cc base-locale-plural-test.cc base-locale-plural-table-test.cc base-locale-invariant-test.cc base-locale-request-test.cc base-locale-fake-icu-test.cc ../support/fake-icu.cc DEPENDS nacar::base-locale nacar::base-money nacar::base-time)
 target_include_directories(nacar-test-base-locale PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+target_include_directories(nacar-test-base-locale SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/tests/support/foreign)
 if(NACAR_PLATFORM MATCHES "^(linux|windows)$")
   nacar_unit_test(NAME base-locale-system SOURCES base-locale-system-test.cc DEPENDS nacar::base-locale nacar::base-money nacar::base-time TEST_PROPERTIES SKIP_RETURN_CODE 77)
 endif()
