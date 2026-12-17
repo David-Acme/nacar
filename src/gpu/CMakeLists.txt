@@ -25,13 +25,18 @@ if(NOT NACAR_PLATFORM STREQUAL "macos")
 endif()
 
 if(NACAR_PLATFORM STREQUAL "windows")
+  find_file(NACAR_DXCOMPILER NAMES libdxcompiler.so dxcompiler.dll PATHS ${CMAKE_PROGRAM_PATH} NO_DEFAULT_PATH)
+  if(NOT NACAR_DXCOMPILER)
+    message(FATAL_ERROR "the DXC compiler library is not on CMAKE_PROGRAM_PATH: the dxc tool requirement is missing")
+  endif()
+  get_filename_component(NACAR_DXC_DIR ${NACAR_DXCOMPILER} DIRECTORY)
   set(NACAR_GPU_DXIL_VERTEX ${NACAR_GPU_SHADER_DIR}/rect.vertex.dxil)
   set(NACAR_GPU_DXIL_FRAGMENT ${NACAR_GPU_SHADER_DIR}/rect.fragment.dxil)
   add_custom_command(
     OUTPUT ${NACAR_GPU_DXIL_VERTEX}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${NACAR_GPU_SHADER_DIR}
     COMMAND ${NACAR_SLANGC} ${NACAR_GPU_SHADER_SOURCE}
-      -DNACAR_TARGET_D3D12 -DNACAR_STAGE_VERTEX
+      -dxc-path ${NACAR_DXC_DIR} -DNACAR_TARGET_D3D12 -DNACAR_STAGE_VERTEX
       -target dxil -profile sm_6_0 -stage vertex -entry vertexMain
       -o ${NACAR_GPU_DXIL_VERTEX}
     DEPENDS ${NACAR_GPU_SHADER_SOURCE}
@@ -40,7 +45,7 @@ if(NACAR_PLATFORM STREQUAL "windows")
     OUTPUT ${NACAR_GPU_DXIL_FRAGMENT}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${NACAR_GPU_SHADER_DIR}
     COMMAND ${NACAR_SLANGC} ${NACAR_GPU_SHADER_SOURCE}
-      -DNACAR_TARGET_D3D12 -DNACAR_STAGE_FRAGMENT
+      -dxc-path ${NACAR_DXC_DIR} -DNACAR_TARGET_D3D12 -DNACAR_STAGE_FRAGMENT
       -target dxil -profile sm_6_0 -stage fragment -entry fragmentMain
       -o ${NACAR_GPU_DXIL_FRAGMENT}
     DEPENDS ${NACAR_GPU_SHADER_SOURCE}
