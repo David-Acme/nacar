@@ -1,3 +1,6 @@
+if(NACAR_PLATFORM STREQUAL "linux")
+  add_compile_definitions(NACAR_PIN_LOADED_MODULES=1)
+endif()
 add_subdirectory(fuzz)
 add_subdirectory(unit)
 if(NACAR_PLATFORM MATCHES "^(linux|windows|macos)$")
