@@ -89,29 +89,46 @@ resultAfterPause(std::reference_wrapper<nacar::Executor> executor,
   co_return 42;
 }
 
-nacar::Task<int> observeResult(std::reference_wrapper<nacar::Executor> executor,
-                               std::reference_wrapper<nacar::Result<int>> slot,
-                               std::reference_wrapper<int> ran)
+struct ObserveResultSpec
 {
-  slot.get() = co_await nacar::attempt(resultAfterPause(executor, ran));
+  std::reference_wrapper<nacar::Executor> executor;
+  std::reference_wrapper<nacar::Result<int>> slot;
+  std::reference_wrapper<int> ran;
+};
+
+nacar::Task<int> observeResult(ObserveResultSpec spec)
+{
+  spec.slot.get() =
+      co_await nacar::attempt(resultAfterPause(spec.executor, spec.ran));
   co_return 0;
 }
 
-nacar::Task<void> observeRoot(std::reference_wrapper<nacar::Executor> executor,
-                              std::reference_wrapper<nacar::Result<int>> slot,
-                              std::reference_wrapper<int> ran)
+struct ObserveRootSpec
 {
-  co_await observeResult(executor, slot, ran);
+  std::reference_wrapper<nacar::Executor> executor;
+  std::reference_wrapper<nacar::Result<int>> slot;
+  std::reference_wrapper<int> ran;
+};
+
+nacar::Task<void> observeRoot(ObserveRootSpec spec)
+{
+  co_await observeResult(ObserveResultSpec{.executor = spec.executor,
+                                           .slot = spec.slot,
+                                           .ran = spec.ran});
 }
 
-nacar::Task<void>
-waitForClose(std::reference_wrapper<nacar::TaskScope> scope,
-             std::reference_wrapper<int> closed,
-             std::reference_wrapper<std::size_t> activeAtClose)
+struct WaitForCloseSpec
 {
-  co_await scope.get().close();
-  activeAtClose.get() = scope.get().active();
-  ++closed.get();
+  std::reference_wrapper<nacar::TaskScope> scope;
+  std::reference_wrapper<int> closed;
+  std::reference_wrapper<std::size_t> activeAtClose;
+};
+
+nacar::Task<void> waitForClose(WaitForCloseSpec spec)
+{
+  co_await spec.scope.get().close();
+  spec.activeAtClose.get() = spec.scope.get().active();
+  ++spec.closed.get();
 }
 
 nacar::Task<void>
@@ -174,8 +191,11 @@ TEST_CASE("close completes only after every spawned task finished")
   scope.spawn(executor, markAfterPause(std::ref(executor), std::ref(closed)));
   scope.spawn(executor, markAfterPause(std::ref(executor), std::ref(closed)));
   auto waiterScope = nacar::TaskScope{};
-  waiterScope.spawn(executor, waitForClose(std::ref(scope), std::ref(closed),
-                                           std::ref(activeAtClose)));
+  waiterScope.spawn(executor,
+                    waitForClose(WaitForCloseSpec{.scope = std::ref(scope),
+                                                  .closed = std::ref(closed),
+                                                  .activeAtClose = std::ref(
+                                                      activeAtClose)}));
   CHECK(executor.runOne());
   CHECK(executor.runOne());
   CHECK(executor.runOne());
@@ -235,7 +255,9 @@ TEST_CASE(
   auto slot = nacar::Result<int>{0};
   auto ran = 0;
   scope.spawn(executor,
-              observeRoot(std::ref(executor), std::ref(slot), std::ref(ran)));
+              observeRoot(ObserveRootSpec{.executor = std::ref(executor),
+                                          .slot = std::ref(slot),
+                                          .ran = std::ref(ran)}));
   CHECK(executor.runOne());
   scope.requestStop();
   drive(executor, scope);
