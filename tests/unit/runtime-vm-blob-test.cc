@@ -155,7 +155,7 @@ TEST_CASE("blob header carries magic, version and section count",
   CHECK(bytes[1] == '3');
   CHECK(bytes[2] == 'B');
   CHECK(bytes[3] == 'C');
-  CHECK(bytes[4] == 3);
+  CHECK(bytes[4] == 4);
   CHECK(bytes[5] == 0);
   CHECK(bytes[6] == 7);
   CHECK(bytes[7] == 0);
@@ -177,7 +177,7 @@ TEST_CASE("decode rejects a short, misnamed, or wrong-version blob",
   auto version = bytes;
   version[4] = 2;
   REQUIRE(nacar::is(decodeBlob(version).error(), vm_errors::BAD_VERSION));
-  version[4] = 4;
+  version[4] = 3;
   REQUIRE(nacar::is(decodeBlob(version).error(), vm_errors::BAD_VERSION));
 
   auto trailing = bytes;
@@ -514,10 +514,10 @@ TEST_CASE("an element with an unknown kind or reserved bytes is rejected",
   REQUIRE(nacar::is(encodeBlob(unknown).error(), vm_errors::BAD_ELEMENT_KIND));
 }
 
-TEST_CASE("blob version 3 stores each element in 16 bytes with its mask",
+TEST_CASE("blob version 4 stores each element in 16 bytes with its mask",
           "[runtime-vm][blob]")
 {
-  CHECK(nacar::vm::BLOB_VERSION == 3);
+  CHECK(nacar::vm::BLOB_VERSION == 4);
   CHECK(nacar::vm::BLOB_ELEMENT_BYTES == 16);
   auto program = sample();
   program.elements = {Element{.catalogIndex = std::nullopt,
@@ -596,4 +596,33 @@ TEST_CASE("a component's mask may name only its five Item properties",
   auto bytes = blobOf(sample());
   putU32(bytes, offsetOfSection(bytes, 7) + 12, 0x20);
   REQUIRE(nacar::is(decodeBlob(bytes).error(), vm_errors::BAD_ELEMENT_MASK));
+}
+
+TEST_CASE("an element's role is stored in byte 1 of its entry and round trips",
+          "[runtime-vm][blob]")
+{
+  auto program = sample();
+  program.elements = {Element{.catalogIndex = std::nullopt,
+                              .parent = nacar::vm::NO_PARENT,
+                              .firstSlot = 0,
+                              .role = nacar::vm::ElementRole::state}};
+  const auto bytes = blobOf(program);
+  const auto offset = offsetOfSection(bytes, 7);
+  CHECK(bytes[offset + 1] == 1);
+  const auto decoded = decodeBlob(bytes);
+  REQUIRE(decoded.has_value());
+  CHECK(decoded->elements[0].role == nacar::vm::ElementRole::state);
+  REQUIRE(blobOf(*decoded) == bytes);
+}
+
+TEST_CASE("a role byte other than visual or state is rejected",
+          "[runtime-vm][blob]")
+{
+  auto program = sample();
+  program.elements = {Element{.catalogIndex = std::nullopt,
+                              .parent = nacar::vm::NO_PARENT,
+                              .firstSlot = 0}};
+  auto bytes = blobOf(program);
+  bytes[offsetOfSection(bytes, 7) + 1] = 2;
+  REQUIRE(nacar::is(decodeBlob(bytes).error(), vm_errors::BAD_ELEMENT_ROLE));
 }

@@ -10,6 +10,16 @@ namespace nacar::catalog
 {
 inline constexpr std::uint32_t ITEM_ELEMENT = 0;
 inline constexpr std::uint32_t ITEM_PROPERTY_COUNT = 5;
+inline constexpr std::uint32_t ITEM_X_LOCAL = 0;
+inline constexpr std::uint32_t ITEM_Y_LOCAL = 1;
+inline constexpr std::uint32_t ITEM_WIDTH_LOCAL = 2;
+inline constexpr std::uint32_t ITEM_HEIGHT_LOCAL = 3;
+inline constexpr std::uint32_t ITEM_INSET_LOCAL = 4;
+inline constexpr std::uint32_t RECT_RADIUS_LOCAL = 5;
+inline constexpr std::uint32_t RECT_COLOR_LOCAL = 6;
+inline constexpr std::uint32_t TEXT_TEXT_LOCAL = 5;
+inline constexpr std::uint32_t TEXT_COLOR_LOCAL = 6;
+inline constexpr std::uint32_t TEXT_FONT_SIZE_LOCAL = 7;
 inline constexpr std::int64_t MICRO_PER_DP = 1000000;
 inline constexpr std::uint32_t NOT_FOUND =
     std::numeric_limits<std::uint32_t>::max();

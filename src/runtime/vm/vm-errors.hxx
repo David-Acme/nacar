@@ -142,6 +142,11 @@ inline constexpr ErrorDefinition
                                 "not exist"};
 
 inline constexpr ErrorDefinition
+    BAD_ELEMENT_ROLE{.code = "vm.bad-element-role",
+                     .message = "An element's role is not visual or state, or "
+                                "a state has a catalog kind or a child"};
+
+inline constexpr ErrorDefinition
     BAD_ELEMENT_MASK{.code = "vm.bad-element-mask",
                      .message = "An element's explicit mask names a property "
                                 "that the element does not have"};

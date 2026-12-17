@@ -645,7 +645,7 @@ export component Host {
   CHECK(emitted->elements[4].parent == 3);
   CHECK(emitted->elements[4].firstSlot == 26);
   CHECK(emitted->slotTypes.size() == 33);
-  CHECK(emitted->bindings.size() == 5);
+  CHECK(emitted->bindings.size() == 6);
 }
 
 TEST_CASE("an expanded child reads the instance's own property, not its slot "

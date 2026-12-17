@@ -147,7 +147,7 @@ The tests check the sets in two ways. The golden dumps list every set for each v
 
 ## Geometry reads
 
-An element's geometry is explicit when a binding in the source writes it, or when it is one side of a two-way binding. The writing binding is an assignment or an initializer, and both sides of `<=>` count as written. Only the five `Item` properties (`x`, `y`, `width`, `height` and `inset`) have this rule, because they are the locals `0` to `4` of every element. Declared properties are not geometry.
+An element's geometry is explicit when a binding in the source writes it, or when it is one side of a two-way binding. The writing binding is an assignment or an initializer, and both sides of `<=>` count as written. Only the five `Item` properties (`x`, `y`, `width`, `height` and `inset`) have this rule, because they are the locals `0` to `4` of every element. Declared properties are not geometry. A component instance's `Item` property is also explicit when its component's root binds it, because the declaration reaches every instance, so an instance's geometry can be read after the declaration sets it. A state has no geometry, so a read of one of its locals is not checked.
 
 A binding that reads one of these properties of an element where it is not explicit gets `check.unset-geometry-read` at the binding's span. The detail names each unset read, as `element.property`, in dependency order. One binding gets one diagnostic. The reason is in [ADR 0039](../../decisions/0039-element-geometry.md): an unset geometry property has a layout result, not a value, and reading a layout result is not designed. The spec's Switch example reads `track.height` and `track.width`, so it has this diagnostic (the golden input `proposal-switch.nac`).
 
@@ -169,7 +169,7 @@ Codes, with their messages as defined in `check-errors.hxx`:
 | --- | --- |
 | `check.unknown-name` | Name is not an id, a property or an imported component in this scope |
 | `check.unknown-property` | Element or value has no property with this name |
-| `check.unknown-element-type` | Element type is not a built-in element, a component of this file or an import |
+| `check.unknown-element-type` | Element type is not a built-in element, a component of this file or an import. A `state` is not an element type, so a state instance cannot be written. |
 | `check.unknown-type` | Type name is not a built-in type, a component of this file or an import |
 | `check.color-not-hex` | A colour literal has a character after the # that is not a hexadecimal digit |
 | `check.color-digit-count` | A colour literal needs 3, 4, 6 or 8 hexadecimal digits after the # |

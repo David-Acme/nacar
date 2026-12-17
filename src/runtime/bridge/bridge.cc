@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <nacar/base/error/result.hxx>
 #include <nacar/layout/style.hxx>
+#include <optional>
 #include <span>
 #include <string>
 #include <tl/expected.hpp>
@@ -23,30 +24,24 @@ inline constexpr std::uint32_t GEOMETRY_PART = 1;
 inline constexpr std::uint32_t FILL_PART = 2;
 inline constexpr std::uint32_t CORNERS_PART = 4;
 inline constexpr std::uint32_t TEXT_PART = 8;
-inline constexpr std::uint32_t X_LOCAL = 0;
-inline constexpr std::uint32_t Y_LOCAL = 1;
-inline constexpr std::uint32_t WIDTH_LOCAL = 2;
-inline constexpr std::uint32_t HEIGHT_LOCAL = 3;
-inline constexpr std::uint32_t INSET_LOCAL = 4;
-inline constexpr std::uint32_t RADIUS_LOCAL = 5;
-inline constexpr std::uint32_t TEXT_LOCAL = 5;
-inline constexpr std::uint32_t COLOR_LOCAL = 6;
-inline constexpr std::uint32_t FONT_SIZE_LOCAL = 7;
 
-Result<scene::NodeKind> kindOf(const vm::Element& element)
+Result<std::optional<scene::NodeKind>> kindOf(const vm::Element& element)
 {
+  if (element.role == vm::ElementRole::state) {
+    return std::optional<scene::NodeKind>{};
+  }
   if (!element.catalogIndex) {
-    return scene::NodeKind::group;
+    return std::optional<scene::NodeKind>{scene::NodeKind::group};
   }
   const auto name = catalog::catalogElements()[*element.catalogIndex].name;
   if (name == "Rect") {
-    return scene::NodeKind::rect;
+    return std::optional<scene::NodeKind>{scene::NodeKind::rect};
   }
   if (name == "Text") {
-    return scene::NodeKind::text;
+    return std::optional<scene::NodeKind>{scene::NodeKind::text};
   }
   if (name == "Item" || name == "Toggle") {
-    return scene::NodeKind::group;
+    return std::optional<scene::NodeKind>{scene::NodeKind::group};
   }
   return fail(bridge_errors::UNSUPPORTED_ELEMENT, std::string{name});
 }
@@ -56,15 +51,18 @@ std::uint32_t partsOf(const scene::NodeKind kind, const std::uint32_t local)
   if (local < catalog::ITEM_PROPERTY_COUNT) {
     return GEOMETRY_PART;
   }
-  if (kind == scene::NodeKind::rect && local == RADIUS_LOCAL) {
+  if (kind == scene::NodeKind::rect && local == catalog::RECT_RADIUS_LOCAL) {
     return CORNERS_PART;
   }
   if (kind == scene::NodeKind::text &&
-      (local == TEXT_LOCAL || local == FONT_SIZE_LOCAL)) {
+      (local == catalog::TEXT_TEXT_LOCAL ||
+       local == catalog::TEXT_FONT_SIZE_LOCAL)) {
     return TEXT_PART;
   }
-  if ((kind == scene::NodeKind::rect || kind == scene::NodeKind::text) &&
-      local == COLOR_LOCAL) {
+  if (kind == scene::NodeKind::rect && local == catalog::RECT_COLOR_LOCAL) {
+    return FILL_PART;
+  }
+  if (kind == scene::NodeKind::text && local == catalog::TEXT_COLOR_LOCAL) {
     return FILL_PART;
   }
   return 0;
@@ -101,7 +99,8 @@ Result<Bridge> Bridge::create(const CreateParams& params)
   const auto& program = params.machine.program();
   auto roots = std::size_t{0};
   for (const auto& element : program.elements) {
-    if (element.parent == vm::NO_PARENT) {
+    if (element.parent == vm::NO_PARENT &&
+        element.role == vm::ElementRole::visual) {
       ++roots;
     }
   }
@@ -142,9 +141,12 @@ Result<void> Bridge::index(const vm::Program& program)
     const auto first = elements_[element].firstSlot;
     const auto end =
         element + 1 < count ? elements_[element + 1].firstSlot : slots;
+    const auto elementKind = *kind;
     for (auto slot = first; slot < end; ++slot) {
       ownerOfSlot_[slot] = element;
-      partsOfSlot_[slot] = partsOf(*kind, slot - first);
+      if (elementKind) {
+        partsOfSlot_[slot] = partsOf(*elementKind, slot - first);
+      }
     }
   }
   membersStart_.assign(slots + 1, 0);
@@ -167,11 +169,15 @@ Result<void> Bridge::build()
   const auto count = static_cast<std::uint32_t>(elements_.size());
   scene_->setResourceRelease(text_->releaseOf());
   for (auto element = std::uint32_t{0}; element < count; ++element) {
+    const auto kind = kinds_[element];
+    if (!kind) {
+      continue;
+    }
     if (elements_[element].parent == vm::NO_PARENT) {
       nodes_[element] = scene_->root();
       continue;
     }
-    auto node = scene_->createNode(kinds_[element]);
+    auto node = scene_->createNode(*kind);
     if (!node) {
       removeCreated(element);
       return tl::unexpected(node.error());
@@ -183,7 +189,7 @@ Result<void> Bridge::build()
       removeCreated(element + 1);
       return tl::unexpected(attached.error());
     }
-    if (kinds_[element] == scene::NodeKind::text) {
+    if (*kind == scene::NodeKind::text) {
       if (auto bound = bindText(element); !bound) {
         removeCreated(element + 1);
         return tl::unexpected(bound.error());
@@ -191,7 +197,11 @@ Result<void> Bridge::build()
     }
   }
   for (auto element = count; element-- > 0;) {
-    if (auto updated = update(element, allPartsOf(kinds_[element])); !updated) {
+    const auto kind = kinds_[element];
+    if (!kind) {
+      continue;
+    }
+    if (auto updated = update(element, allPartsOf(*kind)); !updated) {
       removeCreated(count);
       return tl::unexpected(updated.error());
     }
@@ -202,7 +212,7 @@ Result<void> Bridge::build()
 void Bridge::removeCreated(const std::uint32_t upTo)
 {
   for (auto element = upTo; element-- > 0;) {
-    if (elements_[element].parent != vm::NO_PARENT) {
+    if (kinds_[element] && elements_[element].parent != vm::NO_PARENT) {
       static_cast<void>(scene_->removeSubtree(nodes_[element]));
     }
   }
@@ -265,7 +275,10 @@ Result<void> Bridge::update(const std::uint32_t element,
     }
   }
   if ((parts & FILL_PART) != 0) {
-    auto packed = machine_->color(first + COLOR_LOCAL);
+    const auto local = kinds_[element] == scene::NodeKind::text
+                           ? catalog::TEXT_COLOR_LOCAL
+                           : catalog::RECT_COLOR_LOCAL;
+    auto packed = machine_->color(first + local);
     if (!packed) {
       return tl::unexpected(packed.error());
     }
@@ -274,7 +287,7 @@ Result<void> Bridge::update(const std::uint32_t element,
     }
   }
   if ((parts & CORNERS_PART) != 0) {
-    auto radius = lengthAt(first + RADIUS_LOCAL);
+    auto radius = lengthAt(first + catalog::RECT_RADIUS_LOCAL);
     if (!radius) {
       return tl::unexpected(radius.error());
     }
@@ -299,11 +312,11 @@ Result<void> Bridge::update(const std::uint32_t element,
 Result<void> Bridge::updateText(const std::uint32_t element)
 {
   const auto first = elements_[element].firstSlot;
-  auto text = machine_->text(first + TEXT_LOCAL);
+  auto text = machine_->text(first + catalog::TEXT_TEXT_LOCAL);
   if (!text) {
     return tl::unexpected(text.error());
   }
-  auto sizeMicro = machine_->number(first + FONT_SIZE_LOCAL);
+  auto sizeMicro = machine_->number(first + catalog::TEXT_FONT_SIZE_LOCAL);
   if (!sizeMicro) {
     return tl::unexpected(sizeMicro.error());
   }
@@ -333,8 +346,8 @@ Result<nacar::Style> Bridge::styleOf(const std::uint32_t element) const
   const auto first = elements_[element].firstSlot;
   if (elements_[element].parent != vm::NO_PARENT) {
     style.positionType = nacar::PositionType::absolute;
-    if (isExplicit(element, INSET_LOCAL)) {
-      auto inset = lengthAt(first + INSET_LOCAL);
+    if (isExplicit(element, catalog::ITEM_INSET_LOCAL)) {
+      auto inset = lengthAt(first + catalog::ITEM_INSET_LOCAL);
       if (!inset) {
         return tl::unexpected(inset.error());
       }
@@ -344,11 +357,11 @@ Result<nacar::Style> Bridge::styleOf(const std::uint32_t element) const
       style.inset.bottom = *inset;
     }
     else {
-      auto left = lengthAt(first + X_LOCAL);
+      auto left = lengthAt(first + catalog::ITEM_X_LOCAL);
       if (!left) {
         return tl::unexpected(left.error());
       }
-      auto top = lengthAt(first + Y_LOCAL);
+      auto top = lengthAt(first + catalog::ITEM_Y_LOCAL);
       if (!top) {
         return tl::unexpected(top.error());
       }
@@ -356,15 +369,15 @@ Result<nacar::Style> Bridge::styleOf(const std::uint32_t element) const
       style.inset.top = *top;
     }
   }
-  if (isExplicit(element, WIDTH_LOCAL)) {
-    auto width = lengthAt(first + WIDTH_LOCAL);
+  if (isExplicit(element, catalog::ITEM_WIDTH_LOCAL)) {
+    auto width = lengthAt(first + catalog::ITEM_WIDTH_LOCAL);
     if (!width) {
       return tl::unexpected(width.error());
     }
     style.width = *width;
   }
-  if (isExplicit(element, HEIGHT_LOCAL)) {
-    auto height = lengthAt(first + HEIGHT_LOCAL);
+  if (isExplicit(element, catalog::ITEM_HEIGHT_LOCAL)) {
+    auto height = lengthAt(first + catalog::ITEM_HEIGHT_LOCAL);
     if (!height) {
       return tl::unexpected(height.error());
     }
@@ -394,6 +407,9 @@ Result<scene::NodeHandle> Bridge::nodeOf(const std::uint32_t element) const
 {
   if (element >= nodes_.size()) {
     return fail(bridge_errors::UNKNOWN_ELEMENT);
+  }
+  if (!kinds_[element]) {
+    return fail(bridge_errors::NO_NODE);
   }
   return nodes_[element];
 }

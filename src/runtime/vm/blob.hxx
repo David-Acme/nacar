@@ -10,7 +10,7 @@
 
 namespace nacar::vm
 {
-inline constexpr std::uint16_t BLOB_VERSION = 3;
+inline constexpr std::uint16_t BLOB_VERSION = 4;
 inline constexpr std::size_t BLOB_HEADER_BYTES = 16;
 inline constexpr std::size_t BLOB_SECTION_COUNT = 7;
 inline constexpr std::size_t BLOB_SECTION_ENTRY_BYTES = 12;

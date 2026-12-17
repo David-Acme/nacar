@@ -656,3 +656,162 @@ TEST_CASE("a value the scene refuses removes every node the create made",
   REQUIRE(root.has_value());
   CHECK(root->childCount == 0U);
 }
+
+TEST_CASE("a state declared beside a visual root creates no scene node",
+          "[runtime-bridge][state]")
+{
+  auto machine = loadText(R"(export component Main {
+    Rect {
+        width: 4dp
+        height: 4dp
+    }
+}
+
+state Counter {
+    property a: length = 1dp
+    property b: length = 2dp
+    property c: length = 3dp
+    property d: length = 4dp
+    property e: length = 5dp
+}
+)");
+  REQUIRE(machine.has_value());
+  auto scene = newScene();
+  auto textStore =
+      nacar::test::makeBridgeStore(nacar::test::runtimeBridgeFonts());
+  auto bridge = Bridge::create(
+      CreateParams{.machine = **machine, .scene = scene, .text = *textStore});
+  REQUIRE(bridge.has_value());
+  CHECK(scene.nodeCount() == 2U);
+  REQUIRE(scene.update(VIEWPORT).has_value());
+  const auto rect = scene.info(*bridge->nodeOf(1));
+  REQUIRE(rect.has_value());
+  CHECK(rect->frame.x == 0.0F);
+  CHECK(rect->frame.y == 0.0F);
+  CHECK(rect->frame.width == 4.0F);
+  CHECK(rect->frame.height == 4.0F);
+}
+
+TEST_CASE("a program with a state renders the same scene as the program "
+          "without it",
+          "[runtime-bridge][state]")
+{
+  auto withState = loadText(R"(export component Main {
+    Rect {
+        width: 4dp
+        height: 4dp
+    }
+}
+
+state Counter {
+    property a: length = 1dp
+    property b: length = 2dp
+}
+)");
+  REQUIRE(withState.has_value());
+  auto withoutState = loadText(R"(export component Main {
+    Rect {
+        width: 4dp
+        height: 4dp
+    }
+}
+)");
+  REQUIRE(withoutState.has_value());
+
+  auto stateScene = newScene();
+  auto stateStore =
+      nacar::test::makeBridgeStore(nacar::test::runtimeBridgeFonts());
+  auto stateBridge = Bridge::create(CreateParams{.machine = **withState,
+                                                 .scene = stateScene,
+                                                 .text = *stateStore});
+  REQUIRE(stateBridge.has_value());
+  REQUIRE(stateScene.update(VIEWPORT).has_value());
+
+  auto plainScene = newScene();
+  auto plainStore =
+      nacar::test::makeBridgeStore(nacar::test::runtimeBridgeFonts());
+  auto plainBridge = Bridge::create(CreateParams{.machine = **withoutState,
+                                                 .scene = plainScene,
+                                                 .text = *plainStore});
+  REQUIRE(plainBridge.has_value());
+  REQUIRE(plainScene.update(VIEWPORT).has_value());
+
+  CHECK(stateScene.nodeCount() == plainScene.nodeCount());
+  const auto stateRect = stateScene.info(*stateBridge->nodeOf(1));
+  const auto plainRect = plainScene.info(*plainBridge->nodeOf(1));
+  REQUIRE(stateRect.has_value());
+  REQUIRE(plainRect.has_value());
+  CHECK(stateRect->frame.x == plainRect->frame.x);
+  CHECK(stateRect->frame.y == plainRect->frame.y);
+  CHECK(stateRect->frame.width == plainRect->frame.width);
+  CHECK(stateRect->frame.height == plainRect->frame.height);
+}
+
+TEST_CASE("a file whose only root is a state has no visual root and is refused",
+          "[runtime-bridge][create]")
+{
+  auto machine = loadText(R"(state Counter {
+    property a: length = 1dp
+}
+)");
+  REQUIRE(machine.has_value());
+  auto scene = newScene();
+  auto textStore =
+      nacar::test::makeBridgeStore(nacar::test::runtimeBridgeFonts());
+  const auto bridge = Bridge::create(
+      CreateParams{.machine = **machine, .scene = scene, .text = *textStore});
+  REQUIRE_FALSE(bridge.has_value());
+  CHECK(nacar::is(bridge.error(), nacar::bridge_errors::NO_ROOT));
+  CHECK(scene.nodeCount() == 1U);
+}
+
+namespace
+{
+constexpr auto LENGTH_TYPE = nacar::vm::ValueType::length;
+
+nacar::Result<std::unique_ptr<Machine>>
+loadProgram(const nacar::vm::Program& program)
+{
+  const auto bytes = nacar::vm::encodeBlob(program);
+  REQUIRE(bytes.has_value());
+  return nacar::vm::loadBlob(*bytes);
+}
+}
+
+TEST_CASE("a state element of a hand-built program creates no node and reads "
+          "no geometry from its slots",
+          "[runtime-bridge][state]")
+{
+  auto program = nacar::vm::Program{};
+  program.slotTypes.assign(10, LENGTH_TYPE);
+  program.groups = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+  program.elements = {nacar::vm::Element{.catalogIndex = std::nullopt,
+                                         .parent = nacar::vm::NO_PARENT,
+                                         .firstSlot = 0},
+                      nacar::vm::Element{.catalogIndex = std::nullopt,
+                                         .parent = 0,
+                                         .firstSlot = 5,
+                                         .role =
+                                             nacar::vm::ElementRole::state}};
+  auto machine = loadProgram(program);
+  REQUIRE(machine.has_value());
+  REQUIRE((*machine)->begin().has_value());
+  for (auto slot = std::uint32_t{5}; slot < 10; ++slot) {
+    REQUIRE(
+        (*machine)
+            ->writeLength(slot, static_cast<std::int64_t>(slot - 4) * 1000000)
+            .has_value());
+  }
+  REQUIRE((*machine)->commit().has_value());
+
+  auto scene = newScene();
+  auto textStore =
+      nacar::test::makeBridgeStore(nacar::test::runtimeBridgeFonts());
+  auto bridge = Bridge::create(
+      CreateParams{.machine = **machine, .scene = scene, .text = *textStore});
+  REQUIRE(bridge.has_value());
+  CHECK(scene.nodeCount() == 1U);
+  const auto stateNode = bridge->nodeOf(1);
+  REQUIRE_FALSE(stateNode.has_value());
+  CHECK(nacar::is(stateNode.error(), nacar::bridge_errors::NO_NODE));
+}

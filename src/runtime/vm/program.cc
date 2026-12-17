@@ -76,10 +76,15 @@ bool explicitMaskFits(const Element& element)
   if (element.catalogIndex && *element.catalogIndex >= catalogs.size()) {
     return true;
   }
-  const auto count =
-      element.catalogIndex
-          ? catalogs[*element.catalogIndex].properties.size()
-          : static_cast<std::size_t>(catalog::ITEM_PROPERTY_COUNT);
+  if (element.catalogIndex) {
+    const auto count = catalogs[*element.catalogIndex].properties.size();
+    const auto allowed = (std::uint32_t{1} << count) - 1U;
+    return (element.explicitMask & ~allowed) == 0;
+  }
+  if (element.role == ElementRole::state) {
+    return element.explicitMask == 0;
+  }
+  const auto count = static_cast<std::size_t>(catalog::ITEM_PROPERTY_COUNT);
   const auto allowed = (std::uint32_t{1} << count) - 1U;
   return (element.explicitMask & ~allowed) == 0;
 }
