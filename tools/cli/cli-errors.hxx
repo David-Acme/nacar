@@ -11,21 +11,42 @@ inline constexpr ErrorDefinition USAGE{.code = "cli.usage",
 inline constexpr ErrorDefinition UNKNOWN_COMMAND{.code = "cli.unknown-command",
                                                  .message = "Unknown command"};
 
-inline constexpr ErrorDefinition
-    MISSING_FILE{.code = "cli.missing-file",
-                 .message = "Manifest file does not exist"};
+inline constexpr ErrorDefinition MISSING_FILE{.code = "cli.missing-file",
+                                              .message = "File does not exist"};
 
-inline constexpr ErrorDefinition
-    UNREADABLE_FILE{.code = "cli.unreadable-file",
-                    .message = "Manifest file cannot be read"};
+inline constexpr ErrorDefinition UNREADABLE_FILE{.code = "cli.unreadable-file",
+                                                 .message =
+                                                     "File cannot be read"};
 
 inline constexpr ErrorDefinition
     NOT_REGULAR_FILE{.code = "cli.not-regular-file",
-                     .message = "Manifest path is not a regular file"};
+                     .message = "Path is not a regular file"};
 
 inline constexpr ErrorDefinition
     MANIFEST_TOO_LARGE{.code = "cli.manifest-too-large",
                        .message = "Manifest file is larger than 1 MiB"};
+
+inline constexpr ErrorDefinition
+    SOURCE_TOO_LARGE{.code = "cli.source-too-large",
+                     .message = "Source file is larger than 4 MiB"};
+
+inline constexpr ErrorDefinition
+    TOO_MANY_SOURCES{.code = "cli.too-many-sources",
+                     .message = "Project has more source files than the limit "
+                                "of 1024"};
+
+inline constexpr ErrorDefinition
+    UNREADABLE_DIRECTORY{.code = "cli.unreadable-directory",
+                         .message = "Source directory cannot be read"};
+
+inline constexpr ErrorDefinition
+    UNWRITABLE_OUTPUT{.code = "cli.unwritable-output",
+                      .message = "Output file cannot be written"};
+
+inline constexpr ErrorDefinition
+    INVALID_BLOB{.code = "cli.invalid-blob",
+                 .message = "Compiled bytecode failed verification, which is a "
+                            "compiler bug"};
 
 inline constexpr ErrorDefinition TOML_SYNTAX{.code = "cli.toml-syntax",
                                              .message =

@@ -2,6 +2,7 @@
 
 #include "cli/check-command.hxx"
 #include "cli/cli-errors.hxx"
+#include "cli/compile-command.hxx"
 #include "cli/console.hxx"
 
 #include <array>
@@ -20,6 +21,7 @@ namespace
 constexpr int EXIT_CLEAN = 0;
 constexpr int EXIT_USAGE = 2;
 constexpr std::size_t NO_EXTRA_ARGUMENTS = 1;
+constexpr std::size_t HELP_COLUMN = 36;
 
 using CommandRun = int (*)(std::span<const std::string_view>, const Console&);
 
@@ -33,9 +35,13 @@ struct Command
 
 constexpr auto COMMANDS = std::array{
     Command{.name = "check",
-            .usage = "check [path]",
-            .summary = "validate nacar.toml in a file or in a directory",
+            .usage = "check [path] [--format=text|json]",
+            .summary = "validate nacar.toml and compile the .nac sources",
             .run = runCheck},
+    Command{.name = "compile",
+            .usage = "compile <source.nac> --out <file>",
+            .summary = "compile one .nac file to bytecode",
+            .run = runCompile},
 };
 
 int usageError(const Console& console, std::string_view detail)
@@ -50,12 +56,14 @@ void printHelp(std::FILE* out)
 {
   fmt::print(out, "usage: nacar <command> [arguments]\n\ncommands:\n");
   for (const auto& command : COMMANDS) {
-    fmt::print(out, "  {:<16}{}\n", command.usage, command.summary);
+    fmt::print(out, "  {:<{}}{}\n", command.usage, HELP_COLUMN,
+               command.summary);
   }
-  fmt::print(out, "\noptions:\n  {:<16}{}\n  {:<16}{}\n", "--version",
-             "print the nacar version", "--help, help", "print this help");
-  fmt::print(out, "\nexit codes: 0 success or valid manifest, 1 invalid "
-                  "manifest, 2 usage error\n");
+  fmt::print(out, "\noptions:\n  {:<{}}{}\n  {:<{}}{}\n", "--version",
+             HELP_COLUMN, "print the nacar version", "--help, help",
+             HELP_COLUMN, "print this help");
+  fmt::print(out, "\nexit codes: 0 success or no problems, 1 problems in the "
+                  "manifest or a source, 2 usage error or compiler failure\n");
 }
 }
 
