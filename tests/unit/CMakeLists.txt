@@ -55,7 +55,7 @@ target_include_directories(nacar-test-base-time-packed-tzdata PRIVATE ${PROJECT_
 nacar_unit_test(NAME tools-tzpack SOURCES tools-tzpack-test.cc ../support/scratch-directory.cc ${NACAR_PATH_LOCK_SOURCES} DEPENDS nacar::tools-tzpack nacar::base-time ${NACAR_PATH_LOCK_LIBS})
 target_include_directories(nacar-test-tools-tzpack PRIVATE ${PROJECT_SOURCE_DIR}/tools ${PROJECT_SOURCE_DIR}/tests/support)
 if(NACAR_PLATFORM STREQUAL "linux")
-  nacar_unit_test(NAME base-time-tz-tree SOURCES base-time-tz-source-tree-test.cc ../support/scratch-directory.cc DEPENDS nacar::base-time)
+  nacar_unit_test(NAME base-time-tz-tree SOURCES base-time-tz-source-tree-test.cc ../support/scratch-directory.cc ${NACAR_PATH_LOCK_SOURCES} DEPENDS nacar::base-time ${NACAR_PATH_LOCK_LIBS})
   target_include_directories(nacar-test-base-time-tz-tree PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 endif()
 nacar_unit_test(NAME base-time-tzif-zone SOURCES base-time-tzif-zone-test.cc ../support/tz-bytes.cc DEPENDS nacar::base-time)

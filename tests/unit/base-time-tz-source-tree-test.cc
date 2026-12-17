@@ -1,10 +1,10 @@
 #include "base/time/tz-source.hxx"
+#include "path-lock.hxx"
 #include "scratch-directory.hxx"
 
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <filesystem>
-#include <fstream>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/time/time-errors.hxx>
 #include <string>
@@ -14,7 +14,7 @@
 namespace
 {
 using nacar::is;
-using nacar::test_support::RestoredPermissions;
+using nacar::test_support::ReadLock;
 using nacar::test_support::ScratchDirectory;
 using nacar::test_support::toBytes;
 using nacar::test_support::writeFile;
@@ -168,9 +168,8 @@ TEST_CASE("system zone data reports an unreadable zone file")
   const auto scratch = ScratchDirectory{};
   const auto zone = scratch.path() / ZONEINFO / "Europe/London";
   writeFile(zone, LONDON_DATA);
-  const auto restore = RestoredPermissions{zone};
-  std::filesystem::permissions(zone, std::filesystem::perms::none);
-  if (std::ifstream{zone}.is_open()) {
+  const auto lock = ReadLock{zone};
+  if (!lock.enforced()) {
     SKIP("the process can still read a file without read permission");
   }
   const auto data = systemZoneData({.root = scratch.path()}, "Europe/London");
