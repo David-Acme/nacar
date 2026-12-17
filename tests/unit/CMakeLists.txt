@@ -146,6 +146,8 @@ nacar_unit_test(NAME compiler-emit-golden SOURCES compiler-emit-golden-test.cc D
 nacar_embed_files(TARGET nacar-test-compiler-emit-golden NAME compilerEmitGoldenFiles FILES ${NACAR_EMIT_GOLDEN_NAC} ${NACAR_EMIT_GOLDEN_VALUES})
 nacar_unit_test(NAME compiler-emit-property SOURCES compiler-emit-property-test.cc ../support/property.cc DEPENDS nacar::compiler-emit nacar::compiler-check nacar::compiler-syntax nacar::runtime-vm)
 nacar_unit_test(NAME runtime-bridge SOURCES runtime-bridge-test.cc DEPENDS nacar::runtime-bridge nacar::compiler-emit nacar::compiler-check nacar::compiler-syntax nacar::runtime-vm nacar::scene nacar::layout)
+nacar_unit_test(NAME runtime-bridge-paint SOURCES runtime-bridge-paint-test.cc ../support/render-canvas.cc DEPENDS nacar::runtime-bridge nacar::compiler-emit nacar::compiler-check nacar::compiler-syntax nacar::runtime-vm nacar::frame nacar::scene nacar::render)
+target_include_directories(nacar-test-runtime-bridge-paint PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 target_include_directories(nacar-test-compiler-emit-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_unit_test(NAME compiler-check SOURCES compiler-check-golden-test.cc compiler-check-color-test.cc compiler-check-color-property-test.cc ../support/property.cc compiler-check-literal-test.cc compiler-check-limits-test.cc compiler-check-property-test.cc compiler-check-model-test.cc compiler-check-scope-test.cc compiler-check-access-test.cc compiler-check-duplicate-id-test.cc compiler-check-recovery-test.cc compiler-check-cycle-test.cc compiler-check-geometry-test.cc ../support/property.cc DEPENDS nacar::compiler-check nacar::compiler-syntax)
 target_include_directories(nacar-test-compiler-check PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
