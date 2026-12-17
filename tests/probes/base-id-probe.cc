@@ -18,9 +18,17 @@ using nacar::id_detail::Uuid7Counter;
 
 constexpr std::int64_t MAX_TIMESTAMP_MS = 281474976710655;
 
-RandomFill fixedRandom(std::uint8_t high, std::uint8_t low, std::uint8_t tail)
+struct FixedRandomSpec
 {
-  return [high, low, tail](std::span<std::uint8_t> bytes) {
+  std::uint8_t high;
+  std::uint8_t low;
+  std::uint8_t tail;
+};
+
+RandomFill fixedRandom(FixedRandomSpec spec)
+{
+  return [high = spec.high, low = spec.low,
+          tail = spec.tail](std::span<std::uint8_t> bytes) {
     std::ranges::fill(bytes, tail);
     if (bytes.size() >= 2) {
       bytes[0] = high;
@@ -69,7 +77,8 @@ void counterOverflows()
   const auto clock =
       nacar::test::ManualClock{nacar::instantFromEpochMs(MAX_TIMESTAMP_MS)};
   auto counter = Uuid7Counter{};
-  const auto random = fixedRandom(0x00, 0x00, 0x00);
+  const auto random =
+      fixedRandom(FixedRandomSpec{.high = 0x00, .low = 0x00, .tail = 0x00});
   for (auto index = std::size_t{0}; index <= 4096U; ++index) {
     static_cast<void>(counter.next(
         Uuid7Counter::Dependencies{.clock = clock, .random = random}));
