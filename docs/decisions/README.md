@@ -77,3 +77,4 @@ maps each Appendix C number to the record that covers it.
 | 0023 | Bucle de desarrollo y runtime dinámico (resultado de S6) | [0012](0012-development-loop.md) | Numbering differs. |
 | 0024 | Pirámide de pruebas y definición de "terminado" | [0021](0021-test-pyramid-and-done.md) | |
 | 0033 | CPU performance gate: instruction counts and relative wall clock (Proposed) | [0033](0033-cpu-performance-gate.md) | Numbering differs. Written after Appendix C. |
+| 0038 | Process measurement harness: cold start, peak RSS and idle rows (Proposed) | [0038](0038-process-measurement-harness.md) | Measures the section 22 idle, cold start and RSS rows. Windows idle wakeups pending. |
