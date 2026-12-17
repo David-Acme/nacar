@@ -46,6 +46,9 @@ constexpr auto P50 = std::size_t{50};
 constexpr auto P95 = std::size_t{95};
 constexpr auto FIRST_MODE = std::string_view{"first"};
 constexpr auto CHANGE_MODE = std::string_view{"change"};
+constexpr auto INSTRUCTIONS_MODE = std::string_view{"instructions"};
+constexpr auto INSTRUCTIONS_FIRST_ROUNDS = std::size_t{5};
+constexpr auto INSTRUCTIONS_CHANGE_ROUNDS = std::size_t{1};
 
 struct Workload
 {
@@ -165,11 +168,15 @@ double percentile(std::vector<double> samples, std::size_t percent)
 int main(int argc, char* const* argv)
 {
   const auto mode = argc > 1 ? std::string_view{argv[1]} : std::string_view{};
-  const auto runFirst = mode.empty() || mode == FIRST_MODE;
-  const auto runChange = mode.empty() || mode == CHANGE_MODE;
+  const auto counted = mode == INSTRUCTIONS_MODE;
+  const auto runFirst = mode.empty() || mode == FIRST_MODE || counted;
+  const auto runChange = mode.empty() || mode == CHANGE_MODE || counted;
+  const auto firstRounds = counted ? INSTRUCTIONS_FIRST_ROUNDS : FIRST_ROUNDS;
+  const auto changeRounds =
+      counted ? INSTRUCTIONS_CHANGE_ROUNDS : CHANGE_ROUNDS;
   const auto font = readFont();
   auto firstSamples = std::vector<double>{};
-  for (auto round = std::size_t{0}; runFirst && round < FIRST_ROUNDS; ++round) {
+  for (auto round = std::size_t{0}; runFirst && round < firstRounds; ++round) {
     auto work = Workload{};
     if (!makeWorkload(work, font)) {
       return 1;
@@ -202,8 +209,7 @@ int main(int argc, char* const* argv)
         return 1;
       }
     }
-    for (auto step = std::size_t{0}; step < NODE_COUNT * CHANGE_ROUNDS;
-         ++step) {
+    for (auto step = std::size_t{0}; step < NODE_COUNT * changeRounds; ++step) {
       const auto index = step % NODE_COUNT;
       const auto& text = step % 2U == 0U ? work.adios[index] : work.hola[index];
       const auto start = std::chrono::steady_clock::now();
