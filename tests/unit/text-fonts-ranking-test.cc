@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <nacar/base/error/error-definition.hxx>
 #include <span>
 #include <string>
 #include <vector>

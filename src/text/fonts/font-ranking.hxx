@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <nacar/base/error/result.hxx>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -53,9 +54,9 @@ template <typename AxisAt>
 void setAxes(SystemFace& face, std::size_t count, AxisAt axisAt)
 {
   face.axisCount = count;
-  const auto stored = std::min(count, MAX_FONT_AXES);
-  for (auto index = std::size_t{0}; index < stored; ++index) {
-    face.axes[index] = axisAt(index);
+  const auto axes = std::span{face.axes}.first(std::min(count, MAX_FONT_AXES));
+  for (auto index = std::size_t{0}; index < axes.size(); ++index) {
+    axes[index] = axisAt(index);
   }
 }
 

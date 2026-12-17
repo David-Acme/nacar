@@ -1,10 +1,12 @@
 #include "text/fonts/font-ranking.hxx"
 
+#include "text/fonts/font-query.hxx"
 #include "text/fonts/fonts-errors.hxx"
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <nacar/base/error/result.hxx>
 #include <string>
 #include <string_view>
 #include <tuple>
