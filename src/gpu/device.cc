@@ -1,9 +1,9 @@
 #include "gpu/device.hxx"
 
 #include "base/memory/slot-map.hxx"
-#include "embedded-file.hxx"
 #include "gpu/gpu-errors.hxx"
 #include "gpu/rect-instance.hxx"
+#include "gpu/shader-format.hxx"
 #include "gpuShaders.hxx"
 
 #include <SDL3/SDL_error.h>
@@ -34,10 +34,8 @@ constexpr std::size_t FRAMES_IN_FLIGHT = 2;
 constexpr std::size_t BYTES_PER_PIXEL = 4;
 constexpr std::size_t UPLOAD_ALIGNMENT = 16;
 constexpr std::uint32_t VERTICES_PER_RECT = 6;
-constexpr std::string_view RECT_SHADER_NAME = "rect.spv";
 constexpr const char* RECT_VERTEX_ENTRY = "vertexMain";
 constexpr const char* RECT_FRAGMENT_ENTRY = "fragmentMain";
-constexpr const char* VULKAN_DRIVER = "vulkan";
 constexpr const char* HEADLESS_VIDEO_DRIVER = "offscreen";
 constexpr std::size_t MAX_SDL_BYTES = std::numeric_limits<Uint32>::max();
 
@@ -72,21 +70,13 @@ std::size_t alignUp(std::size_t value, std::size_t alignment)
   return (value + alignment - 1) / alignment * alignment;
 }
 
-const nacar::test::EmbeddedFile* findShader(std::string_view name)
-{
-  for (const auto& file : nacar::test::gpuShaders()) {
-    if (file.name == name) {
-      return &file;
-    }
-  }
-  return nullptr;
-}
 }
 
 struct Device::Impl
 {
   bool videoStarted = false;
   SDL_GPUDevice* device = nullptr;
+  SDL_GPUShaderFormat shaderFormat = SDL_GPU_SHADERFORMAT_INVALID;
   std::size_t uploadCapacity = 0;
   std::vector<Frame> frames = std::vector<Frame>(FRAMES_IN_FLIGHT);
   std::size_t frameIndex = 0;
@@ -161,6 +151,12 @@ Result<Device> Device::create(DeviceParameters parameters)
     return fail(gpu_errors::INVALID_SIZE);
   }
   auto impl = std::make_unique<Impl>();
+  const auto embedded =
+      embeddedShaderFormats(nacar::gpu::shaders::gpuShaders());
+  if (embedded == SDL_GPU_SHADERFORMAT_INVALID) {
+    return fail(gpu_errors::SHADER_UNAVAILABLE,
+                "no shader format is embedded for this platform");
+  }
   if (!SDL_WasInit(SDL_INIT_VIDEO)) {
     SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, HEADLESS_VIDEO_DRIVER,
                             SDL_HINT_OVERRIDE);
@@ -176,17 +172,27 @@ Result<Device> Device::create(DeviceParameters parameters)
   }
   SDL_SetBooleanProperty(properties,
                          SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN,
-                         true);
+                         (embedded & SDL_GPU_SHADERFORMAT_SPIRV) != 0);
+  SDL_SetBooleanProperty(properties,
+                         SDL_PROP_GPU_DEVICE_CREATE_SHADERS_DXIL_BOOLEAN,
+                         (embedded & SDL_GPU_SHADERFORMAT_DXIL) != 0);
+  SDL_SetBooleanProperty(properties,
+                         SDL_PROP_GPU_DEVICE_CREATE_SHADERS_METALLIB_BOOLEAN,
+                         (embedded & SDL_GPU_SHADERFORMAT_METALLIB) != 0);
   SDL_SetBooleanProperty(properties,
                          SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN,
                          parameters.validation);
-  SDL_SetStringProperty(properties, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING,
-                        VULKAN_DRIVER);
   impl->device = SDL_CreateGPUDeviceWithProperties(properties);
   SDL_DestroyProperties(properties);
   if (impl->device == nullptr) {
     return fail(gpu_errors::DEVICE_UNAVAILABLE, SDL_GetError());
   }
+  auto chosen =
+      chooseShaderFormat(embedded, SDL_GetGPUShaderFormats(impl->device));
+  if (!chosen) {
+    return tl::unexpected<Error>{chosen.error()};
+  }
+  impl->shaderFormat = *chosen;
 
   impl->uploadCapacity = parameters.uploadCapacity;
   for (auto& frame : impl->frames) {
@@ -271,22 +277,17 @@ Result<PipelineHandle> Device::createPipeline(PipelineKind kind)
   if (kind != PipelineKind::rect) {
     return fail(gpu_errors::SHADER_UNAVAILABLE, "unknown pipeline kind");
   }
-  const auto* const file = findShader(RECT_SHADER_NAME);
-  if (file == nullptr) {
-    return fail(gpu_errors::SHADER_UNAVAILABLE, "rect.spv is not embedded");
+  const auto blobs =
+      selectShaderBlobs(impl_->shaderFormat, nacar::gpu::shaders::gpuShaders());
+  if (!blobs) {
+    return tl::unexpected<Error>{blobs.error()};
   }
-  if (file->bytes.size() % sizeof(std::uint32_t) != 0) {
-    return fail(gpu_errors::SHADER_UNAVAILABLE, "rect.spv is not whole words");
-  }
-  const auto code =
-      std::vector<std::uint8_t>(file->bytes.begin(), file->bytes.end());
-  const auto codeSize = code.size();
 
   auto vertexInfo = SDL_GPUShaderCreateInfo{};
-  vertexInfo.code_size = codeSize;
-  vertexInfo.code = code.data();
+  vertexInfo.code_size = blobs->vertex.size();
+  vertexInfo.code = blobs->vertex.data();
   vertexInfo.entrypoint = RECT_VERTEX_ENTRY;
-  vertexInfo.format = SDL_GPU_SHADERFORMAT_SPIRV;
+  vertexInfo.format = blobs->format;
   vertexInfo.stage = SDL_GPU_SHADERSTAGE_VERTEX;
   vertexInfo.num_storage_buffers = 1;
   vertexInfo.num_uniform_buffers = 1;
@@ -296,10 +297,10 @@ Result<PipelineHandle> Device::createPipeline(PipelineKind kind)
   }
 
   auto fragmentInfo = SDL_GPUShaderCreateInfo{};
-  fragmentInfo.code_size = codeSize;
-  fragmentInfo.code = code.data();
+  fragmentInfo.code_size = blobs->fragment.size();
+  fragmentInfo.code = blobs->fragment.data();
   fragmentInfo.entrypoint = RECT_FRAGMENT_ENTRY;
-  fragmentInfo.format = SDL_GPU_SHADERFORMAT_SPIRV;
+  fragmentInfo.format = blobs->format;
   fragmentInfo.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
   fragmentInfo.num_storage_buffers = 1;
   auto* const fragment = SDL_CreateGPUShader(impl_->device, &fragmentInfo);

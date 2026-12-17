@@ -308,9 +308,12 @@ endif()
 if(NACAR_PLATFORM MATCHES "^(linux|windows|macos)$")
   set(NACAR_GPU_VALIDATION_SETTINGS ${CMAKE_CURRENT_BINARY_DIR}/gpu-validation/vk_layer_settings.txt)
   file(WRITE ${NACAR_GPU_VALIDATION_SETTINGS} "khronos_validation.debug_action = VK_DBG_LAYER_ACTION_LOG_MSG\nkhronos_validation.report_flags = info,warn,error,perf\n")
-  nacar_unit_test(NAME gpu-device SOURCES gpu-device-test.cc ../support/gpu-lsan-suppressions.cc DEPENDS nacar::gpu nacar::base-json
+  set(NACAR_GPU_EXPECTED_FORMATS_SOURCE gpu-embedded-formats-${NACAR_PLATFORM}-test.cc)
+  nacar_unit_test(NAME gpu-device SOURCES gpu-device-test.cc ../support/gpu-lsan-suppressions.cc ${NACAR_GPU_EXPECTED_FORMATS_SOURCE} DEPENDS nacar::gpu nacar::base-json
     TEST_PROPERTIES ENVIRONMENT "VK_LAYER_SETTINGS_PATH=${NACAR_GPU_VALIDATION_SETTINGS}" FAIL_REGULAR_EXPRESSION "Validation (Error|Warning|Performance)")
   target_include_directories(nacar-test-gpu-device PRIVATE ${PROJECT_SOURCE_DIR}/tests/support ${NACAR_EMBED_DIR})
+  nacar_unit_test(NAME gpu-shader-format SOURCES gpu-shader-format-test.cc DEPENDS nacar::gpu)
+  target_include_directories(nacar-test-gpu-shader-format PRIVATE ${PROJECT_SOURCE_DIR}/tests/support ${NACAR_EMBED_DIR})
   if(NACAR_PLATFORM STREQUAL "linux")
     add_test(NAME gpu-device-no-driver COMMAND nacar-test-gpu-device "[no-driver]")
     set_tests_properties(gpu-device-no-driver PROPERTIES

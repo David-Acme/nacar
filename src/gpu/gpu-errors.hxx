@@ -6,7 +6,7 @@ namespace nacar::gpu_errors
 {
 inline constexpr ErrorDefinition DEVICE_UNAVAILABLE{
     .code = "gpu.device-unavailable",
-    .message = "No GPU device could be created: no Vulkan driver with a usable "
+    .message = "No GPU device could be created: no GPU backend with a usable "
                "device is installed"};
 
 inline constexpr ErrorDefinition
@@ -16,8 +16,13 @@ inline constexpr ErrorDefinition
 
 inline constexpr ErrorDefinition SHADER_UNAVAILABLE{
     .code = "gpu.shader-unavailable",
-    .message = "The compiled SPIR-V for a pipeline is missing or is not a "
-               "whole number of 32-bit words"};
+    .message = "The compiled shader for a pipeline is missing for the device's "
+               "format or is malformed"};
+
+inline constexpr ErrorDefinition SHADER_FORMAT_MISMATCH{
+    .code = "gpu.shader-format-mismatch",
+    .message = "The GPU backend accepts none of the shader formats embedded "
+               "for this platform"};
 
 inline constexpr ErrorDefinition
     STALE_HANDLE{.code = "gpu.stale-handle",
