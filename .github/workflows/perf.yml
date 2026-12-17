@@ -85,13 +85,15 @@ jobs:
           done
       - name: Build the head gate and benchmark, and the base benchmark when base registers it (release preset)
         run: |
-          (cd head && cmake --preset release && cmake --build --preset release --target nacar-gate nacar-bench-scene --parallel 4)
+          (cd head && cmake --preset release && cmake --build --preset release --target nacar-gate nacar-bench-scene nacar-bench-hit --parallel 4)
           (cd base && cmake --preset release)
-          if grep -Eq '/nacar-bench-scene(\||$)' base/build/release/nacar-benchmarks.txt; then
-            (cd base && cmake --build --preset release --target nacar-bench-scene --parallel 4)
-          else
-            echo "::notice::base does not register nacar-bench-scene, so the gate reports it as pending"
-          fi
+          for bench in nacar-bench-scene nacar-bench-hit; do
+            if grep -Eq "/${bench}(\||\$)" base/build/release/nacar-benchmarks.txt; then
+              (cd base && cmake --build --preset release --target "$bench" --parallel 4)
+            else
+              echo "::notice::base does not register ${bench}, so the gate reports it as pending"
+            fi
+          done
       - name: Run the instructions gate (head against base, Valgrind cachegrind)
         working-directory: head
         env:
@@ -153,13 +155,15 @@ jobs:
           done
       - name: Build the head gate and benchmark, and the base benchmark when base registers it (release preset)
         run: |
-          (cd head && cmake --preset release && cmake --build --preset release --target nacar-gate nacar-bench-scene --parallel 4)
+          (cd head && cmake --preset release && cmake --build --preset release --target nacar-gate nacar-bench-scene nacar-bench-hit --parallel 4)
           (cd base && cmake --preset release)
-          if grep -Eq '/nacar-bench-scene(\||$)' base/build/release/nacar-benchmarks.txt; then
-            (cd base && cmake --build --preset release --target nacar-bench-scene --parallel 4)
-          else
-            echo "::notice::base does not register nacar-bench-scene, so the gate reports it as pending"
-          fi
+          for bench in nacar-bench-scene nacar-bench-hit; do
+            if grep -Eq "/${bench}(\||\$)" base/build/release/nacar-benchmarks.txt; then
+              (cd base && cmake --build --preset release --target "$bench" --parallel 4)
+            else
+              echo "::notice::base does not register ${bench}, so the gate reports it as pending"
+            fi
+          done
       - name: Run the wall-clock gate (head against base, 30 interleaved runs per side)
         working-directory: head
         run: build/release/tools/gates/nacar-gate wall-clock . ../base
