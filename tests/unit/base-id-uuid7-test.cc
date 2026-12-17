@@ -317,9 +317,17 @@ private:
   std::uint64_t state_;
 };
 
-RandomFill fixedRandom(std::uint8_t high, std::uint8_t low, std::uint8_t tail)
+struct FixedRandomSpec
 {
-  return [high, low, tail](std::span<std::uint8_t> bytes) {
+  std::uint8_t high;
+  std::uint8_t low;
+  std::uint8_t tail;
+};
+
+RandomFill fixedRandom(FixedRandomSpec spec)
+{
+  return [high = spec.high, low = spec.low,
+          tail = spec.tail](std::span<std::uint8_t> bytes) {
     std::ranges::fill(bytes, tail);
     if (bytes.size() >= 2) {
       bytes[0] = high;
@@ -328,11 +336,17 @@ RandomFill fixedRandom(std::uint8_t high, std::uint8_t low, std::uint8_t tail)
   };
 }
 
-nacar::Uuid7 nextId(Uuid7Counter& counter, const nacar::Clock& clock,
-                    const RandomFill& random)
+struct NextIdSpec
 {
-  const auto octets = counter.next(
-      Uuid7Counter::Dependencies{.clock = clock, .random = random});
+  Uuid7Counter& counter;
+  const nacar::Clock& clock;
+  const RandomFill& random;
+};
+
+nacar::Uuid7 nextId(NextIdSpec spec)
+{
+  const auto octets = spec.counter.next(
+      Uuid7Counter::Dependencies{.clock = spec.clock, .random = spec.random});
   const auto id = nacar::Uuid7::fromBytes(octets);
   REQUIRE(id.has_value());
   return *id;
@@ -358,7 +372,12 @@ TEST_CASE(
       nacar::test::ManualClock{nacar::instantFromEpochMs(RFC_EPOCH_MS)};
   auto counter = Uuid7Counter{};
 
-  const auto id = nextId(counter, clock, fixedRandom(0x00, 0x00, 0xFF));
+  const auto id =
+      nextId(NextIdSpec{.counter = counter,
+                        .clock = clock,
+                        .random = fixedRandom(FixedRandomSpec{.high = 0x00,
+                                                              .low = 0x00,
+                                                              .tail = 0xFF})});
 
   CHECK(msOf(id) == RFC_EPOCH_MS);
   CHECK((id.bytes()[6] >> 4U) == 7);
@@ -371,7 +390,12 @@ TEST_CASE("generated ids follow the RFC 9562 layout for a known seed")
       nacar::test::ManualClock{nacar::instantFromEpochMs(RFC_EPOCH_MS)};
   auto counter = Uuid7Counter{};
 
-  const auto id = nextId(counter, clock, fixedRandom(0x07, 0xFE, 0xFF));
+  const auto id =
+      nextId(NextIdSpec{.counter = counter,
+                        .clock = clock,
+                        .random = fixedRandom(FixedRandomSpec{.high = 0x07,
+                                                              .low = 0xFE,
+                                                              .tail = 0xFF})});
 
   CHECK(id.toString() == "017f22e2-79b0-77fe-bfff-ffffffffffff");
 }
@@ -389,7 +413,8 @@ TEST_CASE("generated ids copy the seven tail bytes in order after the variant "
     std::ranges::copy(PATTERN, bytes.begin());
   };
 
-  const auto id = nextId(counter, clock, random);
+  const auto id =
+      nextId(NextIdSpec{.counter = counter, .clock = clock, .random = random});
 
   CHECK(id.toString() == "017f22e2-79b0-77fe-bf01-020304050607");
 }
@@ -402,9 +427,19 @@ TEST_CASE("the counter seed clears its top bit so a new millisecond starts "
   auto highest = Uuid7Counter{};
   auto wrapped = Uuid7Counter{};
 
-  CHECK(counterOf(nextId(highest, clock, fixedRandom(0xFF, 0xFF, 0x00))) ==
+  CHECK(counterOf(nextId(NextIdSpec{.counter = highest,
+                                    .clock = clock,
+                                    .random = fixedRandom(
+                                        FixedRandomSpec{.high = 0xFF,
+                                                        .low = 0xFF,
+                                                        .tail = 0x00})})) ==
         0x7FF);
-  CHECK(counterOf(nextId(wrapped, clock, fixedRandom(0x08, 0x00, 0x00))) ==
+  CHECK(counterOf(nextId(NextIdSpec{.counter = wrapped,
+                                    .clock = clock,
+                                    .random = fixedRandom(
+                                        FixedRandomSpec{.high = 0x08,
+                                                        .low = 0x00,
+                                                        .tail = 0x00})})) ==
         0x000);
 }
 
@@ -414,13 +449,16 @@ TEST_CASE("a frozen clock issues strictly increasing ids and advances the "
   const auto clock =
       nacar::test::ManualClock{nacar::instantFromEpochMs(RFC_EPOCH_MS)};
   auto counter = Uuid7Counter{};
-  const auto random = fixedRandom(0x00, 0x00, 0x55);
+  const auto random =
+      fixedRandom(FixedRandomSpec{.high = 0x00, .low = 0x00, .tail = 0x55});
 
-  auto previous = nextId(counter, clock, random);
+  auto previous =
+      nextId(NextIdSpec{.counter = counter, .clock = clock, .random = random});
   CHECK(msOf(previous) == RFC_EPOCH_MS);
   CHECK(counterOf(previous) == 0);
   for (auto index = std::size_t{1}; index < 10000; ++index) {
-    const auto current = nextId(counter, clock, random);
+    const auto current = nextId(
+        NextIdSpec{.counter = counter, .clock = clock, .random = random});
     const auto expectedMs =
         RFC_EPOCH_MS + static_cast<std::int64_t>(index / 4096U);
     CHECK(previous < current);
@@ -436,14 +474,17 @@ TEST_CASE("a seed of 0x7FF overflows after the 2049 values left in its "
   const auto clock =
       nacar::test::ManualClock{nacar::instantFromEpochMs(RFC_EPOCH_MS)};
   auto counter = Uuid7Counter{};
-  const auto random = fixedRandom(0x07, 0xFF, 0x00);
+  const auto random =
+      fixedRandom(FixedRandomSpec{.high = 0x07, .low = 0xFF, .tail = 0x00});
 
   for (auto value = std::size_t{0x7FF}; value <= 0xFFF; ++value) {
-    const auto id = nextId(counter, clock, random);
+    const auto id = nextId(
+        NextIdSpec{.counter = counter, .clock = clock, .random = random});
     CHECK(msOf(id) == RFC_EPOCH_MS);
     CHECK(counterOf(id) == value);
   }
-  const auto overflowed = nextId(counter, clock, random);
+  const auto overflowed =
+      nextId(NextIdSpec{.counter = counter, .clock = clock, .random = random});
   CHECK(msOf(overflowed) == RFC_EPOCH_MS + 1);
   CHECK(counterOf(overflowed) == 0x7FF);
 }
@@ -454,13 +495,17 @@ TEST_CASE("a clock moving backwards keeps the last timestamp and still "
   auto clock =
       nacar::test::ManualClock{nacar::instantFromEpochMs(RFC_EPOCH_MS + 100)};
   auto counter = Uuid7Counter{};
-  const auto random = fixedRandom(0x00, 0x10, 0x00);
+  const auto random =
+      fixedRandom(FixedRandomSpec{.high = 0x00, .low = 0x10, .tail = 0x00});
 
-  const auto first = nextId(counter, clock, random);
+  const auto first =
+      nextId(NextIdSpec{.counter = counter, .clock = clock, .random = random});
   clock.advance(nacar::Duration{-150});
-  const auto second = nextId(counter, clock, random);
+  const auto second =
+      nextId(NextIdSpec{.counter = counter, .clock = clock, .random = random});
   clock.advance(nacar::Duration{200});
-  const auto third = nextId(counter, clock, random);
+  const auto third =
+      nextId(NextIdSpec{.counter = counter, .clock = clock, .random = random});
 
   CHECK(msOf(first) == RFC_EPOCH_MS + 100);
   CHECK(first < second);
@@ -476,14 +521,18 @@ TEST_CASE("a clock moving backwards after an overflow keeps the advanced "
       nacar::test::ManualClock{nacar::instantFromEpochMs(RFC_EPOCH_MS)};
   auto clock = start;
   auto counter = Uuid7Counter{};
-  const auto random = fixedRandom(0x00, 0x00, 0x00);
+  const auto random =
+      fixedRandom(FixedRandomSpec{.high = 0x00, .low = 0x00, .tail = 0x00});
 
   for (auto index = std::size_t{0}; index < 4096U; ++index) {
-    static_cast<void>(nextId(counter, clock, random));
+    static_cast<void>(nextId(
+        NextIdSpec{.counter = counter, .clock = clock, .random = random}));
   }
-  const auto overflowed = nextId(counter, clock, random);
+  const auto overflowed =
+      nextId(NextIdSpec{.counter = counter, .clock = clock, .random = random});
   clock.advance(nacar::Duration{-20});
-  const auto afterBackwards = nextId(counter, clock, random);
+  const auto afterBackwards =
+      nextId(NextIdSpec{.counter = counter, .clock = clock, .random = random});
 
   CHECK(msOf(overflowed) == RFC_EPOCH_MS + 1);
   CHECK(counterOf(overflowed) == 0);
@@ -498,13 +547,16 @@ TEST_CASE("a clock jumping forward after an overflow starts a fresh "
   auto clock =
       nacar::test::ManualClock{nacar::instantFromEpochMs(RFC_EPOCH_MS)};
   auto counter = Uuid7Counter{};
-  const auto random = fixedRandom(0x00, 0x00, 0x00);
+  const auto random =
+      fixedRandom(FixedRandomSpec{.high = 0x00, .low = 0x00, .tail = 0x00});
 
   for (auto index = std::size_t{0}; index < 4097U; ++index) {
-    static_cast<void>(nextId(counter, clock, random));
+    static_cast<void>(nextId(
+        NextIdSpec{.counter = counter, .clock = clock, .random = random}));
   }
   clock.advance(nacar::Duration{10});
-  const auto jumped = nextId(counter, clock, random);
+  const auto jumped =
+      nextId(NextIdSpec{.counter = counter, .clock = clock, .random = random});
 
   CHECK(msOf(jumped) == RFC_EPOCH_MS + 10);
   CHECK(counterOf(jumped) == 0);
@@ -514,11 +566,14 @@ TEST_CASE("a clock before 1970 issues timestamp zero and keeps ids increasing")
 {
   auto clock = nacar::test::ManualClock{nacar::instantFromEpochMs(-5)};
   auto counter = Uuid7Counter{};
-  const auto random = fixedRandom(0x00, 0x00, 0x00);
+  const auto random =
+      fixedRandom(FixedRandomSpec{.high = 0x00, .low = 0x00, .tail = 0x00});
 
-  const auto first = nextId(counter, clock, random);
+  const auto first =
+      nextId(NextIdSpec{.counter = counter, .clock = clock, .random = random});
   clock.advance(nacar::Duration{-1});
-  const auto second = nextId(counter, clock, random);
+  const auto second =
+      nextId(NextIdSpec{.counter = counter, .clock = clock, .random = random});
 
   CHECK(msOf(first) == 0);
   CHECK(msOf(second) == 0);
@@ -530,7 +585,12 @@ TEST_CASE("a clock exactly one millisecond before 1970 issues timestamp zero")
   const auto clock = nacar::test::ManualClock{nacar::instantFromEpochMs(-1)};
   auto counter = Uuid7Counter{};
 
-  const auto id = nextId(counter, clock, fixedRandom(0x00, 0x00, 0x00));
+  const auto id =
+      nextId(NextIdSpec{.counter = counter,
+                        .clock = clock,
+                        .random = fixedRandom(FixedRandomSpec{.high = 0x00,
+                                                              .low = 0x00,
+                                                              .tail = 0x00})});
 
   CHECK(msOf(id) == 0);
 }
@@ -542,7 +602,12 @@ TEST_CASE("a clock exactly one millisecond past the 48 bit range saturates at "
       nacar::test::ManualClock{nacar::instantFromEpochMs(MAX_TIMESTAMP_MS + 1)};
   auto counter = Uuid7Counter{};
 
-  const auto id = nextId(counter, clock, fixedRandom(0x00, 0x00, 0x00));
+  const auto id =
+      nextId(NextIdSpec{.counter = counter,
+                        .clock = clock,
+                        .random = fixedRandom(FixedRandomSpec{.high = 0x00,
+                                                              .low = 0x00,
+                                                              .tail = 0x00})});
 
   CHECK(msOf(id) == MAX_TIMESTAMP_MS);
 }
@@ -553,10 +618,13 @@ TEST_CASE("a clock beyond the 48 bit range saturates at the maximum "
   const auto clock =
       nacar::test::ManualClock{nacar::instantFromEpochMs(MAX_TIMESTAMP_MS + 6)};
   auto counter = Uuid7Counter{};
-  const auto random = fixedRandom(0x00, 0x00, 0x00);
+  const auto random =
+      fixedRandom(FixedRandomSpec{.high = 0x00, .low = 0x00, .tail = 0x00});
 
-  const auto first = nextId(counter, clock, random);
-  const auto second = nextId(counter, clock, random);
+  const auto first =
+      nextId(NextIdSpec{.counter = counter, .clock = clock, .random = random});
+  const auto second =
+      nextId(NextIdSpec{.counter = counter, .clock = clock, .random = random});
 
   CHECK(msOf(first) == MAX_TIMESTAMP_MS);
   CHECK(msOf(second) == MAX_TIMESTAMP_MS);
@@ -576,11 +644,13 @@ TEST_CASE("every generated id keeps version 7 and the RFC variant while the "
     }
   };
 
-  auto previous = nextId(counter, clock, random);
+  auto previous =
+      nextId(NextIdSpec{.counter = counter, .clock = clock, .random = random});
   for (auto index = 0; index < 20000; ++index) {
     const auto step = static_cast<std::int64_t>(engine.next() % 9U) - 3;
     clock.advance(nacar::Duration{step});
-    const auto current = nextId(counter, clock, random);
+    const auto current = nextId(
+        NextIdSpec{.counter = counter, .clock = clock, .random = random});
     CHECK(previous < current);
     CHECK((current.bytes()[6] >> 4U) == 7);
     CHECK((current.bytes()[8] >> 6U) == 0b10);

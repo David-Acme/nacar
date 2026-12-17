@@ -28,13 +28,18 @@ nacar::Task<void> markRan(std::reference_wrapper<int> ran)
   co_return;
 }
 
-nacar::Task<void> runNested(std::reference_wrapper<nacar::ManualExecutor> inner,
-                            std::reference_wrapper<nacar::TaskScope> innerScope,
-                            std::reference_wrapper<Record> record)
+struct RunNestedSpec
 {
-  innerScope.get().spawn(inner.get(), recordExecutor(record));
-  inner.get().runAll();
-  record.get().seen = nacar::currentExecutor();
+  std::reference_wrapper<nacar::ManualExecutor> inner;
+  std::reference_wrapper<nacar::TaskScope> innerScope;
+  std::reference_wrapper<Record> record;
+};
+
+nacar::Task<void> runNested(RunNestedSpec spec)
+{
+  spec.innerScope.get().spawn(spec.inner.get(), recordExecutor(spec.record));
+  spec.inner.get().runAll();
+  spec.record.get().seen = nacar::currentExecutor();
   co_return;
 }
 }
@@ -91,8 +96,10 @@ TEST_CASE("a nested ManualExecutor restores the outer executor as current")
   auto inner = nacar::ManualExecutor{};
   auto innerScope = nacar::TaskScope{};
   auto record = Record{};
-  outerScope.spawn(outer, runNested(std::ref(inner), std::ref(innerScope),
-                                    std::ref(record)));
+  outerScope.spawn(outer,
+                   runNested(RunNestedSpec{.inner = std::ref(inner),
+                                           .innerScope = std::ref(innerScope),
+                                           .record = std::ref(record)}));
 
   CHECK(outer.runOne());
   CHECK(record.seen == &outer);

@@ -1,0 +1,4 @@
+state Session {
+    property user: string = "guest"
+    property label: string = root.user
+}

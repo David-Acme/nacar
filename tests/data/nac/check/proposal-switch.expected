@@ -1,0 +1,50 @@
+diagnostics 16
+check.unknown-name 9:12 [217,222)
+check.unknown-name 10:13 [248,253)
+check.unknown-name 23:17 [498,503)
+check.unknown-name 24:31 [546,551)
+check.unknown-name 24:53 [568,573)
+check.unknown-name 25:28 [612,617)
+check.missing-unit 29:35 [701,702)
+check.unknown-name 29:39 [705,710)
+check.unknown-name 31:16 [770,775)
+check.unknown-name 32:58 [846,851)
+check.unknown-name 32:79 [867,872)
+check.unknown-name 33:21 [906,911)
+check.unknown-name 34:20 [943,948)
+check.unknown-name 35:28 [990,995)
+check.unknown-property 40:9 [1060,1067)
+check.unknown-name 40:18 [1069,1074)
+components 1
+c0 Switch exported root=e0 properties=0+3 callables=0+1
+imports 1
+Toggle
+p0 c0 checked inout bool
+p1 c0 enabled in bool
+p2 c0 label in string
+f0 c0 toggled callback (checked:bool)
+elements 4
+e0 Switch component c0 c0 root slots=0+8
+e1 Toggle opaque c0 id=behavior parent=e0 slots=8+0
+e2 Rect catalog c0 id=track parent=e0 slots=8+7
+e3 Rect catalog c0 id=knob parent=e2 slots=15+7
+bindings 16
+b0 init e0.checked [96,101) deps=
+b1 init e0.enabled [134,138) deps=
+b2 assign e0.width [217,235) deps=
+b3 assign e0.height [248,267) deps=
+b4 assign e1.? [318,319) deps=
+b5 assign e1.? [337,349) deps=e0.enabled
+b6 handler e1.signal4294967294 [402,428) deps=e0.checked
+b7 assign e2.inset [480,481) deps=
+b8 assign e2.radius [498,515) deps=
+b9 assign e2.color [531,584) deps=e0.checked
+b10 assign e3.width [686,723) deps=e2.height
+b11 assign e3.height [744,754) deps=e3.width
+b12 assign e3.y [770,788) deps=
+b13 assign e3.x [804,885) deps=e0.checked,e2.width,e3.width
+b14 assign e3.radius [906,923) deps=
+b15 assign e3.color [943,962) deps=
+aliases 1
+e1 <=> e0.checked
+storage

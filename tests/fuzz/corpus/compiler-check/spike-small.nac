@@ -1,0 +1,10 @@
+component A {
+  inout property checked: bool = false
+  callback go(v: bool)
+  Rect {
+    id: r
+    width: 2dp + 0
+    color: root.checked ? theme.color.primary : theme.color.fill
+  }
+  Toggle { onToggled: root.go(root.checked) }
+}

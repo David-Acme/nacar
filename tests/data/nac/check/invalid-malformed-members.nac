@@ -1,0 +1,13 @@
+export component Broken {
+    in property flag: bool =
+    callback notify(value: )
+    width:
+    height: 1dp +
+    inset: -
+    x: flag ? 1dp
+    y: (1dp
+    Rect {
+        id:
+        onToggled:
+    }
+}

@@ -8,6 +8,8 @@
 
 **Tech Stack:** as F0-A, plus fast_float (number parsing), Android NDK r30, llvm-mingw 20261202, Wine 11.23, zig 0.17.1 (Darwin header checks), Docker images of the Linux distributions, appimagetool, GitHub Actions.
 
+**Status:** F0 closed with "go" by the owner on 2026-12-15.
+
 **Spec:** `docs/decisions/0004-platform-support.md`, `docs/decisions/0005-time-zones-per-platform.md`, `RULES.md`, and the F0-A plan's Global Constraints.
 
 ## Global Constraints

@@ -1,0 +1,5 @@
+export component Card {
+    Rect {
+        tint: 1dp
+    }
+}

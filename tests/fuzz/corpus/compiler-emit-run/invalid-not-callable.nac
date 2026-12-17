@@ -1,0 +1,4 @@
+export component Card {
+    callback notify(value: bool)
+    width: notify(true)
+}

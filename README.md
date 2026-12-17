@@ -19,13 +19,20 @@ Rules are in [RULES.md](RULES.md), vocabulary in [CONTEXT.md](CONTEXT.md), and d
 
 ## Install dependencies
 
-Run both commands once. They write `build/conan-debug` and `build/conan-release`,
+Register the local recipes index once (see [CONTRIBUTING](docs/CONTRIBUTING.md#build)),
+then run both commands. They write `build/conan-debug` and `build/conan-release`,
 which the presets read.
 
 ```sh
+conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
 conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
 conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20
 ```
+
+The dependencies are declared in `conanfile.py`. On Linux it also builds SDL3 3.4.16
+with video support only, so no display-server packages are needed. Real Linux
+windows need X11 or Wayland support, which is not enabled yet; see
+[docs/reference/platform/desktop.md](docs/reference/platform/desktop.md).
 
 ## Configure, build and test
 
@@ -46,8 +53,9 @@ cmake --preset debug && cmake --build --preset debug && ctest --preset debug
 
 Run the same three commands with any preset name. Warnings are errors unless
 `-DNACAR_WERROR=OFF` is passed. `NACAR_BUILD_TESTS`, `NACAR_SANITIZE`
-(`address` or `thread`), `NACAR_COVERAGE` and `NACAR_FUZZ` are the other CMake
-options.
+(`address` or `thread`), `NACAR_COVERAGE`, `NACAR_FUZZ` and `NACAR_FUZZ_SECONDS`
+(seconds per fuzz target, default 60; see [docs/reference/fuzzing.md](docs/reference/fuzzing.md))
+are the other CMake options.
 
 ## Format and lint
 

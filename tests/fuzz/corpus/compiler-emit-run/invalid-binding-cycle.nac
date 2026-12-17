@@ -1,0 +1,6 @@
+export component Loop {
+    Rect {
+        width: height
+        height: width
+    }
+}

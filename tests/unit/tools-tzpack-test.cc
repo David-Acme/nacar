@@ -1,4 +1,5 @@
 #include "base/time/packed-tzdata.hxx"
+#include "path-lock.hxx"
 #include "scratch-directory.hxx"
 #include "tzpack/pack-errors.hxx"
 #include "tzpack/tzpack.hxx"
@@ -7,7 +8,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <nacar/base/error/error-definition.hxx>
 #include <span>
 #include <string_view>
@@ -20,11 +20,13 @@ using nacar::pack_errors::EMPTY_TREE;
 using nacar::pack_errors::INVALID_VERSION;
 using nacar::pack_errors::INVALID_ZONE_FILE;
 using nacar::pack_errors::INVALID_ZONE_NAME;
+using nacar::pack_errors::LINK_OUTSIDE_TREE;
 using nacar::pack_errors::TOO_LARGE;
 using nacar::pack_errors::UNREADABLE_FILE;
 using nacar::pack_errors::UNREADABLE_TREE;
-using nacar::test_support::RestoredPermissions;
+using nacar::test_support::ReadLock;
 using nacar::test_support::ScratchDirectory;
+using nacar::test_support::StatLock;
 using nacar::test_support::toBytes;
 using nacar::test_support::writeFile;
 using nacar::tz_detail::findZone;
@@ -128,6 +130,15 @@ TEST_CASE("a file without the TZif magic is rejected")
   CHECK(is(packed.error(), INVALID_ZONE_FILE));
 }
 
+TEST_CASE("a zone file shorter than the TZif magic is rejected")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "Europe/London", "TZ");
+  const auto packed = packZoneTree(scratch.path(), VERSION);
+  REQUIRE_FALSE(packed.has_value());
+  CHECK(is(packed.error(), INVALID_ZONE_FILE));
+}
+
 TEST_CASE("a file whose path is not a valid zone name is rejected")
 {
   const auto scratch = ScratchDirectory{};
@@ -145,6 +156,18 @@ TEST_CASE("a version that does not fit the header field is rejected")
        {std::string_view{""}, std::string_view{"2026F"},
         std::string_view{"123456"}, std::string_view{"20 26"},
         std::string_view{"2026-f"}}) {
+    const auto packed = packZoneTree(scratch.path(), version);
+    REQUIRE_FALSE(packed.has_value());
+    CHECK(is(packed.error(), INVALID_VERSION));
+  }
+}
+
+TEST_CASE("a version with a character after z is rejected")
+{
+  const auto scratch = ScratchDirectory{};
+  writeZoneTree(scratch.path());
+  for (const auto version :
+       {std::string_view{"2026{"}, std::string_view{"2026~"}}) {
     const auto packed = packZoneTree(scratch.path(), version);
     REQUIRE_FALSE(packed.has_value());
     CHECK(is(packed.error(), INVALID_VERSION));
@@ -174,10 +197,23 @@ TEST_CASE("an unreadable zone file is reported")
   const auto scratch = ScratchDirectory{};
   const auto file = scratch.path() / "Europe/London";
   writeFile(file, LONDON);
-  const auto restore = RestoredPermissions{file};
-  std::filesystem::permissions(file, std::filesystem::perms::none);
-  if (std::ifstream{file}.is_open()) {
+  const auto lock = ReadLock{file};
+  if (!lock.enforced()) {
     SKIP("the process can still read a file without read permission");
+  }
+  const auto packed = packZoneTree(scratch.path(), VERSION);
+  REQUIRE_FALSE(packed.has_value());
+  CHECK(is(packed.error(), UNREADABLE_FILE));
+}
+
+TEST_CASE("a zone file the process cannot stat is reported as unreadable")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto file = scratch.path() / "Locked" / "Zone";
+  writeFile(file, LONDON);
+  const auto lock = StatLock{file};
+  if (!lock.enforced()) {
+    SKIP("the process can still stat a file in a directory it cannot search");
   }
   const auto packed = packZoneTree(scratch.path(), VERSION);
   REQUIRE_FALSE(packed.has_value());
@@ -189,14 +225,98 @@ TEST_CASE("an unreadable directory in the zone tree is reported")
   const auto scratch = ScratchDirectory{};
   const auto hidden = scratch.path() / "Hidden";
   writeFile(hidden / "Zone", LONDON);
-  const auto restore = RestoredPermissions{hidden};
-  std::filesystem::permissions(hidden, std::filesystem::perms::none);
-  auto error = std::error_code{};
-  const auto listing = std::filesystem::directory_iterator{hidden, error};
-  if (!error) {
+  const auto lock = ReadLock{hidden};
+  if (!lock.enforced()) {
     SKIP("the process can still list a directory without read permission");
   }
   const auto packed = packZoneTree(scratch.path(), VERSION);
   REQUIRE_FALSE(packed.has_value());
   CHECK(is(packed.error(), UNREADABLE_TREE));
+}
+
+TEST_CASE("a zone link inside the tree packs under its own name too")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "Europe/London", LONDON);
+  std::filesystem::create_directories(scratch.path() / "US");
+  auto error = std::error_code{};
+  std::filesystem::create_symlink("../Europe/London",
+                                  scratch.path() / "US/Eastern", error);
+  if (error) {
+    SKIP("the process cannot create symbolic links");
+  }
+  const auto packed = packZoneTree(scratch.path(), VERSION);
+  REQUIRE(packed.has_value());
+  const auto tzdata = parsePackedTzdata(*packed);
+  REQUIRE(tzdata.has_value());
+  CHECK(tzdata->zones.size() == 2);
+  const auto eastern = findZone(*tzdata, "US/Eastern");
+  REQUIRE(eastern.has_value());
+  CHECK(bytesOf(eastern.value_or(std::span<const std::uint8_t>{})) ==
+        toBytes(LONDON));
+  CHECK(packed->size() == HEADER_SIZE + 2 * INDEX_ENTRY_SIZE + LONDON.size());
+}
+
+TEST_CASE("a zone link that points outside the tree is rejected by name")
+{
+  const auto scratch = ScratchDirectory{};
+  const auto outside = ScratchDirectory{};
+  writeFile(outside.path() / "London", LONDON);
+  writeFile(scratch.path() / "Europe/London", LONDON);
+  std::filesystem::create_directories(scratch.path() / "US");
+  auto error = std::error_code{};
+  std::filesystem::create_symlink(outside.path() / "London",
+                                  scratch.path() / "US/Eastern", error);
+  if (error) {
+    SKIP("the process cannot create symbolic links");
+  }
+  const auto packed = packZoneTree(scratch.path(), VERSION);
+  REQUIRE_FALSE(packed.has_value());
+  CHECK(is(packed.error(), LINK_OUTSIDE_TREE));
+  CHECK(packed.error().detail == "US/Eastern");
+}
+
+TEST_CASE("a dangling zone link is reported as unreadable by name")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "Europe/London", LONDON);
+  std::filesystem::create_directories(scratch.path() / "US");
+  auto error = std::error_code{};
+  std::filesystem::create_symlink("../nowhere", scratch.path() / "US/Dangling",
+                                  error);
+  if (error) {
+    SKIP("the process cannot create symbolic links");
+  }
+  const auto packed = packZoneTree(scratch.path(), VERSION);
+  REQUIRE_FALSE(packed.has_value());
+  CHECK(is(packed.error(), UNREADABLE_FILE));
+  CHECK(packed.error().detail == "US/Dangling");
+}
+
+TEST_CASE("a zone link to a directory is reported as unreadable by name")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "Europe/London", LONDON);
+  std::filesystem::create_directories(scratch.path() / "US");
+  auto error = std::error_code{};
+  std::filesystem::create_symlink("../Europe", scratch.path() / "US/Dir",
+                                  error);
+  if (error) {
+    SKIP("the process cannot create symbolic links");
+  }
+  const auto packed = packZoneTree(scratch.path(), VERSION);
+  REQUIRE_FALSE(packed.has_value());
+  CHECK(is(packed.error(), UNREADABLE_FILE));
+  CHECK(packed.error().detail == "US/Dir");
+}
+
+TEST_CASE("a zone tree given with a trailing separator packs the same bytes")
+{
+  const auto scratch = ScratchDirectory{};
+  writeZoneTree(scratch.path());
+  const auto plain = packZoneTree(scratch.path(), VERSION);
+  const auto withSeparator = packZoneTree(scratch.path() / "", VERSION);
+  REQUIRE(plain.has_value());
+  REQUIRE(withSeparator.has_value());
+  CHECK(*withSeparator == *plain);
 }

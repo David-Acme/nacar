@@ -1,0 +1,4 @@
+export component Sized {
+    in property size: length
+    size: 2dp
+}

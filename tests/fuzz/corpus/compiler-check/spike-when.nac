@@ -1,0 +1,1 @@
+component A { when !root.enabled { opacity: 0.5 } animate x with 1s }

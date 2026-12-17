@@ -1,0 +1,9 @@
+export component Badge {
+    out property count: length = 0
+}
+
+export component Host {
+    Badge {
+        count: 3dp
+    }
+}

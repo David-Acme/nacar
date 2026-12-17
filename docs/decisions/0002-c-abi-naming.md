@@ -1,6 +1,6 @@
 # 0002. C ABI naming, struct versioning and the C++ wrapper
 
-Status: accepted, 2026-12-14.
+Status: Accepted, 2026-12-14.
 
 ## Context
 
@@ -137,16 +137,19 @@ which symbols leave the shared library.
 
 ### Rust
 
-- `tests/abi/rust` uses `bindgen = "=0.73.2"` as a build dependency, with
-  `Cargo.lock` committed. It runs with `--locked`.
-- The Rust check is split into two ctests joined by a fixture. `abi-rust-build`
-  (`FIXTURES_SETUP abi-rust`) runs `cargo build --release --locked` with no
-  preload and no sanitizer options, so bindgen and `rustc` run as they do
-  outside the sanitizers. `abi-rust` (`FIXTURES_REQUIRED abi-rust`) runs the
-  built binary `rust-target/release/nacar-abi-check` directly. The library
-  path comes from the rpath that `build.rs` emits.
+- Updated 2026-12-16: the bindgen-built check in `tests/abi/rust` is gone. The
+  Rust check is the hello world of `bindings/rust`, a Cargo workspace with no
+  registry dependencies and a committed `Cargo.lock`, run by the ctests of
+  `tests/rust/CMakeLists.txt` (see `docs/reference/rust.md`).
+- The Rust build is split into ctests joined by a fixture. `rust-build`
+  (`FIXTURES_SETUP rust-workspace`) runs `cargo build --locked` with no preload
+  and no sanitizer options, so cargo and `rustc` run as they do outside the
+  sanitizers. `rust-hello` (`FIXTURES_REQUIRED rust-workspace`) runs the built
+  binary directly. The library path comes from `LD_LIBRARY_PATH` (`DYLD_LIBRARY_PATH`
+  on macOS, `PATH` on Windows), set by the test. `rust-test` runs `cargo test`
+  only outside the sanitizers.
 - Under the `asan` and `tsan` presets the library carries the sanitizer runtime
-  dependency but the Rust binary does not link it. Only the `abi-rust` run
+  dependency but the Rust binary does not link it. Only the `rust-hello` run
   preloads clang's runtime (`asan` or `tsan`) with `LD_PRELOAD`. Clang documents
   that a shared sanitized library needs the runtime to be loaded by the process
   (https://clang.llvm.org/docs/AddressSanitizer.html). The alternative
@@ -167,3 +170,6 @@ which symbols leave the shared library.
   documented default. Descriptors have no such field yet.
 - A new error code goes into `abi-errors.hxx`, into the wrapper mapping
   `detail::abiDefinition`, and into the tests in the same change.
+- A new or changed declaration in `include/nacar/nacar.h` needs its line in
+  `abi/nacar.abi`. The `abi-signatures` ctest fails until it is there. See
+  `docs/reference/gates/abi.md`.

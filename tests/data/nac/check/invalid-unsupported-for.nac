@@ -1,0 +1,7 @@
+export component Lister {
+    for item in items {
+        Rect {
+            width: 1dp
+        }
+    }
+}

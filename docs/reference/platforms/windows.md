@@ -4,7 +4,7 @@ Targets: `mingw-x86_64-debug` and `mingw-x86_64-release` (cross-compiled from Li
 
 ## Status
 
-- `mingw-x86_64-debug` configures and builds every target with no warnings, and under Wine all 924 registered tests pass (`100% tests passed, 0 tests failed out of 924`). Four tests report "Skipped" because Wine does not enforce read permission, and ctest counts a skip as passed: two in `tools-tzpack`, one in `tools-file-tree` and one in `tools-tree-gate`. `.github/expected-failures/mingw-x86_64-debug.txt` is empty. The time module builds on MinGW because `TimeZone` reads zones with the TZif engine instead of `std::chrono::time_zone`, which llvm-mingw's libc++ lacks (ADR 0005).
+- `mingw-x86_64-debug` configures and builds every target with no warnings, and under Wine all registered tests pass (`100% tests passed, 0 tests failed`). Four tests report "Skipped" because Wine does not enforce read permission, and ctest counts a skip as passed: two in `tools-tzpack`, one in `tools-file-tree` and one in `tools-tree-gate`. `.github/expected-failures/mingw-x86_64-debug.txt` is empty. The time module builds on MinGW because `TimeZone` reads zones with the TZif engine instead of `std::chrono::time_zone`, which llvm-mingw's libc++ lacks (ADR 0005).
 - `mingw-x86_64-release` builds and runs the same suite under Wine. `.github/expected-failures/mingw-x86_64-release.txt` is empty, like the debug file.
 - libc++ in fast hardening mode traps without a message. Under Wine the bounds probe exits with 29, the low byte of `0xC000001D`; natively it is `0xC000001D`, or `0xC0000409` when the MSVC STL fails fast.
 - The MSVC and clang-cl presets run in the `windows` job of `.github/workflows/platforms.yml` on GitHub's `windows-2025` runner (Visual Studio 18, MSVC 14.52). clang-cl must be the one Visual Studio ships: the MSVC 14.52 STL rejects clang older than 22 (error STL1000), and the runner's own LLVM in `C:\Program Files\LLVM` is older, so the job puts `VC\Tools\Llvm\x64\bin` first on `PATH` and stops if `clang-cl` resolves anywhere else.
@@ -16,6 +16,13 @@ Targets: `mingw-x86_64-debug` and `mingw-x86_64-release` (cross-compiled from Li
 - CMake's `execute_process` reports a Windows exception code as text: `Illegal instruction` for `0xC000001D` and `Exit code 0xc0000409` for a fast fail. A plain `abort()` without a fast fail exits with the number 3. The probe and hardening check scripts compare against those forms.
 - In a Debug build the CRT opens a dialog for `abort()` and for STL assertions, and the dialog blocks a test until its timeout. Probe executables built with MSVC in Debug link `tests/probes/crt-reports-windows.cc`, which sends CRT reports to stderr instead.
 - clang-cl reads `-Wall` as `/Wall`, which means `-Weverything`, so `nacar_apply_warnings` uses the MSVC flags for every compiler with the MSVC front end.
+
+## Time zone errors
+
+- With `TZ` unset, the zone name comes from `GetDynamicTimeZoneInformation`. An empty `TimeZoneKeyName` fails with `TZDATA_UNAVAILABLE` and the detail `GetDynamicTimeZoneInformation returned an empty time zone key`. It used to fail with `UNKNOWN_TIME_ZONE` and an empty detail.
+- A `TZ` value that is not valid UTF-16 fails with `INVALID_TIME_ZONE_NAME` and the detail `TZ is not valid UTF-16`. It used to be read as unset, so the system zone was used instead.
+- The name a Windows zone reports is the IANA name that CLDR `windowsZones.xml` maps the key to (ADR 0005).
+- Tests: `nacar-test-base-time-tz-windows` (unit, run under Wine) covers the empty and unknown keys and the UTF-16 conversion of an environment value. The banned gate forbids environment writers everywhere, so no test sets `TZ` to an invalid value in a process; the conversion is tested directly. The probe `base-time-env` (run under Wine) covers the propagation to `loadZoneData` and `findSystemTimeZone`: it starts a child with `CreateProcessW` and a UTF-16 environment block whose `TZ` is a lone surrogate, and the child asserts `INVALID_TIME_ZONE_NAME` from both. The parent only builds the block for the new process and writes no environment.
 
 ## Toolchain
 

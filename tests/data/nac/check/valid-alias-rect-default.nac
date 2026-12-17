@@ -1,0 +1,9 @@
+export component Paint {
+    Text {
+        id: label
+        color <=> box.color
+    }
+    Rect {
+        id: box
+    }
+}

@@ -7,10 +7,24 @@
 
 namespace nacar::text_detail
 {
-using MapFunction = utf8proc_ssize_t (*)(const utf8proc_uint8_t*,
-                                         utf8proc_ssize_t, utf8proc_uint8_t**,
-                                         unsigned int);
+struct MapCall
+{
+  const utf8proc_uint8_t* text;
+  utf8proc_ssize_t length;
+  utf8proc_uint8_t** destination;
+  unsigned int options;
+};
 
-Result<std::string> mapText(std::string_view text, unsigned int options,
-                            MapFunction map);
+using MapFunction = utf8proc_ssize_t (*)(const MapCall&);
+
+utf8proc_ssize_t utf8procMap(const MapCall& call);
+
+struct MapTextSpec
+{
+  std::string_view text;
+  unsigned int options;
+  MapFunction map;
+};
+
+Result<std::string> mapText(MapTextSpec spec);
 }

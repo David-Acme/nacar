@@ -1,0 +1,20 @@
+diagnostics 5
+check.type-mismatch 3:12 [63,68)
+check.type-mismatch 4:13 [81,85)
+check.type-mismatch 5:12 [97,114)
+check.type-mismatch 6:8 [122,125)
+check.unknown-name 7:15 [152,159)
+components 1
+c0 Unary exported root=e0 properties=0+1 callables=0+0
+imports 0
+p0 c0 flag in bool
+elements 1
+e0 Unary component c0 c0 root slots=0+6
+bindings 5
+b0 assign e0.width [63,68) deps=e0.flag
+b1 assign e0.height [81,85) deps=
+b2 assign e0.inset [97,114) deps=e0.flag
+b3 assign e0.x [122,137) deps=
+b4 assign e0.y [145,165) deps=e0.flag
+aliases 0
+storage

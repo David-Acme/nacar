@@ -1,0 +1,10 @@
+outcome program
+slots 2
+bindings 2
+before
+s0 string "guest"
+s1 length 0
+after
+changed
+s0 string "guest"
+s1 length 0

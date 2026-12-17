@@ -1,0 +1,498 @@
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <fontconfig-api.hxx>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+struct FcConfig
+{
+  int unused = 0;
+};
+
+struct FcCharSet
+{
+  std::vector<std::uint32_t> chars;
+};
+
+using FcString = std::basic_string<FcChar8>;
+
+struct FcPattern
+{
+  mutable FcString family;
+  FcString lang;
+  mutable FcString file;
+  int index = 0;
+  int weight = 0;
+  mutable FcCharSet charset;
+};
+
+struct FcFontSet
+{
+  int nfont = 0;
+  int sfont = 0;
+  FcPattern** fonts = nullptr;
+  std::vector<FcPattern*> storage;
+};
+
+namespace
+{
+inline constexpr std::string_view DUPLICATE_MODE = "duplicate";
+
+const char*& failureMode()
+{
+  static const char* mode = nullptr;
+  return mode;
+}
+
+struct Calls
+{
+  int fini = 0;
+  int configGetCurrent = 0;
+  int initLoadConfigAndFonts = 0;
+  int configDestroy = 0;
+  int staleUses = 0;
+  int setDefaultSubstitute = 0;
+  int defaultSubstitute = 0;
+  int nullReferences = 0;
+  int initOther = 0;
+};
+
+Calls& calls()
+{
+  static auto value = Calls{};
+  return value;
+}
+
+std::vector<std::unique_ptr<FcConfig>>& configPool()
+{
+  static auto pool = std::vector<std::unique_ptr<FcConfig>>{};
+  return pool;
+}
+
+std::vector<const FcConfig*>& liveConfigs()
+{
+  static auto live = std::vector<const FcConfig*>{};
+  return live;
+}
+
+bool usable(const FcConfig* config)
+{
+  const auto& live = liveConfigs();
+  if (std::ranges::find(live, config) != live.end()) {
+    return true;
+  }
+  ++calls().staleUses;
+  return false;
+}
+
+struct FakeFace
+{
+  std::string_view family;
+  std::string_view file;
+  int index;
+  std::u32string_view covers;
+};
+
+struct VariableFace
+{
+  int index;
+  int weight;
+};
+
+inline constexpr std::string_view VARIABLE_FAMILY = "Fake Variable";
+inline constexpr std::string_view VARIABLE_FILE = NACAR_FAKE_VARIABLE_FONT;
+
+inline constexpr auto VARIABLE_FACES = std::array<VariableFace, 3>{
+    VariableFace{.index = 0, .weight = 400},
+    VariableFace{.index = 2 * 65536, .weight = 700},
+    VariableFace{.index = 3 * 65536, .weight = 900},
+};
+
+inline constexpr auto FACES = std::array<FakeFace, 3>{
+    FakeFace{.family = "Fake Sans",
+             .file = "/fake/fonts/sans.ttf",
+             .index = 0,
+             .covers = U"A"},
+    FakeFace{.family = "Fake Serif",
+             .file = "/fake/fonts/serif.ttc",
+             .index = 2,
+             .covers = U"A"},
+    FakeFace{.family = "Fake Symbols",
+             .file = "/fake/fonts/symbols.ttf",
+             .index = 0,
+             .covers = U"\u4e00"},
+};
+
+bool failing(std::string_view function, std::string_view object = {})
+{
+  if (failureMode() == nullptr) {
+    return false;
+  }
+  const auto text = std::string_view{failureMode()};
+  if (text == function) {
+    return true;
+  }
+  return !object.empty() &&
+         text == std::string{function} + ":" + std::string{object};
+}
+
+FcString fcString(std::string_view text)
+{
+  return {text.begin(), text.end()};
+}
+
+bool sameFamily(std::basic_string_view<FcChar8> left,
+                std::basic_string_view<FcChar8> right)
+{
+  if (left.size() != right.size()) {
+    return false;
+  }
+  for (auto index = std::size_t{0}; index < left.size(); ++index) {
+    const auto a = left[index] >= 'A' && left[index] <= 'Z'
+                       ? static_cast<FcChar8>(left[index] + ('a' - 'A'))
+                       : left[index];
+    const auto b = right[index] >= 'A' && right[index] <= 'Z'
+                       ? static_cast<FcChar8>(right[index] + ('a' - 'A'))
+                       : right[index];
+    if (a != b) {
+      return false;
+    }
+  }
+  return true;
+}
+
+template <typename T>
+T* allocate()
+{
+  return std::make_unique<T>().release();
+}
+
+template <typename T>
+void deallocate(T* value)
+{
+  std::unique_ptr<T>{value};
+}
+
+FcPattern* patternFor(const FakeFace& face)
+{
+  auto* pattern = allocate<FcPattern>();
+  pattern->family = fcString(face.family);
+  pattern->file = fcString(face.file);
+  pattern->index = face.index;
+  pattern->charset.chars.assign(face.covers.begin(), face.covers.end());
+  return pattern;
+}
+
+FcPattern* variablePatternFor(int weight)
+{
+  auto best = VARIABLE_FACES.begin();
+  for (auto face = VARIABLE_FACES.begin(); face != VARIABLE_FACES.end();
+       ++face) {
+    if (std::abs(face->weight - weight) < std::abs(best->weight - weight)) {
+      best = face;
+    }
+  }
+  auto* pattern = allocate<FcPattern>();
+  pattern->family = fcString(VARIABLE_FAMILY);
+  pattern->file = fcString(VARIABLE_FILE);
+  pattern->index = best->index;
+  pattern->weight = best->weight;
+  return pattern;
+}
+}
+
+extern "C" {
+void nacar_fake_fontconfig_fail(const char* mode)
+{
+  failureMode() = mode;
+}
+
+void nacar_fake_fontconfig_reset()
+{
+  calls() = Calls{};
+}
+
+int nacar_fake_fontconfig_count(const char* function)
+{
+  const auto& value = calls();
+  const auto name = std::string_view{function};
+  if (name == "FcFini") {
+    return value.fini;
+  }
+  if (name == "FcConfigGetCurrent") {
+    return value.configGetCurrent;
+  }
+  if (name == "FcInitLoadConfigAndFonts") {
+    return value.initLoadConfigAndFonts;
+  }
+  if (name == "FcConfigDestroy") {
+    return value.configDestroy;
+  }
+  if (name == "stale") {
+    return value.staleUses;
+  }
+  if (name == "FcConfigSetDefaultSubstitute") {
+    return value.setDefaultSubstitute;
+  }
+  if (name == "FcDefaultSubstitute") {
+    return value.defaultSubstitute;
+  }
+  if (name == "nullReferences") {
+    return value.nullReferences;
+  }
+  if (name == "FcInitOther") {
+    return value.initOther;
+  }
+  return -1;
+}
+
+int nacar_fake_fontconfig_live()
+{
+  return static_cast<int>(liveConfigs().size());
+}
+
+void FcFini()
+{
+  ++calls().fini;
+}
+
+FcConfig* FcConfigGetCurrent()
+{
+  ++calls().configGetCurrent;
+  return nullptr;
+}
+
+FcConfig* FcInitLoadConfigAndFonts()
+{
+  ++calls().initLoadConfigAndFonts;
+  if (failing("FcInitLoadConfigAndFonts")) {
+    return nullptr;
+  }
+  configPool().push_back(std::make_unique<FcConfig>());
+  liveConfigs().push_back(configPool().back().get());
+  return configPool().back().get();
+}
+
+void FcConfigDestroy(FcConfig* config)
+{
+  ++calls().configDestroy;
+  if (usable(config)) {
+    std::erase(liveConfigs(), config);
+  }
+}
+
+FcBool FcConfigSubstitute(FcConfig* config, FcPattern*, FcMatchKind)
+{
+  if (!usable(config)) {
+    return 0;
+  }
+  return failing("FcConfigSubstitute") ? 0 : 1;
+}
+
+void FcDefaultSubstitute(FcPattern*)
+{
+  ++calls().defaultSubstitute;
+}
+
+FcBool FcInit()
+{
+  ++calls().initOther;
+  return 1;
+}
+
+FcConfig* FcInitLoadConfig()
+{
+  ++calls().initOther;
+  return nullptr;
+}
+
+FcBool FcInitReinitialize()
+{
+  ++calls().initOther;
+  return 1;
+}
+
+FcBool FcInitBringUptoDate()
+{
+  ++calls().initOther;
+  return 1;
+}
+
+#ifndef NACAR_FAKE_LEGACY
+void FcConfigSetDefaultSubstitute(FcConfig* config, FcPattern*)
+{
+  ++calls().setDefaultSubstitute;
+  if (config == nullptr) {
+    ++calls().nullReferences;
+    return;
+  }
+  static_cast<void>(usable(config));
+}
+#endif
+
+FcPattern* FcPatternCreate()
+{
+  return failing("FcPatternCreate") ? nullptr : allocate<FcPattern>();
+}
+
+void FcPatternDestroy(FcPattern* pattern)
+{
+  deallocate(pattern);
+}
+
+FcBool FcPatternAddString(FcPattern* pattern, const char* object,
+                          const FcChar8* value)
+{
+  if (failing("FcPatternAddString", object)) {
+    return 0;
+  }
+  const auto key = std::string_view{object};
+  const auto text = FcString(value);
+  if (key == "family") {
+    pattern->family = text;
+  }
+  else if (key == "lang") {
+    pattern->lang = text;
+  }
+  return 1;
+}
+
+FcBool FcPatternAddInteger(FcPattern* pattern, const char* object, int value)
+{
+  if (failing("FcPatternAddInteger", object)) {
+    return 0;
+  }
+  if (std::string_view{object} == "weight") {
+    pattern->weight = value;
+  }
+  return 1;
+}
+
+FcBool FcPatternAddCharSet(FcPattern*, const char* object, const FcCharSet*)
+{
+  return failing("FcPatternAddCharSet", object) ? 0 : 1;
+}
+
+FcResult FcPatternGetString(const FcPattern* pattern, const char* object,
+                            int id, FcChar8** out)
+{
+  const auto key = std::string_view{object};
+  if (failing("FcPatternGetString", key) || id != 0) {
+    return FcResultNoMatch;
+  }
+  auto* text = static_cast<FcChar8*>(nullptr);
+  if (key == "family" && !pattern->family.empty()) {
+    text = pattern->family.data();
+  }
+  else if (key == "file" && !pattern->file.empty()) {
+    text = pattern->file.data();
+  }
+  if (text == nullptr) {
+    return FcResultNoMatch;
+  }
+  *out = text;
+  return FcResultMatch;
+}
+
+FcResult FcPatternGetInteger(const FcPattern* pattern, const char* object,
+                             int id, int* out)
+{
+  if (failing("FcPatternGetInteger", object) || id != 0 ||
+      std::string_view{object} != "index" || pattern->file.empty()) {
+    return FcResultNoMatch;
+  }
+  *out = pattern->index;
+  return FcResultMatch;
+}
+
+FcResult FcPatternGetCharSet(const FcPattern* pattern, const char* object,
+                             int id, FcCharSet** out)
+{
+  if (failing("FcPatternGetCharSet", object) || id != 0 ||
+      std::string_view{object} != "charset" || pattern->file.empty()) {
+    return FcResultNoMatch;
+  }
+  *out = &pattern->charset;
+  return FcResultMatch;
+}
+
+FcCharSet* FcCharSetCreate()
+{
+  return failing("FcCharSetCreate") ? nullptr : allocate<FcCharSet>();
+}
+
+FcBool FcCharSetAddChar(FcCharSet* set, FcChar32 character)
+{
+  if (failing("FcCharSetAddChar")) {
+    return 0;
+  }
+  set->chars.push_back(character);
+  return 1;
+}
+
+#ifndef NACAR_FAKE_NO_CHARSET_HAS_CHAR
+FcBool FcCharSetHasChar(const FcCharSet* set, FcChar32 character)
+{
+  return std::ranges::find(set->chars, character) != set->chars.end() ? 1 : 0;
+}
+#endif
+
+void FcCharSetDestroy(FcCharSet* set)
+{
+  deallocate(set);
+}
+
+FcPattern* FcFontMatch(FcConfig* config, FcPattern* request, FcResult* result)
+{
+  if (!usable(config) || failing("FcFontMatch")) {
+    return nullptr;
+  }
+  *result = FcResultMatch;
+  if (sameFamily(fcString(VARIABLE_FAMILY), request->family)) {
+    return variablePatternFor(request->weight);
+  }
+  for (const auto& face : FACES) {
+    if (sameFamily(fcString(face.family), request->family)) {
+      return patternFor(face);
+    }
+  }
+  return patternFor(FACES.at(0));
+}
+
+FcFontSet* FcFontSort(FcConfig* config, FcPattern*, FcBool, FcCharSet**,
+                      FcResult* result)
+{
+  if (!usable(config) || failing("FcFontSort")) {
+    return nullptr;
+  }
+  *result = FcResultMatch;
+  const auto duplicate = failing("FcFontSort", DUPLICATE_MODE);
+  const auto count = duplicate ? FACES.size() * 2 : FACES.size();
+  auto* set = allocate<FcFontSet>();
+  set->nfont = static_cast<int>(count);
+  set->sfont = static_cast<int>(count);
+  for (auto index = std::size_t{0}; index < count; ++index) {
+    set->storage.push_back(patternFor(FACES.at(index % FACES.size())));
+  }
+  set->fonts = set->storage.data();
+  return set;
+}
+
+void FcFontSetDestroy(FcFontSet* set)
+{
+  for (auto index = 0; index < set->nfont; ++index) {
+    deallocate(set->fonts[index]);
+  }
+  deallocate(set);
+}
+
+int FcWeightFromOpenType(int weight)
+{
+  return failing("FcWeightFromOpenType") ? -1 : weight;
+}
+}

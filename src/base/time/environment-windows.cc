@@ -1,13 +1,19 @@
 #include "base/time/environment.hxx"
+#include "base/time/tz-source-windows.hxx"
 
 #include <windows.h>
 
 #include <cstddef>
 #include <errhandlingapi.h>
+#include <nacar/base/error/result.hxx>
+#include <nacar/base/time/time-errors.hxx>
 #include <optional>
 #include <processenv.h>
 #include <string>
+#include <string_view>
 #include <stringapiset.h>
+#include <tl/expected.hpp>
+#include <utility>
 #include <winerror.h>
 #include <winnls.h>
 
@@ -52,7 +58,18 @@ std::optional<std::string> utf8FromWide(const std::wstring& wide)
 }
 }
 
-std::optional<std::string> environmentValue(const char* name)
+Result<std::string> utf8FromWideText(std::string_view name,
+                                     const std::wstring& wide)
+{
+  auto text = utf8FromWide(wide);
+  if (!text) {
+    return fail(time_errors::INVALID_TIME_ZONE_NAME,
+                std::string{name} + " is not valid UTF-16");
+  }
+  return std::move(*text);
+}
+
+Result<std::optional<std::string>> environmentText(const char* name)
 {
   const auto key = wideFromUtf8(name);
   if (!key) {
@@ -75,7 +92,11 @@ std::optional<std::string> environmentValue(const char* name)
     }
     if (copied < capacity) {
       wide.resize(copied);
-      return utf8FromWide(wide);
+      auto text = utf8FromWideText(name, wide);
+      if (!text) {
+        return tl::unexpected{text.error()};
+      }
+      return std::optional<std::string>{std::move(*text)};
     }
     capacity = copied;
   }

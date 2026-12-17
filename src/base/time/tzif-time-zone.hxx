@@ -16,6 +16,12 @@
 
 namespace nacar::tz_detail
 {
+struct TzifTimeZoneSpec
+{
+  std::string name;
+  TzifData data;
+};
+
 class TzifTimeZone final : public TimeZone
 {
   struct Passkey
@@ -23,10 +29,12 @@ class TzifTimeZone final : public TimeZone
   };
 
 public:
-  TzifTimeZone(Passkey, std::string name, TzifData data);
+  TzifTimeZone(Passkey, TzifTimeZoneSpec spec);
 
   static Result<std::unique_ptr<TzifTimeZone>>
   create(std::string name, std::span<const std::uint8_t> tzif);
+  static Result<std::unique_ptr<TzifTimeZone>>
+  createFromRule(std::string name, std::string_view rule);
 
   std::string_view name() const override;
   Result<Instant> toInstant(const ToInstantInput& input) const override;

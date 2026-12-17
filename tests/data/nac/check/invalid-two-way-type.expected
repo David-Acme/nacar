@@ -1,0 +1,15 @@
+diagnostics 2
+check.write-in-property 4:9 [79,101)
+check.two-way-type-mismatch 4:9 [79,101)
+components 1
+c0 Mismatch exported root=e0 properties=0+1 callables=0+0
+imports 0
+p0 c0 label in string
+elements 2
+e0 Mismatch component c0 c0 root slots=0+6
+e1 Toggle catalog c0 parent=e0 slots=6+7
+bindings 0
+aliases 1
+e1 <=> e0.label
+storage
+s12 -> s5

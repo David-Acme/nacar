@@ -133,3 +133,22 @@ TEST_CASE("fillRandom never calls the reader for an empty span")
 
   CHECK(calls == 0);
 }
+
+TEST_CASE("fillRandom keeps a successful read even when errno still says EINTR")
+{
+  auto requests = std::vector<std::size_t>{};
+  auto buffer = std::vector<std::uint8_t>(3, 0);
+
+  const auto reader = [&requests](std::span<std::uint8_t> bytes) {
+    requests.push_back(bytes.size());
+    std::ranges::fill(bytes, std::uint8_t{0x5A});
+    const auto error = requests.size() == 1 ? EINTR : 0;
+    return nacar::id_detail::RandomRead{.count = static_cast<std::ptrdiff_t>(
+                                            bytes.size()),
+                                        .error = error};
+  };
+  nacar::id_detail::fillRandom(buffer, reader);
+
+  CHECK(requests == std::vector<std::size_t>{3});
+  CHECK(std::ranges::count(buffer, std::uint8_t{0x5A}) == 3);
+}

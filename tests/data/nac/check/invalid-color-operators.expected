@@ -1,0 +1,31 @@
+diagnostics 5
+check.type-mismatch 4:28 [117,130)
+check.type-mismatch 5:27 [157,170)
+check.type-mismatch 6:31 [201,206)
+check.type-mismatch 7:27 [233,247)
+check.type-mismatch 8:28 [275,286)
+components 1
+c0 Paint exported root=e0 properties=0+9 callables=0+0
+imports 0
+p0 c0 fill in color
+p1 c0 stroke none color
+p2 c0 order none bool
+p3 c0 sum none color
+p4 c0 negated none color
+p5 c0 both none bool
+p6 c0 mixed none bool
+p7 c0 same none bool
+p8 c0 differ none bool
+elements 1
+e0 Paint component c0 c0 root slots=0+14
+bindings 8
+b0 init e0.stroke [82,89) deps=
+b1 init e0.order [117,130) deps=e0.fill,e0.stroke
+b2 init e0.sum [157,170) deps=e0.fill,e0.stroke
+b3 init e0.negated [201,206) deps=e0.fill
+b4 init e0.both [233,247) deps=e0.fill,e0.stroke
+b5 init e0.mixed [275,286) deps=e0.fill
+b6 init e0.same [313,327) deps=e0.fill,e0.stroke
+b7 init e0.differ [356,370) deps=e0.fill,e0.stroke
+aliases 0
+storage

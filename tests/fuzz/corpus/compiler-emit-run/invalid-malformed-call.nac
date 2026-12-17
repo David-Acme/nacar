@@ -1,0 +1,9 @@
+export component Calls {
+    callback notify(value: bool)
+    Toggle {
+        onToggled: notify(true,
+    }
+    Toggle {
+        onToggled: notify(,)
+    }
+}

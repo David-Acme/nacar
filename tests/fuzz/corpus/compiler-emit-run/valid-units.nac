@@ -1,0 +1,7 @@
+export component Pulse {
+    width: 0
+    height: 4dp + 2dp
+    inset: 2dp * 0
+    animate width with 1s
+    animate height with 250ms
+}

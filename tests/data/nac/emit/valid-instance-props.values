@@ -1,0 +1,100 @@
+outcome program
+slots 33
+bindings 5
+before
+s0 length 0
+s1 length 0
+s2 length 0
+s3 length 0
+s4 length 0
+s5 string ""
+s6 length 0
+s7 length 0
+s8 length 0
+s9 length 4000000
+s10 length 0
+s11 length 0
+s12 length 0
+s13 color #00000000
+s14 length 0
+s15 length 0
+s16 length 0
+s17 length 0
+s18 length 0
+s19 length 0
+s20 length 0
+s21 length 0
+s22 length 0
+s23 length 0
+s24 string "new"
+s25 length 0
+s26 length 0
+s27 length 0
+s28 length 4000000
+s29 length 0
+s30 length 0
+s31 length 0
+s32 color #00000000
+after
+write s0 length 2000000
+write s1 length 4000000
+write s2 length 6000000
+write s3 length 8000000
+write s4 length 10000000
+write s5 string "w5"
+write s7 length 16000000
+write s8 length 18000000
+write s10 length 22000000
+write s11 length 24000000
+write s12 length 26000000
+write s13 color #1020304D
+write s14 length 30000000
+write s15 length 32000000
+write s17 length 36000000
+write s18 length 38000000
+write s19 length 40000000
+write s20 length 42000000
+write s21 length 44000000
+write s22 length 46000000
+write s23 length 48000000
+write s25 length 52000000
+write s26 length 54000000
+write s27 length 56000000
+write s29 length 60000000
+write s30 length 62000000
+write s31 length 64000000
+write s32 color #10203060
+changed 0 1 2 3 4 5 7 8 10 11 12 13 14 15 17 18 19 20 21 22 23 25 26 27 29 30 31 32 16
+s0 length 2000000
+s1 length 4000000
+s2 length 6000000
+s3 length 8000000
+s4 length 10000000
+s5 string "w5"
+s6 length 0
+s7 length 16000000
+s8 length 18000000
+s9 length 4000000
+s10 length 22000000
+s11 length 24000000
+s12 length 26000000
+s13 color #1020304D
+s14 length 30000000
+s15 length 32000000
+s16 length 52000000
+s17 length 36000000
+s18 length 38000000
+s19 length 40000000
+s20 length 42000000
+s21 length 44000000
+s22 length 46000000
+s23 length 48000000
+s24 string "new"
+s25 length 52000000
+s26 length 54000000
+s27 length 56000000
+s28 length 4000000
+s29 length 60000000
+s30 length 62000000
+s31 length 64000000
+s32 color #10203060

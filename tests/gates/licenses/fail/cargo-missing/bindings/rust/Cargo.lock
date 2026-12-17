@@ -1,0 +1,14 @@
+version = 4
+
+[[package]]
+name = "nacar-hello"
+version = "0.1.0"
+
+[[package]]
+name = "nacar-sys"
+version = "0.1.0"
+
+[[package]]
+name = "nom"
+version = "7.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"

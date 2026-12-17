@@ -1,0 +1,99 @@
+Subject: [PATCH] Reuse each container's flex-line item list across layout passes
+
+calculateFlexLine declared a new std::vector<yoga::Node*> for the items of
+every flex line and reserved childCount entries, so each layout pass allocated
+once per flex line of every container that has children. A flex line lives for
+one iteration of the line loop in calculateLayoutImpl, but the layout of a
+child container runs inside that iteration, so a single shared list would be
+overwritten by the child. Each container therefore owns its list. The list is
+cleared and refilled for each line, and it keeps its capacity across lines and
+passes. reserve(childCount) allocates only when the capacity is below the child
+count, and a line never holds more items than the child count, so a layout
+pass that does not add children allocates nothing. insertChild reserves the
+list to the capacity of children_, so the first layout pass after the tree is
+built allocates nothing either: the list grows at tree construction, in step
+with children_. The move constructor carries the list along with children_. A
+flex line refers to the list of its container and does not own it. Two
+containers never share a list, so trees laid out on different threads keep no
+shared state. The list is released with its node, and its capacity follows the
+capacity of children_.
+
+diff --git a/yoga/algorithm/FlexLine.cpp b/yoga/algorithm/FlexLine.cpp
+index cb5c728..2e9dd1f 100644
+--- a/yoga/algorithm/FlexLine.cpp
++++ b/yoga/algorithm/FlexLine.cpp
+@@ -22,7 +22,8 @@ FlexLine calculateFlexLine(
+     const float availableInnerMainDim,
+     Node::LayoutableChildren::Iterator& iterator,
+     const size_t lineCount) {
+-  std::vector<yoga::Node*> itemsInFlow;
++  auto& itemsInFlow = node->getFlexLineItems();
++  itemsInFlow.clear();
+   itemsInFlow.reserve(node->getChildCount());
+ 
+   float sizeConsumed = 0.0f;
+@@ -112,7 +113,7 @@ FlexLine calculateFlexLine(
+   }
+ 
+   return FlexLine{
+-      .itemsInFlow = std::move(itemsInFlow),
++      .itemsInFlow = itemsInFlow,
+       .sizeConsumed = sizeConsumed,
+       .numberOfAutoMargins = numberOfAutoMargins,
+       .layout = FlexLineRunningLayout{
+diff --git a/yoga/algorithm/FlexLine.h b/yoga/algorithm/FlexLine.h
+index 9ec72ea..755859b 100644
+--- a/yoga/algorithm/FlexLine.h
++++ b/yoga/algorithm/FlexLine.h
+@@ -41,7 +41,7 @@ struct FlexLine {
+   // List of children which are part of the line flow. This means they are not
+   // positioned absolutely, or with `display: "none"`, and do not overflow the
+   // available dimensions.
+-  const std::vector<yoga::Node*> itemsInFlow{};
++  const std::vector<yoga::Node*>& itemsInFlow;
+ 
+   // Accumulation of the dimensions and margin of all the children on the
+   // current line. This will be used in order to either set the dimensions of
+diff --git a/yoga/node/Node.cpp b/yoga/node/Node.cpp
+index cf36ab0..e41dee3 100644
+--- a/yoga/node/Node.cpp
++++ b/yoga/node/Node.cpp
+@@ -44,6 +44,7 @@ Node::Node(Node&& node) noexcept
+       contentsChildrenCount_(node.contentsChildrenCount_),
+       owner_(node.owner_),
+       children_(std::move(node.children_)),
++      flexLineItems_(std::move(node.flexLineItems_)),
+       config_(node.config_),
+       processedDimensions_(node.processedDimensions_) {
+   for (auto c : children_) {
+@@ -149,6 +150,7 @@ void Node::insertChild(Node* child, size_t index) {
+   }
+ 
+   children_.insert(children_.begin() + static_cast<ptrdiff_t>(index), child);
++  flexLineItems_.reserve(children_.capacity());
+ }
+ 
+ void Node::setConfig(yoga::Config* config) {
+diff --git a/yoga/node/Node.h b/yoga/node/Node.h
+index d596c56..ac0e0a3 100644
+--- a/yoga/node/Node.h
++++ b/yoga/node/Node.h
+@@ -138,6 +138,10 @@ class YG_EXPORT Node : public ::YGNode {
+     return children_;
+   }
+ 
++  std::vector<Node*>& getFlexLineItems() {
++    return flexLineItems_;
++  }
++
+   Node* getChild(size_t index) const {
+     return children_.at(index);
+   }
+@@ -321,6 +325,7 @@ class YG_EXPORT Node : public ::YGNode {
+   size_t contentsChildrenCount_ = 0;
+   Node* owner_ = nullptr;
+   std::vector<Node*> children_;
++  std::vector<Node*> flexLineItems_;
+   const Config* config_;
+   std::array<Style::Length, 2> processedDimensions_{
+       {StyleLength::undefined(), StyleLength::undefined()}};

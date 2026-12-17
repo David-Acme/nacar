@@ -1,0 +1,5 @@
+state Counter {
+    property total: length = 0
+    property doubled: length = total + total
+    action bump()
+}

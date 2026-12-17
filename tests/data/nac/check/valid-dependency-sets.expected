@@ -1,0 +1,15 @@
+diagnostics 0
+components 1
+c0 Sums exported root=e0 properties=0+2 callables=0+0
+imports 0
+p0 c0 padding in length
+p1 c0 extra none length
+elements 1
+e0 Sums component c0 c0 root slots=0+7
+bindings 4
+b0 init e0.padding [58,61) deps=
+b1 init e0.extra [91,104) deps=e0.padding
+b2 assign e0.width [116,141) deps=e0.height,e0.padding
+b3 assign e0.height [154,169) deps=e0.padding,e0.extra
+aliases 0
+storage

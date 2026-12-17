@@ -1,0 +1,10 @@
+export component Ops {
+    in property flag: bool
+    in property wide: length
+    property label: string = "a" + "b"
+    width: (wide + 2dp) * 0
+    height: -wide + 0
+    inset: 0 * 0 + 0 / 0
+    x: 0 * 2dp
+    y: flag ? 1dp : 0
+}

@@ -1,0 +1,17 @@
+diagnostics 0
+components 1
+c0 Dash exported root=e0 properties=0+0 callables=0+0
+imports 2
+Chart
+gap
+elements 3
+e0 Dash component c0 c0 root slots=0+5
+e1 Chart opaque c0 id=graph parent=e0 slots=5+0
+e2 Rect catalog c0 parent=e0 slots=5+7
+bindings 4
+b0 assign e1.? [101,111) deps=e1.?
+b1 assign e1.? [128,135) deps=e1.?
+b2 assign e2.radius [169,174) deps=
+b3 assign e2.inset [190,200) deps=e1.?
+aliases 0
+storage

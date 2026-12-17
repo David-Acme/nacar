@@ -1,0 +1,18 @@
+diagnostics 0
+components 1
+c0 Panel exported root=e0 properties=0+4 callables=0+0
+imports 0
+p0 c0 padding in length
+p1 c0 visible out bool
+p2 c0 count inout length
+p3 c0 scratch private length
+elements 1
+e0 Panel component c0 c0 root slots=0+9
+bindings 5
+b0 init e0.padding [59,62) deps=
+b1 init e0.visible [96,100) deps=
+b2 init e0.scratch [173,180) deps=e0.padding
+b3 assign e0.width [192,205) deps=e0.padding
+b4 assign e0.height [218,237) deps=e0.count,e0.scratch
+aliases 0
+storage

@@ -21,7 +21,8 @@ Checks: >
   readability-container-size-empty,
   readability-make-member-function-const,
   readability-redundant-*,
-  readability-simplify-boolean-expr
+  readability-simplify-boolean-expr,
+  nacar-parameter-struct
 WarningsAsErrors: '*'
 CheckOptions:
   misc-include-cleaner.IgnoreHeaders: 'windows\.h'

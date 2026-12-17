@@ -12,7 +12,7 @@ namespace nacar
 {
 struct Money
 {
-  std::int64_t minor;
+  std::int64_t minor{};
   Currency currency;
 
   friend bool operator==(const Money&, const Money&) = default;

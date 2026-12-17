@@ -1,0 +1,171 @@
+name: perf
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VALGRIND_VERSION: 3.28.1
+  VALGRIND_SHA256: 7e3b7a78a2a98bb66152568307c6ada34fa792f5a284d4b684b8dabae508edcb
+
+jobs:
+  instructions:
+    name: instructions gate (Valgrind 3.28.1, head against the pull request base)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out the pull request head (actions/checkout v7.0.1)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: head
+      - name: Check out the pull request base (actions/checkout v7.0.1)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+      - name: Install the X11 development packages from the Ubuntu archive (SDL on Linux)
+        uses: ./head/.github/actions/ubuntu-packages
+        with:
+          packages: libx11-dev libx11-xcb-dev libfontenc-dev libice-dev libsm-dev libxau-dev libxaw7-dev libxcomposite-dev libxcursor-dev libxdamage-dev libxdmcp-dev libxext-dev libxfixes-dev libxi-dev libxinerama-dev libxkbfile-dev libxmu-dev libxmuu-dev libxpm-dev libxrandr-dev libxrender-dev libxres-dev libxss-dev libxt-dev libxtst-dev libxv-dev libxxf86vm-dev libxcb-glx0-dev libxcb-render0-dev libxcb-render-util0-dev libxcb-xkb-dev libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-sync-dev libxcb-xfixes0-dev libxcb-xinerama0-dev libxcb-dri3-dev uuid-dev libxcb-cursor-dev libxcb-dri2-0-dev libxcb-present-dev libxcb-composite0-dev libxcb-ewmh-dev libxcb-res0-dev libxcb-util-dev
+      - name: Point Conan at the runner temp directory
+        run: echo "CONAN_HOME=$RUNNER_TEMP/conan-home" >> "$GITHUB_ENV"
+      - name: Restore Conan packages (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/conan-home/p
+          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc-${{ hashFiles('head/conanfile.py', 'head/conan/profiles/*', 'head/conan/recipes/**') }}
+      - name: Install Conan 2.30.0 in a venv
+        run: |
+          python3 -m venv "$RUNNER_TEMP/conan-venv"
+          "$RUNNER_TEMP/conan-venv/bin/pip" install --disable-pip-version-check conan==2.30.0
+          echo "$RUNNER_TEMP/conan-venv/bin" >> "$GITHUB_PATH"
+      - name: Restore the Valgrind install (actions/cache v6.1.0)
+        id: valgrind-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/valgrind-3.28.1
+          key: valgrind-${{ env.VALGRIND_VERSION }}-${{ env.VALGRIND_SHA256 }}-${{ runner.os }}-${{ runner.arch }}
+      - name: Download and sha256-check the Valgrind 3.28.1 source (cache miss only)
+        if: steps.valgrind-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/valgrind-download" "$RUNNER_TEMP/valgrind-src"
+          curl --fail --location --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 --output "$RUNNER_TEMP/valgrind-download/valgrind.tar.bz2" "https://sourceware.org/pub/valgrind/valgrind-$VALGRIND_VERSION.tar.bz2"
+          echo "$VALGRIND_SHA256  $RUNNER_TEMP/valgrind-download/valgrind.tar.bz2" | sha256sum --check
+          tar -xjf "$RUNNER_TEMP/valgrind-download/valgrind.tar.bz2" -C "$RUNNER_TEMP/valgrind-src" --strip-components=1
+      - name: Build and install Valgrind 3.28.1 into the runner temp directory (cache miss only)
+        if: steps.valgrind-cache.outputs.cache-hit != 'true'
+        working-directory: ${{ runner.temp }}/valgrind-src
+        run: |
+          ./configure --prefix="$RUNNER_TEMP/valgrind-3.28.1"
+          make -j4
+          make install
+      - name: Put Valgrind on the path and check its version
+        run: |
+          echo "$RUNNER_TEMP/valgrind-3.28.1/bin" >> "$GITHUB_PATH"
+          version=$("$RUNNER_TEMP/valgrind-3.28.1/bin/valgrind" --version)
+          test "$version" = "valgrind-$VALGRIND_VERSION"
+      - name: Conan install for the head and base release presets
+        run: |
+          conan profile detect --force
+          printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
+          for tree in head base; do
+            (cd "$tree" && conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index && conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20)
+          done
+      - name: Build the head gate and benchmark, and the base benchmark when base registers it (release preset)
+        run: |
+          (cd head && cmake --preset release && cmake --build --preset release --target nacar-gate nacar-bench-scene nacar-bench-hit --parallel 4)
+          (cd base && cmake --preset release)
+          for bench in nacar-bench-scene nacar-bench-hit; do
+            if grep -Eq "/${bench}(\||\$)" base/build/release/nacar-benchmarks.txt; then
+              (cd base && cmake --build --preset release --target "$bench" --parallel 4)
+            else
+              echo "::notice::base does not register ${bench}, so the gate reports it as pending"
+            fi
+          done
+      - name: Run the instructions gate (head against base, Valgrind cachegrind)
+        working-directory: head
+        env:
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          status=0
+          build/release/tools/gates/nacar-gate instructions . ../base || status=$?
+          if [ "$status" -eq 1 ]; then
+            case "$PR_LABELS" in
+              *'"perf-regression-accepted"'*)
+                echo "::notice::regression accepted by label perf-regression-accepted"
+                exit 0
+                ;;
+            esac
+          fi
+          exit "$status"
+
+  wall-clock:
+    name: wall-clock gate (nightly, newest commit against the commit at least 25 hours older)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out the repository with its history (actions/checkout v7.0.1)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          path: head
+      - name: Resolve the base commit and extract its tree
+        working-directory: head
+        run: |
+          base=$(git rev-list -1 --before="25 hours ago" HEAD)
+          test -n "$base"
+          mkdir -p ../base
+          git archive "$base" | tar -x -C ../base
+          echo "base commit $base"
+      - name: Install the X11 development packages from the Ubuntu archive (SDL on Linux)
+        uses: ./head/.github/actions/ubuntu-packages
+        with:
+          packages: libx11-dev libx11-xcb-dev libfontenc-dev libice-dev libsm-dev libxau-dev libxaw7-dev libxcomposite-dev libxcursor-dev libxdamage-dev libxdmcp-dev libxext-dev libxfixes-dev libxi-dev libxinerama-dev libxkbfile-dev libxmu-dev libxmuu-dev libxpm-dev libxrandr-dev libxrender-dev libxres-dev libxss-dev libxt-dev libxtst-dev libxv-dev libxxf86vm-dev libxcb-glx0-dev libxcb-render0-dev libxcb-render-util0-dev libxcb-xkb-dev libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-sync-dev libxcb-xfixes0-dev libxcb-xinerama0-dev libxcb-dri3-dev uuid-dev libxcb-cursor-dev libxcb-dri2-0-dev libxcb-present-dev libxcb-composite0-dev libxcb-ewmh-dev libxcb-res0-dev libxcb-util-dev
+      - name: Point Conan at the runner temp directory
+        run: echo "CONAN_HOME=$RUNNER_TEMP/conan-home" >> "$GITHUB_ENV"
+      - name: Restore Conan packages (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/conan-home/p
+          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc-${{ hashFiles('head/conanfile.py', 'head/conan/profiles/*', 'head/conan/recipes/**') }}
+      - name: Install Conan 2.30.0 in a venv
+        run: |
+          python3 -m venv "$RUNNER_TEMP/conan-venv"
+          "$RUNNER_TEMP/conan-venv/bin/pip" install --disable-pip-version-check conan==2.30.0
+          echo "$RUNNER_TEMP/conan-venv/bin" >> "$GITHUB_PATH"
+      - name: Conan install for the head and base release presets
+        run: |
+          conan profile detect --force
+          printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
+          for tree in head base; do
+            (cd "$tree" && conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index && conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20)
+          done
+      - name: Build the head gate and benchmark, and the base benchmark when base registers it (release preset)
+        run: |
+          (cd head && cmake --preset release && cmake --build --preset release --target nacar-gate nacar-bench-scene nacar-bench-hit --parallel 4)
+          (cd base && cmake --preset release)
+          for bench in nacar-bench-scene nacar-bench-hit; do
+            if grep -Eq "/${bench}(\||\$)" base/build/release/nacar-benchmarks.txt; then
+              (cd base && cmake --build --preset release --target "$bench" --parallel 4)
+            else
+              echo "::notice::base does not register ${bench}, so the gate reports it as pending"
+            fi
+          done
+      - name: Run the wall-clock gate (head against base, 30 interleaved runs per side)
+        working-directory: head
+        run: build/release/tools/gates/nacar-gate wall-clock . ../base

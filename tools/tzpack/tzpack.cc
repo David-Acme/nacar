@@ -1,7 +1,7 @@
-#include "tzpack.hxx"
+#include "tzpack/tzpack.hxx"
 
 #include "base/time/tz-source.hxx"
-#include "pack-errors.hxx"
+#include "tzpack/pack-errors.hxx"
 
 #include <algorithm>
 #include <array>
@@ -53,12 +53,18 @@ bool hasTzifMagic(const Bytes& bytes)
                             });
 }
 
-void appendText(Bytes& out, std::string_view text, std::size_t fieldSize)
+struct TextFieldSpec
 {
-  for (const auto value : text) {
+  std::string_view text;
+  std::size_t size;
+};
+
+void appendText(Bytes& out, TextFieldSpec field)
+{
+  for (const auto value : field.text) {
     out.push_back(static_cast<std::uint8_t>(value));
   }
-  out.resize(out.size() + fieldSize - text.size(), 0);
+  out.resize(out.size() + field.size - field.text.size(), 0);
 }
 
 void appendU32(Bytes& out, std::uint32_t value)
@@ -66,6 +72,19 @@ void appendU32(Bytes& out, std::uint32_t value)
   for (const auto shift : BIG_ENDIAN_SHIFTS) {
     out.push_back(static_cast<std::uint8_t>(value >> shift));
   }
+}
+
+bool isZoneEntry(const std::filesystem::directory_entry& entry)
+{
+  auto error = std::error_code{};
+  return entry.is_symlink(error) || entry.is_regular_file(error);
+}
+
+bool isInsideTree(const std::filesystem::path& file,
+                  const std::filesystem::path& tree)
+{
+  const auto relative = file.lexically_relative(tree);
+  return !relative.empty() && relative.begin()->string() != "..";
 }
 
 Result<Zones> collectZones(const std::filesystem::path& root)
@@ -76,15 +95,30 @@ Result<Zones> collectZones(const std::filesystem::path& root)
   if (error) {
     return fail(pack_errors::UNREADABLE_TREE, root.string());
   }
+  const auto tree = std::filesystem::canonical(root, error);
+  if (error) {
+    return fail(pack_errors::UNREADABLE_TREE, root.string());
+  }
   const auto end = std::filesystem::recursive_directory_iterator{};
   while (entry != end) {
-    if (entry->is_regular_file(error)) {
-      const auto name = std::filesystem::relative(entry->path(), root, error)
-                            .generic_string();
-      if (error || !tz_detail::isValidZoneName(name)) {
+    if (isZoneEntry(*entry)) {
+      const auto name = entry->path().lexically_relative(root).generic_string();
+      if (!tz_detail::isValidZoneName(name)) {
         return fail(pack_errors::INVALID_ZONE_NAME, name);
       }
-      auto bytes = tz_detail::readZoneFile(entry->path());
+      auto resolveError = std::error_code{};
+      const auto file = std::filesystem::canonical(entry->path(), resolveError);
+      if (resolveError) {
+        return fail(pack_errors::UNREADABLE_FILE, name);
+      }
+      if (!isInsideTree(file, tree)) {
+        return fail(pack_errors::LINK_OUTSIDE_TREE, name);
+      }
+      auto kindError = std::error_code{};
+      if (!std::filesystem::is_regular_file(file, kindError)) {
+        return fail(pack_errors::UNREADABLE_FILE, name);
+      }
+      auto bytes = tz_detail::readZoneFile(file);
       if (!bytes) {
         return fail(pack_errors::UNREADABLE_FILE, name);
       }
@@ -131,7 +165,7 @@ Result<Bytes> packZoneTree(const std::filesystem::path& root,
     if (placement.second) {
       data.insert(data.end(), blob.begin(), blob.end());
     }
-    appendText(index, name, NAME_FIELD_SIZE);
+    appendText(index, TextFieldSpec{.text = name, .size = NAME_FIELD_SIZE});
     appendU32(index, static_cast<std::uint32_t>(placement.first->second));
     appendU32(index, static_cast<std::uint32_t>(blob.size()));
     appendU32(index, 0);
@@ -144,8 +178,9 @@ Result<Bytes> packZoneTree(const std::filesystem::path& root,
   }
   auto out = Bytes{};
   out.reserve(*totalSize);
-  appendText(out, std::string{VERSION_PREFIX} + std::string{version},
-             VERSION_FIELD_SIZE);
+  const auto versionName = std::string{VERSION_PREFIX} + std::string{version};
+  appendText(out,
+             TextFieldSpec{.text = versionName, .size = VERSION_FIELD_SIZE});
   appendU32(out, static_cast<std::uint32_t>(indexOffset));
   appendU32(out, static_cast<std::uint32_t>(dataOffset));
   appendU32(out, *totalSize);
