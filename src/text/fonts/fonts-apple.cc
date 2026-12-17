@@ -70,6 +70,7 @@ struct FaceFacts
 {
   std::string locale;
   CfOwned<CFCharacterSetRef> coverage;
+  std::string family;
 };
 
 std::uint16_t weightOf(double trait)
@@ -329,19 +330,28 @@ public:
     }
     const auto descriptors =
         matchingDescriptors(kCTFontFamilyNameAttribute, family.get());
-    const auto candidates = descriptors ? faceCandidates(descriptors.get(), key)
-                                        : std::vector<SystemFace>{};
+    auto candidates = descriptors ? faceCandidates(descriptors.get(), key)
+                                  : std::vector<SystemFace>{};
+    std::erase_if(candidates, [&](const SystemFace& face) {
+      return familyKeyOfName(
+                 factsByFace_.at(faceKeyOf(fileOfFace(face))).family) != key;
+    });
     const auto index =
         bestFace(candidates, FaceWish{.family = key,
                                       .locale = query.locale,
                                       .weight = query.weight,
                                       .italic = query.slant != Slant::upright});
-    if (index == NO_FACE) {
-      return fail(text_errors::NO_MATCH,
-                  "no drawable installed face has the family");
+    if (index != NO_FACE) {
+      out = fileOfFace(candidates[index]);
+      return {};
     }
-    out = fileOfFace(candidates[index]);
-    return {};
+    auto uiFile = FontFile{};
+    if (systemUiFont(query, uiFile).has_value() && isFamily(uiFile, key)) {
+      out = uiFile;
+      return {};
+    }
+    return fail(text_errors::NO_MATCH,
+                "no drawable installed face has the family");
   }
 
   Result<void> fallbackFonts(const FallbackQuery& query,
@@ -533,6 +543,12 @@ private:
     return usable.has_value() && *usable;
   }
 
+  bool isFamily(const FontFile& file, const std::string& key)
+  {
+    const auto name = drawability_.familyName(file.path, file.faceIndex);
+    return name.has_value() && familyKeyOfName(*name) == key;
+  }
+
   const FaceFacts& factsOf(const FontFile& file, CTFontRef font)
   {
     const auto key = faceKeyOf(file);
@@ -545,6 +561,8 @@ private:
     auto facts = FaceFacts{
         .locale = firstLanguageOf(languages.get()),
         .coverage = CfOwned<CFCharacterSetRef>{CTFontCopyCharacterSet(font)},
+        .family = drawability_.familyName(file.path, file.faceIndex)
+                      .value_or(std::string{}),
     };
     return factsByFace_.emplace(key, std::move(facts)).first->second;
   }

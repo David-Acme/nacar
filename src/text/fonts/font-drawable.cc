@@ -96,4 +96,21 @@ Result<bool> FaceDrawability::drawable(const std::string& path,
   cache_.emplace(key, usable);
   return usable;
 }
+
+Result<std::string> FaceDrawability::familyName(const std::string& path,
+                                                std::uint32_t faceIndex)
+{
+  if (auto ready = ensureLibrary(); !ready) {
+    return tl::unexpected{ready.error()};
+  }
+  auto face = FT_Face{nullptr};
+  if (FT_New_Face(library_, path.c_str(), static_cast<FT_Long>(faceIndex),
+                  &face) != 0) {
+    return fail(text_errors::FAMILY_UNREADABLE);
+  }
+  const auto* name = face->family_name;
+  auto family = name != nullptr ? std::string{name} : std::string{};
+  FT_Done_Face(face);
+  return family;
+}
 }

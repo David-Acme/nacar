@@ -42,6 +42,11 @@ inline constexpr ErrorDefinition
                         "lists at least one face"};
 
 inline constexpr ErrorDefinition
+    FAMILY_UNREADABLE{.code = "text.font-family-unreadable",
+                      .message = "Font family unreadable, expected a face that "
+                                 "FreeType opens at its index"};
+
+inline constexpr ErrorDefinition
     LIBRARY_INIT_FAILED{.code = "text.font-library-init-failed",
                         .message = "FreeType could not start, expected memory "
                                    "for a font library"};

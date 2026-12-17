@@ -223,9 +223,18 @@ The macOS and iOS builds run on the GitHub macOS runners (ADR 0032).
   (probe2: UI family `.AppleSystemUIFont`).
 - `findFont`: `CTFontDescriptorCreateMatchingFontDescriptors` with
   `kCTFontFamilyNameAttribute` as the mandatory attribute. Each matched descriptor
-  becomes a drawable face. Its family key is the query's key, because Core Text
-  matched it: `System Font` matches `.SF NS` descriptors. The shared ranking picks
-  one face. No drawable match is `text.no-match`.
+  becomes a drawable face, and it is kept only when the family name that FreeType
+  reads from its file has the query's key (`familyKeyOfName`). Core Text's family
+  name is not enough: on iOS the hidden `.SFUI-*` names of the system UI font are
+  substituted (the log says `Client requested name ".SFUI-BoldItalic", it will get
+  TimesNewRomanPSMT`), so descriptors for `System Font` can resolve to Times New
+  Roman. The shared ranking picks one kept face. When none is kept and the system UI
+  file (`systemUiFont`) has the query's key, that file is returned at its default
+  instance; the query's weight and slant are not applied, as in `systemUiFont`. Core
+  Text's documented API for the system UI font is `CTFontCreateUIFontForLanguage`
+  (https://developer.apple.com/documentation/coretext/ctfontcreateuifontforlanguage(_:_:_:)).
+  No match is `text.no-match`. The FreeType family read adds one `FT_New_Face` per
+  face the backend first sees; that cost is not measured on Apple.
 - `fallbackFonts`: for each code point, in order:
   1. `CTFontCreateForString` gives Core Text's choice. It is kept when it is
      drawable and `CTFontCopyCharacterSet` covers the code point.

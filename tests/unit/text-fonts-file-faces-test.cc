@@ -43,6 +43,7 @@ constexpr auto RECORD_LENGTH_FIELD = std::size_t{12};
 constexpr auto COLLECTION_HEADER_BYTES = std::size_t{12};
 constexpr auto COLLECTION_OFFSET_BYTES = std::size_t{4};
 constexpr auto FACE_ALIGNMENT = std::size_t{4};
+constexpr auto NAME_ID_FAMILY = std::uint16_t{1};
 constexpr auto NAME_ID_POSTSCRIPT = std::uint16_t{6};
 constexpr auto SHORT_PREFIX_BYTES = std::size_t{64};
 
@@ -304,7 +305,8 @@ Bytes collectionOf(const std::vector<Bytes>& faces)
   return collection;
 }
 
-std::string freeTypePostScriptName(const std::filesystem::path& file)
+std::string freeTypeNameOf(const std::filesystem::path& file,
+                           std::uint16_t nameId)
 {
   auto library = FT_Library{nullptr};
   REQUIRE(FT_Init_FreeType(&library) == 0);
@@ -315,7 +317,7 @@ std::string freeTypePostScriptName(const std::filesystem::path& file)
   for (auto index = FT_UInt{0}; index < count && name.empty(); ++index) {
     auto entry = FT_SfntName{};
     REQUIRE(FT_Get_Sfnt_Name(face, index, &entry) == 0);
-    if (entry.name_id != NAME_ID_POSTSCRIPT || entry.string == nullptr) {
+    if (entry.name_id != nameId || entry.string == nullptr) {
       continue;
     }
     const auto unit = entry.platform_id == TT_PLATFORM_MICROSOFT ? 2U : 1U;
@@ -351,7 +353,7 @@ TEST_CASE("the name ID 6 that the reader lists matches FreeType's name")
   writeFile(file, textOf(testFontBytes()));
   const auto faces = facesOfFile(file);
   REQUIRE(faces.size() == 1);
-  requireNamesExactly(faces, 0, freeTypePostScriptName(file));
+  requireNamesExactly(faces, 0, freeTypeNameOf(file, NAME_ID_POSTSCRIPT));
 }
 
 TEST_CASE("the test font file is drawable and a face past its last is not")
@@ -368,13 +370,26 @@ TEST_CASE("the test font file is drawable and a face past its last is not")
   CHECK_FALSE(*past);
 }
 
+TEST_CASE(
+    "a face reports its FreeType family, and a face past its last has none")
+{
+  auto scratch = ScratchDirectory{};
+  const auto file = scratch.path() / "single.ttf";
+  writeFile(file, textOf(testFontBytes()));
+  auto drawability = FaceDrawability{};
+  const auto family = drawability.familyName(file.string(), 0);
+  REQUIRE(family.has_value());
+  CHECK(*family == freeTypeNameOf(file, NAME_ID_FAMILY));
+  CHECK_FALSE(drawability.familyName(file.string(), 1).has_value());
+}
+
 TEST_CASE("each face of a collection lists its own name and index")
 {
   const auto font = testFontBytes();
   auto scratch = ScratchDirectory{};
   const auto single = scratch.path() / "single.ttf";
   writeFile(single, textOf(font));
-  const auto psName = freeTypePostScriptName(single);
+  const auto psName = freeTypeNameOf(single, NAME_ID_POSTSCRIPT);
   const auto renamed = std::string{"Zoo"} + psName.substr(3);
   REQUIRE(renamed.size() == psName.size());
   const auto file = scratch.path() / "collection.ttc";
