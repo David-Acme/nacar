@@ -83,9 +83,9 @@ Result<DecimalValue> percentOf(DecimalValue value)
 struct ExactSpec
 {
   DecimalValue value;
-  std::int32_t minimum;
-  std::int32_t maximum;
-  bool grouping;
+  std::int32_t minimum = 0;
+  std::int32_t maximum = 0;
+  bool grouping = false;
 };
 
 Result<std::string> formatExact(ExactSpec spec)

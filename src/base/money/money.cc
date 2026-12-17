@@ -50,8 +50,8 @@ std::int64_t signedFrom(std::uint64_t magnitude, bool negative)
 struct RoundHalfEvenSpec
 {
   const wide::Division& division;
-  std::uint64_t divisor;
-  bool negative;
+  std::uint64_t divisor = 0;
+  bool negative = false;
   Currency currency;
 };
 
