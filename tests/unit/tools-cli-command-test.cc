@@ -4,7 +4,7 @@
 #include "cli/cli.hxx"
 #include "path-lock.hxx"
 #include "scratch-directory.hxx"
-#if !defined(NACAR_HAS_MKFIFO)
+#if defined(NACAR_TEST_WINDOWS)
 #include "cli/project-files.hxx"
 #include "named-pipe.hxx"
 #endif
@@ -219,32 +219,39 @@ TEST_CASE("check on a nacar.toml that is a directory exits 2 with "
   CHECK(result.err.find("cli.not-regular-file") != std::string::npos);
 }
 
+#if defined(NACAR_HAS_MKFIFO)
 TEST_CASE("check on a FIFO exits 2 with cli.not-regular-file")
 {
-#if defined(NACAR_HAS_MKFIFO)
   const auto scratch = ScratchDirectory{};
   const auto fifo = scratch.path() / "nacar.toml";
   if (mkfifo(fifo.c_str(), S_IRUSR | S_IWUSR) != 0) {
     const auto saved = errno;
-    if (saved == EACCES || saved == EPERM) {
-      SKIP("the process cannot create a FIFO in the scratch directory");
-    }
     FAIL("mkfifo failed with errno " << saved);
   }
   const auto result = invoke({"check", fifo.string()});
   CHECK(result.code == 2);
   CHECK(result.err.find("cli.not-regular-file") != std::string::npos);
-#else
+}
+#elif defined(NACAR_TEST_WINDOWS)
+TEST_CASE("check on a FIFO exits 2 with cli.not-regular-file")
+{
   const auto pipe = nacar::test_support::PipeServer{
       nacar::test_support::PipeState::available};
   REQUIRE(pipe.valid());
   const auto result = invoke({"check", pipe.name().string()});
   CHECK(result.code == 2);
   CHECK(result.err.find("cli.not-regular-file") != std::string::npos);
+}
 #endif
+
+TEST_CASE("check on a character device exits 2 with cli.not-regular-file")
+{
+  const auto result = invoke({"check", NACAR_CHARACTER_DEVICE_PATH});
+  CHECK(result.code == 2);
+  CHECK(result.err.find("cli.not-regular-file") != std::string::npos);
 }
 
-#if !defined(NACAR_HAS_MKFIFO)
+#if defined(NACAR_TEST_WINDOWS)
 TEST_CASE("a named pipe with a free instance is not a regular file")
 {
   const auto pipe = nacar::test_support::PipeServer{
@@ -274,12 +281,6 @@ TEST_CASE("check on a path Windows does not allow exits 2 with "
   CHECK(result.err.find("cli.unreadable-file") != std::string::npos);
 }
 
-TEST_CASE("check on the NUL device exits 2 with cli.not-regular-file")
-{
-  const auto result = invoke({"check", "NUL"});
-  CHECK(result.code == 2);
-  CHECK(result.err.find("cli.not-regular-file") != std::string::npos);
-}
 #endif
 
 TEST_CASE("check on a file below a directory the process cannot search exits "

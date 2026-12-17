@@ -232,7 +232,7 @@ TEST_CASE("a project of exactly the file-count limit is accepted and one more "
 
 TEST_CASE("a directory symlink cycle under src is not followed")
 {
-#if !defined(NACAR_HAS_MKFIFO)
+#if defined(NACAR_TEST_WINDOWS)
   SKIP("directory symlinks are checked on POSIX only");
 #else
   const auto scratch = ScratchDirectory{};
