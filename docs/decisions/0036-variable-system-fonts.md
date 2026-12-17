@@ -1,6 +1,6 @@
 # 0036. Variable system fonts: the face, the named instance and the axis values
 
-Status: Proposed, 2026-12-16 (implementer; awaiting the auditor's review). Builds on [ADR 0010](0010-paragraph-layout.md) (HarfBuzz and FreeType are the shaping and outline engines), applies [ADR 0004](0004-platform-support.md) (platform floors) and follows [ADR 0031](0031-recommended-solution-not-the-quick-route.md).
+Status: Accepted, 2026-12-17 (auditor review of the Linux, Android, Windows and Apple backends). Builds on [ADR 0010](0010-paragraph-layout.md) (HarfBuzz and FreeType are the shaping and outline engines), applies [ADR 0004](0004-platform-support.md) (platform floors) and follows [ADR 0031](0031-recommended-solution-not-the-quick-route.md).
 
 ## Context
 
