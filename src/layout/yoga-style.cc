@@ -36,12 +36,30 @@ std::array<EdgeValue<T>, 6> edgeValues(const Edges<T>& edges)
            {.edge = YGEdgeEnd, .value = edges.end}}};
 }
 
-template <typename T, typename Apply>
-void applyEdges(YGNodeRef node, const Edges<T>& edges, Apply apply)
+template <typename T>
+struct EdgeWrite
 {
-  for (const auto& entry : edgeValues(edges)) {
+  YGNodeRef node;
+  YGEdge edge;
+  T value;
+};
+
+template <typename T, typename Apply>
+struct EdgesSpec
+{
+  YGNodeRef node;
+  const Edges<T>& edges;
+  Apply apply;
+};
+
+template <typename T, typename Apply>
+void applyEdges(EdgesSpec<T, Apply> spec)
+{
+  for (const auto& entry : edgeValues(spec.edges)) {
     if (entry.value.has_value()) {
-      apply(node, entry.edge, *entry.value);
+      spec.apply(EdgeWrite<T>{.node = spec.node,
+                              .edge = entry.edge,
+                              .value = *entry.value});
     }
   }
 }
@@ -139,8 +157,9 @@ void applyMaxHeight(YGNodeRef node, Length length)
   }
 }
 
-void applyPadding(YGNodeRef node, YGEdge edge, Length length)
+void applyPadding(EdgeWrite<Length> write)
 {
+  const auto [node, edge, length] = write;
   if (length.unit == LengthUnit::percent) {
     YGNodeStyleSetPaddingPercent(node, edge, length.value);
   }
@@ -149,8 +168,9 @@ void applyPadding(YGNodeRef node, YGEdge edge, Length length)
   }
 }
 
-void applyInset(YGNodeRef node, YGEdge edge, Length length)
+void applyInset(EdgeWrite<Length> write)
 {
+  const auto [node, edge, length] = write;
   switch (length.unit) {
     case LengthUnit::points:
       YGNodeStyleSetPosition(node, edge, length.value);
@@ -164,13 +184,21 @@ void applyInset(YGNodeRef node, YGEdge edge, Length length)
   }
 }
 
-void applyBorder(YGNodeRef node, YGEdge edge, float width)
+void applyBorder(EdgeWrite<float> write)
 {
-  YGNodeStyleSetBorder(node, edge, width);
+  YGNodeStyleSetBorder(write.node, write.edge, write.value);
 }
 
-void applyGapLength(YGNodeRef node, YGGutter gutter, Length length)
+struct GapLengthSpec
 {
+  YGNodeRef node;
+  YGGutter gutter;
+  Length length;
+};
+
+void applyGapLength(GapLengthSpec spec)
+{
+  const auto [node, gutter, length] = spec;
   if (length.unit == LengthUnit::percent) {
     YGNodeStyleSetGapPercent(node, gutter, length.value);
   }
@@ -251,7 +279,8 @@ void applyStyle(YGNodeRef node, const Style& style)
 {
   YGNodeStyleSetDisplay(node, yogaDisplay(style.display));
   YGNodeStyleSetPositionType(node, yogaPositionType(style.positionType));
-  applyEdges(node, style.inset, applyInset);
+  applyEdges(
+      EdgesSpec{.node = node, .edges = style.inset, .apply = applyInset});
   YGNodeStyleSetFlexDirection(node, yogaFlexDirection(style.flexDirection));
   YGNodeStyleSetFlexWrap(node, yogaWrap(style.wrap));
   YGNodeStyleSetJustifyContent(node, yogaJustify(style.justifyContent));
@@ -268,10 +297,16 @@ void applyStyle(YGNodeRef node, const Style& style)
   applyMaxWidth(node, style.maxWidth);
   applyMaxHeight(node, style.maxHeight);
   YGNodeStyleSetAspectRatio(node, style.aspectRatio.value_or(UNDEFINED_VALUE));
-  applyEdges(node, style.padding, applyPadding);
-  applyEdges(node, style.border, applyBorder);
-  applyGapLength(node, YGGutterRow, style.gap.row);
-  applyGapLength(node, YGGutterColumn, style.gap.column);
+  applyEdges(
+      EdgesSpec{.node = node, .edges = style.padding, .apply = applyPadding});
+  applyEdges(
+      EdgesSpec{.node = node, .edges = style.border, .apply = applyBorder});
+  applyGapLength(GapLengthSpec{.node = node,
+                               .gutter = YGGutterRow,
+                               .length = style.gap.row});
+  applyGapLength(GapLengthSpec{.node = node,
+                               .gutter = YGGutterColumn,
+                               .length = style.gap.column});
   YGNodeStyleSetOverflow(node, yogaOverflow(style.overflow));
   YGNodeStyleSetDirection(node, yogaDirection(style.direction));
 }
