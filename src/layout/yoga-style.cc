@@ -159,7 +159,7 @@ void applyMaxHeight(YGNodeRef node, Length length)
 
 void applyPadding(EdgeWrite<Length> write)
 {
-  const auto [node, edge, length] = write;
+  auto [node, edge, length] = write;
   if (length.unit == LengthUnit::percent) {
     YGNodeStyleSetPaddingPercent(node, edge, length.value);
   }
@@ -170,7 +170,7 @@ void applyPadding(EdgeWrite<Length> write)
 
 void applyInset(EdgeWrite<Length> write)
 {
-  const auto [node, edge, length] = write;
+  auto [node, edge, length] = write;
   switch (length.unit) {
     case LengthUnit::points:
       YGNodeStyleSetPosition(node, edge, length.value);
@@ -198,7 +198,7 @@ struct GapLengthSpec
 
 void applyGapLength(GapLengthSpec spec)
 {
-  const auto [node, gutter, length] = spec;
+  auto [node, gutter, length] = spec;
   if (length.unit == LengthUnit::percent) {
     YGNodeStyleSetGapPercent(node, gutter, length.value);
   }
