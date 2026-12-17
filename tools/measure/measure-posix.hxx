@@ -5,4 +5,5 @@
 namespace nacar::measure
 {
 Result<ExitInfo> reapChild(const ChildHandles& child);
+char** inheritedEnvironment();
 }

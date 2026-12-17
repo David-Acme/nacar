@@ -17,6 +17,7 @@
 #include <sys/types.h>
 #include <system_error>
 #include <tl/expected.hpp>
+#include <unistd.h>
 
 namespace nacar::measure
 {
@@ -75,6 +76,16 @@ std::optional<std::uint64_t> parseHighWaterKiB(std::string_view status)
 bool wakeupsSupported()
 {
   return true;
+}
+
+bool wakeupsExact()
+{
+  return true;
+}
+
+char** inheritedEnvironment()
+{
+  return environ;
 }
 
 Result<ExitInfo> waitForExit(const ChildHandles& child)

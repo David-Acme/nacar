@@ -31,7 +31,7 @@ std::vector<std::string> environmentForChild()
 {
   auto entries = std::vector<std::string>{};
   const auto prefix = std::string{REPORT_VARIABLE};
-  for (const auto* entry = environ; *entry != nullptr; ++entry) {
+  for (const auto* entry = inheritedEnvironment(); *entry != nullptr; ++entry) {
     const auto text = std::string_view{*entry};
     const auto isReport = text.size() > prefix.size() &&
                           text.starts_with(prefix) &&

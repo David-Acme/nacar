@@ -17,16 +17,19 @@
 #include <memory>
 #include <minwinbase.h>
 #include <minwindef.h>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <namedpipeapi.h>
 #include <optional>
 #include <processenv.h>
 #include <processthreadsapi.h>
 #include <psapi.h>
+#include <realtimeapiset.h>
 #include <string>
 #include <string_view>
 #include <stringapiset.h>
 #include <synchapi.h>
+#include <tl/expected.hpp>
 #include <vector>
 #include <winerror.h>
 #include <winnls.h>
@@ -43,6 +46,8 @@ constexpr auto SPACE = L' ';
 constexpr auto QUOTE = L'"';
 constexpr auto BACKSLASH = L'\\';
 constexpr auto ASSIGNMENT = L'=';
+constexpr auto WAKEUP_KEY = std::uint64_t{0};
+constexpr auto SELF_CHECK_ITERATIONS = std::uint64_t{1000000U};
 
 HANDLE toHandle(std::uintptr_t value)
 {
@@ -121,6 +126,16 @@ std::string lastError()
   return "error " + std::to_string(GetLastError());
 }
 
+Result<std::uint64_t> cycleTimeOf(HANDLE process)
+{
+  auto cycles = ULONG64{0};
+  if (QueryProcessCycleTime(process, &cycles) == 0) {
+    return fail(measure_errors::COUNTER_FAILED,
+                "QueryProcessCycleTime failed, " + lastError());
+  }
+  return static_cast<std::uint64_t>(cycles);
+}
+
 void closeIfOpen(HANDLE handle)
 {
   if (handle != nullptr && handle != INVALID_HANDLE_VALUE) {
@@ -136,9 +151,20 @@ void freeAttributeList(void* list)
 using AttributeListBuffer = std::unique_ptr<void, decltype(&freeAttributeList)>;
 }
 
-bool wakeupsSupported()
+bool wakeupsExact()
 {
   return false;
+}
+
+bool wakeupsSupported()
+{
+  const auto before = cycleTimeOf(GetCurrentProcess());
+  volatile auto sink = std::uint64_t{0};
+  for (auto i = std::uint64_t{0}; i < SELF_CHECK_ITERATIONS; ++i) {
+    sink = sink + i;
+  }
+  const auto after = cycleTimeOf(GetCurrentProcess());
+  return before && after && *after > *before;
 }
 
 Result<ChildHandles> startChild(const ChildRequest& request)
@@ -312,10 +338,12 @@ Result<void> closeChild(const ChildHandles& child)
   return {};
 }
 
-Result<WakeupSample> wakeupSample(const ChildHandles&)
+Result<WakeupSample> wakeupSample(const ChildHandles& child)
 {
-  return fail(measure_errors::COUNTER_FAILED,
-              "per-thread context switches are not measured on Windows yet, "
-              "see docs/decisions/0038-process-measurement-harness.md");
+  const auto cycles = cycleTimeOf(toHandle(child.process));
+  if (!cycles) {
+    return tl::unexpected<Error>{cycles.error()};
+  }
+  return WakeupSample{{WAKEUP_KEY, *cycles}};
 }
 }

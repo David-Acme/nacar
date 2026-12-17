@@ -4,6 +4,7 @@
 #include "measure/measure-posix.hxx"
 
 #include <cerrno>
+#include <crt_externs.h>
 #include <cstdint>
 #include <libproc.h>
 #include <nacar/base/error/result.hxx>
@@ -35,6 +36,16 @@ Result<rusage_info_v4> usageOf(pid_t pid)
 bool wakeupsSupported()
 {
   return true;
+}
+
+bool wakeupsExact()
+{
+  return true;
+}
+
+char** inheritedEnvironment()
+{
+  return *_NSGetEnviron();
 }
 
 Result<ExitInfo> waitForExit(const ChildHandles& child)

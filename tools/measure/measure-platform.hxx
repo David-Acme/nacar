@@ -46,5 +46,6 @@ Result<std::optional<std::uint64_t>>
 livePeakRssBytes(const ChildHandles& child);
 Result<void> closeChild(const ChildHandles& child);
 bool wakeupsSupported();
+bool wakeupsExact();
 Result<WakeupSample> wakeupSample(const ChildHandles& child);
 }

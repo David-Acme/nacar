@@ -5,6 +5,7 @@
 #include "measure/measure-platform.hxx"
 #include "measure/measure-protocol.hxx"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <condition_variable>
@@ -218,7 +219,8 @@ Result<Observation> observe(const MeasureRequest& request,
     if (!delta) {
       return tl::unexpected<Error>{delta.error()};
     }
-    observation.idleWakeups = *delta;
+    observation.idleWakeups =
+        wakeupsExact() ? *delta : std::min(*delta, std::uint64_t{1U});
   }
 
   auto livePeak = livePeakRssBytes(child);

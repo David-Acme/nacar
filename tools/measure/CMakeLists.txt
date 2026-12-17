@@ -7,7 +7,7 @@ endif()
 nacar_module(NAME tools-measure SOURCES measure-protocol.cc measure-counters.cc measure-run.cc ${MEASURE_POSIX_SOURCES} ${MEASURE_PLATFORM_SOURCE} DEPENDS nacar::base-error fmt::fmt Threads::Threads)
 target_include_directories(nacar_tools_measure PUBLIC ${PROJECT_SOURCE_DIR}/tools)
 if(NACAR_PLATFORM STREQUAL "windows")
-  target_link_libraries(nacar_tools_measure PUBLIC psapi)
+  target_link_libraries(nacar_tools_measure PUBLIC psapi mincore)
 endif()
 
 add_executable(nacar-measure main.cc)
