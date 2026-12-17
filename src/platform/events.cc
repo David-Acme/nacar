@@ -284,9 +284,16 @@ std::optional<Event> translate(PlatformState& state, const SDL_Event& event)
   }
 }
 
-void appendTranslated(PlatformState& state, const SDL_Event& event,
-                      std::vector<Event>& out)
+struct TranslationSpec
 {
+  PlatformState& state;
+  const SDL_Event& event;
+  std::vector<Event>& out;
+};
+
+void appendTranslated(TranslationSpec spec)
+{
+  const auto [state, event, out] = spec;
   auto translated = translate(state, event);
   if (translated) {
     out.push_back(std::move(*translated));
@@ -306,7 +313,7 @@ Result<void> Platform::pollEvents(std::vector<Event>& out)
   auto& state = **active;
   auto event = SDL_Event{};
   while (SDL_PollEvent(&event)) {
-    appendTranslated(state, event, out);
+    appendTranslated({.state = state, .event = event, .out = out});
   }
   return {};
 }
@@ -327,10 +334,10 @@ Result<void> Platform::waitEvents(std::vector<Event>& out,
                                                std::numeric_limits<int>::max());
   auto event = SDL_Event{};
   if (SDL_WaitEventTimeout(&event, static_cast<int>(capped))) {
-    appendTranslated(state, event, out);
+    appendTranslated({.state = state, .event = event, .out = out});
   }
   while (SDL_PollEvent(&event)) {
-    appendTranslated(state, event, out);
+    appendTranslated({.state = state, .event = event, .out = out});
   }
   return {};
 }
