@@ -191,11 +191,18 @@ sortedEntries(const std::filesystem::path& directory, std::size_t limit)
   return entries;
 }
 
-std::optional<std::string>
-searchZoneinfo(const std::filesystem::path& zoneinfo,
-               const std::filesystem::path& directory,
-               std::span<const std::uint8_t> bytes)
+struct ZoneSearchRequest
 {
+  const std::filesystem::path& zoneinfo;
+  const std::filesystem::path& directory;
+  std::span<const std::uint8_t> bytes;
+};
+
+std::optional<std::string> searchZoneinfo(ZoneSearchRequest request)
+{
+  const auto& zoneinfo = request.zoneinfo;
+  const auto& directory = request.directory;
+  const auto& bytes = request.bytes;
   auto error = std::error_code{};
   auto listed = std::size_t{0};
   auto pending = std::vector<std::filesystem::path>{};
@@ -251,7 +258,9 @@ Result<SystemZone> etcLocalFileZone(const ZoneEnvironment& environment)
     return tl::unexpected{bytes.error()};
   }
   const auto zoneinfo = zoneinfoDirectory(environment);
-  const auto name = searchZoneinfo(zoneinfo, zoneinfo, *bytes);
+  const auto name = searchZoneinfo(ZoneSearchRequest{.zoneinfo = zoneinfo,
+                                                     .directory = zoneinfo,
+                                                     .bytes = *bytes});
   if (!name) {
     return tzifZone(std::string{LOCALTIME_ZONE_NAME}, std::move(*bytes));
   }

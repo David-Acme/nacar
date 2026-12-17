@@ -1,20 +1,32 @@
 #pragma once
 
-#include "compiler/check/check.hxx"
-
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <string_view>
 
-namespace nacar::check
+namespace nacar::catalog
 {
 inline constexpr std::uint32_t ITEM_ELEMENT = 0;
 inline constexpr std::uint32_t ITEM_PROPERTY_COUNT = 5;
+inline constexpr std::uint32_t NOT_FOUND =
+    std::numeric_limits<std::uint32_t>::max();
+inline constexpr std::string_view NO_TEXT{};
+
+enum class PropertyType : std::uint8_t
+{
+  boolean,
+  string,
+  length,
+  color
+};
 
 struct CatalogProperty
 {
   std::string_view name;
-  TypeKind type = TypeKind::unknown;
+  PropertyType type = PropertyType::length;
+  std::int64_t defaultNumber = 0;
+  std::string_view defaultText = NO_TEXT;
 };
 
 struct CatalogElement

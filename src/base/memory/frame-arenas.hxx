@@ -13,6 +13,13 @@ namespace nacar::memory
 {
 inline constexpr std::size_t FRAME_ARENA_COUNT = 2;
 
+struct FrameArenasSpec
+{
+  ArenaOptions options;
+  std::unique_ptr<SpscChannel<std::size_t>> toConsumer;
+  std::unique_ptr<SpscChannel<std::size_t>> toProducer;
+};
+
 class FrameArenas
 {
 public:
@@ -40,9 +47,7 @@ private:
   };
 
 public:
-  FrameArenas(Token, ArenaOptions options,
-              std::unique_ptr<SpscChannel<std::size_t>> toConsumer,
-              std::unique_ptr<SpscChannel<std::size_t>> toProducer);
+  FrameArenas(Token, FrameArenasSpec spec);
 
 private:
   std::array<Arena, FRAME_ARENA_COUNT> arenas_;

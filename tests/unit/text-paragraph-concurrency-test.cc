@@ -1,5 +1,6 @@
 #include "paragraph-test-data.hxx"
 #include "text/font-face.hxx"
+#include "text/fonts/font-query.hxx"
 #include "text/paragraph/paragraph-layout.hxx"
 #include "text/paragraph/paragraph-types.hxx"
 
@@ -52,8 +53,8 @@ std::vector<std::uint32_t> lineStartsAt(nacar::text::FontFace& face,
 
 std::size_t relayoutAll(const LineStarts& expected)
 {
-  auto face =
-      nacar::text::FontFace::load(nacar::test::paragraphTestFontBytes(), 0);
+  auto face = nacar::text::FontFace::load(nacar::test::paragraphTestFontBytes(),
+                                          nacar::text::fonts::FontFile{});
   if (!face.has_value()) {
     return RELAYOUTS;
   }
@@ -81,8 +82,8 @@ std::size_t relayoutAll(const LineStarts& expected)
 TEST_CASE("two threads relayout the same paragraph and agree with the "
           "single-thread line starts")
 {
-  auto face =
-      nacar::text::FontFace::load(nacar::test::paragraphTestFontBytes(), 0);
+  auto face = nacar::text::FontFace::load(nacar::test::paragraphTestFontBytes(),
+                                          nacar::text::fonts::FontFile{});
   REQUIRE(face.has_value());
   const auto expected = LineStarts{lineStartsAt(face.value(), WIDTHS_PX[0]),
                                    lineStartsAt(face.value(), WIDTHS_PX[1])};

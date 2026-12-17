@@ -2,12 +2,12 @@
 
 #include "compiler/check/check.hxx"
 #include "compiler/check/checker.hxx"
-#include "compiler/check/element-catalog.hxx"
 #include "compiler/check/green-walk.hxx"
 #include "compiler/emit/emit-errors.hxx"
 #include "compiler/syntax/parser.hxx"
 #include "compiler/syntax/syntax-tree.hxx"
 #include "compiler/syntax/token-kind.hxx"
+#include "runtime/catalog/element-catalog.hxx"
 #include "runtime/vm/program.hxx"
 
 #include <algorithm>
@@ -53,14 +53,17 @@ Result<vm::Program> Emitter::run()
     return tl::unexpected(checked.error());
   }
   buildTables();
-  if (auto slots = buildSlotTypes(); !slots) {
-    return tl::unexpected(slots.error());
+  if (auto laid = buildLayout(); !laid) {
+    return tl::unexpected(laid.error());
   }
   if (auto writers = markWriters(); !writers) {
     return tl::unexpected(writers.error());
   }
   if (auto emitted = emitBindings(); !emitted) {
     return tl::unexpected(emitted.error());
+  }
+  if (!deferred_) {
+    return tl::unexpected(deferred_.error());
   }
   if (auto limits = checkLimits(); !limits) {
     return tl::unexpected(limits.error());
@@ -95,7 +98,7 @@ Result<void> Emitter::checkModel() const
   };
   const auto elements = model_.elements.size();
   const auto components = model_.components.size();
-  const auto catalog = check::catalogElements();
+  const auto catalogElements = catalog::catalogElements();
   for (const auto& span : model_.imports) {
     if (!fits(span)) {
       return inconsistent("an import name is outside the source");
@@ -124,11 +127,11 @@ Result<void> Emitter::checkModel() const
       return inconsistent("an element id is outside the source");
     }
     if (info.type.kind == check::ElementKind::catalog) {
-      if (info.type.index >= catalog.size()) {
+      if (info.type.index >= catalogElements.size()) {
         return inconsistent("an element's catalog index is out of range");
       }
       if (static_cast<std::size_t>(info.slotCount) !=
-          catalog[info.type.index].properties.size()) {
+          catalogElements[info.type.index].properties.size()) {
         return inconsistent("an element's slot count differs from its catalog "
                             "entry");
       }
@@ -293,13 +296,70 @@ void Emitter::indexMembers(const check::Cursor& root)
   }
 }
 
-Result<void> Emitter::buildSlotTypes()
+Result<void> Emitter::buildLayout()
 {
+  const auto components = model_.components.size();
+  const auto elements = model_.elements.size();
+  componentElements_.assign(components, {});
+  bindingsOf_.assign(components, {});
+  localIndex_.assign(elements, 0);
+  slotOwner_.clear();
+  for (auto element = std::uint32_t{0}; element < elements; ++element) {
+    const auto& info = model_.elements[element];
+    localIndex_[element] =
+        static_cast<std::uint32_t>(componentElements_[info.component].size());
+    componentElements_[info.component].push_back(element);
+    for (auto local = std::uint32_t{0}; local < info.slotCount; ++local) {
+      slotOwner_.emplace_back(element, local);
+    }
+  }
+  for (auto binding = std::uint32_t{0}; binding < model_.bindings.size();
+       ++binding) {
+    bindingsOf_[model_.elements[model_.bindings[binding].element].component]
+        .push_back(binding);
+  }
+  frames_.clear();
+  for (auto component = std::uint32_t{0}; component < components; ++component) {
+    const auto size = componentElements_[component].size();
+    frames_.push_back(Frame{.component = component,
+                            .slotBase = std::vector<std::uint32_t>(size),
+                            .element = std::vector<std::uint32_t>(size)});
+  }
+  program_.elements.clear();
   slotTypes_.clear();
-  for (auto element = std::uint32_t{0}; element < model_.elements.size();
-       ++element) {
-    const auto slots = model_.elements[element].slotCount;
-    for (auto local = std::uint32_t{0}; local < slots; ++local) {
+  for (auto frame = std::uint32_t{0}; frame < components; ++frame) {
+    expanding_ = {frames_[frame].component};
+    if (auto laid = layoutFrame(frame); !laid) {
+      return laid;
+    }
+  }
+  program_.slotTypes = slotTypes_;
+  buildGroups();
+  buildUnits();
+  return {};
+}
+
+Result<void> Emitter::layoutFrame(std::uint32_t frame)
+{
+  const auto component = frames_[frame].component;
+  const auto root = model_.components[component].root;
+  const auto copy = frame >= model_.components.size();
+  for (const auto element : componentElements_[component]) {
+    if (copy && element == root) {
+      continue;
+    }
+    const auto& info = model_.elements[element];
+    if (deferred_ && info.type.kind == check::ElementKind::opaque) {
+      deferred_ = fail(emit_errors::OPAQUE_ELEMENT, detailOf(info.span));
+    }
+    if (deferred_ && info.type.kind == check::ElementKind::unknown) {
+      deferred_ = fail(emit_errors::MALFORMED_TREE, detailOf(info.span));
+    }
+    if (program_.elements.size() >= vm::MAX_ELEMENTS) {
+      return fail(emit_errors::TOO_LARGE, "more than elements allowed");
+    }
+    const auto base = static_cast<std::uint32_t>(slotTypes_.size());
+    for (auto local = std::uint32_t{0}; local < info.slotCount; ++local) {
       const auto type = propertyType(element, local);
       if (!type) {
         return fail(emit_errors::UNSUPPORTED_TYPE,
@@ -311,33 +371,164 @@ Result<void> Emitter::buildSlotTypes()
       }
       slotTypes_.push_back(*valueType);
     }
+    if (slotTypes_.size() > vm::MAX_SLOTS) {
+      return fail(emit_errors::TOO_LARGE, "more than slots allowed");
+    }
+    const auto parent = info.parent == check::NO_INDEX
+                            ? vm::NO_PARENT
+                            : frames_[frame].element[localIndex_[info.parent]];
+    auto entry = vm::Element{.catalogIndex = std::nullopt,
+                             .parent = parent,
+                             .firstSlot = base};
+    if (info.type.kind == check::ElementKind::catalog) {
+      entry.catalogIndex = info.type.index;
+    }
+    const auto index = static_cast<std::uint32_t>(program_.elements.size());
+    program_.elements.push_back(entry);
+    frames_[frame].slotBase[localIndex_[element]] = base;
+    frames_[frame].element[localIndex_[element]] = index;
+    if (info.type.kind == check::ElementKind::component && !info.root) {
+      if (auto expanded = expandInstance(
+              Placement{.element = element, .index = index, .base = base});
+          !expanded) {
+        return expanded;
+      }
+    }
   }
-  program_.slotTypes = slotTypes_;
-  program_.groups = model_.storage;
   return {};
+}
+
+Result<void> Emitter::expandInstance(Placement placement)
+{
+  const auto [element, index, base] = placement;
+  const auto& info = model_.elements[element];
+  const auto target = info.type.index;
+  for (const auto ancestor : expanding_) {
+    if (ancestor == target) {
+      return fail(emit_errors::RECURSIVE_INSTANCE, detailOf(info.span));
+    }
+  }
+  const auto child = static_cast<std::uint32_t>(frames_.size());
+  const auto size = componentElements_[target].size();
+  frames_.push_back(Frame{.component = target,
+                          .slotBase = std::vector<std::uint32_t>(size),
+                          .element = std::vector<std::uint32_t>(size)});
+  const auto position = localIndex_[model_.components[target].root];
+  frames_[child].slotBase[position] = base;
+  frames_[child].element[position] = index;
+  expanding_.push_back(target);
+  auto laid = layoutFrame(child);
+  expanding_.pop_back();
+  return laid;
+}
+
+std::uint32_t Emitter::progSlot(ProgSlotParams params) const
+{
+  return frames_[params.frame].slotBase[localIndex_[params.element]] +
+         params.local;
+}
+
+void Emitter::buildGroups()
+{
+  const auto slots = slotTypes_.size();
+  auto parent = std::vector<std::uint32_t>(slots);
+  for (auto slot = std::uint32_t{0}; slot < slots; ++slot) {
+    parent[slot] = slot;
+  }
+  const auto find = [&parent](std::uint32_t slot) {
+    while (parent[slot] != slot) {
+      parent[slot] = parent[parent[slot]];
+      slot = parent[slot];
+    }
+    return slot;
+  };
+  for (auto frame = std::uint32_t{0}; frame < frames_.size(); ++frame) {
+    for (const auto element : componentElements_[frames_[frame].component]) {
+      const auto& info = model_.elements[element];
+      for (auto local = std::uint32_t{0}; local < info.slotCount; ++local) {
+        const auto member = info.firstSlot + local;
+        const auto representative = model_.storage[member];
+        if (representative == member) {
+          continue;
+        }
+        const auto [owner, ownerLocal] = slotOwner_[representative];
+        const auto a = find(progSlot(ProgSlotParams{.frame = frame,
+                                                    .element = element,
+                                                    .local = local}));
+        const auto b = find(progSlot(ProgSlotParams{.frame = frame,
+                                                    .element = owner,
+                                                    .local = ownerLocal}));
+        if (a != b) {
+          parent[std::max(a, b)] = std::min(a, b);
+        }
+      }
+    }
+  }
+  auto chosen = std::vector<std::uint32_t>(slots, check::NO_INDEX);
+  for (auto frame = std::uint32_t{0}; frame < frames_.size(); ++frame) {
+    for (const auto& alias : model_.aliases) {
+      if (model_.elements[alias.element].component !=
+              frames_[frame].component ||
+          alias.property == check::OPAQUE_PROPERTY ||
+          alias.pathProperty == check::OPAQUE_PROPERTY) {
+        continue;
+      }
+      const auto left = find(progSlot(ProgSlotParams{.frame = frame,
+                                                     .element = alias.element,
+                                                     .local = alias.property}));
+      chosen[left] = progSlot(ProgSlotParams{.frame = frame,
+                                             .element = alias.pathElement,
+                                             .local = alias.pathProperty});
+    }
+  }
+  programGroup_.assign(slots, 0);
+  for (auto slot = std::uint32_t{0}; slot < slots; ++slot) {
+    const auto root = find(slot);
+    programGroup_[slot] = chosen[root] == check::NO_INDEX ? root : chosen[root];
+  }
+  program_.groups = programGroup_;
+}
+
+void Emitter::buildUnits()
+{
+  units_.clear();
+  for (auto frame = std::uint32_t{0}; frame < frames_.size(); ++frame) {
+    const auto copy = frame >= model_.components.size();
+    const auto root = model_.components[frames_[frame].component].root;
+    for (const auto binding : bindingsOf_[frames_[frame].component]) {
+      if (copy && model_.bindings[binding].element == root) {
+        continue;
+      }
+      units_.push_back(Unit{.frame = frame, .binding = binding});
+    }
+  }
 }
 
 Result<void> Emitter::markWriters()
 {
   const auto slots = slotTypes_.size();
   hasAssignment_.assign(slots, false);
-  for (const auto& binding : model_.bindings) {
+  for (const auto& unit : units_) {
+    const auto& binding = model_.bindings[unit.binding];
     if (binding.kind == check::BindingKind::assignment &&
         binding.target != check::OPAQUE_PROPERTY) {
-      const auto slot =
-          model_.elements[binding.element].firstSlot + binding.target;
-      hasAssignment_[model_.storage[slot]] = true;
+      hasAssignment_[programGroup_[progSlot(
+          ProgSlotParams{.frame = unit.frame,
+                         .element = binding.element,
+                         .local = binding.target})]] = true;
     }
   }
   auto initializers = std::vector<std::uint32_t>(slots, 0);
-  for (const auto& binding : model_.bindings) {
+  for (const auto& unit : units_) {
+    const auto& binding = model_.bindings[unit.binding];
     if (binding.kind != check::BindingKind::initializer ||
         binding.target == check::OPAQUE_PROPERTY) {
       continue;
     }
-    const auto slot =
-        model_.elements[binding.element].firstSlot + binding.target;
-    const auto group = model_.storage[slot];
+    const auto group =
+        programGroup_[progSlot(ProgSlotParams{.frame = unit.frame,
+                                              .element = binding.element,
+                                              .local = binding.target})];
     if (!hasAssignment_[group] && ++initializers[group] > 1) {
       return fail(emit_errors::DUPLICATE_WRITER,
                   "storage group " + std::to_string(group));
@@ -348,32 +539,37 @@ Result<void> Emitter::markWriters()
 
 Result<void> Emitter::emitBindings()
 {
-  for (auto binding = std::uint32_t{0}; binding < model_.bindings.size();
-       ++binding) {
-    const auto& info = model_.bindings[binding];
+  for (const auto& unit : units_) {
+    const auto& info = model_.bindings[unit.binding];
     if (info.kind == check::BindingKind::handler) {
       return fail(emit_errors::HANDLER_NOT_BUILT, detailOf(info.span));
     }
     if (info.target == check::OPAQUE_PROPERTY) {
       return fail(emit_errors::OPAQUE_WRITE, detailOf(info.span));
     }
-    const auto slot = model_.elements[info.element].firstSlot + info.target;
+    const auto slot = progSlot(ProgSlotParams{.frame = unit.frame,
+                                              .element = info.element,
+                                              .local = info.target});
     if (info.kind == check::BindingKind::initializer &&
-        hasAssignment_[model_.storage[slot]]) {
+        hasAssignment_[programGroup_[slot]]) {
       continue;
     }
-    if (auto emitted = emitBinding(binding); !emitted) {
+    if (auto emitted = emitBinding(unit); !emitted) {
       return emitted;
     }
   }
   return {};
 }
 
-Result<void> Emitter::emitBinding(std::uint32_t binding)
+Result<void> Emitter::emitBinding(const Unit& unit)
 {
+  activeFrame_ = unit.frame;
+  const auto binding = unit.binding;
   const auto& info = model_.bindings[binding];
-  const auto slot = model_.elements[info.element].firstSlot + info.target;
-  const auto group = model_.storage[slot];
+  const auto slot = progSlot(ProgSlotParams{.frame = activeFrame_,
+                                            .element = info.element,
+                                            .local = info.target});
+  const auto group = programGroup_[slot];
   const auto target = slotTypes_[group];
   const auto& member = members_[binding];
   if (!member) {
@@ -443,7 +639,9 @@ Result<void> Emitter::emitBinding(std::uint32_t binding)
       return fail(emit_errors::OPAQUE_READ, detailOf(info.span));
     }
     program_.dependencies.push_back(
-        model_.elements[dependency.element].firstSlot + dependency.property);
+        progSlot(ProgSlotParams{.frame = activeFrame_,
+                                .element = dependency.element,
+                                .local = dependency.property}));
   }
   program_.bindings.push_back(
       vm::BindingSpec{.target = group,

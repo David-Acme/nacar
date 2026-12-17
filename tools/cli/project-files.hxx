@@ -21,6 +21,26 @@ struct SourceFile
   std::filesystem::path path;
 };
 
+enum class PathKind : std::uint8_t
+{
+  missing,
+  directory,
+  regular,
+  notRegular,
+  unreadable,
+};
+
+struct PathStatus
+{
+  PathKind kind;
+  std::string detail;
+};
+
+PathStatus classifyPath(const std::filesystem::path& path);
+bool isLinkReparseTag(std::uint32_t attributes, std::uint32_t reparseTag);
+bool isLinkReparsePoint(const std::filesystem::path& path);
+Result<void> requireRegularFile(const std::filesystem::path& path,
+                                const PathStatus& status);
 Result<void> checkRegularFile(const std::filesystem::path& path);
 Result<std::vector<SourceFile>>
 findSources(const std::filesystem::path& projectRoot);

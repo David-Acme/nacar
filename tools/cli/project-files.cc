@@ -4,6 +4,7 @@
 #include "cli/cli-errors.hxx"
 
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -20,19 +21,35 @@ namespace
 {
 constexpr std::string_view SOURCE_DIRECTORY = "src";
 constexpr std::string_view SOURCE_EXTENSION = ".nac";
+constexpr auto REPARSE_POINT_ATTRIBUTE = std::uint32_t{0x400};
+constexpr auto REPARSE_TAG_NAME_SURROGATE = std::uint32_t{0x20000000};
+}
+
+bool isLinkReparseTag(std::uint32_t attributes, std::uint32_t reparseTag)
+{
+  return (attributes & REPARSE_POINT_ATTRIBUTE) != 0 &&
+         (reparseTag & REPARSE_TAG_NAME_SURROGATE) != 0;
+}
+
+Result<void> requireRegularFile(const std::filesystem::path& path,
+                                const PathStatus& status)
+{
+  if (status.kind == PathKind::missing) {
+    return fail(cli_errors::MISSING_FILE, path.string());
+  }
+  if (status.kind == PathKind::unreadable) {
+    return fail(cli_errors::UNREADABLE_FILE,
+                path.string() + ": " + status.detail);
+  }
+  if (status.kind != PathKind::regular) {
+    return fail(cli_errors::NOT_REGULAR_FILE, path.string());
+  }
+  return {};
 }
 
 Result<void> checkRegularFile(const std::filesystem::path& path)
 {
-  auto error = std::error_code{};
-  if (!std::filesystem::exists(path, error) || error) {
-    return fail(cli_errors::MISSING_FILE, path.string());
-  }
-  error.clear();
-  if (!std::filesystem::is_regular_file(path, error) || error) {
-    return fail(cli_errors::NOT_REGULAR_FILE, path.string());
-  }
-  return {};
+  return requireRegularFile(path, classifyPath(path));
 }
 
 Result<std::vector<SourceFile>>
@@ -56,6 +73,9 @@ findSources(const std::filesystem::path& projectRoot)
   auto sources = std::vector<SourceFile>{};
   while (entries != end) {
     const auto path = entries->path();
+    if (isLinkReparsePoint(path)) {
+      entries.disable_recursion_pending();
+    }
     if (path.extension() == SOURCE_EXTENSION) {
       error.clear();
       if (!entries->is_regular_file(error) && !error) {

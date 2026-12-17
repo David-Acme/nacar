@@ -16,6 +16,7 @@ enum class TokenKind : std::uint8_t
   decimal,
   numberWithUnit,
   string,
+  colorLiteral,
   keywordImport,
   keywordExport,
   keywordComponent,

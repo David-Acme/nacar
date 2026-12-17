@@ -2,8 +2,12 @@
 
 #include "text/fonts/font-query.hxx"
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <nacar/base/error/result.hxx>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -20,6 +24,8 @@ struct SystemFace
   std::uint16_t weight = REGULAR_WEIGHT;
   bool italic = false;
   std::uint32_t faceIndex = 0;
+  std::size_t axisCount = 0;
+  std::array<FontAxisValue, MAX_FONT_AXES> axes{};
 };
 
 struct FaceWish
@@ -43,4 +49,16 @@ struct FallbackOrderSpec
 };
 
 std::vector<std::size_t> fallbackOrder(FallbackOrderSpec spec);
+
+template <typename AxisAt>
+void setAxes(SystemFace& face, std::size_t count, AxisAt axisAt)
+{
+  face.axisCount = count;
+  const auto axes = std::span{face.axes}.first(std::min(count, MAX_FONT_AXES));
+  for (auto index = std::size_t{0}; index < axes.size(); ++index) {
+    axes[index] = axisAt(index);
+  }
+}
+
+Result<void> fontFileOf(const SystemFace& face, FontFile& out);
 }

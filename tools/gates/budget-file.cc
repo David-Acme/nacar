@@ -30,31 +30,46 @@ constexpr auto NANOSECOND_UNIT = std::string_view{"ns"};
 constexpr auto KNOWN_PLATFORMS =
     std::array<std::string_view, 3>{"linux", "windows", "macos"};
 
-tl::unexpected<Error> invalid(std::size_t index, std::string_view key,
-                              std::string_view problem)
+struct FieldProblemSpec
+{
+  std::size_t index;
+  std::string_view key;
+  std::string_view problem;
+};
+
+struct FieldSpec
+{
+  const toml::table& entry;
+  std::size_t index;
+  std::string_view key;
+};
+
+tl::unexpected<Error> invalid(FieldProblemSpec spec)
 {
   return fail(gate_errors::BUDGET_FILE_INVALID,
-              "budget " + std::to_string(index + 1U) + ": " + std::string{key} +
-                  " " + std::string{problem});
+              "budget " + std::to_string(spec.index + 1U) + ": " +
+                  std::string{spec.key} + " " + std::string{spec.problem});
 }
 
-Result<std::string> textField(const toml::table& entry, std::size_t index,
-                              std::string_view key)
+Result<std::string> textField(FieldSpec spec)
 {
-  const auto* node = entry.get(key);
+  const auto* node = spec.entry.get(spec.key);
   const auto* text = node == nullptr ? nullptr : node->as_string();
   if (text == nullptr || text->get().empty()) {
-    return invalid(index, key, "must be a non-empty string");
+    return invalid(FieldProblemSpec{.index = spec.index,
+                                    .key = spec.key,
+                                    .problem = "must be a non-empty string"});
   }
   return text->get();
 }
 
-Result<double> numberField(const toml::table& entry, std::size_t index,
-                           std::string_view key)
+Result<double> numberField(FieldSpec spec)
 {
-  const auto* node = entry.get(key);
+  const auto* node = spec.entry.get(spec.key);
   if (node == nullptr) {
-    return invalid(index, key, "is missing");
+    return invalid(FieldProblemSpec{.index = spec.index,
+                                    .key = spec.key,
+                                    .problem = "is missing"});
   }
   auto value = 0.0;
   if (const auto* integer = node->as_integer(); integer != nullptr) {
@@ -65,10 +80,14 @@ Result<double> numberField(const toml::table& entry, std::size_t index,
     value = floating->get();
   }
   else {
-    return invalid(index, key, "must be a number");
+    return invalid(FieldProblemSpec{.index = spec.index,
+                                    .key = spec.key,
+                                    .problem = "must be a number"});
   }
   if (value < 0.0) {
-    return invalid(index, key, "must not be negative");
+    return invalid(FieldProblemSpec{.index = spec.index,
+                                    .key = spec.key,
+                                    .problem = "must not be negative"});
   }
   return value;
 }
@@ -79,7 +98,9 @@ Result<std::vector<std::string>> platformsField(const toml::table& entry,
   const auto* node = entry.get("platforms");
   const auto* array = node == nullptr ? nullptr : node->as_array();
   if (array == nullptr || array->empty()) {
-    return invalid(index, "platforms", "must be a non-empty array");
+    return invalid(FieldProblemSpec{.index = index,
+                                    .key = "platforms",
+                                    .problem = "must be a non-empty array"});
   }
   auto platforms = std::vector<std::string>{};
   for (const auto& element : *array) {
@@ -87,7 +108,9 @@ Result<std::vector<std::string>> platformsField(const toml::table& entry,
     if (text == nullptr ||
         std::ranges::find(KNOWN_PLATFORMS, std::string_view{text->get()}) ==
             KNOWN_PLATFORMS.end()) {
-      return invalid(index, "platforms", "names an unknown platform");
+      return invalid(FieldProblemSpec{.index = index,
+                                      .key = "platforms",
+                                      .problem = "names an unknown platform"});
     }
     platforms.push_back(text->get());
   }
@@ -97,44 +120,54 @@ Result<std::vector<std::string>> platformsField(const toml::table& entry,
 Result<Budget> parseEntry(const toml::table& entry, std::size_t index)
 {
   auto budget = Budget{};
-  auto name = textField(entry, index, "name");
+  auto name =
+      textField(FieldSpec{.entry = entry, .index = index, .key = "name"});
   if (!name) {
     return tl::unexpected<Error>{name.error()};
   }
   budget.name = *name;
-  auto spec = textField(entry, index, "spec");
+  auto spec =
+      textField(FieldSpec{.entry = entry, .index = index, .key = "spec"});
   if (!spec) {
     return tl::unexpected<Error>{spec.error()};
   }
   budget.spec = *spec;
-  auto kind = textField(entry, index, "kind");
+  auto kind =
+      textField(FieldSpec{.entry = entry, .index = index, .key = "kind"});
   if (!kind) {
     return tl::unexpected<Error>{kind.error()};
   }
-  auto target = textField(entry, index, "target");
+  auto target =
+      textField(FieldSpec{.entry = entry, .index = index, .key = "target"});
   if (!target) {
     return tl::unexpected<Error>{target.error()};
   }
   budget.target = *target;
-  auto unit = textField(entry, index, "unit");
+  auto unit =
+      textField(FieldSpec{.entry = entry, .index = index, .key = "unit"});
   if (!unit) {
     return tl::unexpected<Error>{unit.error()};
   }
   budget.unit = *unit;
   if (*kind == SIZE_KIND) {
     budget.kind = BudgetKind::size;
-    auto path = textField(entry, index, "path");
+    auto path =
+        textField(FieldSpec{.entry = entry, .index = index, .key = "path"});
     if (!path) {
       return tl::unexpected<Error>{path.error()};
     }
     budget.path = *path;
     if (budget.unit != SIZE_UNIT) {
-      return invalid(index, "unit", "must be \"bytes\" for a size budget");
+      return invalid(
+          FieldProblemSpec{.index = index,
+                           .key = "unit",
+                           .problem = "must be \"bytes\" for a size budget"});
     }
   }
   else if (*kind == METRIC_KIND) {
     budget.kind = BudgetKind::metric;
-    auto metric = textField(entry, index, "metric");
+    auto metric =
+        textField(FieldSpec{.entry = entry, .index = index, .key = "metric"});
     if (!metric) {
       return tl::unexpected<Error>{metric.error()};
     }
@@ -143,42 +176,57 @@ Result<Budget> parseEntry(const toml::table& entry, std::size_t index)
   else if (*kind == INSTRUCTIONS_KIND) {
     budget.kind = BudgetKind::instructions;
     if (budget.unit != COUNT_UNIT) {
-      return invalid(index, "unit",
-                     R"(must be "count" for an instructions budget)");
+      return invalid(FieldProblemSpec{
+          .index = index,
+          .key = "unit",
+          .problem = R"(must be "count" for an instructions budget)"});
     }
   }
   else if (*kind == WALL_CLOCK_KIND) {
     budget.kind = BudgetKind::wallClock;
-    auto metric = textField(entry, index, "metric");
+    auto metric =
+        textField(FieldSpec{.entry = entry, .index = index, .key = "metric"});
     if (!metric) {
       return tl::unexpected<Error>{metric.error()};
     }
     budget.metric = *metric;
     if (budget.unit != NANOSECOND_UNIT) {
-      return invalid(index, "unit", R"(must be "ns" for a wall-clock budget)");
+      return invalid(
+          FieldProblemSpec{.index = index,
+                           .key = "unit",
+                           .problem =
+                               R"(must be "ns" for a wall-clock budget)"});
     }
-    auto alpha = numberField(entry, index, "alpha");
+    auto alpha =
+        numberField(FieldSpec{.entry = entry, .index = index, .key = "alpha"});
     if (!alpha) {
       return tl::unexpected<Error>{alpha.error()};
     }
     if (*alpha <= 0.0 || *alpha >= 1.0) {
-      return invalid(index, "alpha", "must be above 0 and below 1");
+      return invalid(
+          FieldProblemSpec{.index = index,
+                           .key = "alpha",
+                           .problem = "must be above 0 and below 1"});
     }
     budget.alpha = *alpha;
   }
   else {
-    return invalid(
-        index, "kind",
-        R"(must be "size", "metric", "instructions" or "wall-clock")");
+    return invalid(FieldProblemSpec{
+        .index = index,
+        .key = "kind",
+        .problem =
+            R"(must be "size", "metric", "instructions" or "wall-clock")"});
   }
   if (budget.kind == BudgetKind::size || budget.kind == BudgetKind::metric) {
-    auto budgetValue = numberField(entry, index, "budget");
+    auto budgetValue =
+        numberField(FieldSpec{.entry = entry, .index = index, .key = "budget"});
     if (!budgetValue) {
       return tl::unexpected<Error>{budgetValue.error()};
     }
     budget.budget = *budgetValue;
   }
-  auto margin = numberField(entry, index, "margin_percent");
+  auto margin = numberField(
+      FieldSpec{.entry = entry, .index = index, .key = "margin_percent"});
   if (!margin) {
     return tl::unexpected<Error>{margin.error()};
   }

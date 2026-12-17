@@ -17,20 +17,20 @@ The pieces, in the order a blob is loaded:
 | `machine.hxx`, `machine.cc` | Owns the graph, the interpreter and the store. The host API. |
 | `loader.hxx`, `loader.cc` | `loadBlob(bytes)`: decode, verify, build, start. |
 
-## Blob format, version 1
+## Blob format, version 2
 
-All integers are little-endian. The blob has a 16-byte header, a table of six sections, and
-the six section payloads in the same order.
+All integers are little-endian. The blob has a 16-byte header, a table of seven sections, and
+the seven section payloads in the same order.
 
 | Offset | Size | Field |
 |---|---|---|
 | 0 | 4 | Magic `S3BC` |
-| 4 | 2 | Version, `1` |
-| 6 | 2 | Section count, `6` |
+| 4 | 2 | Version, `2` |
+| 6 | 2 | Section count, `7` |
 | 8 | 4 | Total size, which must equal the input size |
 | 12 | 4 | Reserved. Written as zero, ignored on read |
 
-Each section table entry is 12 bytes: kind (`u32`, 1 to 6 in order), offset and size.
+Each section table entry is 12 bytes: kind (`u32`, 1 to 7 in order), offset and size.
 
 | Kind | Section | Entry size | Entry |
 |---|---|---|---|
@@ -40,8 +40,9 @@ Each section table entry is 12 bytes: kind (`u32`, 1 to 6 in order), offset and 
 | 4 | Code | 8 | opcode (`u8`), type (`u8`), 2 reserved, operand (`u32`) |
 | 5 | Bindings | 20 | target, code begin, code count, dependency begin, dependency count |
 | 6 | Dependencies | 4 | slot (`u32`) |
+| 7 | Elements | 12 | kind (`u8`, `0` for a component, otherwise catalog index plus 1), 3 reserved, parent (`u32`, `NO_PARENT` for a root), first slot (`u32`) |
 
-Value types: boolean 1, string 2, length 3, duration 4. A boolean constant is `0` or `1`.
+Value types: boolean 1, string 2, length 3, duration 4, colour 5. A boolean constant is `0` or `1`. A colour constant is `0` to `0xFFFFFFFF`, packed as `R<<24 | G<<16 | B<<8 | A`.
 Reserved bytes are zero on write and ignored on read. Jump operands are absolute: the target
 instruction index times 8.
 
@@ -51,6 +52,8 @@ total size that differs from the input, a section that runs past the end
 (`vm.truncated-section`), a section size that is not a multiple of its entry size, and any
 count above its `MAX_*` limit. Decoding does not check the meaning of the code. That is the
 verifier's job.
+
+`blob.cc` asserts at compile time that the section table and the entries at their limits fit in `MAX_BLOB_BYTES`, so the encoder stays within that size for any program within the count limits.
 
 ## Instructions
 
@@ -90,6 +93,9 @@ own code in `vm_errors`.
 | Paths that reach one jump target agree on the stack's shape and types | `vm.stack-residue`, `vm.type-mismatch` |
 | At the end, the stack holds one value of the target's type | `vm.stack-residue`, `vm.type-mismatch` |
 | The dependency edges have no cycle, including a binding that reads its own slot | `vm.binding-cycle` |
+| The element table is a pre-order forest: element 0 starts at slot 0, first slots never decrease and stay within the slots, each parent is an earlier element on the chain of ancestors, and a root is a component | `vm.bad-element-tree`, `vm.bad-element-slots` |
+| A catalog element's kind is in the catalog, its slot range holds exactly the catalog's properties, and each slot type is the catalog's type for that property | `vm.bad-element-kind`, `vm.bad-element-slots`, `vm.type-mismatch` |
+| A colour constant is in `0` to `0xFFFFFFFF` | `vm.bad-constant` |
 
 The stack check is a forward pass per binding. It needs no fixed point, because a jump may
 only go forward. The cycle check reuses `reactive::GraphBuilder::freeze`. A cycle surfaces as
@@ -110,6 +116,7 @@ The result is `VerifiedGraph`, which holds the frozen graph and the cell of ever
 - `logicalAnd` and `logicalOr` evaluate both operands. Neither short-circuits.
 - Strings compare and concatenate by bytes.
 - Booleans are `0` or `1` in the store.
+- Colours are `uint32` values packed as `R<<24 | G<<16 | B<<8 | A`. Equality compares them as numbers, and `number()` refuses them.
 
 The emitter stores zero-valued bindings and `when` defaults as zero of the target type, so
 a binding always produces one value.
@@ -122,8 +129,9 @@ graph. A host works with slots by index.
 - `start()` observes every cell, then evaluates every derived binding once, in position
   order. Positions are a valid evaluation order, so every derived value is consistent before
   the first commit. `loadBlob` calls `start()`.
+- Construction applies the catalog default of each writable group representative: the `defaultNumber` or `defaultText` of its catalog property, written through the setters a host uses. A group has one representative, which the emitter chooses (for an alias, the right-hand side; see the emit reference), so a group has one default and the other members have none of their own. A host write replaces it. Derived slots get no default.
 - `begin()` opens a transaction. The typed setters `writeLength`, `writeDuration`,
-  `writeBool` and `writeString` write a source. Each checks the slot index, the slot type
+  `writeBool`, `writeString` and `writeColor` write a source. Each checks the slot index, the slot type
   and that the slot is a source, then writes through the graph. A failed call changes
   nothing.
 - A derived slot refuses host writes with `vm.not-a-source`. An initializer is a derived
@@ -138,7 +146,7 @@ graph. A host works with slots by index.
   An alias reports through its representative. A written source is reported even when the
   new value equals the old one. A derived slot is reported only when its value changes.
 - `number(slot)` reads a length, duration or boolean (as `0` or `1`). `text(slot)` reads a
-  string. Each refuses the other kind with `vm.type-mismatch`.
+  string, and `color(slot)` reads a colour. Each refuses the other kinds with `vm.type-mismatch`.
 
 Errors from the machine: `vm.unknown-slot`, `vm.type-mismatch`, `vm.not-a-source`, and the
 reactive errors `runtime.no-transaction` and `runtime.transaction-open`.
@@ -167,6 +175,7 @@ control case that shows the counter does see allocations.
 - `tests/unit/runtime-vm-machine-test.cc`: saturating arithmetic, division by zero, ordering,
   string operations, load-time evaluation order, commit propagation, the typed setters'
   errors, transaction guards, aliases, conditionals and a rejected blob.
+- `tests/unit/runtime-vm-element-property-test.cc`: random element forests, valid and mutated, checked against an independent path oracle. The verifier must accept exactly the valid ones, and each valid one must survive a blob round trip.
 - `tests/unit/compiler-emit-golden-test.cc` and `compiler-emit-property-test.cc` run emitted
   programs through this module. See [emit.md](../compiler/emit.md).
 - `tests/fuzz/compiler-emit-blob-fuzz.cc` and `compiler-emit-run-fuzz.cc` each run for 300 seconds

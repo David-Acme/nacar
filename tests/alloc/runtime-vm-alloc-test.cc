@@ -16,6 +16,7 @@ namespace
 {
 using nacar::vm::BindingSpec;
 using nacar::vm::Constant;
+using nacar::vm::Element;
 using nacar::vm::encodeBlob;
 using nacar::vm::Instruction;
 using nacar::vm::loadBlob;
@@ -38,6 +39,7 @@ Instruction op(Opcode opcode, std::uint32_t operand = 0)
 Program program()
 {
   auto program = Program{};
+  program.elements = {Element{}};
   const auto slots = SOURCE_COUNT + DERIVED_COUNT;
   program.slotTypes.assign(slots, LENGTH);
   program.groups.resize(slots);

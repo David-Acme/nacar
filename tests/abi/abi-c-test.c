@@ -4,15 +4,22 @@
 #include <stdio.h>
 #include <string.h>
 
-static int expectTrue(int condition, const char* name, int* failures)
+struct ExpectTrueSpec
 {
-  if (!condition) {
+  int condition;
+  const char* name;
+  int* failures;
+};
+
+static int expectTrue(struct ExpectTrueSpec spec)
+{
+  if (!spec.condition) {
     (void)fputs("FAILED: ", stderr);
-    (void)fputs(name, stderr);
+    (void)fputs(spec.name, stderr);
     (void)fputs("\n", stderr);
-    *failures += 1;
+    *spec.failures += 1;
   }
-  return condition;
+  return spec.condition;
 }
 
 static int sameText(struct nacar_str text, const char* expected)
@@ -33,16 +40,28 @@ static struct nacar_app_desc descriptor(const char* id, uint32_t structSize)
 
 static void checkLayout(int* failures)
 {
-  expectTrue(offsetof(struct nacar_app_desc, struct_size) == 0,
-             "struct_size is the first field", failures);
+  expectTrue(
+      (struct ExpectTrueSpec){.condition = offsetof(struct nacar_app_desc,
+                                                    struct_size) == 0,
+                              .name = "struct_size is the first field",
+                              .failures = failures});
 }
 
 static void checkVersion(int* failures)
 {
   const struct nacar_version version = nacar_version_get();
-  expectTrue(version.major == NACAR_VERSION_MAJOR, "major version", failures);
-  expectTrue(version.minor == NACAR_VERSION_MINOR, "minor version", failures);
-  expectTrue(version.patch == NACAR_VERSION_PATCH, "patch version", failures);
+  expectTrue(
+      (struct ExpectTrueSpec){.condition = version.major == NACAR_VERSION_MAJOR,
+                              .name = "major version",
+                              .failures = failures});
+  expectTrue(
+      (struct ExpectTrueSpec){.condition = version.minor == NACAR_VERSION_MINOR,
+                              .name = "minor version",
+                              .failures = failures});
+  expectTrue(
+      (struct ExpectTrueSpec){.condition = version.patch == NACAR_VERSION_PATCH,
+                              .name = "patch version",
+                              .failures = failures});
 }
 
 static void checkRoundTrip(int* failures)
@@ -51,11 +70,20 @@ static void checkRoundTrip(int* failures)
   const struct nacar_app_desc desc =
       descriptor("dev.nacar.hello", (uint32_t)sizeof(struct nacar_app_desc));
   const struct nacar_result result = nacar_app_create(&desc, &app);
-  expectTrue(result.ok == 1, "create succeeds", failures);
-  expectTrue(app != 0, "create returns a handle", failures);
-  expectTrue(sameText(result.error_code, ""), "success has no code", failures);
-  expectTrue(sameText(nacar_app_id(app), "dev.nacar.hello"), "id reads back",
-             failures);
+  expectTrue((struct ExpectTrueSpec){.condition = result.ok == 1,
+                                     .name = "create succeeds",
+                                     .failures = failures});
+  expectTrue((struct ExpectTrueSpec){.condition = app != 0,
+                                     .name = "create returns a handle",
+                                     .failures = failures});
+  expectTrue(
+      (struct ExpectTrueSpec){.condition = sameText(result.error_code, ""),
+                              .name = "success has no code",
+                              .failures = failures});
+  expectTrue((struct ExpectTrueSpec){.condition = sameText(nacar_app_id(app),
+                                                           "dev.nacar.hello"),
+                                     .name = "id reads back",
+                                     .failures = failures});
   nacar_app_destroy(app);
 }
 
@@ -65,14 +93,24 @@ static void checkInvalidId(int* failures)
   const struct nacar_app_desc desc =
       descriptor("Dev.x", (uint32_t)sizeof(struct nacar_app_desc));
   const struct nacar_result result = nacar_app_create(&desc, &app);
-  expectTrue(result.ok == 0, "invalid id fails", failures);
-  expectTrue(sameText(result.error_code, "abi.invalid-app-id"),
-             "invalid id code", failures);
+  expectTrue((struct ExpectTrueSpec){.condition = result.ok == 0,
+                                     .name = "invalid id fails",
+                                     .failures = failures});
   expectTrue(
-      sameText(result.error_message,
-               "Invalid app id, expected reverse-DNS like dev.nacar.app"),
-      "invalid id message", failures);
-  expectTrue(app == 0, "failed create leaves the handle null", failures);
+      (struct ExpectTrueSpec){.condition = sameText(result.error_code,
+                                                    "abi.invalid-app-id"),
+                              .name = "invalid id code",
+                              .failures = failures});
+  expectTrue((struct ExpectTrueSpec){
+      .condition =
+          sameText(result.error_message,
+                   "Invalid app id, expected reverse-DNS like dev.nacar.app"),
+      .name = "invalid id message",
+      .failures = failures});
+  expectTrue(
+      (struct ExpectTrueSpec){.condition = app == 0,
+                              .name = "failed create leaves the handle null",
+                              .failures = failures});
 }
 
 static void checkNullArguments(int* failures)
@@ -81,13 +119,21 @@ static void checkNullArguments(int* failures)
   const struct nacar_app_desc desc =
       descriptor("dev.nacar.hello", (uint32_t)sizeof(struct nacar_app_desc));
   struct nacar_result result = nacar_app_create(0, &app);
-  expectTrue(result.ok == 0, "null descriptor fails", failures);
-  expectTrue(sameText(result.error_code, "abi.null-argument"),
-             "null descriptor code", failures);
+  expectTrue((struct ExpectTrueSpec){.condition = result.ok == 0,
+                                     .name = "null descriptor fails",
+                                     .failures = failures});
+  expectTrue((struct ExpectTrueSpec){.condition = sameText(result.error_code,
+                                                           "abi.null-argument"),
+                                     .name = "null descriptor code",
+                                     .failures = failures});
   result = nacar_app_create(&desc, 0);
-  expectTrue(result.ok == 0, "null output fails", failures);
-  expectTrue(sameText(result.error_code, "abi.null-argument"),
-             "null output code", failures);
+  expectTrue((struct ExpectTrueSpec){.condition = result.ok == 0,
+                                     .name = "null output fails",
+                                     .failures = failures});
+  expectTrue((struct ExpectTrueSpec){.condition = sameText(result.error_code,
+                                                           "abi.null-argument"),
+                                     .name = "null output code",
+                                     .failures = failures});
 }
 
 static void checkStructSize(int* failures)
@@ -97,17 +143,30 @@ static void checkStructSize(int* failures)
       descriptor("dev.nacar.hello",
                  (uint32_t)sizeof(struct nacar_app_desc) - 1);
   const struct nacar_result result = nacar_app_create(&undersized, &app);
-  expectTrue(result.ok == 0, "short struct_size fails", failures);
-  expectTrue(sameText(result.error_code, "abi.struct-too-small"),
-             "short struct_size code", failures);
-  expectTrue(app == 0, "short struct_size leaves the handle null", failures);
+  expectTrue((struct ExpectTrueSpec){.condition = result.ok == 0,
+                                     .name = "short struct_size fails",
+                                     .failures = failures});
+  expectTrue(
+      (struct ExpectTrueSpec){.condition = sameText(result.error_code,
+                                                    "abi.struct-too-small"),
+                              .name = "short struct_size code",
+                              .failures = failures});
+  expectTrue((
+      struct ExpectTrueSpec){.condition = app == 0,
+                             .name = "short struct_size leaves the handle null",
+                             .failures = failures});
 }
 
 static void checkNullHandles(int* failures)
 {
   const struct nacar_str text = nacar_app_id(0);
-  expectTrue(text.size == 0, "null handle id is empty", failures);
-  expectTrue(text.data != 0, "null handle id pointer is not null", failures);
+  expectTrue((struct ExpectTrueSpec){.condition = text.size == 0,
+                                     .name = "null handle id is empty",
+                                     .failures = failures});
+  expectTrue(
+      (struct ExpectTrueSpec){.condition = text.data != 0,
+                              .name = "null handle id pointer is not null",
+                              .failures = failures});
   nacar_app_destroy(0);
 }
 

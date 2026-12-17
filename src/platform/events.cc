@@ -5,6 +5,7 @@
 #include "platform/platform.hxx"
 #include "platform/window.hxx"
 
+#include <SDL3/SDL_error.h>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
@@ -198,11 +199,16 @@ std::optional<Event> windowWithMetrics(PlatformState& state, SDL_WindowID sdlId)
 
 std::optional<Event> translate(PlatformState& state, const SDL_Event& event)
 {
+  if (event.type == state.wakeType) {
+    return WakeRequested{};
+  }
   switch (event.type) {
     case SDL_EVENT_QUIT:
       return QuitRequested{};
     case SDL_EVENT_WINDOW_SHOWN:
       return windowOnly<WindowShown>(state, event.window.windowID);
+    case SDL_EVENT_WINDOW_EXPOSED:
+      return windowOnly<WindowExposed>(state, event.window.windowID);
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
       return windowOnly<WindowCloseRequested>(state, event.window.windowID);
     case SDL_EVENT_WINDOW_RESIZED:
@@ -284,9 +290,16 @@ std::optional<Event> translate(PlatformState& state, const SDL_Event& event)
   }
 }
 
-void appendTranslated(PlatformState& state, const SDL_Event& event,
-                      std::vector<Event>& out)
+struct TranslationSpec
 {
+  PlatformState& state;
+  const SDL_Event& event;
+  std::vector<Event>& out;
+};
+
+void appendTranslated(TranslationSpec spec)
+{
+  const auto [state, event, out] = spec;
   auto translated = translate(state, event);
   if (translated) {
     out.push_back(std::move(*translated));
@@ -306,7 +319,25 @@ Result<void> Platform::pollEvents(std::vector<Event>& out)
   auto& state = **active;
   auto event = SDL_Event{};
   while (SDL_PollEvent(&event)) {
-    appendTranslated(state, event, out);
+    appendTranslated({.state = state, .event = event, .out = out});
+  }
+  return {};
+}
+
+Result<void> Platform::waitEvents(std::vector<Event>& out)
+{
+  const auto active = detail::activeState(state_);
+  if (!active) {
+    return tl::unexpected{active.error()};
+  }
+  auto& state = **active;
+  auto event = SDL_Event{};
+  if (!SDL_WaitEvent(&event)) {
+    return fail(platform_errors::WAIT_FAILED, SDL_GetError());
+  }
+  appendTranslated({.state = state, .event = event, .out = out});
+  while (SDL_PollEvent(&event)) {
+    appendTranslated({.state = state, .event = event, .out = out});
   }
   return {};
 }
@@ -327,10 +358,10 @@ Result<void> Platform::waitEvents(std::vector<Event>& out,
                                                std::numeric_limits<int>::max());
   auto event = SDL_Event{};
   if (SDL_WaitEventTimeout(&event, static_cast<int>(capped))) {
-    appendTranslated(state, event, out);
+    appendTranslated({.state = state, .event = event, .out = out});
   }
   while (SDL_PollEvent(&event)) {
-    appendTranslated(state, event, out);
+    appendTranslated({.state = state, .event = event, .out = out});
   }
   return {};
 }

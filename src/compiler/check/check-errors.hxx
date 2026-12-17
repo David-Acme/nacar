@@ -59,6 +59,16 @@ inline constexpr ErrorDefinition
                              "here"};
 
 inline constexpr ErrorDefinition
+    COLOR_NOT_HEX{.code = "check.color-not-hex",
+                  .message = "A colour literal has a character after the # "
+                             "that is not a hexadecimal digit"};
+
+inline constexpr ErrorDefinition
+    COLOR_DIGIT_COUNT{.code = "check.color-digit-count",
+                      .message = "A colour literal needs 3, 4, 6 or 8 "
+                                 "hexadecimal digits after the #"};
+
+inline constexpr ErrorDefinition
     MIXED_UNITS{.code = "check.mixed-units",
                 .message = "Length and duration cannot be combined"};
 

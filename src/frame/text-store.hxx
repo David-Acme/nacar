@@ -4,6 +4,7 @@
 #include "render/display-list.hxx"
 #include "scene/scene.hxx"
 #include "text/font-face.hxx"
+#include "text/fonts/font-query.hxx"
 #include "text/glyph-cache.hxx"
 #include "text/paragraph/paragraph-layout.hxx"
 #include "text/rasterize-glyph.hxx"
@@ -55,7 +56,7 @@ public:
   ~TextStore();
 
   Result<std::uint32_t> addFont(std::span<const std::byte> bytes,
-                                std::uint32_t faceIndex);
+                                const text::fonts::FontFile& file);
   Result<void> setText(const TextSpec& spec);
   MeasureFunction measureOf(std::uint32_t resource);
   scene::PaintExtent extentOf(std::uint32_t resource);

@@ -79,21 +79,28 @@ bool consume(std::string_view& text, char expected)
   return true;
 }
 
-std::optional<std::int32_t>
-parseNumber(std::string_view& text, std::int32_t minimum, std::int32_t maximum)
+struct NumberRequest
 {
+  std::string_view& text;
+  std::int32_t minimum = 0;
+  std::int32_t maximum = 0;
+};
+
+std::optional<std::int32_t> parseNumber(NumberRequest request)
+{
+  auto& text = request.text;
   if (text.empty() || !isDigit(text.front())) {
     return std::nullopt;
   }
   auto value = std::int32_t{0};
   while (!text.empty() && isDigit(text.front())) {
     value = value * 10 + (text.front() - '0');
-    if (value > maximum) {
+    if (value > request.maximum) {
       return std::nullopt;
     }
     text.remove_prefix(1);
   }
-  if (value < minimum) {
+  if (value < request.minimum) {
     return std::nullopt;
   }
   return value;
@@ -106,19 +113,22 @@ std::optional<std::int32_t> parseClock(std::string_view& text,
   if (!negative) {
     consume(text, '+');
   }
-  const auto hours = parseNumber(text, 0, maximumHours);
+  const auto hours = parseNumber(
+      NumberRequest{.text = text, .minimum = 0, .maximum = maximumHours});
   if (!hours) {
     return std::nullopt;
   }
   auto seconds = *hours * SECONDS_PER_HOUR;
   if (consume(text, ':')) {
-    const auto minutes = parseNumber(text, 0, MAX_CLOCK_PART);
+    const auto minutes = parseNumber(
+        NumberRequest{.text = text, .minimum = 0, .maximum = MAX_CLOCK_PART});
     if (!minutes) {
       return std::nullopt;
     }
     seconds += *minutes * SECONDS_PER_MINUTE;
     if (consume(text, ':')) {
-      const auto secondsPart = parseNumber(text, 0, MAX_CLOCK_PART);
+      const auto secondsPart = parseNumber(
+          NumberRequest{.text = text, .minimum = 0, .maximum = MAX_CLOCK_PART});
       if (!secondsPart) {
         return std::nullopt;
       }
@@ -158,7 +168,8 @@ bool consumeName(std::string_view& text)
 std::optional<TransitionDate> parseDate(std::string_view& text)
 {
   if (consume(text, 'J')) {
-    const auto dayNumber = parseNumber(text, 1, MAX_DAY_NUMBER);
+    const auto dayNumber = parseNumber(
+        NumberRequest{.text = text, .minimum = 1, .maximum = MAX_DAY_NUMBER});
     if (!dayNumber) {
       return std::nullopt;
     }
@@ -169,15 +180,18 @@ std::optional<TransitionDate> parseDate(std::string_view& text)
                           .weekday = 0};
   }
   if (consume(text, 'M')) {
-    const auto month = parseNumber(text, 1, MAX_MONTH);
+    const auto month = parseNumber(
+        NumberRequest{.text = text, .minimum = 1, .maximum = MAX_MONTH});
     if (!month || !consume(text, '.')) {
       return std::nullopt;
     }
-    const auto week = parseNumber(text, 1, MAX_WEEK);
+    const auto week = parseNumber(
+        NumberRequest{.text = text, .minimum = 1, .maximum = MAX_WEEK});
     if (!week || !consume(text, '.')) {
       return std::nullopt;
     }
-    const auto weekday = parseNumber(text, 0, MAX_WEEKDAY);
+    const auto weekday = parseNumber(
+        NumberRequest{.text = text, .minimum = 0, .maximum = MAX_WEEKDAY});
     if (!weekday) {
       return std::nullopt;
     }
@@ -187,7 +201,8 @@ std::optional<TransitionDate> parseDate(std::string_view& text)
                           .week = *week,
                           .weekday = *weekday};
   }
-  const auto dayNumber = parseNumber(text, 0, MAX_DAY_NUMBER);
+  const auto dayNumber = parseNumber(
+      NumberRequest{.text = text, .minimum = 0, .maximum = MAX_DAY_NUMBER});
   if (!dayNumber) {
     return std::nullopt;
   }
@@ -347,11 +362,18 @@ std::int64_t transitionDay(const TransitionDate& date, std::int32_t year)
   return january1 + date.dayNumber - 1 + leapShift;
 }
 
-std::int64_t instantOf(const Transition& transition, std::int32_t year,
-                       std::int32_t utcOffsetSeconds)
+struct TransitionRequest
 {
-  return transitionDay(transition.date, year) * SECONDS_PER_DAY +
-         transition.localSeconds - utcOffsetSeconds;
+  const Transition& transition;
+  std::int32_t year = 0;
+  std::int32_t utcOffsetSeconds = 0;
+};
+
+std::int64_t instantOf(TransitionRequest request)
+{
+  return transitionDay(request.transition.date, request.year) *
+             SECONDS_PER_DAY +
+         request.transition.localSeconds - request.utcOffsetSeconds;
 }
 
 ZoneOffset stateAt(const PosixTzRule& rule, std::int64_t utcSeconds)
@@ -365,9 +387,14 @@ ZoneOffset stateAt(const PosixTzRule& rule, std::int64_t utcSeconds)
   auto lastEnd = std::numeric_limits<std::int64_t>::min();
   for (auto candidate = year - WINDOW_YEARS_BEFORE;
        candidate <= year + WINDOW_YEARS_AFTER; ++candidate) {
-    const auto start =
-        instantOf(dst.start, candidate, rule.standardUtcOffsetSeconds);
-    const auto end = instantOf(dst.end, candidate, dst.dstUtcOffsetSeconds);
+    const auto start = instantOf(
+        TransitionRequest{.transition = dst.start,
+                          .year = candidate,
+                          .utcOffsetSeconds = rule.standardUtcOffsetSeconds});
+    const auto end = instantOf(
+        TransitionRequest{.transition = dst.end,
+                          .year = candidate,
+                          .utcOffsetSeconds = dst.dstUtcOffsetSeconds});
     if (start <= utcSeconds) {
       lastStart = start;
     }
@@ -390,7 +417,10 @@ bool startsAt(const PosixTzRule& rule, std::int64_t utcSeconds)
   const auto year = yearOf(utcSeconds);
   for (auto candidate = year - WINDOW_YEARS_BEFORE;
        candidate <= year + WINDOW_YEARS_AFTER; ++candidate) {
-    if (instantOf(dst.start, candidate, rule.standardUtcOffsetSeconds) ==
+    if (instantOf(TransitionRequest{.transition = dst.start,
+                                    .year = candidate,
+                                    .utcOffsetSeconds =
+                                        rule.standardUtcOffsetSeconds}) ==
         utcSeconds) {
       return true;
     }
@@ -431,12 +461,17 @@ std::optional<std::int64_t> nextTransition(const PosixTzRule& rule,
     if (next && yearStart > *next) {
       break;
     }
-    const auto start =
-        instantOf(dst.start, candidate, rule.standardUtcOffsetSeconds);
+    const auto start = instantOf(
+        TransitionRequest{.transition = dst.start,
+                          .year = candidate,
+                          .utcOffsetSeconds = rule.standardUtcOffsetSeconds});
     if (!next && start > cycle && dst.dstUtcOffsetSeconds != current) {
       next = start;
     }
-    const auto end = instantOf(dst.end, candidate, dst.dstUtcOffsetSeconds);
+    const auto end = instantOf(
+        TransitionRequest{.transition = dst.end,
+                          .year = candidate,
+                          .utcOffsetSeconds = dst.dstUtcOffsetSeconds});
     if (!next && end > cycle &&
         (startsAt(rule, end) ? dst.dstUtcOffsetSeconds
                              : rule.standardUtcOffsetSeconds) != current) {

@@ -1,14 +1,19 @@
 if(NACAR_PLATFORM STREQUAL "windows")
   set(NACAR_PATH_LOCK_SOURCES ../support/path-lock-windows.cc)
   set(NACAR_PATH_LOCK_LIBS advapi32)
+  set(NACAR_NAMED_PIPE_SOURCES ../support/named-pipe-windows.cc)
+  set(NACAR_JUNCTION_SOURCES ../support/junction-windows.cc)
 else()
   set(NACAR_PATH_LOCK_SOURCES ../support/path-lock-posix.cc)
   set(NACAR_PATH_LOCK_LIBS)
+  set(NACAR_NAMED_PIPE_SOURCES)
+  set(NACAR_JUNCTION_SOURCES)
 endif()
 nacar_unit_test(NAME base-time SOURCES base-civil-date-test.cc base-civil-time-test.cc base-fixed-zone-test.cc base-instant-test.cc base-manual-clock-test.cc base-system-clock-test.cc base-time-zone-test.cc base-time-tz-source-test.cc base-time-posix-tz-test.cc DEPENDS nacar::base-time nacar::base-time-tzdata)
 nacar_unit_test(NAME base-error SOURCES base-error-test.cc DEPENDS nacar::base-error)
-nacar_unit_test(NAME base-locale SOURCES base-locale-plural-operands-test.cc base-locale-plural-test.cc base-locale-plural-table-test.cc base-locale-invariant-test.cc base-locale-request-test.cc base-locale-fake-icu-test.cc ../support/fake-icu.cc DEPENDS nacar::base-locale nacar::base-money nacar::base-time)
+nacar_unit_test(NAME base-locale SOURCES base-locale-plural-operands-test.cc base-locale-plural-test.cc base-locale-plural-table-test.cc base-locale-invariant-test.cc base-locale-request-test.cc base-locale-fake-icu-test.cc ../support/foreign/fake-icu.cc DEPENDS nacar::base-locale nacar::base-money nacar::base-time)
 target_include_directories(nacar-test-base-locale PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+target_include_directories(nacar-test-base-locale SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/src/base/locale/foreign)
 if(NACAR_PLATFORM MATCHES "^(linux|windows)$")
   nacar_unit_test(NAME base-locale-system SOURCES base-locale-system-test.cc DEPENDS nacar::base-locale nacar::base-money nacar::base-time TEST_PROPERTIES SKIP_RETURN_CODE 77)
 endif()
@@ -53,7 +58,7 @@ target_include_directories(nacar-test-base-time-packed-tzdata PRIVATE ${PROJECT_
 nacar_unit_test(NAME tools-tzpack SOURCES tools-tzpack-test.cc ../support/scratch-directory.cc ${NACAR_PATH_LOCK_SOURCES} DEPENDS nacar::tools-tzpack nacar::base-time ${NACAR_PATH_LOCK_LIBS})
 target_include_directories(nacar-test-tools-tzpack PRIVATE ${PROJECT_SOURCE_DIR}/tools ${PROJECT_SOURCE_DIR}/tests/support)
 if(NACAR_PLATFORM STREQUAL "linux")
-  nacar_unit_test(NAME base-time-tz-tree SOURCES base-time-tz-source-tree-test.cc ../support/scratch-directory.cc DEPENDS nacar::base-time)
+  nacar_unit_test(NAME base-time-tz-tree SOURCES base-time-tz-source-tree-test.cc ../support/scratch-directory.cc ${NACAR_PATH_LOCK_SOURCES} DEPENDS nacar::base-time ${NACAR_PATH_LOCK_LIBS})
   target_include_directories(nacar-test-base-time-tz-tree PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 endif()
 nacar_unit_test(NAME base-time-tzif-zone SOURCES base-time-tzif-zone-test.cc ../support/tz-bytes.cc DEPENDS nacar::base-time)
@@ -100,18 +105,26 @@ nacar_unit_test(NAME layout-property SOURCES layout-style-property-test.cc ../su
 target_include_directories(nacar-test-layout-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 if(NACAR_PLATFORM STREQUAL "windows")
   nacar_unit_test(NAME base-time-tz-windows SOURCES base-time-tz-source-windows-test.cc DEPENDS nacar::base-time)
+  nacar_unit_test(NAME text-fonts-windows-axes SOURCES text-fonts-windows-axes-test.cc DEPENDS nacar::text-fonts)
+  nacar_embed_files(TARGET nacar-test-text-fonts-windows-axes NAME windowsAxesTestFonts FILES ${PROJECT_SOURCE_DIR}/tests/data/fonts/nacar-test-variable.ttf)
+  target_link_libraries(nacar-test-text-fonts-windows-axes PRIVATE dwrite)
 endif()
 if(NACAR_PLATFORM STREQUAL "android")
   nacar_unit_test(NAME base-time-tz-android SOURCES base-time-tz-source-android-test.cc DEPENDS nacar::base-time)
 endif()
-nacar_unit_test(NAME tools-cli SOURCES tools-cli-manifest-test.cc tools-cli-manifest-shape-test.cc tools-cli-command-test.cc tools-cli-project-test.cc tools-cli-compile-test.cc ../support/scratch-directory.cc DEPENDS nacar::tools-cli nacar::base-json nacar::runtime-vm)
+nacar_unit_test(NAME tools-cli SOURCES tools-cli-manifest-test.cc tools-cli-manifest-shape-test.cc tools-cli-command-test.cc tools-cli-project-test.cc tools-cli-compile-test.cc ../support/scratch-directory.cc ${NACAR_PATH_LOCK_SOURCES} ${NACAR_NAMED_PIPE_SOURCES} ${NACAR_JUNCTION_SOURCES} DEPENDS nacar::tools-cli nacar::base-json nacar::runtime-vm ${NACAR_PATH_LOCK_LIBS})
 target_include_directories(nacar-test-tools-cli PRIVATE ${PROJECT_SOURCE_DIR}/tools ${PROJECT_SOURCE_DIR}/tests/support)
 target_compile_definitions(nacar-test-tools-cli PRIVATE
   NACAR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
   NACAR_VERSION_MINOR=${PROJECT_VERSION_MINOR}
   NACAR_VERSION_PATCH=${PROJECT_VERSION_PATCH})
-if(NOT WIN32)
-  target_compile_definitions(nacar-test-tools-cli PRIVATE NACAR_HAS_MKFIFO=1)
+if(NACAR_PLATFORM STREQUAL "windows")
+  target_compile_definitions(nacar-test-tools-cli PRIVATE NACAR_TEST_WINDOWS=1 NACAR_CHARACTER_DEVICE_PATH="NUL")
+else()
+  target_compile_definitions(nacar-test-tools-cli PRIVATE NACAR_CHARACTER_DEVICE_PATH="/dev/null")
+  if(NOT NACAR_PLATFORM STREQUAL "android")
+    target_compile_definitions(nacar-test-tools-cli PRIVATE NACAR_HAS_MKFIFO=1)
+  endif()
 endif()
 nacar_unit_test(NAME base-money-property SOURCES base-money-property-test.cc ../support/property.cc DEPENDS nacar::base-money)
 target_include_directories(nacar-test-base-money-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
@@ -123,33 +136,46 @@ nacar_unit_test(NAME base-id-property SOURCES base-id-property-test.cc ../suppor
 target_include_directories(nacar-test-base-id-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_unit_test(NAME embed-files SOURCES embed-files-test.cc)
 nacar_embed_files(TARGET nacar-test-embed-files NAME embedFixtureFiles FILES ${PROJECT_SOURCE_DIR}/tests/data/embed-fixture/zero-byte.bin ${PROJECT_SOURCE_DIR}/tests/data/embed-fixture/nul-byte.bin)
+nacar_embed_files(TARGET nacar-test-embed-files NAME embedNamespacedFiles NAMESPACE nacar::embedtest FILES ${PROJECT_SOURCE_DIR}/tests/data/embed-fixture/nul-byte.bin)
 nacar_unit_test(NAME render SOURCES render-validate-test.cc render-blend-test.cc render-paint-test.cc render-shadow-test.cc render-damage-test.cc render-math-test.cc render-golden-test.cc render-property-test.cc ../support/render-canvas.cc ../support/property.cc DEPENDS nacar::render)
 target_include_directories(nacar-test-render PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 if(NOT MSVC)
   target_compile_options(nacar-test-render PRIVATE -ffp-contract=off)
 endif()
 nacar_embed_files(TARGET nacar-test-render NAME renderGoldenFiles FILES ${PROJECT_SOURCE_DIR}/tests/data/render/rect-border.rgba ${PROJECT_SOURCE_DIR}/tests/data/render/rect-linear.rgba ${PROJECT_SOURCE_DIR}/tests/data/render/rect-radial.rgba ${PROJECT_SOURCE_DIR}/tests/data/render/rect-conic.rgba ${PROJECT_SOURCE_DIR}/tests/data/render/shadow.rgba ${PROJECT_SOURCE_DIR}/tests/data/render/mask.rgba ${PROJECT_SOURCE_DIR}/tests/data/render/mixed.rgba)
+if(NACAR_PLATFORM MATCHES "^(linux|windows|macos)$")
+  nacar_unit_test(NAME app SOURCES app-frame-loop-test.cc app-frame-snapshot-test.cc ../support/render-canvas.cc DEPENDS nacar::app nacar::frame nacar::render nacar::scene)
+  target_include_directories(nacar-test-app PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+endif()
 nacar_unit_test(NAME compiler-syntax SOURCES compiler-syntax-lexer-test.cc compiler-syntax-line-index-test.cc compiler-syntax-tree-test.cc compiler-syntax-property-test.cc compiler-syntax-switch-test.cc compiler-syntax-parser-test.cc compiler-syntax-parser-recovery-test.cc compiler-syntax-parser-property-test.cc ../support/property.cc DEPENDS nacar::compiler-syntax)
 target_include_directories(nacar-test-compiler-syntax PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_embed_files(TARGET nacar-test-compiler-syntax NAME compilerSyntaxSwitchFiles FILES ${PROJECT_SOURCE_DIR}/tests/data/nac/switch.nac)
-nacar_unit_test(NAME compiler-emit SOURCES compiler-emit-lowering-test.cc DEPENDS nacar::compiler-emit nacar::compiler-check nacar::compiler-syntax nacar::runtime-vm)
+nacar_unit_test(NAME runtime-catalog SOURCES runtime-catalog-test.cc DEPENDS nacar::runtime-catalog)
+nacar_unit_test(NAME compiler-emit SOURCES compiler-emit-lowering-test.cc compiler-emit-hello-test.cc DEPENDS nacar::compiler-emit nacar::compiler-check nacar::compiler-syntax nacar::runtime-vm)
 nacar_unit_test(NAME compiler-emit-input SOURCES compiler-emit-input-test.cc DEPENDS nacar::compiler-emit nacar::compiler-check nacar::compiler-syntax nacar::runtime-vm)
-nacar_unit_test(NAME runtime-vm SOURCES runtime-vm-blob-test.cc runtime-vm-verifier-test.cc runtime-vm-machine-test.cc runtime-vm-bench-test.cc DEPENDS nacar::runtime-vm nacar::runtime-reactive)
+nacar_unit_test(NAME runtime-vm SOURCES runtime-vm-blob-test.cc runtime-vm-verifier-test.cc runtime-vm-machine-test.cc runtime-vm-bench-test.cc runtime-vm-element-property-test.cc ../support/property.cc DEPENDS nacar::runtime-vm nacar::runtime-reactive)
+target_include_directories(nacar-test-runtime-vm PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 file(GLOB NACAR_EMIT_GOLDEN_NAC CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-*.nac)
 file(GLOB NACAR_EMIT_GOLDEN_VALUES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/tests/data/nac/emit/valid-*.values)
 nacar_unit_test(NAME compiler-emit-golden SOURCES compiler-emit-golden-test.cc DEPENDS nacar::compiler-emit nacar::compiler-check nacar::compiler-syntax nacar::runtime-vm)
 nacar_embed_files(TARGET nacar-test-compiler-emit-golden NAME compilerEmitGoldenFiles FILES ${NACAR_EMIT_GOLDEN_NAC} ${NACAR_EMIT_GOLDEN_VALUES})
 nacar_unit_test(NAME compiler-emit-property SOURCES compiler-emit-property-test.cc ../support/property.cc DEPENDS nacar::compiler-emit nacar::compiler-check nacar::compiler-syntax nacar::runtime-vm)
 target_include_directories(nacar-test-compiler-emit-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
-nacar_unit_test(NAME compiler-check SOURCES compiler-check-golden-test.cc compiler-check-literal-test.cc compiler-check-limits-test.cc compiler-check-property-test.cc compiler-check-model-test.cc compiler-check-scope-test.cc compiler-check-access-test.cc compiler-check-duplicate-id-test.cc compiler-check-recovery-test.cc compiler-check-cycle-test.cc ../support/property.cc DEPENDS nacar::compiler-check nacar::compiler-syntax)
+nacar_unit_test(NAME compiler-check SOURCES compiler-check-golden-test.cc compiler-check-color-test.cc compiler-check-color-property-test.cc ../support/property.cc compiler-check-literal-test.cc compiler-check-limits-test.cc compiler-check-property-test.cc compiler-check-model-test.cc compiler-check-scope-test.cc compiler-check-access-test.cc compiler-check-duplicate-id-test.cc compiler-check-recovery-test.cc compiler-check-cycle-test.cc ../support/property.cc DEPENDS nacar::compiler-check nacar::compiler-syntax)
 target_include_directories(nacar-test-compiler-check PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_embed_files(TARGET nacar-test-compiler-check NAME compilerCheckGoldenFiles FILES
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-alias-initializer.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-alias-initializer.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-argument-count.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-argument-count.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-argument-type.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-argument-type.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-binding-cycle.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-binding-cycle.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-color-literal.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-color-literal.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-color-operators.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-color-operators.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-component-handler.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-component-handler.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-condition-type.expected
@@ -234,6 +260,12 @@ nacar_embed_files(TARGET nacar-test-compiler-check NAME compilerCheckGoldenFiles
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-write-private.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/proposal-switch.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/proposal-switch.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-alias-rect-default.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-alias-rect-default.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-alias-text-default.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-alias-text-default.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-color.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-color.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-comparisons.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-comparisons.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-component-handler.expected
@@ -277,9 +309,9 @@ nacar_embed_files(TARGET nacar-test-compiler-check NAME compilerCheckGoldenFiles
 nacar_unit_test(NAME render-atlas SOURCES render-atlas-shelf-packer-test.cc render-atlas-test.cc DEPENDS nacar::render-atlas)
 nacar_unit_test(NAME render-atlas-property SOURCES render-atlas-property-test.cc ../support/property.cc DEPENDS nacar::render-atlas)
 target_include_directories(nacar-test-render-atlas-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
-nacar_unit_test(NAME text SOURCES text-font-face-test.cc text-shape-run-test.cc text-shape-golden-test.cc text-rasterize-glyph-test.cc text-glyph-cache-test.cc DEPENDS nacar::text nacar::base-text nacar::render-atlas Freetype::Freetype)
+nacar_unit_test(NAME text SOURCES text-font-face-test.cc text-font-variable-test.cc text-shape-run-test.cc text-shape-golden-test.cc text-rasterize-glyph-test.cc text-glyph-cache-test.cc DEPENDS nacar::text nacar::base-text nacar::render-atlas Freetype::Freetype)
 target_include_directories(nacar-test-text PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
-nacar_embed_files(TARGET nacar-test-text NAME textTestFonts FILES ${PROJECT_SOURCE_DIR}/tests/data/fonts/nacar-test-sans.ttf)
+nacar_embed_files(TARGET nacar-test-text NAME textTestFonts FILES ${PROJECT_SOURCE_DIR}/tests/data/fonts/nacar-test-sans.ttf ${PROJECT_SOURCE_DIR}/tests/data/fonts/nacar-test-variable.ttf)
 nacar_unit_test(NAME text-paragraph SOURCES text-paragraph-layout-test.cc text-paragraph-bidi-test.cc text-paragraph-corpus-test.cc text-paragraph-allocator-test.cc text-paragraph-concurrency-test.cc DEPENDS nacar::text-paragraph nacar::text nacar::base-text Freetype::Freetype)
 target_include_directories(nacar-test-text-paragraph PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_embed_files(TARGET nacar-test-text-paragraph NAME paragraphTestFiles FILES ${PROJECT_SOURCE_DIR}/tests/data/text/fonts/nacar-test-bidi.ttf ${PROJECT_SOURCE_DIR}/tests/data/text/corpus/01-en.txt ${PROJECT_SOURCE_DIR}/tests/data/text/corpus/02-ar-numbers.txt ${PROJECT_SOURCE_DIR}/tests/data/text/corpus/03-he.txt ${PROJECT_SOURCE_DIR}/tests/data/text/corpus/04-hi.txt ${PROJECT_SOURCE_DIR}/tests/data/text/corpus/05-th.txt ${PROJECT_SOURCE_DIR}/tests/data/text/corpus/06-zh.txt ${PROJECT_SOURCE_DIR}/tests/data/text/corpus/07-emoji-zwj.txt ${PROJECT_SOURCE_DIR}/tests/data/text/corpus/08-combining.txt ${PROJECT_SOURCE_DIR}/tests/data/text/corpus/09-mixed-bidi.txt)
@@ -289,33 +321,42 @@ nacar_benchmark(nacar-test-runtime-reactive ARGUMENTS "[.bench]")
 nacar_unit_test(NAME runtime-reactive-property SOURCES runtime-reactive-property-test.cc ../support/property.cc DEPENDS nacar::runtime-reactive)
 target_include_directories(nacar-test-runtime-reactive-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 if(NACAR_PLATFORM MATCHES "^(linux|windows|macos)$")
-  nacar_unit_test(NAME platform SOURCES platform-start-test.cc platform-window-test.cc platform-events-test.cc platform-wait-test.cc platform-clipboard-test.cc ../support/platform-move.cc DEPENDS nacar::platform)
+  nacar_unit_test(NAME platform SOURCES platform-start-test.cc platform-window-test.cc platform-events-test.cc platform-wait-test.cc platform-clipboard-test.cc platform-wake-test.cc platform-present-test.cc ../support/platform-move.cc DEPENDS nacar::platform)
   target_include_directories(nacar-test-platform PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 endif()
 nacar_unit_test(NAME text-fonts SOURCES text-fonts-discovery-test.cc DEPENDS nacar::text-fonts)
+nacar_unit_test(NAME text-font-axis-values SOURCES text-font-axis-values-test.cc DEPENDS nacar::text-fonts)
 nacar_unit_test(NAME text-fonts-ranking SOURCES text-fonts-ranking-test.cc DEPENDS nacar::text-fonts)
 nacar_unit_test(NAME text-fonts-system SOURCES text-fonts-system-test.cc DEPENDS nacar::text-fonts nacar::text Freetype::Freetype)
-nacar_unit_test(NAME text-fonts-file-faces SOURCES text-fonts-file-faces-test.cc ../support/scratch-directory.cc DEPENDS nacar::text-fonts nacar::text Freetype::Freetype)
+nacar_unit_test(NAME text-fonts-file-faces SOURCES text-fonts-file-faces-test.cc text-fonts-face-coverage-test.cc ../support/scratch-directory.cc DEPENDS nacar::text-fonts nacar::text Freetype::Freetype)
 target_include_directories(nacar-test-text-fonts-file-faces PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_embed_files(TARGET nacar-test-text-fonts-file-faces NAME textFileFaceFonts FILES ${PROJECT_SOURCE_DIR}/tests/data/fonts/nacar-test-sans.ttf)
-if(NOT NACAR_PLATFORM STREQUAL "android")
-  target_compile_definitions(nacar-test-text-fonts-system PRIVATE NACAR_FONT_FACE_NAMES)
+target_compile_definitions(nacar-test-text-fonts-system PRIVATE NACAR_FONT_FACE_NAMES)
+if(NACAR_PLATFORM MATCHES "^(macos|ios|android)$")
+  target_compile_definitions(nacar-test-text-fonts-system PRIVATE NACAR_FONT_COVERAGE_LISTING)
 endif()
 if(NACAR_PLATFORM MATCHES "^(macos|ios)$")
   target_compile_definitions(nacar-test-text-fonts-system PRIVATE NACAR_FONT_CORE_TEXT)
 endif()
 if(NACAR_PLATFORM STREQUAL "linux")
   nacar_unit_test(NAME text-fonts-fontconfig SOURCES text-fonts-fontconfig-test.cc DEPENDS nacar::text-fonts)
-  add_library(nacar-test-fake-fontconfig SHARED ../support/fake-fontconfig.cc)
+  add_library(nacar-test-fake-fontconfig SHARED ../support/foreign/fake-fontconfig.cc)
+  target_include_directories(nacar-test-fake-fontconfig SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/tests/support/foreign)
+  target_compile_definitions(nacar-test-fake-fontconfig PRIVATE NACAR_FAKE_VARIABLE_FONT="${PROJECT_SOURCE_DIR}/tests/data/fonts/nacar-test-variable.ttf")
+  target_compile_definitions(nacar-test-text-fonts-fontconfig PRIVATE NACAR_FAKE_VARIABLE_FONT="${PROJECT_SOURCE_DIR}/tests/data/fonts/nacar-test-variable.ttf")
   target_compile_definitions(nacar-test-text-fonts-fontconfig PRIVATE NACAR_FAKE_FONTCONFIG="$<TARGET_FILE:nacar-test-fake-fontconfig>")
   add_dependencies(nacar-test-text-fonts-fontconfig nacar-test-fake-fontconfig)
   target_link_libraries(nacar-test-text-fonts-fontconfig PRIVATE nacar-test-fake-fontconfig)
-  add_library(nacar-test-fake-fontconfig-legacy SHARED ../support/fake-fontconfig.cc)
+  add_library(nacar-test-fake-fontconfig-legacy SHARED ../support/foreign/fake-fontconfig.cc)
+  target_include_directories(nacar-test-fake-fontconfig-legacy SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/tests/support/foreign)
   target_compile_definitions(nacar-test-fake-fontconfig-legacy PRIVATE NACAR_FAKE_LEGACY)
+  target_compile_definitions(nacar-test-fake-fontconfig-legacy PRIVATE NACAR_FAKE_VARIABLE_FONT="${PROJECT_SOURCE_DIR}/tests/data/fonts/nacar-test-variable.ttf")
   target_compile_definitions(nacar-test-text-fonts-fontconfig PRIVATE NACAR_FAKE_FONTCONFIG_LEGACY="$<TARGET_FILE:nacar-test-fake-fontconfig-legacy>")
   add_dependencies(nacar-test-text-fonts-fontconfig nacar-test-fake-fontconfig-legacy)
-  add_library(nacar-test-fake-fontconfig-no-charset SHARED ../support/fake-fontconfig.cc)
+  add_library(nacar-test-fake-fontconfig-no-charset SHARED ../support/foreign/fake-fontconfig.cc)
+  target_include_directories(nacar-test-fake-fontconfig-no-charset SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/tests/support/foreign)
   target_compile_definitions(nacar-test-fake-fontconfig-no-charset PRIVATE NACAR_FAKE_NO_CHARSET_HAS_CHAR)
+  target_compile_definitions(nacar-test-fake-fontconfig-no-charset PRIVATE NACAR_FAKE_VARIABLE_FONT="${PROJECT_SOURCE_DIR}/tests/data/fonts/nacar-test-variable.ttf")
   target_compile_definitions(nacar-test-text-fonts-fontconfig PRIVATE NACAR_FAKE_FONTCONFIG_NO_CHARSET_HAS_CHAR="$<TARGET_FILE:nacar-test-fake-fontconfig-no-charset>")
   add_dependencies(nacar-test-text-fonts-fontconfig nacar-test-fake-fontconfig-no-charset)
   set(NACAR_FONTCONFIG_REAL_DIR ${PROJECT_BINARY_DIR}/tests/fontconfig-real)
@@ -329,9 +370,12 @@ endif()
 if(NACAR_PLATFORM MATCHES "^(linux|windows|macos)$")
   set(NACAR_GPU_VALIDATION_SETTINGS ${CMAKE_CURRENT_BINARY_DIR}/gpu-validation/vk_layer_settings.txt)
   file(WRITE ${NACAR_GPU_VALIDATION_SETTINGS} "khronos_validation.debug_action = VK_DBG_LAYER_ACTION_LOG_MSG\nkhronos_validation.report_flags = info,warn,error,perf\n")
-  nacar_unit_test(NAME gpu-device SOURCES gpu-device-test.cc ${NACAR_LSAN_HOOK_SOURCES} DEPENDS nacar::gpu nacar::base-json
+  set(NACAR_GPU_EXPECTED_FORMATS_SOURCE gpu-embedded-formats-${NACAR_PLATFORM}-test.cc)
+  nacar_unit_test(NAME gpu-device SOURCES gpu-device-test.cc ${NACAR_LSAN_HOOK_SOURCES} ${NACAR_GPU_EXPECTED_FORMATS_SOURCE} DEPENDS nacar::gpu nacar::base-json
     TEST_PROPERTIES ENVIRONMENT "VK_LAYER_SETTINGS_PATH=${NACAR_GPU_VALIDATION_SETTINGS}" ${NACAR_GPU_DRIVER_PROPERTIES} FAIL_REGULAR_EXPRESSION "Validation (Error|Warning|Performance)")
   target_include_directories(nacar-test-gpu-device PRIVATE ${PROJECT_SOURCE_DIR}/tests/support ${NACAR_EMBED_DIR})
+  nacar_unit_test(NAME gpu-shader-format SOURCES gpu-shader-format-test.cc DEPENDS nacar::gpu)
+  target_include_directories(nacar-test-gpu-shader-format PRIVATE ${PROJECT_SOURCE_DIR}/tests/support ${NACAR_EMBED_DIR})
   if(NACAR_PLATFORM STREQUAL "linux")
     add_test(NAME gpu-device-no-driver COMMAND nacar-test-gpu-device "[.no-driver]")
     set_tests_properties(gpu-device-no-driver PROPERTIES

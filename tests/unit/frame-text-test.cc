@@ -6,6 +6,7 @@
 #include "render/atlas/atlas.hxx"
 #include "scene/scene.hxx"
 #include "text/font-face.hxx"
+#include "text/fonts/font-query.hxx"
 #include "text/paragraph/paragraph-layout.hxx"
 #include "text/paragraph/paragraph-types.hxx"
 
@@ -56,7 +57,8 @@ float pixelsOf(std::int32_t units)
 
 FontFace sansFace()
 {
-  auto face = FontFace::load(frameTextFontBytes(SANS_FILE), 0U);
+  auto face = FontFace::load(frameTextFontBytes(SANS_FILE),
+                             nacar::text::fonts::FontFile{});
   REQUIRE(face.has_value());
   return std::move(face).value();
 }
@@ -371,7 +373,9 @@ TEST_CASE("each glyph of a text node is one mask in the node's fill colour "
     CHECK(mask.color.blue == 20);
     CHECK(mask.color.alpha == 128);
     CHECK(mask.stride == nacar::render::DESKTOP_ATLAS_CONFIG.plotSize);
-    CHECK(mask.alpha.size() >= static_cast<std::size_t>(mask.width));
+    CHECK(mask.alpha.size() ==
+          static_cast<std::size_t>(mask.height - 1U) * mask.stride +
+              mask.width);
   }
 }
 

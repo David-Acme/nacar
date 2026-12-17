@@ -32,7 +32,7 @@ struct LayerRow
   int level = 0;
 };
 
-constexpr auto LAYER_TABLE = std::array<LayerRow, 23>{
+constexpr auto LAYER_TABLE = std::array<LayerRow, 24>{
     LayerRow{.folder = "base/async", .layer = "base", .level = -1},
     LayerRow{.folder = "base/error", .layer = "base", .level = -1},
     LayerRow{.folder = "base/id", .layer = "base", .level = -1},
@@ -53,6 +53,7 @@ constexpr auto LAYER_TABLE = std::array<LayerRow, 23>{
     LayerRow{.folder = "frame", .layer = "frame", .level = 5},
     LayerRow{.folder = "runtime", .layer = "runtime", .level = 5},
     LayerRow{.folder = "input", .layer = "input", .level = 6},
+    LayerRow{.folder = "app", .layer = "app", .level = 6},
     LayerRow{.folder = "compiler", .layer = "compiler", .level = 7},
     LayerRow{.folder = "kit", .layer = "kit", .level = 8},
     LayerRow{.folder = "capi", .layer = "capi", .level = 9},

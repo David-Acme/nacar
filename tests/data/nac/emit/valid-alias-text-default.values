@@ -1,0 +1,65 @@
+outcome program
+slots 20
+bindings 0
+before
+s0 length 0
+s1 length 0
+s2 length 0
+s3 length 0
+s4 length 0
+s5 length 0
+s6 length 0
+s7 length 0
+s8 length 0
+s9 length 0
+s10 length 0
+s11 color #000000FF
+s12 length 0
+s13 length 0
+s14 length 0
+s15 length 0
+s16 length 0
+s17 string ""
+s18 color #000000FF
+s19 length 14000000
+after
+write s0 length 2000000
+write s1 length 4000000
+write s2 length 6000000
+write s3 length 8000000
+write s4 length 10000000
+write s5 length 12000000
+write s6 length 14000000
+write s7 length 16000000
+write s8 length 18000000
+write s9 length 20000000
+write s10 length 22000000
+write s12 length 26000000
+write s13 length 28000000
+write s14 length 30000000
+write s15 length 32000000
+write s16 length 34000000
+write s17 string "w17"
+write s18 color #10203052
+write s19 length 40000000
+changed 0 1 2 3 4 5 6 7 8 9 10 12 13 14 15 16 17 18 19
+s0 length 2000000
+s1 length 4000000
+s2 length 6000000
+s3 length 8000000
+s4 length 10000000
+s5 length 12000000
+s6 length 14000000
+s7 length 16000000
+s8 length 18000000
+s9 length 20000000
+s10 length 22000000
+s11 color #10203052
+s12 length 26000000
+s13 length 28000000
+s14 length 30000000
+s15 length 32000000
+s16 length 34000000
+s17 string "w17"
+s18 color #10203052
+s19 length 40000000

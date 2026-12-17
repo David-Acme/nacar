@@ -50,12 +50,18 @@ std::unique_ptr<TzifTimeZone> zoneOf(const TzifSpec& spec)
   return std::move(*zone);
 }
 
-TypeSpec typeOf(std::int32_t utcOffsetSeconds, bool isDst,
-                std::uint8_t designation)
+struct TypeOfSpec
 {
-  return TypeSpec{.utcOffsetSeconds = utcOffsetSeconds,
-                  .isDst = isDst,
-                  .designation = designation};
+  std::int32_t utcOffsetSeconds;
+  bool isDst;
+  std::uint8_t designation;
+};
+
+TypeSpec typeOf(TypeOfSpec spec)
+{
+  return TypeSpec{.utcOffsetSeconds = spec.utcOffsetSeconds,
+                  .isDst = spec.isDst,
+                  .designation = spec.designation};
 }
 
 TzifSpec newYorkLike()
@@ -64,7 +70,12 @@ TzifSpec newYorkLike()
   spec.transitionTimes = {secondsOf("2025-03-09T07:00:00Z"),
                           secondsOf("2025-11-02T06:00:00Z")};
   spec.transitionTypes = {1, 0};
-  spec.types = {typeOf(-18000, false, 0), typeOf(-14400, true, 4)};
+  spec.types = {typeOf(TypeOfSpec{.utcOffsetSeconds = -18000,
+                                  .isDst = false,
+                                  .designation = 0}),
+                typeOf(TypeOfSpec{.utcOffsetSeconds = -14400,
+                                  .isDst = true,
+                                  .designation = 4})};
   spec.designations = std::string{"EST\0EDT\0", 8};
   return spec;
 }
@@ -208,7 +219,12 @@ TEST_CASE(
   auto spec = TzifSpec{};
   spec.transitionTimes = {secondsOf("2025-09-07T00:00:00Z")};
   spec.transitionTypes = {1};
-  spec.types = {typeOf(0, false, 0), typeOf(3600, false, 0)};
+  spec.types = {typeOf(TypeOfSpec{.utcOffsetSeconds = 0,
+                                  .isDst = false,
+                                  .designation = 0}),
+                typeOf(TypeOfSpec{.utcOffsetSeconds = 3600,
+                                  .isDst = false,
+                                  .designation = 0})};
   const auto zone = zoneOf(spec);
 
   CHECK(zone->startOfDay(2025y / 9 / 7) == instantOf("2025-09-07T00:00:00Z"));
@@ -223,7 +239,12 @@ TEST_CASE(
   auto spec = TzifSpec{};
   spec.transitionTimes = {secondsOf("2025-11-02T00:00:00Z")};
   spec.transitionTypes = {1};
-  spec.types = {typeOf(3600, true, 0), typeOf(0, false, 0)};
+  spec.types = {typeOf(TypeOfSpec{.utcOffsetSeconds = 3600,
+                                  .isDst = true,
+                                  .designation = 0}),
+                typeOf(TypeOfSpec{.utcOffsetSeconds = 0,
+                                  .isDst = false,
+                                  .designation = 0})};
   const auto zone = zoneOf(spec);
 
   CHECK(zone->startOfDay(2025y / 11 / 2) == instantOf("2025-11-01T23:00:00Z"));
@@ -249,7 +270,8 @@ TEST_CASE("TzifTimeZone rejects a local time whose instant is outside the "
           "supported range")
 {
   auto spec = TzifSpec{};
-  spec.types = {typeOf(3600, false, 0)};
+  spec.types = {typeOf(
+      TypeOfSpec{.utcOffsetSeconds = 3600, .isDst = false, .designation = 0})};
   const auto zone = zoneOf(spec);
 
   const auto result = zone->toInstant(localAt(0y / 1 / 1, 0));
@@ -260,7 +282,8 @@ TEST_CASE("TzifTimeZone rejects a local time whose instant is outside the "
 TEST_CASE("TzifTimeZone gives an invalid date for an instant before year 0")
 {
   auto spec = TzifSpec{};
-  spec.types = {typeOf(-3600, false, 0)};
+  spec.types = {typeOf(
+      TypeOfSpec{.utcOffsetSeconds = -3600, .isDst = false, .designation = 0})};
   const auto zone = zoneOf(spec);
   const auto instant = instantOf("0000-01-01T00:00:00Z");
 
@@ -288,7 +311,12 @@ TEST_CASE("TzifTimeZone uses the offsets at the range ends outside the range")
   auto early = TzifSpec{};
   early.transitionTimes = {-62'482'838'400};
   early.transitionTypes = {1};
-  early.types = {typeOf(0, false, 0), typeOf(3600, false, 0)};
+  early.types = {typeOf(TypeOfSpec{.utcOffsetSeconds = 0,
+                                   .isDst = false,
+                                   .designation = 0}),
+                 typeOf(TypeOfSpec{.utcOffsetSeconds = 3600,
+                                   .isDst = false,
+                                   .designation = 0})};
   CHECK(zoneOf(early)->offsetAt(nacar::instantFromEpochMs(
             -63'729'504'000'000)) == std::chrono::minutes{60});
 }
@@ -296,7 +324,9 @@ TEST_CASE("TzifTimeZone uses the offsets at the range ends outside the range")
 TEST_CASE("TzifTimeZone truncates a sub-minute offset toward zero in offsetAt")
 {
   auto spec = TzifSpec{};
-  spec.types = {typeOf(-17762, false, 0)};
+  spec.types = {typeOf(TypeOfSpec{.utcOffsetSeconds = -17762,
+                                  .isDst = false,
+                                  .designation = 0})};
   const auto zone = zoneOf(spec);
 
   CHECK(zone->offsetAt(instantOf("2000-01-01T12:00:00Z")) ==
@@ -308,7 +338,8 @@ TEST_CASE("TzifTimeZone truncates a sub-minute offset toward zero in offsetAt")
 TEST_CASE("TzifTimeZone with no transitions keeps its only type everywhere")
 {
   auto spec = TzifSpec{};
-  spec.types = {typeOf(3600, false, 0)};
+  spec.types = {typeOf(
+      TypeOfSpec{.utcOffsetSeconds = 3600, .isDst = false, .designation = 0})};
   const auto zone = zoneOf(spec);
 
   CHECK(zone->offsetAt(instantOf("1900-06-01T00:00:00Z")) ==
@@ -355,7 +386,8 @@ TEST_CASE(
 TEST_CASE("TzifTimeZone with no transitions applies a fixed footer rule")
 {
   auto spec = TzifSpec{};
-  spec.types = {typeOf(0, false, 0)};
+  spec.types = {typeOf(
+      TypeOfSpec{.utcOffsetSeconds = 0, .isDst = false, .designation = 0})};
   spec.footer = "IRST-3:30";
   const auto zone = zoneOf(spec);
 
@@ -367,7 +399,9 @@ TEST_CASE("TzifTimeZone with no transitions applies a fixed footer rule")
 TEST_CASE("TzifTimeZone applies a southern footer rule across the year end")
 {
   auto spec = TzifSpec{};
-  spec.types = {typeOf(-14400, false, 0)};
+  spec.types = {typeOf(TypeOfSpec{.utcOffsetSeconds = -14400,
+                                  .isDst = false,
+                                  .designation = 0})};
   spec.footer = "<-04>4<-03>,M9.1.6/24,M4.1.6/24";
   const auto zone = zoneOf(spec);
 

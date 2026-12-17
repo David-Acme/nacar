@@ -51,15 +51,21 @@ nacar::Result<std::vector<std::uint8_t>> packCardinal(std::string_view xml)
   return packPlurals(xml, EMPTY_ORDINALS);
 }
 
-PluralCategory selectCardinal(const std::vector<std::uint8_t>& table,
-                              std::string_view locale, std::string_view number)
+struct SelectCardinalSpec
 {
-  const auto operands = parsePluralOperands(number);
+  const std::vector<std::uint8_t>& table;
+  std::string_view locale;
+  std::string_view number;
+};
+
+PluralCategory selectCardinal(SelectCardinalSpec spec)
+{
+  const auto operands = parsePluralOperands(spec.number);
   REQUIRE(operands.has_value());
   const auto category =
-      selectPluralCategory(std::span<const std::uint8_t>{table},
+      selectPluralCategory(std::span<const std::uint8_t>{spec.table},
                            PluralQuery{.kind = PluralKind::cardinal,
-                                       .canonicalLocale = locale,
+                                       .canonicalLocale = spec.locale,
                                        .operands = *operands});
   REQUIRE(category.has_value());
   return *category;
@@ -94,11 +100,26 @@ TEST_CASE("a packed table answers the rules of its XML")
              "@integer 2</pluralRule>"
              "<pluralRule count=\"other\"> @integer 0</pluralRule>"));
   REQUIRE(packed.has_value());
-  CHECK(selectCardinal(*packed, "xx", "1") == PluralCategory::one);
-  CHECK(selectCardinal(*packed, "xx", "1.0") == PluralCategory::other);
-  CHECK(selectCardinal(*packed, "xx", "1.5") == PluralCategory::other);
-  CHECK(selectCardinal(*packed, "xx", "22") == PluralCategory::few);
-  CHECK(selectCardinal(*packed, "xx", "12") == PluralCategory::other);
+  CHECK(selectCardinal(SelectCardinalSpec{.table = *packed,
+                                          .locale = "xx",
+                                          .number = "1"}) ==
+        PluralCategory::one);
+  CHECK(selectCardinal(SelectCardinalSpec{.table = *packed,
+                                          .locale = "xx",
+                                          .number = "1.0"}) ==
+        PluralCategory::other);
+  CHECK(selectCardinal(SelectCardinalSpec{.table = *packed,
+                                          .locale = "xx",
+                                          .number = "1.5"}) ==
+        PluralCategory::other);
+  CHECK(selectCardinal(SelectCardinalSpec{.table = *packed,
+                                          .locale = "xx",
+                                          .number = "22"}) ==
+        PluralCategory::few);
+  CHECK(selectCardinal(SelectCardinalSpec{.table = *packed,
+                                          .locale = "xx",
+                                          .number = "12"}) ==
+        PluralCategory::other);
 }
 
 TEST_CASE("a packed table evaluates the w, t and exponent operands")
@@ -109,9 +130,18 @@ TEST_CASE("a packed table evaluates the w, t and exponent operands")
              "<pluralRule count=\"two\">e = 6 @integer 1c6</pluralRule>"
              "<pluralRule count=\"other\"> @integer 0</pluralRule>"));
   REQUIRE(packed.has_value());
-  CHECK(selectCardinal(*packed, "xx", "1.50") == PluralCategory::one);
-  CHECK(selectCardinal(*packed, "xx", "1.05") == PluralCategory::other);
-  CHECK(selectCardinal(*packed, "xx", "1c6") == PluralCategory::two);
+  CHECK(selectCardinal(SelectCardinalSpec{.table = *packed,
+                                          .locale = "xx",
+                                          .number = "1.50"}) ==
+        PluralCategory::one);
+  CHECK(selectCardinal(SelectCardinalSpec{.table = *packed,
+                                          .locale = "xx",
+                                          .number = "1.05"}) ==
+        PluralCategory::other);
+  CHECK(selectCardinal(SelectCardinalSpec{.table = *packed,
+                                          .locale = "xx",
+                                          .number = "1c6"}) ==
+        PluralCategory::two);
 }
 
 TEST_CASE("a packed table lists a locale under its canonical identifier")
@@ -121,8 +151,14 @@ TEST_CASE("a packed table lists a locale under its canonical identifier")
              "<pluralRule count=\"one\">n = 1 @integer 1</pluralRule>"
              "<pluralRule count=\"other\"> @integer 0</pluralRule>"));
   REQUIRE(packed.has_value());
-  CHECK(selectCardinal(*packed, "sr-Latn", "1") == PluralCategory::one);
-  CHECK(selectCardinal(*packed, "kok-Latn", "1") == PluralCategory::one);
+  CHECK(selectCardinal(SelectCardinalSpec{.table = *packed,
+                                          .locale = "sr-Latn",
+                                          .number = "1"}) ==
+        PluralCategory::one);
+  CHECK(selectCardinal(SelectCardinalSpec{.table = *packed,
+                                          .locale = "kok-Latn",
+                                          .number = "1"}) ==
+        PluralCategory::one);
 }
 
 TEST_CASE(

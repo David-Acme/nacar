@@ -141,21 +141,29 @@ Result<std::vector<T>> fromJson(const Value& json,
   return values;
 }
 
-template <typename T, typename Reader>
-Result<T> field(const Value& object, std::string_view name, Reader reader)
+template <typename Reader>
+struct FieldRequest
 {
-  if (object.kind() != Kind::object) {
+  const Value& object;
+  std::string_view name;
+  Reader reader;
+};
+
+template <typename T, typename Reader>
+Result<T> field(FieldRequest<Reader> request)
+{
+  if (request.object.kind() != Kind::object) {
     return fail(json_errors::WRONG_KIND, "expected an object");
   }
-  const auto member = object.member(name);
+  const auto member = request.object.member(request.name);
   if (!member) {
     return tl::unexpected<Error>{
-        json_detail::atPath(std::string{name}, member.error())};
+        json_detail::atPath(std::string{request.name}, member.error())};
   }
-  auto value = reader(*member);
+  auto value = request.reader(*member);
   if (!value) {
     return tl::unexpected<Error>{
-        json_detail::atPath(std::string{name}, value.error())};
+        json_detail::atPath(std::string{request.name}, value.error())};
   }
   return std::move(*value);
 }
@@ -163,7 +171,10 @@ Result<T> field(const Value& object, std::string_view name, Reader reader)
 template <typename T>
 Result<T> field(const Value& object, std::string_view name)
 {
-  return field<T>(object, name,
-                  [](const Value& json) { return decode<T>(json); });
+  return field<T>(FieldRequest{.object = object,
+                               .name = name,
+                               .reader = [](const Value& json) {
+                                 return decode<T>(json);
+                               }});
 }
 }

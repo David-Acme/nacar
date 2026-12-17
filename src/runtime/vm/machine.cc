@@ -1,5 +1,6 @@
 #include "runtime/vm/machine.hxx"
 
+#include "runtime/catalog/element-catalog.hxx"
 #include "runtime/reactive/cell.hxx"
 #include "runtime/reactive/graph.hxx"
 #include "runtime/vm/interpreter.hxx"
@@ -32,6 +33,26 @@ Machine::Machine(Program program, VerifiedGraph verified)
         verified.graph.kind(cellOfSlot_[slot]) == reactive::CellKind::source;
     if (representative_[slot] == slot) {
       slotOfCell_[cellOfSlot_[slot]] = static_cast<std::uint32_t>(slot);
+    }
+  }
+  const auto catalogs = catalog::catalogElements();
+  for (const auto& element : program_.elements) {
+    if (!element.catalogIndex || *element.catalogIndex >= catalogs.size()) {
+      continue;
+    }
+    const auto& properties = catalogs[*element.catalogIndex].properties;
+    for (auto local = std::size_t{0}; local < properties.size(); ++local) {
+      const auto slot = element.firstSlot + local;
+      if (!writable_[slot] || representative_[slot] != slot) {
+        continue;
+      }
+      const auto& property = properties[local];
+      if (property.type == catalog::PropertyType::string) {
+        slots_.setText(representative_[slot], property.defaultText);
+      }
+      else {
+        slots_.setNumber(representative_[slot], property.defaultNumber);
+      }
     }
   }
   for (auto position = static_cast<std::uint32_t>(verified.graph.sourceCount());
@@ -101,6 +122,11 @@ Result<void> Machine::writeBool(std::uint32_t slot, bool value)
   return writeNumber(slot, ValueType::boolean, value ? 1 : 0);
 }
 
+Result<void> Machine::writeColor(std::uint32_t slot, std::uint32_t value)
+{
+  return writeNumber(slot, ValueType::color, value);
+}
+
 Result<void> Machine::writeString(std::uint32_t slot, std::string_view value)
 {
   if (auto checked = checkWritable(slot, ValueType::string); !checked) {
@@ -131,10 +157,22 @@ Result<std::int64_t> Machine::number(std::uint32_t slot) const
   if (slot >= slots_.size()) {
     return fail(vm_errors::UNKNOWN_SLOT, std::to_string(slot));
   }
-  if (slots_.type(slot) == ValueType::string) {
+  if (slots_.type(slot) == ValueType::string ||
+      slots_.type(slot) == ValueType::color) {
     return fail(vm_errors::TYPE_MISMATCH, "slot " + std::to_string(slot));
   }
   return slots_.number(representative_[slot]);
+}
+
+Result<std::uint32_t> Machine::color(std::uint32_t slot) const
+{
+  if (slot >= slots_.size()) {
+    return fail(vm_errors::UNKNOWN_SLOT, std::to_string(slot));
+  }
+  if (slots_.type(slot) != ValueType::color) {
+    return fail(vm_errors::TYPE_MISMATCH, "slot " + std::to_string(slot));
+  }
+  return static_cast<std::uint32_t>(slots_.number(representative_[slot]));
 }
 
 Result<std::string_view> Machine::text(std::uint32_t slot) const

@@ -45,7 +45,10 @@ facts from the AST:
 - It exempts four facts, and nothing else:
   1. a method that overrides a virtual declared in a system header;
   2. a function whose address, or a lambda converted to a function pointer,
-     is an argument of a function declared in a system header;
+     is an argument of a function declared in a system header, and a lambda
+     that is an argument of such a function, directly or through implicit
+     conversions or a by-value construction (such as a `std::function`
+     parameter);
   3. a replaceable global allocation function, as
      `FunctionDecl::isReplaceableGlobalAllocationFunction` defines it;
   4. a redeclaration whose canonical declaration is in a system header.

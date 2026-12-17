@@ -52,17 +52,23 @@ std::vector<DependencyFile> layeredTree()
   };
 }
 
-void replaceFile(std::vector<DependencyFile>& files, std::string_view path,
-                 std::string text)
+struct ReplaceFileSpec
 {
-  for (auto& file : files) {
-    if (file.path == path) {
-      file.text = std::move(text);
+  std::vector<DependencyFile>& files;
+  std::string_view path;
+  std::string text;
+};
+
+void replaceFile(ReplaceFileSpec spec)
+{
+  for (auto& file : spec.files) {
+    if (file.path == spec.path) {
+      file.text = std::move(spec.text);
       return;
     }
   }
-  files.push_back(
-      DependencyFile{.path = std::string{path}, .text = std::move(text)});
+  spec.files.push_back(DependencyFile{.path = std::string{spec.path},
+                                      .text = std::move(spec.text)});
 }
 
 bool reports(const std::vector<Violation>& violations, std::string_view message)
@@ -82,9 +88,11 @@ TEST_CASE("a base module that depends on a higher layer is reported at its "
           "CMake line")
 {
   auto files = layeredTree();
-  replaceFile(files, "src/base/json/CMakeLists.txt",
-              "nacar_module(NAME base-json SOURCES parse.cc DEPENDS "
-              "nacar::base-error nacar::base-text nacar::layout)\n");
+  replaceFile(ReplaceFileSpec{
+      .files = files,
+      .path = "src/base/json/CMakeLists.txt",
+      .text = "nacar_module(NAME base-json SOURCES parse.cc DEPENDS "
+              "nacar::base-error nacar::base-text nacar::layout)\n"});
 
   const auto violations = checkDependencies(files);
 
@@ -100,13 +108,16 @@ TEST_CASE("a base module that depends on a higher layer is reported at its "
 TEST_CASE("an include of a higher layer is reported at the include line")
 {
   auto files = layeredTree();
-  replaceFile(files, "src/base/json/CMakeLists.txt",
-              "nacar_module(NAME base-json SOURCES parse.cc DEPENDS "
-              "nacar::base-error nacar::base-text nacar::layout)\n");
-  replaceFile(files, "src/base/json/parse.cc",
-              "#include <nacar/base/json/json.hxx>\n"
-              "#include <nacar/base/text/utf8.hxx>\n"
-              "#include <nacar/layout/layout.hxx>\n");
+  replaceFile(ReplaceFileSpec{
+      .files = files,
+      .path = "src/base/json/CMakeLists.txt",
+      .text = "nacar_module(NAME base-json SOURCES parse.cc DEPENDS "
+              "nacar::base-error nacar::base-text nacar::layout)\n"});
+  replaceFile(ReplaceFileSpec{.files = files,
+                              .path = "src/base/json/parse.cc",
+                              .text = "#include <nacar/base/json/json.hxx>\n"
+                                      "#include <nacar/base/text/utf8.hxx>\n"
+                                      "#include <nacar/layout/layout.hxx>\n"});
 
   const auto violations = checkDependencies(files);
 
@@ -123,9 +134,12 @@ TEST_CASE(
     "a dependency on a layer at the same level declared after it is reported")
 {
   auto files = layeredTree();
-  replaceFile(files, "src/layout/CMakeLists.txt",
-              "nacar_module(NAME layout SOURCES layout.cc DEPENDS "
-              "nacar::base-error nacar::scene)\n");
+  replaceFile(
+      ReplaceFileSpec{.files = files,
+                      .path = "src/layout/CMakeLists.txt",
+                      .text =
+                          "nacar_module(NAME layout SOURCES layout.cc DEPENDS "
+                          "nacar::base-error nacar::scene)\n"});
 
   const auto violations = checkDependencies(files);
 
@@ -139,9 +153,12 @@ TEST_CASE(
     "a cycle between base modules is reported once at the edge that closes it")
 {
   auto files = layeredTree();
-  replaceFile(files, "src/base/text/CMakeLists.txt",
-              "nacar_module(NAME base-text SOURCES utf8.cc DEPENDS "
-              "nacar::base-error nacar::base-json)\n");
+  replaceFile(
+      ReplaceFileSpec{.files = files,
+                      .path = "src/base/text/CMakeLists.txt",
+                      .text =
+                          "nacar_module(NAME base-text SOURCES utf8.cc DEPENDS "
+                          "nacar::base-error nacar::base-json)\n"});
 
   const auto violations = checkDependencies(files);
 
@@ -157,9 +174,11 @@ TEST_CASE(
     "an include that CMake does not declare is reported at the include line")
 {
   auto files = layeredTree();
-  replaceFile(files, "src/base/json/CMakeLists.txt",
-              "nacar_module(NAME base-json SOURCES parse.cc DEPENDS "
-              "nacar::base-error)\n");
+  replaceFile(ReplaceFileSpec{
+      .files = files,
+      .path = "src/base/json/CMakeLists.txt",
+      .text = "nacar_module(NAME base-json SOURCES parse.cc DEPENDS "
+              "nacar::base-error)\n"});
 
   const auto violations = checkDependencies(files);
 
@@ -176,9 +195,11 @@ TEST_CASE(
     "a target_link_libraries line declares the dependencies of its folder")
 {
   auto files = layeredTree();
-  replaceFile(files, "src/capi/CMakeLists.txt",
-              "add_library(nacar_capi SHARED app.cc)\n"
-              "add_library(nacar::capi ALIAS nacar_capi)\n");
+  replaceFile(
+      ReplaceFileSpec{.files = files,
+                      .path = "src/capi/CMakeLists.txt",
+                      .text = "add_library(nacar_capi SHARED app.cc)\n"
+                              "add_library(nacar::capi ALIAS nacar_capi)\n"});
 
   const auto violations = checkDependencies(files);
 
@@ -243,9 +264,11 @@ TEST_CASE("a nested folder inherits the layer of its parent")
 TEST_CASE("a DEPENDS target that no CMake file under src declares is reported")
 {
   auto files = layeredTree();
-  replaceFile(files, "src/base/json/CMakeLists.txt",
-              "nacar_module(NAME base-json SOURCES parse.cc DEPENDS "
-              "nacar::base-error nacar::base-text nacar::nowhere)\n");
+  replaceFile(ReplaceFileSpec{
+      .files = files,
+      .path = "src/base/json/CMakeLists.txt",
+      .text = "nacar_module(NAME base-json SOURCES parse.cc DEPENDS "
+              "nacar::base-error nacar::base-text nacar::nowhere)\n"});
 
   const auto violations = checkDependencies(files);
 
@@ -259,9 +282,11 @@ TEST_CASE("a DEPENDS target that no CMake file under src declares is reported")
 TEST_CASE("a DEPENDS variable that the CMake file never sets is reported")
 {
   auto files = layeredTree();
-  replaceFile(files, "src/base/json/CMakeLists.txt",
-              "nacar_module(NAME base-json SOURCES parse.cc DEPENDS "
-              "${MISSING_DEPS})\n");
+  replaceFile(ReplaceFileSpec{
+      .files = files,
+      .path = "src/base/json/CMakeLists.txt",
+      .text = "nacar_module(NAME base-json SOURCES parse.cc DEPENDS "
+              "${MISSING_DEPS})\n"});
 
   CHECK(reports(
       checkDependencies(files),
@@ -271,11 +296,13 @@ TEST_CASE("a DEPENDS variable that the CMake file never sets is reported")
 TEST_CASE("a DEPENDS variable set in the same CMake file is expanded")
 {
   auto files = layeredTree();
-  replaceFile(files, "src/base/json/CMakeLists.txt",
-              "set(JSON_DEPS nacar::base-error)\n"
+  replaceFile(ReplaceFileSpec{
+      .files = files,
+      .path = "src/base/json/CMakeLists.txt",
+      .text = "set(JSON_DEPS nacar::base-error)\n"
               "list(APPEND JSON_DEPS nacar::base-text)\n"
               "nacar_module(NAME base-json SOURCES parse.cc DEPENDS "
-              "${JSON_DEPS})\n");
+              "${JSON_DEPS})\n"});
 
   CHECK(checkDependencies(files).empty());
 }
@@ -283,11 +310,12 @@ TEST_CASE("a DEPENDS variable set in the same CMake file is expanded")
 TEST_CASE("a quoted include of a third-party header is not an edge")
 {
   auto files = layeredTree();
-  replaceFile(files, "src/base/json/parse.cc",
-              "#include <nacar/base/json/json.hxx>\n"
-              "#include <nacar/base/text/utf8.hxx>\n"
-              "#include \"tl/expected.hpp\"\n"
-              "#include <fmt/format.h>\n");
+  replaceFile(ReplaceFileSpec{.files = files,
+                              .path = "src/base/json/parse.cc",
+                              .text = "#include <nacar/base/json/json.hxx>\n"
+                                      "#include <nacar/base/text/utf8.hxx>\n"
+                                      "#include \"tl/expected.hpp\"\n"
+                                      "#include <fmt/format.h>\n"});
 
   CHECK(checkDependencies(files).empty());
 }
@@ -311,10 +339,12 @@ TEST_CASE("a header in a subfolder of a module belongs to that module")
 TEST_CASE("a test double is outside the layering")
 {
   auto files = layeredTree();
-  replaceFile(files, "src/base/json/parse.cc",
-              "#include <nacar/base/json/json.hxx>\n"
-              "#include <nacar/base/text/utf8.hxx>\n"
-              "#include <nacar/test/fixed-zone.hxx>\n");
+  replaceFile(ReplaceFileSpec{.files = files,
+                              .path = "src/base/json/parse.cc",
+                              .text =
+                                  "#include <nacar/base/json/json.hxx>\n"
+                                  "#include <nacar/base/text/utf8.hxx>\n"
+                                  "#include <nacar/test/fixed-zone.hxx>\n"});
   files.push_back({.path = "include/nacar/test/fixed-zone.hxx",
                    .text = "#pragma once\n"
                            "#include <nacar/mystery/anything.hxx>\n"});
@@ -362,9 +392,11 @@ TEST_CASE("a root public header belongs to the capi layer")
 TEST_CASE("an include inside a block comment is not an edge")
 {
   auto files = layeredTree();
-  replaceFile(files, "src/base/json/parse.cc",
-              "/*\n#include <nacar/layout/layout.hxx>\n*/\n"
-              "#include <nacar/base/text/utf8.hxx>\n");
+  replaceFile(ReplaceFileSpec{.files = files,
+                              .path = "src/base/json/parse.cc",
+                              .text =
+                                  "/*\n#include <nacar/layout/layout.hxx>\n*/\n"
+                                  "#include <nacar/base/text/utf8.hxx>\n"});
 
   CHECK(checkDependencies(files).empty());
 }
@@ -372,7 +404,9 @@ TEST_CASE("an include inside a block comment is not an edge")
 TEST_CASE("a file the scanner cannot read is reported")
 {
   auto files = layeredTree();
-  replaceFile(files, "src/base/json/parse.cc", "/* open\n");
+  replaceFile(ReplaceFileSpec{.files = files,
+                              .path = "src/base/json/parse.cc",
+                              .text = "/* open\n"});
 
   const auto violations = checkDependencies(files);
 
@@ -384,10 +418,13 @@ TEST_CASE("a file the scanner cannot read is reported")
 TEST_CASE("a generator expression nested in DEPENDS names a higher layer")
 {
   auto files = layeredTree();
-  replaceFile(files, "src/base/text/CMakeLists.txt",
-              "nacar_module(NAME base-text SOURCES utf8.cc DEPENDS "
-              "nacar::base-error $<$<PLATFORM_ID:Linux>:"
-              "$<$<CONFIG:Debug>:nacar::layout>>)\n");
+  replaceFile(
+      ReplaceFileSpec{.files = files,
+                      .path = "src/base/text/CMakeLists.txt",
+                      .text =
+                          "nacar_module(NAME base-text SOURCES utf8.cc DEPENDS "
+                          "nacar::base-error $<$<PLATFORM_ID:Linux>:"
+                          "$<$<CONFIG:Debug>:nacar::layout>>)\n"});
 
   const auto violations = checkDependencies(files);
 
@@ -420,12 +457,14 @@ TEST_CASE("a TARGET_NAME generator expression in a link list names a higher "
 TEST_CASE("the targets inside a generator expression are checked one by one")
 {
   auto files = layeredTree();
-  replaceFile(files, "src/base/text/CMakeLists.txt",
-              "nacar_module(NAME base-text SOURCES utf8.cc DEPENDS "
+  replaceFile(ReplaceFileSpec{
+      .files = files,
+      .path = "src/base/text/CMakeLists.txt",
+      .text = "nacar_module(NAME base-text SOURCES utf8.cc DEPENDS "
               "nacar::base-error \"$<$<BOOL:1>:nacar::base-error;"
               "nacar::layout>\")\n"
               "target_link_libraries(nacar_base_text PRIVATE "
-              "$<IF:$<BOOL:1>,nacar::base-error,nacar::layout>)\n");
+              "$<IF:$<BOOL:1>,nacar::base-error,nacar::layout>)\n"});
 
   const auto violations = checkDependencies(files);
 
@@ -445,12 +484,14 @@ TEST_CASE("the targets inside a generator expression are checked one by one")
 TEST_CASE("an unbalanced generator expression is reported at its line")
 {
   auto files = layeredTree();
-  replaceFile(files, "src/base/text/CMakeLists.txt",
-              "nacar_module(NAME base-text SOURCES utf8.cc DEPENDS "
+  replaceFile(ReplaceFileSpec{
+      .files = files,
+      .path = "src/base/text/CMakeLists.txt",
+      .text = "nacar_module(NAME base-text SOURCES utf8.cc DEPENDS "
               "nacar::base-error)\n"
               "target_link_libraries(nacar_base_text PRIVATE "
               "$<$<BOOL:1>:nacar::base-error)\n"
-              "target_link_libraries(nacar_base_text PRIVATE $<BOOL:1>>)\n");
+              "target_link_libraries(nacar_base_text PRIVATE $<BOOL:1>>)\n"});
 
   const auto violations = checkDependencies(files);
 
@@ -471,11 +512,13 @@ TEST_CASE("an unbalanced generator expression is reported at its line")
 TEST_CASE("a DEPENDS variable inside a generator expression is expanded")
 {
   auto files = layeredTree();
-  replaceFile(files, "src/base/json/CMakeLists.txt",
-              "set(JSON_UPWARD nacar::layout)\n"
+  replaceFile(ReplaceFileSpec{
+      .files = files,
+      .path = "src/base/json/CMakeLists.txt",
+      .text = "set(JSON_UPWARD nacar::layout)\n"
               "nacar_module(NAME base-json SOURCES parse.cc DEPENDS "
               "nacar::base-error nacar::base-text "
-              "$<$<BOOL:1>:${JSON_UPWARD}>)\n");
+              "$<$<BOOL:1>:${JSON_UPWARD}>)\n"});
 
   const auto violations = checkDependencies(files);
 
@@ -490,10 +533,12 @@ TEST_CASE("a DEPENDS variable inside a generator expression is expanded")
 TEST_CASE("generator expressions that name lower layers are allowed")
 {
   auto files = layeredTree();
-  replaceFile(files, "src/base/json/CMakeLists.txt",
-              "nacar_module(NAME base-json SOURCES parse.cc DEPENDS "
+  replaceFile(ReplaceFileSpec{
+      .files = files,
+      .path = "src/base/json/CMakeLists.txt",
+      .text = "nacar_module(NAME base-json SOURCES parse.cc DEPENDS "
               "$<$<PLATFORM_ID:Android>:$<TARGET_NAME:nacar::base-error>> "
-              "$<LINK_ONLY:nacar::base-text>)\n");
+              "$<LINK_ONLY:nacar::base-text>)\n"});
 
   CHECK(checkDependencies(files).empty());
 }

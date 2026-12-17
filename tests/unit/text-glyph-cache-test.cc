@@ -1,6 +1,7 @@
 #include "render/atlas/atlas.hxx"
 #include "text-test-font.hxx"
 #include "text/font-face.hxx"
+#include "text/fonts/font-query.hxx"
 #include "text/glyph-cache-errors.hxx"
 #include "text/glyph-cache.hxx"
 
@@ -63,7 +64,8 @@ constexpr auto TWO_PLOTS = AtlasConfig{.pageSize = ONE_PLOT_PAGE,
 
 FontFace loadTestFace()
 {
-  auto face = FontFace::load(nacar::test::textTestFontBytes(), 0);
+  auto face = FontFace::load(nacar::test::textTestFontBytes(),
+                             nacar::text::fonts::FontFile{});
   REQUIRE(face.has_value());
   return std::move(face).value();
 }

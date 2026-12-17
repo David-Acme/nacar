@@ -1,0 +1,21 @@
+export component Paint {
+    Rect {
+        id: box
+        color: #112233FF
+    }
+    Text {
+        id: label
+        color <=> box.color
+    }
+}
+
+export component Tint {
+    Rect {
+        id: box
+    }
+    Text {
+        id: label
+        color: #112233FF
+        color <=> box.color
+    }
+}

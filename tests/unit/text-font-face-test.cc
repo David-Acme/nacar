@@ -1,6 +1,7 @@
 #include "text-test-font.hxx"
 #include "text/font-errors.hxx"
 #include "text/font-face.hxx"
+#include "text/fonts/font-query.hxx"
 
 #include <array>
 #include <catch2/catch_test_macros.hpp>
@@ -14,6 +15,7 @@
 #include <utility>
 
 using nacar::text::FontFace;
+using nacar::text::fonts::FontFile;
 
 namespace
 {
@@ -30,7 +32,7 @@ constexpr auto NO_TABLES_BYTES = std::to_array<std::byte>(
 
 FontFace loadTestFace()
 {
-  auto face = FontFace::load(nacar::test::textTestFontBytes(), 0);
+  auto face = FontFace::load(nacar::test::textTestFontBytes(), FontFile{});
   REQUIRE(face.has_value());
   return std::move(face).value();
 }
@@ -38,7 +40,8 @@ FontFace loadTestFace()
 
 TEST_CASE("a font loads from the bytes of a TrueType file")
 {
-  const auto face = FontFace::load(nacar::test::textTestFontBytes(), 0);
+  const auto face =
+      FontFace::load(nacar::test::textTestFontBytes(), FontFile{});
   CHECK(face.has_value());
 }
 
@@ -55,14 +58,14 @@ TEST_CASE("metrics of the test font match its font tables")
 
 TEST_CASE("an empty byte span is not a font")
 {
-  const auto face = FontFace::load(std::span<const std::byte>{}, 0);
+  const auto face = FontFace::load(std::span<const std::byte>{}, FontFile{});
   REQUIRE_FALSE(face.has_value());
   CHECK(nacar::is(face.error(), nacar::font_errors::EMPTY_DATA));
 }
 
 TEST_CASE("bytes that are not a font are an error")
 {
-  const auto face = FontFace::load(NOT_A_FONT_BYTES, 0);
+  const auto face = FontFace::load(NOT_A_FONT_BYTES, FontFile{});
   REQUIRE_FALSE(face.has_value());
   CHECK(nacar::is(face.error(), nacar::font_errors::NOT_A_FONT));
 }
@@ -70,14 +73,14 @@ TEST_CASE("bytes that are not a font are an error")
 TEST_CASE("a font cut short of its tables is an error")
 {
   const auto bytes = nacar::test::textTestFontBytes();
-  const auto face = FontFace::load(bytes.first(64), 0);
+  const auto face = FontFace::load(bytes.first(64), FontFile{});
   REQUIRE_FALSE(face.has_value());
   CHECK(nacar::is(face.error(), nacar::font_errors::NOT_A_FONT));
 }
 
 TEST_CASE("an sfnt header that lists no tables is not a font")
 {
-  const auto face = FontFace::load(NO_TABLES_BYTES, 0);
+  const auto face = FontFace::load(NO_TABLES_BYTES, FontFile{});
   REQUIRE_FALSE(face.has_value());
   CHECK(nacar::is(face.error(), nacar::font_errors::NOT_A_FONT));
 }
@@ -85,7 +88,9 @@ TEST_CASE("an sfnt header that lists no tables is not a font")
 TEST_CASE("a face index past the last face is an error")
 {
   const auto index = GENERATE(1U, 2U, 0xFFFFFFFFU);
-  const auto face = FontFace::load(nacar::test::textTestFontBytes(), index);
+  auto file = FontFile{};
+  file.faceIndex = index;
+  const auto face = FontFace::load(nacar::test::textTestFontBytes(), file);
   REQUIRE_FALSE(face.has_value());
   CHECK(nacar::is(face.error(), nacar::font_errors::FACE_INDEX_OUT_OF_RANGE));
 }
@@ -98,7 +103,7 @@ TEST_CASE("font data above 2147483647 bytes is rejected before it is read")
                                  static_cast<std::size_t>(
                                      std::numeric_limits<std::int32_t>::max()) +
                                      1);
-  const auto face = FontFace::load(oversized, 0);
+  const auto face = FontFace::load(oversized, FontFile{});
   REQUIRE_FALSE(face.has_value());
   CHECK(nacar::is(face.error(), nacar::font_errors::DATA_TOO_LARGE));
 }

@@ -1,5 +1,3 @@
-#include "compiler/check/check.hxx"
-#include "compiler/check/element-catalog.hxx"
 #include "compiler/check/number-literal.hxx"
 
 #include <catch2/catch_test_macros.hpp>
@@ -60,21 +58,4 @@ TEST_CASE("unknown units and overflowing values are classified",
   requireLiteral("9223372036854", "dp", NumberClass::length,
                  9223372036854000000);
   requireLiteral("9223372036855", "dp", NumberClass::notRepresentable, 0);
-}
-
-TEST_CASE("the element catalog lists Item, Rect and Toggle in order",
-          "[compiler-check][catalog]")
-{
-  const auto elements = nacar::check::catalogElements();
-  REQUIRE(elements.size() == 3);
-  CHECK(elements[nacar::check::ITEM_ELEMENT].name == "Item");
-  CHECK(nacar::check::findCatalogElement("Item") == 0);
-  CHECK(nacar::check::findCatalogElement("Rect") == 1);
-  CHECK(nacar::check::findCatalogElement("Toggle") == 2);
-  CHECK(nacar::check::findCatalogElement("Gizmo") == nacar::check::NO_INDEX);
-  CHECK(elements[0].properties.size() == nacar::check::ITEM_PROPERTY_COUNT);
-  CHECK(elements[1].properties.size() == 6);
-  CHECK(elements[2].properties.size() == 7);
-  REQUIRE(elements[2].signals.size() == 1);
-  CHECK(elements[2].signals[0] == "toggled");
 }

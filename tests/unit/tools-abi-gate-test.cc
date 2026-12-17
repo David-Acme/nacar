@@ -47,13 +47,19 @@ constexpr auto BASE_LIST = std::string_view{
     "struct nacar_str { const char* data; size_t size; }\n"
     "void nacar_app_destroy(struct nacar_app* app)\n"};
 
-std::string withReplaced(std::string text, std::string_view from,
-                         std::string_view to)
+struct WithReplacedSpec
 {
-  const auto at = text.find(from);
+  std::string text;
+  std::string_view from;
+  std::string_view to;
+};
+
+std::string withReplaced(WithReplacedSpec spec)
+{
+  const auto at = spec.text.find(spec.from);
   REQUIRE(at != std::string::npos);
-  text.replace(at, from.size(), to);
-  return text;
+  spec.text.replace(at, spec.from.size(), spec.to);
+  return spec.text;
 }
 
 bool isUnsupported(const nacar::Error& error)
@@ -83,10 +89,10 @@ TEST_CASE("spacing, line breaks and comments do not change a declaration")
 
 TEST_CASE("a removed function is reported on its list line")
 {
-  const auto header =
-      withReplaced(std::string{BASE_HEADER},
-                   "NACAR_API void nacar_app_destroy(struct nacar_app* app);\n",
-                   "");
+  const auto header = withReplaced(WithReplacedSpec{
+      .text = std::string{BASE_HEADER},
+      .from = "NACAR_API void nacar_app_destroy(struct nacar_app* app);\n",
+      .to = ""});
   const auto violations = checkAbi(header, BASE_LIST);
 
   REQUIRE(violations.size() == 1);
@@ -99,9 +105,10 @@ TEST_CASE("a removed function is reported on its list line")
 
 TEST_CASE("a changed parameter type fails on the list line and the header line")
 {
-  const auto header =
-      withReplaced(std::string{BASE_HEADER}, "void nacar_app_destroy(struct",
-                   "void nacar_app_destroy(const struct");
+  const auto header = withReplaced(
+      WithReplacedSpec{.text = std::string{BASE_HEADER},
+                       .from = "void nacar_app_destroy(struct",
+                       .to = "void nacar_app_destroy(const struct"});
   const auto violations = checkAbi(header, BASE_LIST);
 
   REQUIRE(violations.size() == 2);
@@ -115,9 +122,10 @@ TEST_CASE("a changed parameter type fails on the list line and the header line")
 
 TEST_CASE("a changed return type fails on the list line and the header line")
 {
-  const auto header = withReplaced(std::string{BASE_HEADER},
-                                   "NACAR_API struct nacar_str nacar_app_id",
-                                   "NACAR_API const char* nacar_app_id");
+  const auto header = withReplaced(
+      WithReplacedSpec{.text = std::string{BASE_HEADER},
+                       .from = "NACAR_API struct nacar_str nacar_app_id",
+                       .to = "NACAR_API const char* nacar_app_id"});
   const auto violations = checkAbi(header, BASE_LIST);
 
   REQUIRE(violations.size() == 2);
@@ -129,9 +137,10 @@ TEST_CASE("a changed return type fails on the list line and the header line")
 
 TEST_CASE("a reordered struct field is a change")
 {
-  const auto header = withReplaced(std::string{BASE_HEADER},
-                                   "  const char* data;\n  size_t size;\n",
-                                   "  size_t size;\n  const char* data;\n");
+  const auto header = withReplaced(
+      WithReplacedSpec{.text = std::string{BASE_HEADER},
+                       .from = "  const char* data;\n  size_t size;\n",
+                       .to = "  size_t size;\n  const char* data;\n"});
   const auto violations = checkAbi(header, BASE_LIST);
 
   REQUIRE(violations.size() == 2);
@@ -143,8 +152,9 @@ TEST_CASE("a reordered struct field is a change")
 TEST_CASE("a changed enum value is a change")
 {
   const auto header =
-      withReplaced(std::string{BASE_HEADER}, "NACAR_STATUS_TIMEOUT = 7",
-                   "NACAR_STATUS_TIMEOUT = 9");
+      withReplaced(WithReplacedSpec{.text = std::string{BASE_HEADER},
+                                    .from = "NACAR_STATUS_TIMEOUT = 7",
+                                    .to = "NACAR_STATUS_TIMEOUT = 9"});
   const auto violations = checkAbi(header, BASE_LIST);
 
   REQUIRE(violations.size() == 2);

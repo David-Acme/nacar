@@ -504,8 +504,11 @@ private:
       return fail(text_errors::LOOKUP_FAILED,
                   "the matched font has no face index");
     }
-    out.path = std::bit_cast<const char*>(file);
-    out.faceIndex = static_cast<std::uint32_t>(index);
+    const auto bits = static_cast<std::uint32_t>(index);
+    out = FontFile{.path = std::bit_cast<const char*>(file),
+                   .faceIndex = bits & FACE_INDEX_MASK,
+                   .namedInstance = static_cast<std::uint16_t>(
+                       bits >> NAMED_INSTANCE_SHIFT)};
     return {};
   }
 

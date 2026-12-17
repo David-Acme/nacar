@@ -21,10 +21,17 @@ std::size_t countOf(std::string_view path, std::string_view text)
   return check(path, text).size();
 }
 
-bool reportsLine(std::string_view path, std::string_view text, std::size_t line)
+struct ReportsLineSpec
 {
-  for (const auto& violation : check(path, text)) {
-    if (violation.line == line) {
+  std::string_view path;
+  std::string_view text;
+  std::size_t line;
+};
+
+bool reportsLine(ReportsLineSpec spec)
+{
+  for (const auto& violation : check(spec.path, spec.text)) {
+    if (violation.line == spec.line) {
       return true;
     }
   }
@@ -318,7 +325,9 @@ TEST_CASE("pragma once and include are allowed everywhere")
 
 TEST_CASE("include of iostream is reported on the include line")
 {
-  CHECK(reportsLine("src/a.cc", "int x;\n#include <iostream>\n", 2));
+  CHECK(reportsLine(ReportsLineSpec{.path = "src/a.cc",
+                                    .text = "int x;\n#include <iostream>\n",
+                                    .line = 2}));
 }
 
 TEST_CASE("pragma other than once is banned")
@@ -663,9 +672,10 @@ TEST_CASE("the std time zone database functions are banned in src")
 
 TEST_CASE("the std time zone database functions are reported on their line")
 {
-  CHECK(reportsLine("src/base/time/a.cc",
-                    "int x = 1;\nauto* zone = std::chrono::locate_zone(n);\n",
-                    2));
+  CHECK(reportsLine(ReportsLineSpec{
+      .path = "src/base/time/a.cc",
+      .text = "int x = 1;\nauto* zone = std::chrono::locate_zone(n);\n",
+      .line = 2}));
 }
 
 TEST_CASE("the std time zone database functions are allowed outside src")
@@ -711,7 +721,9 @@ TEST_CASE("fmt format and a format identifier are allowed")
 
 TEST_CASE("the format header is reported on the include line")
 {
-  CHECK(reportsLine("src/a.cc", "int x;\n#include <format>\n", 2));
+  CHECK(reportsLine(ReportsLineSpec{.path = "src/a.cc",
+                                    .text = "int x;\n#include <format>\n",
+                                    .line = 2}));
   const auto violations = check("src/a.cc", "#include <format>\n");
   REQUIRE(violations.size() == 1);
   CHECK(violations.front().message == "<format> is not allowed");
@@ -755,7 +767,9 @@ TEST_CASE("nodiscard is allowed on a class, struct or enum class declaration")
 TEST_CASE("nodiscard on a function is reported on its line")
 {
   CHECK(countOf("src/a.cc", "[[nodiscard]] int f();\n") == 1);
-  CHECK(reportsLine("src/a.cc", "int x;\n[[nodiscard]] int f();\n", 2));
+  CHECK(reportsLine(ReportsLineSpec{.path = "src/a.cc",
+                                    .text = "int x;\n[[nodiscard]] int f();\n",
+                                    .line = 2}));
   const auto violations = check("src/a.cc", "[[nodiscard]] int f();\n");
   REQUIRE(violations.size() == 1);
   CHECK(violations.front().message ==

@@ -9,6 +9,8 @@ class NacarConan(ConanFile):
     def build_requirements(self):
         if self.settings.os in ("Linux", "Windows", "Macos"):
             self.tool_requires("slang/2026.24.1")
+        if self.settings.os == "Windows":
+            self.tool_requires("dxc/1.10.2611")
 
     def requirements(self):
         self.requires("tl-expected/1.2.0")
@@ -50,6 +52,6 @@ class NacarConan(ConanFile):
             for name in ("wayland", "dbus", "libudev"):
                 setattr(sdl, name, False)
         if self.settings.os == "Windows":
-            sdl.directx = False
+            sdl.directx = True
         if self.settings.os == "Macos":
             sdl.metal = True

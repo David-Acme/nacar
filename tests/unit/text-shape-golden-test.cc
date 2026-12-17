@@ -1,5 +1,6 @@
 #include "text-test-font.hxx"
 #include "text/font-face.hxx"
+#include "text/fonts/font-query.hxx"
 #include "text/shape-run.hxx"
 
 #include <array>
@@ -152,7 +153,8 @@ constexpr auto GOLDEN_CASES = std::array<GoldenCase, 9>{
 
 TEST_CASE("shaping matches the golden results of HarfBuzz 15.0.0")
 {
-  auto loaded = FontFace::load(nacar::test::textTestFontBytes(), 0);
+  auto loaded = FontFace::load(nacar::test::textTestFontBytes(),
+                               nacar::text::fonts::FontFile{});
   REQUIRE(loaded.has_value());
   auto face = std::move(loaded).value();
   for (const auto& golden : GOLDEN_CASES) {

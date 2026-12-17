@@ -20,6 +20,7 @@ The grammar it follows is the subset of [spike S3, section 5](../../spikes/s3-la
 | Keyword | `keywordImport`, `keywordExport`, `keywordComponent`, `keywordState`, `keywordProperty`, `keywordIn`, `keywordOut`, `keywordInout`, `keywordPrivate`, `keywordCallback`, `keywordAction`, `keywordModel`, `keywordBy`, `keywordWhen`, `keywordFor`, `keywordAnimate`, `keywordWith`, `keywordIf`, `keywordEnter`, `keywordExit`, `keywordSlot`, `keywordPreview`, `keywordTest`, `keywordTrue`, `keywordFalse` | Exact, case-sensitive match. Any longer identifier is an identifier. |
 | Number | `integer`, `decimal`, `numberWithUnit` | `digits`, `digits.digits`, or either followed directly by a unit |
 | String | `string` | Double-quoted, see below |
+| Colour | `colorLiteral` | `#` followed by identifier characters (letters, digits and `_`). The checker reads the digits; see [check.md](check.md). |
 | Operator | `plus` `+`, `minus` `-`, `star` `*`, `slash` `/`, `less` `<`, `lessEqual` `<=`, `lessEqualGreater` `<=>`, `greater` `>`, `greaterEqual` `>=`, `equal` `=`, `equalEqual` `==`, `bangEqual` `!=`, `ampAmp` `&&`, `pipePipe` `\|\|`, `bang` `!`, `question` `?` | Longest match wins |
 | Punctuation | `colon` `:`, `dot` `.`, `comma` `,`, `leftParen` `(`, `rightParen` `)`, `leftBrace` `{`, `rightBrace` `}` | One character |
 | Trivia | `whitespace`, `newline`, `lineComment`, `blockComment`, `byteOrderMark` | Kept in the tree, never seen by a parser |
@@ -72,7 +73,7 @@ Comment nesting has no limit because comments do not nest.
 
 | Code | Meaning | Where |
 |---|---|---|
-| `syntax.unexpected-character` | A character the grammar does not use, such as `#`, `[`, a lone CR or a valid non-ASCII character outside a string or comment | `error` lexeme |
+| `syntax.unexpected-character` | A character the grammar does not use, such as `@`, `[`, a lone CR or a valid non-ASCII character outside a string or comment | `error` lexeme |
 | `syntax.invalid-utf8` | An invalid UTF-8 byte | `error` lexeme outside strings; a diagnostic in trivia and inside strings |
 | `syntax.invalid-escape` | A backslash escape other than `\"` or `\\` | string, `error` lexeme |
 | `syntax.unterminated-string` | No closing quote before the line break or end | `error` lexeme |

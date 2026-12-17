@@ -52,8 +52,19 @@ Result<void> validateFontQuery(const FontQuery& query, bool requireFamily)
   return validateNames(query.family, query.locale);
 }
 
+template <typename Query>
+void stampRequest(FontFile& file, const Query& query)
+{
+  file.requestedWeight = query.weight;
+  file.requestedSlant = query.slant;
+}
+
 Result<void> validateFallbackQuery(const FallbackQuery& query)
 {
+  if (query.weight < MIN_WEIGHT || query.weight > MAX_WEIGHT ||
+      !isKnownSlant(query.slant)) {
+    return fail(text_errors::INVALID_QUERY, "weight or slant out of range");
+  }
   if (query.codePoints.empty() ||
       query.codePoints.size() > MAX_FALLBACK_CODE_POINTS ||
       !std::ranges::all_of(query.codePoints, isValidCodePoint)) {
@@ -79,8 +90,8 @@ CacheQuery viewOf(const FallbackQuery& query)
   return CacheQuery{.kind = QueryKind::fallback,
                     .family = query.primaryFamily,
                     .locale = query.locale,
-                    .weight = REGULAR_WEIGHT,
-                    .slant = Slant::upright,
+                    .weight = query.weight,
+                    .slant = query.slant,
                     .stretch = REGULAR_STRETCH,
                     .codePoints = query.codePoints};
 }
@@ -126,6 +137,9 @@ Result<void> FontDiscovery::fallbackFonts(const FallbackQuery& query,
   const auto view = viewOf(query);
   if (const auto* slot = findSlot(view)) {
     out.assign(slot->files.begin(), slot->files.end());
+    for (auto& file : out) {
+      stampRequest(file, query);
+    }
     return {};
   }
   if (auto opened = ensureOpen(); !opened) {
@@ -142,6 +156,9 @@ Result<void> FontDiscovery::fallbackFonts(const FallbackQuery& query,
     files.resize(MAX_FALLBACK_CANDIDATES);
   }
   store(view, files);
+  for (auto& file : files) {
+    stampRequest(file, query);
+  }
   out = std::move(files);
   return {};
 }
@@ -151,6 +168,7 @@ Result<void> FontDiscovery::singleFont(SingleFontSpec spec)
   const auto view = viewOf(spec.kind, spec.query);
   if (const auto* slot = findSlot(view)) {
     spec.out = slot->files.front();
+    stampRequest(spec.out, spec.query);
     return {};
   }
   if (auto opened = ensureOpen(); !opened) {
@@ -167,6 +185,7 @@ Result<void> FontDiscovery::singleFont(SingleFontSpec spec)
     return fail(text_errors::NO_MATCH);
   }
   store(view, std::vector<FontFile>{file});
+  stampRequest(file, spec.query);
   spec.out = std::move(file);
   return {};
 }

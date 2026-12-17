@@ -84,6 +84,7 @@ Qualifiers are `in`, `out`, `inout`, `private`, or none. The rules below are abo
 | `string` | string literals, the name `string` | `+` concatenates two strings |
 | `length` | a number with unit `dp`, the name `length` | stored as micro-dp |
 | `duration` | a number with unit `ms` or `s`, the name `duration` | `s` is stored as milliseconds |
+| `color` | `#` and 3, 4, 6 or 8 hex digits, the name `color` | packed `0xRRGGBBAA`, see Colour literals |
 | `zero` | the literal `0` only | assignable to `length` and `duration` only |
 | `instant`, `date`, `money` | declared property types only | no literals |
 | component | a component of the file, as a type name | see `check.unknown-type` |
@@ -91,7 +92,11 @@ Qualifiers are `in`, `out`, `inout`, `private`, or none. The rules below are abo
 
 Assignability: an unknown type is assignable both ways. `zero` is assignable to `length` and `duration`. Any other type is assignable only to itself.
 
-Declared enums are not implemented. The parser has no enum declaration, so an enum name used as a type is `check.unknown-type`. Colour and ratio types are not checked. The spike's `color` and `opacity` properties are not in the catalog, because the proposal gives them no type.
+Declared enums are not implemented. The parser has no enum declaration, so an enum name used as a type is `check.unknown-type`. Ratio types are not checked. The spike's `opacity` property is not in the catalog, because the proposal gives it no type. `color` is a checked type: `Rect` and `Text` have a `color` property of that type.
+
+### Colour literals
+
+A colour literal is `#` followed by identifier characters. The checker reads the text after `#`, which must be 3, 4, 6 or 8 hexadecimal digits in either case. A 3- or 4-digit form repeats each digit. A 6-digit form has alpha `FF`. The value is packed as `R<<24 | G<<16 | B<<8 | A`. A character that is not a hex digit gives `check.color-not-hex`. Any other digit count gives `check.color-digit-count`. Both are reported on the literal. The classification is `classifyColor` in `src/compiler/check/color-literal.cc`. The element catalog is in `src/runtime/catalog`, a leaf module that the checker and the emitter both read.
 
 ## Units
 
@@ -158,6 +163,8 @@ Codes, with their messages as defined in `check-errors.hxx`:
 | `check.unknown-property` | Element or value has no property with this name |
 | `check.unknown-element-type` | Element type is not a built-in element, a component of this file or an import |
 | `check.unknown-type` | Type name is not a built-in type, a component of this file or an import |
+| `check.color-not-hex` | A colour literal has a character after the # that is not a hexadecimal digit |
+| `check.color-digit-count` | A colour literal needs 3, 4, 6 or 8 hexadecimal digits after the # |
 | `check.unknown-signal` | Handler names no signal of this element |
 | `check.unknown-unit` | Number unit is not dp, ms or s |
 | `check.missing-unit` | Number has no unit; only a bare 0 may omit it |

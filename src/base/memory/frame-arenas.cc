@@ -14,11 +14,10 @@
 
 namespace nacar::memory
 {
-FrameArenas::FrameArenas(Token, ArenaOptions options,
-                         std::unique_ptr<SpscChannel<std::size_t>> toConsumer,
-                         std::unique_ptr<SpscChannel<std::size_t>> toProducer)
-    : arenas_{Arena{options}, Arena{options}},
-      toConsumer_{std::move(toConsumer)}, toProducer_{std::move(toProducer)}
+FrameArenas::FrameArenas(Token, FrameArenasSpec spec)
+    : arenas_{Arena{spec.options}, Arena{spec.options}},
+      toConsumer_{std::move(spec.toConsumer)},
+      toProducer_{std::move(spec.toProducer)}
 {
 }
 
@@ -33,8 +32,12 @@ Result<std::unique_ptr<FrameArenas>> FrameArenas::create(ArenaOptions options)
     return tl::unexpected<Error>{std::move(toProducer.error())};
   }
   auto frames =
-      std::make_unique<FrameArenas>(Token{}, options, std::move(*toConsumer),
-                                    std::move(*toProducer));
+      std::make_unique<FrameArenas>(Token{},
+                                    FrameArenasSpec{.options = options,
+                                                    .toConsumer =
+                                                        std::move(*toConsumer),
+                                                    .toProducer = std::move(
+                                                        *toProducer)});
   for (auto index = std::size_t{0}; index < FRAME_ARENA_COUNT; ++index) {
     if (!frames->toProducer_->tryPush(index)) {
       return fail(memory_errors::FRAME_QUEUE_FULL);

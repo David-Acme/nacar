@@ -23,6 +23,36 @@ inline constexpr ErrorDefinition FACE_INDEX_OUT_OF_RANGE{
     .message = "Face index out of range, expected an index below the number "
                "of faces in the font data"};
 
+inline constexpr ErrorDefinition NAMED_INSTANCE_OUT_OF_RANGE{
+    .code = "font.named-instance-out-of-range",
+    .message = "Named instance out of range, expected 0 for the default "
+               "instance or a number from 1 to the named instance count of "
+               "the font data"};
+
+inline constexpr ErrorDefinition UNKNOWN_AXIS{
+    .code = "font.unknown-axis",
+    .message = "Unknown font axis, expected an axis tag that the variation "
+               "table of the font data declares"};
+
+inline constexpr ErrorDefinition DUPLICATE_AXIS{
+    .code = "font.duplicate-axis",
+    .message = "Duplicate font axis, expected each axis tag at most once"};
+
+inline constexpr ErrorDefinition
+    INVALID_AXIS_VALUE{.code = "font.invalid-axis-value",
+                       .message =
+                           "Invalid axis value, expected a finite number"};
+
+inline constexpr ErrorDefinition TOO_MANY_AXES{
+    .code = "font.too-many-axes",
+    .message = "Too many font axes, expected at most 16 axis values for one "
+               "face"};
+
+inline constexpr ErrorDefinition VARIATION_FAILED{
+    .code = "font.variation-failed",
+    .message = "Font variations failed, expected FreeType to accept the named "
+               "instance and the axis values"};
+
 inline constexpr ErrorDefinition LIBRARY_INIT_FAILED{
     .code = "font.library-init-failed",
     .message = "FreeType could not start, expected memory for a font library"};

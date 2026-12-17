@@ -6,6 +6,7 @@
 #include "render/display-list.hxx"
 #include "scene/scene.hxx"
 #include "text/font-face.hxx"
+#include "text/fonts/font-query.hxx"
 #include "text/glyph-cache.hxx"
 #include "text/paragraph/paragraph-layout.hxx"
 #include "text/paragraph/paragraph-types.hxx"
@@ -76,9 +77,9 @@ TextStore::TextStore(text::GlyphCache&& glyphs) : glyphs_{std::move(glyphs)} {}
 TextStore::~TextStore() = default;
 
 Result<std::uint32_t> TextStore::addFont(std::span<const std::byte> bytes,
-                                         std::uint32_t faceIndex)
+                                         const text::fonts::FontFile& file)
 {
-  auto face = text::FontFace::load(bytes, faceIndex);
+  auto face = text::FontFace::load(bytes, file);
   if (!face.has_value()) {
     return tl::unexpected<Error>{face.error()};
   }
@@ -165,7 +166,10 @@ Result<void> TextStore::emitGlyphs(const GlyphRequest& request,
       continue;
     }
     const auto alpha = glyphs_.atlas().pixelsAt(location);
-    if (alpha.empty()) {
+    const auto glyphBytes =
+        static_cast<std::size_t>(location.height - 1U) * plotSize +
+        location.width;
+    if (alpha.size() < glyphBytes) {
       return fail(render_errors::ATLAS_INVALID_PAGE);
     }
     out.push_back(render::MaskRecord{
@@ -176,7 +180,7 @@ Result<void> TextStore::emitGlyphs(const GlyphRequest& request,
         .width = location.width,
         .height = location.height,
         .stride = plotSize,
-        .alpha = alpha,
+        .alpha = alpha.first(glyphBytes),
         .color = request.colour,
         .clip = request.clip,
     });

@@ -256,6 +256,9 @@ private:
     if (value == '"') {
       return scanString(begin);
     }
+    if (value == '#') {
+      return scanColor(begin);
+    }
     return scanPunctuator(begin);
   }
 
@@ -288,6 +291,13 @@ private:
     }
     add(kind, begin, index, 0);
     return index;
+  }
+
+  std::size_t scanColor(std::size_t begin)
+  {
+    const auto end = scanWhile(begin + 1, isIdentifierPart);
+    add(TokenKind::colorLiteral, begin, end, 0);
+    return end;
   }
 
   std::size_t scanString(std::size_t begin)

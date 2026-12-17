@@ -9,6 +9,7 @@
 #include "render/atlas/atlas.hxx"
 #include "render/display-list.hxx"
 #include "scene/scene.hxx"
+#include "text/fonts/font-query.hxx"
 
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
@@ -58,7 +59,7 @@ makeStore(const render::AtlasConfig& config = render::DESKTOP_ATLAS_CONFIG)
 inline std::uint32_t addFont(frame::TextStore& store,
                              std::span<const std::byte> bytes)
 {
-  auto font = store.addFont(bytes, 0U);
+  auto font = store.addFont(bytes, text::fonts::FontFile{});
   REQUIRE(font.has_value());
   return *font;
 }

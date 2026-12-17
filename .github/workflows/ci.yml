@@ -352,9 +352,9 @@ jobs:
       - name: Configure the debug preset and build the window smoke binary
         run: |
           cmake --preset debug
-          cmake --build --preset debug --target nacar-test-platform-window --parallel 4
+          cmake --build --preset debug --target nacar-test-platform-window nacar-test-app-loop-window --parallel 4
       - name: Run the window smoke under Xvfb with the explicit X11 driver
-        run: xvfb-run -a env SDL_VIDEODRIVER=x11 NACAR_DISPLAY_TESTS=1 ctest --preset debug --no-tests=error -R '^display-platform-window-smoke$' --output-on-failure
+        run: xvfb-run -a env SDL_VIDEODRIVER=x11 NACAR_DISPLAY_TESTS=1 ctest --preset debug --no-tests=error -R '^(display-platform-window-smoke|display-app-loop-window)$' --output-on-failure
 
   size-perf:
     name: size and perf gates on the Linux release build
