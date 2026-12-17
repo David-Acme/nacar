@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <nacar/layout/style.hxx>
+#include <ratio>
 #include <sstream>
 #include <string_view>
 #include <utility>
