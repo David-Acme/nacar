@@ -41,6 +41,11 @@ inline constexpr ErrorDefinition
                                    "docs/reference/gates/size.md"};
 
 inline constexpr ErrorDefinition
+    UNKNOWN_BUDGET_KIND{.code = "gate.unknown-budget-kind",
+                        .message = "Unknown budget kind, expected instructions "
+                                   "or wall-clock"};
+
+inline constexpr ErrorDefinition
     BUILD_MISSING{.code = "gate.build-missing",
                   .message =
                       "A build output that the gate measures is missing, "

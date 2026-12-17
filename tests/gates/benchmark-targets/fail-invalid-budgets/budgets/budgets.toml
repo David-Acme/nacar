@@ -1,0 +1,8 @@
+[[budget]]
+name = "instructions-bad-unit"
+spec = "fixture: an instructions budget must have the unit count"
+kind = "instructions"
+target = "bench-a"
+unit = "ns"
+margin_percent = 1
+platforms = ["linux"]

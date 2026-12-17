@@ -1,0 +1,52 @@
+[[budget]]
+name = "wall-colour"
+spec = "fixture: colour of bench-scene"
+kind = "wall-clock"
+target = "bench-scene"
+metric = "colour-ns"
+unit = "ns"
+margin_percent = 5
+alpha = 0.0025
+platforms = ["linux"]
+
+[[budget]]
+name = "wall-move"
+spec = "fixture: move of bench-scene"
+kind = "wall-clock"
+target = "bench-scene"
+metric = "move-ns"
+unit = "ns"
+margin_percent = 5
+alpha = 0.0025
+platforms = ["linux"]
+
+[[budget]]
+name = "wall-hit"
+spec = "fixture: hit tests of bench-hit"
+kind = "wall-clock"
+target = "bench-hit"
+metric = "hit-ns"
+unit = "ns"
+margin_percent = 5
+alpha = 0.0025
+platforms = ["linux"]
+
+[[budget]]
+name = "wall-windows"
+spec = "fixture: wall-clock budget for Windows only"
+kind = "wall-clock"
+target = "bench-windows"
+metric = "x-ns"
+unit = "ns"
+margin_percent = 5
+alpha = 0.0025
+platforms = ["windows"]
+
+[[budget]]
+name = "instructions-scene"
+spec = "fixture: instructions of bench-instructions, not a wall-clock budget"
+kind = "instructions"
+target = "bench-instructions"
+unit = "count"
+margin_percent = 1
+platforms = ["linux"]
