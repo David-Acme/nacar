@@ -8,7 +8,6 @@
 #include <catch2/reporters/catch_reporter_event_listener.hpp>
 #include <catch2/reporters/catch_reporter_registrars.hpp>
 #include <cstddef>
-#include <cstdlib>
 #include <dlfcn.h>
 #include <link.h>
 #endif
@@ -38,9 +37,6 @@ void pinLoadedModules()
 
 void pinVulkanModules()
 {
-  if (std::getenv("VK_DRIVER_FILES") == nullptr) {
-    setenv("VK_DRIVER_FILES", NACAR_LAVAPIPE_MANIFEST, 0);
-  }
   const auto device = nacar::gpu::Device::create(
       nacar::gpu::DeviceParameters{.validation = false});
   if (device) {
