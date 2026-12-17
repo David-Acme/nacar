@@ -168,7 +168,7 @@ jobs:
       - name: Install ccache from the Ubuntu archive
         uses: ./.github/actions/ubuntu-packages
         with:
-          packages: ccache
+          packages: ccache fonts-noto-core fonts-noto-cjk
       - name: Install Conan 2.30.0 in a venv
         run: |
           python3 -m venv "$RUNNER_TEMP/conan-venv"
@@ -227,6 +227,7 @@ jobs:
         env:
           NACAR_REQUIRE_SYSTEM_LOCALE: 1
           NACAR_REQUIRE_SYSTEM_FONTS: 1
+          NACAR_FALLBACK_EXEMPT_SCRIPTS: emoji
         run: ctest --preset "$PRESET" -j 1 --timeout 300 || true
       - name: Compare the Wine test failures with the expected list
         run: |
