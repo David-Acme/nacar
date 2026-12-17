@@ -17,3 +17,6 @@ X11
 HPND
 HPND-sell-variant
 LicenseRef-nacar-SGI-HPND
+NCSA
+Spencer-86
+LicenseRef-Unicode-ConvertUTF-2004

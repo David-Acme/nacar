@@ -1,0 +1,14 @@
+sources:
+  "1.10.2611":
+    url: "https://github.com/microsoft/DirectXShaderCompiler/archive/b6a4228f970e6900a4caaf54e8ba95bf0d22f939.tar.gz"
+    sha256: "ae787e1c69d5ce416567a0168fed1fa4d60e6bb8a20af8606ca5acd81809bfa5"
+    submodules:
+      external/DirectX-Headers:
+        url: "https://github.com/microsoft/DirectX-Headers/archive/980971e835876dc0cde415e8f9bc646e64667bf7.tar.gz"
+        sha256: "b5a4b6d8806ff7f29f19879f83d015dbe8740676d4ca0b48647a789cc7773c4e"
+      external/SPIRV-Headers:
+        url: "https://github.com/KhronosGroup/SPIRV-Headers/archive/fb1379425b16e58dcbdda7be0f8604a7f5cdce78.tar.gz"
+        sha256: "392a1bdee677e72186fa1bebca50231bc66a3c266ea3288a8aec5f2ff61e0074"
+      external/SPIRV-Tools:
+        url: "https://github.com/KhronosGroup/SPIRV-Tools/archive/340b4c41f92610d914abbf3754ba2354856a580f.tar.gz"
+        sha256: "ce7f4ac10730bd3efe0df201dcb0a2c7b058aef5342f1cbce9b704833cc78859"

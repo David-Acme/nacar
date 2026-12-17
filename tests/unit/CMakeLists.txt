@@ -116,6 +116,7 @@ nacar_unit_test(NAME base-id-property SOURCES base-id-property-test.cc ../suppor
 target_include_directories(nacar-test-base-id-property PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_unit_test(NAME embed-files SOURCES embed-files-test.cc)
 nacar_embed_files(TARGET nacar-test-embed-files NAME embedFixtureFiles FILES ${PROJECT_SOURCE_DIR}/tests/data/embed-fixture/zero-byte.bin ${PROJECT_SOURCE_DIR}/tests/data/embed-fixture/nul-byte.bin)
+nacar_embed_files(TARGET nacar-test-embed-files NAME embedNamespacedFiles NAMESPACE nacar::embedtest FILES ${PROJECT_SOURCE_DIR}/tests/data/embed-fixture/nul-byte.bin)
 nacar_unit_test(NAME render SOURCES render-validate-test.cc render-blend-test.cc render-paint-test.cc render-shadow-test.cc render-damage-test.cc render-math-test.cc render-golden-test.cc render-property-test.cc ../support/render-canvas.cc ../support/property.cc DEPENDS nacar::render)
 target_include_directories(nacar-test-render PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 if(NOT MSVC)
@@ -322,9 +323,12 @@ endif()
 if(NACAR_PLATFORM MATCHES "^(linux|windows|macos)$")
   set(NACAR_GPU_VALIDATION_SETTINGS ${CMAKE_CURRENT_BINARY_DIR}/gpu-validation/vk_layer_settings.txt)
   file(WRITE ${NACAR_GPU_VALIDATION_SETTINGS} "khronos_validation.debug_action = VK_DBG_LAYER_ACTION_LOG_MSG\nkhronos_validation.report_flags = info,warn,error,perf\n")
-  nacar_unit_test(NAME gpu-device SOURCES gpu-device-test.cc ${NACAR_LSAN_HOOK_SOURCES} DEPENDS nacar::gpu nacar::base-json
+  set(NACAR_GPU_EXPECTED_FORMATS_SOURCE gpu-embedded-formats-${NACAR_PLATFORM}-test.cc)
+  nacar_unit_test(NAME gpu-device SOURCES gpu-device-test.cc ${NACAR_LSAN_HOOK_SOURCES} ${NACAR_GPU_EXPECTED_FORMATS_SOURCE} DEPENDS nacar::gpu nacar::base-json
     TEST_PROPERTIES ENVIRONMENT "VK_LAYER_SETTINGS_PATH=${NACAR_GPU_VALIDATION_SETTINGS}" ${NACAR_GPU_DRIVER_PROPERTIES} FAIL_REGULAR_EXPRESSION "Validation (Error|Warning|Performance)")
   target_include_directories(nacar-test-gpu-device PRIVATE ${PROJECT_SOURCE_DIR}/tests/support ${NACAR_EMBED_DIR})
+  nacar_unit_test(NAME gpu-shader-format SOURCES gpu-shader-format-test.cc DEPENDS nacar::gpu)
+  target_include_directories(nacar-test-gpu-shader-format PRIVATE ${PROJECT_SOURCE_DIR}/tests/support ${NACAR_EMBED_DIR})
   if(NACAR_PLATFORM STREQUAL "linux")
     add_test(NAME gpu-device-no-driver COMMAND nacar-test-gpu-device "[.no-driver]")
     set_tests_properties(gpu-device-no-driver PROPERTIES

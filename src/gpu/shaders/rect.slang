@@ -20,9 +20,33 @@ struct Varyings
     nointerpolation uint index : INDEX;
 };
 
+#if defined(NACAR_TARGET_D3D12)
+#define NACAR_VERTEX_ID SV_VertexID
+#define NACAR_INSTANCE_ID SV_InstanceID
+#if !defined(NACAR_STAGE_FRAGMENT)
+[[vk::binding(0, 0)]] StructuredBuffer<RectInstance> vertexInstances : register(t0, space0);
+[[vk::binding(0, 1)]] ConstantBuffer<View> view : register(b0, space1);
+#endif
+#if !defined(NACAR_STAGE_VERTEX)
+[[vk::binding(0, 2)]] StructuredBuffer<RectInstance> fragmentInstances : register(t0, space2);
+#endif
+#elif defined(NACAR_TARGET_METAL)
+#define NACAR_VERTEX_ID SV_VertexID
+#define NACAR_INSTANCE_ID SV_InstanceID
+#if !defined(NACAR_STAGE_FRAGMENT)
+[[vk::binding(1, 0)]] StructuredBuffer<RectInstance> vertexInstances : register(t1);
+[[vk::binding(0, 1)]] ConstantBuffer<View> view : register(b0);
+#endif
+#if !defined(NACAR_STAGE_VERTEX)
+[[vk::binding(0, 2)]] StructuredBuffer<RectInstance> fragmentInstances : register(t0);
+#endif
+#else
+#define NACAR_VERTEX_ID SV_VulkanVertexID
+#define NACAR_INSTANCE_ID SV_VulkanInstanceID
 [[vk::binding(0, 0)]] StructuredBuffer<RectInstance> vertexInstances;
 [[vk::binding(0, 1)]] ConstantBuffer<View> view;
 [[vk::binding(0, 2)]] StructuredBuffer<RectInstance> fragmentInstances;
+#endif
 
 float ratio(float length, float sum)
 {
@@ -64,8 +88,9 @@ float coverage(float2 point, float4 box, float4 radii)
     return saturate(0.5 - distance);
 }
 
+#if !defined(NACAR_STAGE_FRAGMENT)
 [shader("vertex")]
-Varyings vertexMain(uint corner : SV_VulkanVertexID, uint index : SV_VulkanInstanceID)
+Varyings vertexMain(uint corner : NACAR_VERTEX_ID, uint index : NACAR_INSTANCE_ID)
 {
     const RectInstance rect = vertexInstances[index];
     const bool right = corner == 1 || corner == 3 || corner == 4;
@@ -77,7 +102,9 @@ Varyings vertexMain(uint corner : SV_VulkanVertexID, uint index : SV_VulkanInsta
     result.index = index;
     return result;
 }
+#endif
 
+#if !defined(NACAR_STAGE_VERTEX)
 [shader("fragment")]
 float4 fragmentMain(Varyings input) : SV_Target0
 {
@@ -94,3 +121,4 @@ float4 fragmentMain(Varyings input) : SV_Target0
     const float4 borderLayer = float4(rect.border.rgb * rect.border.a, rect.border.a) * (ring * clipCoverage);
     return borderLayer + fillLayer * (1.0 - borderLayer.a);
 }
+#endif

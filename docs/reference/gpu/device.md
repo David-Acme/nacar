@@ -1,8 +1,8 @@
 # nacar::gpu device
 
 Module `gpu`: `src/gpu/` with the public-facing header `src/gpu/device.hxx`, the instance layout in
-`src/gpu/rect-instance.hxx`, the error catalog in `src/gpu/gpu-errors.hxx`, and the Slang shader in
-`src/gpu/shaders/rect.slang`. It sits at layer 1, above `platform` and below `render`, and depends only on
+`src/gpu/rect-instance.hxx`, the error catalog in `src/gpu/gpu-errors.hxx`, the shader format choice in
+`src/gpu/shader-format.hxx` and `.cc`, and the Slang shader in `src/gpu/shaders/rect.slang`. It sits at layer 1, above `platform` and below `render`, and depends only on
 `base-error`, `base-memory` and SDL3.
 
 ## Interface
@@ -22,16 +22,23 @@ Callers hold handles, never pointers:
 
 A frame is `beginFrame`, then any number of `uploadRects` and `drawRects`, then `endFrame`. Calls out of
 order return `gpu.frame-state`. Every failure is a `Result<T>` with a code from the `gpu.*` catalog:
-`device-unavailable`, `backend-failure`, `shader-unavailable`, `stale-handle`, `invalid-size`,
-`frame-state`, `upload-overflow` and `buffer-too-small`.
+`device-unavailable`, `backend-failure`, `shader-unavailable`, `shader-format-mismatch`, `stale-handle`,
+`invalid-size`, `frame-state`, `upload-overflow` and `buffer-too-small`.
 
 `RectInstance` is 112 bytes (seven `float4`s: box, radii, fill, border, clip, clip radii, params), checked by
 a `static_assert`. Fill and border colours are premultiplied in the shader, not on the CPU.
 
 ## Backend
 
-The device is built on SDL_GPU (SDL 3.4.16, Conan option `gpu`). Desktop builds enable the `vulkan`
-option on Linux and Windows and the `metal` option on macOS. `directx` stays off on Windows.
+The device is built on SDL_GPU (SDL 3.4.16, Conan option `gpu`). Desktop builds enable `vulkan` on Linux and
+Windows, `metal` on macOS, and `directx` on Windows (`conanfile.py`; SDL's DirectX code is zlib-licensed, and its
+binary-size cost is under Measured numbers).
+
+nacar passes no driver name to SDL. `Device::create` tells SDL which shader formats it can supply, with the
+`SDL_PROP_GPU_DEVICE_CREATE_SHADERS_{SPIRV,DXIL,METALLIB}_BOOLEAN` properties, from the formats embedded for the
+platform (see Shader build). SDL then creates the device with the backend it chooses. After creation, nacar checks
+that the device accepts one of those formats; if it does not, `Device::create` returns `gpu.shader-format-mismatch`
+and destroys the device.
 
 SDL video must be initialised for SDL_GPU to work. `Device::create` starts the video subsystem when it is
 not already running, forcing the `offscreen` driver through `SDL_HINT_OVERRIDE` so no window or dialog
@@ -47,28 +54,50 @@ without the feature the pipeline failed validation with `VUID-VkShaderModuleCrea
 ## Shader build
 
 `src/gpu/shaders/rect.slang` is compiled at build time by `slangc` (Slang 2026.24.1, from the local recipe
-`conan/recipes/recipes/slang/all`, pinned by sha256 in `conandata.yml`). The compile uses
-`-target spirv -profile spirv_1_0 -entry vertexMain -entry fragmentMain`. When `spirv-val` is on the path,
-the build validates the output with `--target-env vulkan1.0`. The SPIR-V is embedded with
-`cmake/nacar-embed.cmake` as `nacar::test::EmbeddedFile` bytes, under the name `gpuShaders`.
+`conan/recipes/recipes/slang/all`, pinned by sha256 in `conandata.yml`). `src/gpu/CMakeLists.txt` writes the files
+into `generated/shaders` and embeds them with `nacar_embed_files(... NAMESPACE nacar::gpu::shaders ...)`, so the
+table is `nacar::gpu::shaders::gpuShaders()`. Each platform builds the formats it can use:
 
-The shader uses instanced drawing: one draw per kind, and the vertex shader reads its rect from a storage
-buffer. It takes the vertex and instance indices from `SV_VulkanVertexID` and `SV_VulkanInstanceID`, which are
-Vulkan's `VertexIndex` and `InstanceIndex`. `SV_VertexID` and `SV_InstanceID` are `VertexIndex - BaseVertex`
-and `InstanceIndex - BaseInstance` in SPIR-V, and that subtraction pulls in the `DrawParameters` capability.
-That capability needs SPIR-V 1.3, which needs Vulkan 1.1, and a device created without the draw-parameters
-feature fails validation (`VUID-VkShaderModuleCreateInfo-pCode-08740`). The Vulkan indices equal the rect index
-only when the first vertex and the first instance are 0. `drawRects` passes 0 for both to
-`SDL_DrawGPUPrimitives`, and no caller can change them.
- Descriptor sets follow SDL_GPU's convention: vertex storage set 0, vertex
-uniform set 1 (the viewport), and fragment storage set 2. The coverage and radius-fitting functions mirror
-the CPU reference in `src/render/shape.cc`, so the two paths agree within the tolerance in the render tests.
+| Platform | Embedded files | SDL format | slangc command |
+| --- | --- | --- | --- |
+| Linux | `rect.spv` (both stages) | SPIR-V | `-target spirv -profile spirv_1_0`, then `spirv-val --target-env vulkan1.0` when it is found |
+| Windows | `rect.spv`, `rect.vertex.dxil`, `rect.fragment.dxil` | SPIR-V and DXIL | `-target dxil -profile sm_6_0 -DNACAR_TARGET_D3D12`, one stage per compile |
+| macOS | `rect.vertex.metallib`, `rect.fragment.metallib` | Metal library | `-target metallib -DNACAR_TARGET_METAL`, one stage per compile |
 
-MSL and DXIL are not produced yet. Metal is enabled in the SDL build, but a macOS device will fail at
-pipeline creation until those shaders exist.
+The DXIL compile needs DXC, which nacar builds from source (`conan/recipes/recipes/dxc/all`, ADR 0037); no
+Microsoft binary is used. The Windows rules pass the directory of the DXC library to `slangc` with `-dxc-path`,
+found through the Conan tool path, so the build does not depend on the shell environment. Windows also embeds
+SPIR-V for the case where SDL chooses the Vulkan backend.
 
-The HLSL/DXIL shader will need `SV_VertexID` and `SV_InstanceID` when it lands, because the `SV_Vulkan*`
-built-ins are not supported for HLSL.
+`embeddedShaderFormats` (`src/gpu/shader-format.cc`) sets a format only when both stage files are embedded.
+`chooseShaderFormat` takes the first format in the order DXIL, Metal library, SPIR-V that is both embedded and
+reported by `SDL_GetGPUShaderFormats`. `createPipeline` loads the blobs for that format (`selectShaderBlobs`); a
+missing stage file, or a SPIR-V file whose size is not a multiple of four bytes, returns `gpu.shader-unavailable`.
+
+`rect.slang` guards each entry point with `NACAR_STAGE_VERTEX` or `NACAR_STAGE_FRAGMENT`. A module-wide compile
+with both entries reports false register overlaps between the stages (E39001). The D3D12 and Metal targets name
+their resource slots by register number. Metal takes its buffer index from the register number, and
+`[[vk::binding]]` does not change it.
+
+Resource slots, as SDL_GPU expects them:
+
+- SPIR-V: vertex storage in set 0, vertex uniform (the viewport) in set 1, fragment storage in set 2.
+- DXIL: vertex storage `t0` in space 0, vertex uniform `b0` in space 1, fragment storage `t0` in space 2.
+- Metal: vertex storage in buffer 1, vertex uniform in buffer 0, fragment storage in buffer 0 (checked in the
+  slangc output: `vertexInstances_1 [[buffer(1)]]`, `view_1 [[buffer(0)]]`, `fragmentInstances_0 [[buffer(0)]]`).
+
+The SPIR-V vertex shader uses `SV_VulkanVertexID` and `SV_VulkanInstanceID`, so no `DrawParameters` capability is
+declared. `SV_VertexID` and `SV_InstanceID` are `VertexIndex - BaseVertex` and `InstanceIndex - BaseInstance` in
+SPIR-V, and that subtraction pulls in the `DrawParameters` capability. That capability needs SPIR-V 1.3, which needs
+Vulkan 1.1, and a device created without the draw-parameters feature fails validation
+(`VUID-VkShaderModuleCreateInfo-pCode-08740`). The Vulkan indices equal the rect index only when the first vertex and
+the first instance are 0. `drawRects` passes 0 for both to `SDL_DrawGPUPrimitives`, and no caller can change them.
+The DXIL and Metal shaders use `SV_VertexID` and `SV_InstanceID`, which equal the rect index under the same 0 base.
+
+The coverage and radius-fitting functions mirror the CPU reference in `src/render/shape.cc`, so the two paths agree
+within the tolerance in the render tests.
+
+The SPIR-V output is byte-identical to the output before E7 (`cmp` on the debug build).
 
 ## Frame pacing
 
@@ -103,6 +132,16 @@ The GPU tests run on lavapipe (Mesa's software Vulkan driver), so a hardware dri
   `SDL_SetMemoryFunctions`. Both must stay constant. The test runs with validation off: with the
   validation layer on, the layer's own C++ code calls `operator new` about 60 times per frame, which
   measures the layer and not nacar.
+- `tests/unit/gpu-shader-format-test.cc`: 9 cases with synthetic blobs and no device: the table embeds both formats,
+  a format counts only with both stage files, the blob is chosen per format, the preferred format is DXIL, a device
+  that accepts no embedded format returns `gpu.shader-format-mismatch`, a SPIR-V blob that is not whole words returns
+  `gpu.shader-unavailable`, and the Metal format needs its files.
+- `tests/unit/gpu-device-test.cc`: "each platform embeds exactly the shader formats it builds", which checks the
+  table on the platform it runs on.
+- `tests/cmake/embed-namespace-check.cmake`: 8 CTest cases (`cmake-embed-namespace-*`) for the `NAMESPACE` argument
+  (default, qualified, single name, digit first, trailing and leading `::`, empty, and a space). The empty value was
+  accepted until the check quoted its operand.
+- `tests/unit/embed-files-test.cc`: "a NAMESPACE argument places the table in that namespace".
 
 Validation: device creation with `validation = true` sets SDL's debug mode, which loads
 `VK_LAYER_KHRONOS_validation`. The CTest entries set `VK_LAYER_SETTINGS_PATH` to a file written at
@@ -124,7 +163,7 @@ Measured: with the rule, the TSan ctest set of the 45 GPU entries passes with `V
 
 Direct runs must set `VK_DRIVER_FILES` to a lavapipe manifest, for example `VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json`. Without it the loader enumerates every installed ICD, and this host also has the Intel, Intel HasVK, Nouveau and Radeon manifests, so the tests would run on a hardware driver. The test support does not write the environment, which `docs/decisions/0006-environment-reads.md` forbids, so the listener cannot set the variable. CTest always sets it through `ENVIRONMENT_MODIFICATION`, and the `gpu-device-no-driver` entry points it at a path that does not exist. Measured with `VK_DRIVER_FILES` set to the lavapipe manifest and the binaries run directly under ASan with `NACAR_REQUIRE_GPU` unset: `nacar-test-gpu-device` passed 18 cases (5184 assertions), `nacar-test-gpu-device-fault` 18 cases (33 assertions), `nacar-test-gpu-render` 8 cases (191 assertions) and `nacar-test-gpu-device-alloc` 1 case (7 assertions). Each exited 0 with no LeakSanitizer report.
 
-Coverage: the four GPU test binaries cover 96.98% of `src/gpu/device.cc` lines (449 of 463), 93.28% of its branches
+Coverage (measured before E7; not re-measured, because E7 moved shader selection out of `device.cc`): the four GPU test binaries cover 96.98% of `src/gpu/device.cc` lines (449 of 463), 93.28% of its branches
 (125 of 134) and 97.31% of its regions. Before the fault-injection binary, the same tree gave 88.55% and 77.61%; at
 1c5a6a4 it gave 87.04% and 75.37%. The brief's 90% target is met. The 14 lines not run are listed under "Uncovered
 lines", each with its reason. The coverage gate's thresholds are global (`cmake/nacar-coverage-thresholds.cmake`),
@@ -162,14 +201,16 @@ is the check: if no device is created, the job fails, as the ADR requires.
 
 Windows without a hardware GPU (read from the SDL 3.4.16 source, not run on a Windows host):
 
-- With the device name set to `vulkan`, SDL_gpu.c lines 610-627 try only the Vulkan backend. The `SDL_GPU_DRIVER`
-  environment hint is read first (line 610). The name then selects one backend, and if its `PrepareDriver` fails, the
-  call returns NULL (lines 616-627). D3D12 is never probed through nacar's name.
+- Since E7 nacar names no driver, so SDL chooses the backend from the formats nacar offers. On Windows those are
+  DXIL and SPIR-V. Before E7 the device named `vulkan` and only Vulkan was tried; that no longer applies. Which
+  backend SDL picks on a host without a GPU was not measured here, because no Windows host was available.
 - If the environment sets `SDL_GPU_DRIVER=direct3d12`, the D3D12 backend still refuses WARP for nacar's shaders.
   It takes adapter 0 with no software-adapter check (`src/gpu/d3d12/SDL_gpu_d3d12.c` lines 8612-8620). The
   Windows 11 fast path that returns early at line 8638 needs `!needs_64UAVs`, which is false because nacar does not
   set the fewer-resource-slots property. The backend then rejects a device with neither DXIL nor DXBC (lines
-  8698-8700). nacar supplies SPIR-V only (`src/gpu/device.cc` lines 177-179).
+  8698-8700). Before E7 nacar supplied SPIR-V only, so that rejection applied to nacar's device. Since E7 nacar
+  also supplies DXIL, so the rejection no longer applies. Whether the D3D12 backend accepts the device on a
+  WARP-only host was not measured.
 
 ## Mutation self-check
 
@@ -196,21 +237,69 @@ M2 is a fresh anchor: the old one matched the quadrant-select code removed in 1c
 "DrawParameters feature off" mutant, which cannot apply now that the device requests no feature.
 
 
+### Shader format mutants (E7)
+
+Each mutant was applied to the worktree in place, the build and the named tests ran, and the file was restored
+(sha256 checked). The script and its logs are `build/scratch-mutants/run-mutant.sh` and `build/scratch-mutants/logs/`.
+
+| Mutant | Build | Killed by |
+| --- | --- | --- |
+| M1 vertex stage takes the fragment blob (`selectShaderBlobs`) | builds | `gpu-shader-format` (exit 42). Not killed by device or render on Linux, because SPIR-V has one blob for both stages, so the mutant changes nothing there. |
+| M2 mismatch check removed (`chooseShaderFormat` counts `supported \| set.format`) | builds | `gpu-shader-format` (exit 42) |
+| M3 DXIL dropped from the format table | builds | `gpu-shader-format` (exit 42) |
+| M4 SPIR-V whole-word check removed | builds | `gpu-shader-format` (exit 42) |
+| M5 SPIR-V preferred over DXIL in `chooseShaderFormat` | builds | `gpu-shader-format` (exit 42) |
+| M6 vertex file alone counts as an embedded format | builds | `gpu-shader-format` (exit 42) |
+| M7 fragment entry renamed (`fragmentMainX`) | builds | `gpu-device`, `gpu-render` and `gpu-device-fault` (exit 42 each) |
+| M8 SPIR-V fragment set collides (binding 1) | builds | `gpu-device` and `gpu-render` crash (SIGSEGV, 139). `gpu-shader-format` does not run the shader, so it does not kill M8. |
+| M9 `NAMESPACE` argument ignored (`cmake/nacar-embed.cmake`) | `device.cc` fails to compile | the build, and `cmake-embed-namespace-qualified` and `cmake-embed-namespace-single` fail |
+
+Not tested on Linux: the DXIL register-space change and the Metal entry names. They need DXC output (see the DXIL
+proof in ADR 0037) and macOS respectively.
+
 ## Measured numbers
 
-Release build (`-O2`, LTO), lavapipe through `VK_DRIVER_FILES=.../lvp_icd.json`, validation off, five
-samples per number, median reported. The machine is a development host, not a CI runner, and lavapipe runs
-on the CPU, so these numbers measure the software path and say nothing about a hardware GPU.
+Measured for E7 on the development host, which is not a CI runner and was shared with other builds, so the
+timings are not quiet-machine numbers. Device creation is `Device::create` with validation off, on lavapipe
+(`VK_DRIVER_FILES=.../lvp_icd.json`), release build. Each process takes five samples and reports their median;
+three processes were run:
+
+| Run | Samples (ms) | Median (ms) |
+| --- | --- | --- |
+| 1 | 160.3, 95.0, 90.7, 115.9, 98.1 | 98.1 |
+| 2 | 159.6, 105.0, 80.3, 84.3, 91.0 | 91.0 |
+| 3 | 111.0, 105.3, 110.0, 201.6, 94.8 | 110.0 |
+
+Shader blobs, release build:
+
+| Format | Blob | Bytes |
+| --- | --- | --- |
+| SPIR-V (Linux) | `rect.spv`, one blob for both stages | 16,440 |
+| DXIL (Windows) | `rect.vertex.dxil` | 4,680 |
+| DXIL (Windows) | `rect.fragment.dxil` | 6,560 |
+| Metal (macOS) | `rect.vertex.metallib`, `rect.fragment.metallib` | not measured: needs macOS |
+
+Library sizes, stripped with `strip --strip-all`, release, base `d41710c` against this branch:
+
+| Artifact | Before | After | Change |
+| --- | --- | --- | --- |
+| `libnacar.so` (C API) | 14,232 | 14,232 | 0, byte-identical: this library does not link the GPU module |
+| `libnacar_gpu.a` | 277,528 | 325,996 | +48,468 (+17.5%); the release objects are LTO bytecode, so this is not the linked code size |
+
+SDL DirectX on Windows (`sdl.directx = True`): the binary-size cost is not measured, because no Windows build
+runs on this host.
+
+Measured before E7, not re-measured by E7 (E7 does not change these paths):
 
 | Measure | Median | Samples (ms or bytes) |
 | --- | --- | --- |
-| Device creation (SDL video, Vulkan instance and device, lavapipe) | 58.0 ms | 75.6, 50.7, 54.8, 58.0, 63.8 |
 | Frame of 10,000 rects at 1280x720: begin, upload 1.12 MB, one draw, end, readback 3.69 MB | 26.7 ms | 27.0, 26.5, 26.7, 26.4, 33.9 |
 | GPU bytes per instance | 112 | `sizeof(RectInstance)` |
 | Upload staging bytes per instance | 112 | written into the frame's transfer buffer |
 | Readback bytes per frame at 1280x720 | 3,686,400 | 4 bytes per pixel |
 
-Binary size. SDL 3.4.16 with `gpu` and `vulkan` on, against the same build with them off:
+Binary size of SDL on Linux, before E7, unchanged by E7 (the Linux SDL options are unchanged). SDL 3.4.16 with
+`gpu` and `vulkan` on, against the same build with them off:
 
 - SDL static archive, stripped: 2,244,028 to 2,502,828 bytes (+258,800, +11.5%). Unstripped: 3,840,918 to
   4,350,068 bytes (+509,150, +13.3%).
@@ -233,7 +322,7 @@ lines stay uncovered.
 | 231-233 | `createBuffer`, slot map full | slot map at `2^32 - 1` live buffers (see above) |
 | 263-265 | `createRenderTarget`, slot map full | slot map at `2^32 - 1` live textures (see above) |
 | 347-349 | `createPipeline`, slot map full | slot map at `2^32 - 1` live pipelines (see above) |
-| 82 | `findShader` returns NULL | unreachable: `nacar_embed_files` (`src/gpu/CMakeLists.txt`) always embeds the file `rect.spv` under the name the device looks up |
+| 82 | `findShader` returns NULL | removed by E7: the device no longer looks up one file by name (`src/gpu/shader-format.cc` selects the format and its stage files) |
 | 276-277 | `createPipeline`, `rect.spv` not embedded | unreachable: the same embedding, so the lookup always finds the file |
 | 279-280 | `createPipeline`, embedded bytes not whole words | unreachable while slangc writes whole words. `spirv-val` rejects a file whose size is not a multiple of 4 (a one-byte truncation of the built `rect.spv` exits 1), and the build runs it on the same file when `spirv-val` is found (`src/gpu/CMakeLists.txt`, lines 3-10). Without `spirv-val`, this line rests on slangc's output, not on the build. |
 
@@ -255,7 +344,8 @@ the allocator.
 
 ## Not decided
 
-- MSL and DXIL shaders. Metal and D3D12 backends compile only once those exist.
+- Metal and D3D12 are built but not run on hardware. The metallib needs macOS and the D3D12 run needs Windows, so
+  their shader code is checked only by slangc's output and by the DXIL validator (ADR 0037).
 - Upload capacity per device (2 MiB default) and whether it should grow instead of failing with
   `upload-overflow`.
 - Whether `readback` should become asynchronous. It waits for the GPU to go idle today.
