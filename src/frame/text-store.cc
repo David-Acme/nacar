@@ -166,7 +166,10 @@ Result<void> TextStore::emitGlyphs(const GlyphRequest& request,
       continue;
     }
     const auto alpha = glyphs_.atlas().pixelsAt(location);
-    if (alpha.empty()) {
+    const auto glyphBytes =
+        static_cast<std::size_t>(location.height - 1U) * plotSize +
+        location.width;
+    if (alpha.size() < glyphBytes) {
       return fail(render_errors::ATLAS_INVALID_PAGE);
     }
     out.push_back(render::MaskRecord{
@@ -177,7 +180,7 @@ Result<void> TextStore::emitGlyphs(const GlyphRequest& request,
         .width = location.width,
         .height = location.height,
         .stride = plotSize,
-        .alpha = alpha,
+        .alpha = alpha.first(glyphBytes),
         .color = request.colour,
         .clip = request.clip,
     });

@@ -373,7 +373,9 @@ TEST_CASE("each glyph of a text node is one mask in the node's fill colour "
     CHECK(mask.color.blue == 20);
     CHECK(mask.color.alpha == 128);
     CHECK(mask.stride == nacar::render::DESKTOP_ATLAS_CONFIG.plotSize);
-    CHECK(mask.alpha.size() >= static_cast<std::size_t>(mask.width));
+    CHECK(mask.alpha.size() ==
+          static_cast<std::size_t>(mask.height - 1U) * mask.stride +
+              mask.width);
   }
 }
 

@@ -4,6 +4,7 @@
 #include "base/memory/arena.hxx"
 #include "render/display-list.hxx"
 #include "render/paint.hxx"
+#include "render/render-errors.hxx"
 
 #include <algorithm>
 #include <cstddef>
@@ -46,17 +47,28 @@ copyMasks(memory::Arena& arena, std::span<const render::MaskRecord> masks)
     return tl::unexpected<Error>{std::move(copy.error())};
   }
   for (auto index = std::size_t{0}; index < masks.size(); ++index) {
-    (*copy)[index] = masks[index];
-    const auto alpha = masks[index].alpha;
-    if (alpha.empty()) {
+    const auto& mask = masks[index];
+    (*copy)[index] = mask;
+    if (mask.width == 0 || mask.height == 0) {
       continue;
     }
-    auto bytes = arena.allocate<std::uint8_t>(alpha.size());
+    const auto width = static_cast<std::size_t>(mask.width);
+    const auto height = static_cast<std::size_t>(mask.height);
+    if (mask.stride < width || mask.alpha.size() < width ||
+        (mask.alpha.size() - width) / mask.stride < height - 1U) {
+      return fail(render_errors::INVALID_MASK);
+    }
+    auto bytes = arena.allocate<std::uint8_t>(width * height);
     if (!bytes) {
       return tl::unexpected<Error>{std::move(bytes.error())};
     }
-    std::ranges::copy(alpha, bytes->begin());
+    for (auto row = std::size_t{0}; row < height; ++row) {
+      std::ranges::copy(mask.alpha.subspan(row * mask.stride, width),
+                        bytes->begin() +
+                            static_cast<std::ptrdiff_t>(row * width));
+    }
     (*copy)[index].alpha = std::span<const std::uint8_t>{*bytes};
+    (*copy)[index].stride = width;
   }
   return std::span<const render::MaskRecord>{*copy};
 }
