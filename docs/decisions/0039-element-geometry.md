@@ -1,0 +1,58 @@
+# 0039. Element geometry: x, y, inset and explicit properties
+
+Status: Proposed, 2026-12-17 (E3 implementer). The owner accepts or changes it.
+
+## Context
+
+The bytecode VM (`src/runtime/vm`, [vm.md](../reference/runtime/vm.md)) holds each element's properties as slots. The element catalog (`src/runtime/catalog`) gives `Item` five geometry properties: `x`, `y`, `width`, `height` and `inset`, all `length`. `Rect`, `Toggle` and `Text` add their own properties after them. A slot always has a value, and an unset slot holds the catalog default, which is `0` for every geometry property. So the VM cannot tell an unset `inset` from `inset: 0`.
+
+That matters for the bridge that turns a program into `scene::Scene` nodes (E3). Proposal §8 uses `inset` with `width` and `x`, and `inset: 0` is the common way to fill the parent. If an unset `inset` read as `0`, it would override every `x` and every size.
+
+Two sources decide how the `.nac` geometry properties behave:
+
+- QML `Item`: `x` and `y` are relative to the parent. The Qt documentation for `Item` says "The (x,y) position is relative to the parent" (https://doc.qt.io/qt-6/qml-qtquick-item.html, fetched 2026-12-17).
+- CSS Positioned Layout Level 3: the `inset` shorthand sets all four edges (§3.2, https://www.w3.org/TR/css-position-3/). When `left`, `width` and `right` are all set on an absolutely positioned box, `right` is ignored in LTR. That rule comes from CSS 2.1 §10.3.7 and is carried into CSS Position 3 §6.1.
+
+The proposal (§8, §10) gives the vocabulary `x`, `y`, `width`, `height`, `inset`, with no `margin`. ADR 0020 keeps the layout on Yoga, which places absolute children from `left`, `top`, `right`, `bottom`, `width` and `height`.
+
+The spec's Switch example (§8) reads `track.height` and `track.width`, which are layout results. Feeding a layout result back into a binding is not designed yet. This record names that case as an open item.
+
+## Decision
+
+1. Explicit properties. The blob records, for each element, which of its geometry properties the program writes. A property is explicit when the emitter lowers a binding that writes its slot, or when it is one side of a two-way alias `a <=> path`. Both sides of an alias are writers, because both must be writable and they share one storage. The record is a 32-bit mask per element (blob version 3, see [vm.md](../reference/runtime/vm.md)). Bit `i` is the local property `i` of the element. A catalog element has a bit for each of its catalog properties. A component element (a root or an instance) has bits for its five `Item` properties only, because its declared properties are not geometry.
+
+2. Placement. Every catalog element and every component instance that is not a root is `positionType absolute` in its parent.
+   - `left` is `inset` if `inset` is explicit, otherwise `x`.
+   - `top` is `inset` if `inset` is explicit, otherwise `y`.
+   - `right` and `bottom` are `inset` if `inset` is explicit, otherwise automatic.
+   - `width` and `height` are the explicit value, otherwise automatic.
+   - Both `left` and `right` are set when `inset` is explicit. Layout then follows CSS over-constrained resolution, so with `width` set `right` is ignored in LTR.
+
+3. The top root. The first root of a program maps to `scene.root()`. Its `x`, `y` and `inset` have no effect, because the scene root cannot be moved (scene.md) and a relative offset would shift the whole scene. Its `width` and `height` are the explicit values, otherwise the viewport size that `Scene::update` lays out. A program with more than one root (a file that declares more than one component) is refused with `bridge.multiple-roots`, because choosing the scene's root is an application decision. That is an open item (see Open).
+
+4. Checker. A binding that reads `x`, `y`, `width`, `height` or `inset` of an element where that property is not explicit is rejected with `check.unset-geometry-read`. The diagnostic is placed on the reading binding and names the element and the property. The reason is that the real value of an unset property is a layout result, and reading layout results is not designed. The check applies to any read, including a read of the scope's own root property and of a child element's property.
+
+5. Mapping to scene nodes. A component root or an `Item` becomes a `group`. `Rect` becomes a `rect`, with its fill from `color` and all four corners from `radius`. `Toggle` becomes a hit-testable `group` with no visual; its `enabled` and `checked` are kept as state only. `Text` is refused until the scene-text work lands (see Open).
+
+6. Errors of the scene are not converted. A negative width, a negative radius or another invalid value returns the scene's or layout's own error code.
+
+## Consequences
+
+- A program that compiles today may stop compiling if it reads an unset geometry property. The spec's Switch example does, through `track.height` and `track.width`. The fix is to bind the property, which is what the author meant. The rule is tested by a fixture.
+- The mask changes the blob format, so a version 2 blob is rejected. No blob is stored outside the build, and the fuzz corpus is regenerated.
+- The `inset` default of `0` no longer decides placement, so `inset: 0` and no `inset` at all behave differently. That is the point of the record.
+
+## Open
+
+- Readback. A binding that reads a layout result (the spec's `track.height`, `track.width`) is rejected. Reading layout results needs a designed readback and a dependency on the layout pass. This is for F2, and the Switch example needs it.
+- The scene root when a file declares several components. The bridge refuses the program. Choosing the entry component (for example the exported one) is a decision for F2.
+- Text. Mapping `Text` to the scene's text node needs the scene-text API. Until then the bridge refuses a `Text` element with `bridge.unsupported-element`.
+- Component instances. In the emitter, a component's own root bindings are not lowered in an instance copy (`buildUnits` skips them for copies). A width written in a component's declaration therefore does not reach an instance. That is an emitter question outside this record.
+
+## Sources
+
+- QML `Item` documentation, `x` and `y` relative to the parent: https://doc.qt.io/qt-6/qml-qtquick-item.html (fetched 2026-12-17).
+- CSS Positioned Layout Level 3, §3.2 (`inset` shorthand) and §6.1 (over-constrained rule, with CSS 2.1 §10.3.7): https://www.w3.org/TR/css-position-3/ (fetched 2026-12-17).
+- Proposal `propuesta-nacar-v2-cpp.md` (research notes, not in this repository): §8 (the Switch example and the vocabulary), §10 (layout, no `margin`).
+- ADR [0020](0020-flex-layout-yoga.md) (Yoga places absolute children), ADR [0008](0008-nac-bytecode-execution-path.md), ADR [0022](0022-nac-syntax-and-types.md), ADR [0024](0024-reactivity-and-memory.md), ADR [0035](0035-color-type.md).
+- `docs/reference/scene/scene.md` (the scene root cannot be moved), `docs/reference/layout.md` (`inset` and `automatic`).

@@ -43,6 +43,7 @@ maps each Appendix C number to the record that covers it.
 | [0031](0031-recommended-solution-not-the-quick-route.md) | The recommended solution, never the quick route | Accepted, 2026-12-16 (owner) | owner decision; no proposal section |
 | [0032](0032-apple-testing-without-a-mac.md) | Testing macOS and iOS without a Mac | Accepted, 2026-12-16 (owner request) | proposal §18, §22; follows ADR 0004 |
 | [0035](0035-color-type.md) | The `color` type | Proposed, 2026-12-16 | proposal §8; CSS Color 4; Slint |
+| [0039](0039-element-geometry.md) | Element geometry: x, y, inset and explicit properties | Proposed, 2026-12-17 | proposal §8, §10; QML Item; CSS Position 3 |
 
 ## Appendix C of the proposal, mapped to the records
 
