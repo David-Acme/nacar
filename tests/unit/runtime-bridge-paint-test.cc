@@ -1,3 +1,4 @@
+#include "bridge-text-store.hxx"
 #include "compiler/check/check.hxx"
 #include "compiler/emit/emit.hxx"
 #include "compiler/syntax/parser.hxx"
@@ -8,6 +9,7 @@
 #include "runtime/vm/blob.hxx"
 #include "runtime/vm/loader.hxx"
 #include "runtime/vm/machine.hxx"
+#include "runtimeBridgePaintFonts.hxx"
 #include "scene/scene.hxx"
 
 #include <array>
@@ -21,6 +23,7 @@
 namespace
 {
 using nacar::bridge::Bridge;
+using nacar::bridge::CreateParams;
 using nacar::frame::DisplayListBuilder;
 using nacar::frame::paintFull;
 using nacar::render_test::makeCanvas;
@@ -73,7 +76,10 @@ TEST_CASE("a Rect inside an Item paints its colour inside its frame and "
   auto machine = loadText(PAINT_SOURCE);
   auto scene = Scene::create();
   REQUIRE(scene.has_value());
-  const auto bridge = Bridge::create(*machine, *scene);
+  auto textStore =
+      nacar::test::makeBridgeStore(nacar::test::runtimeBridgePaintFonts());
+  const auto bridge = Bridge::create(
+      CreateParams{.machine = *machine, .scene = *scene, .text = *textStore});
   REQUIRE(bridge.has_value());
   REQUIRE(scene->update(VIEWPORT).has_value());
 

@@ -2,6 +2,8 @@
 #include "compiler/check/check.hxx"
 #include "compiler/emit/emit.hxx"
 #include "compiler/syntax/parser.hxx"
+#include "frame/text-store.hxx"
+#include "render/atlas/atlas.hxx"
 #include "runtime/bridge/bridge.hxx"
 #include "runtime/vm/blob.hxx"
 #include "runtime/vm/loader.hxx"
@@ -61,7 +63,11 @@ int main()
 {
   auto machine = load(manyRects());
   auto scene = Scene::create();
-  auto bridge = Bridge::create(*machine, *scene);
+  auto text =
+      nacar::frame::TextStore::create(nacar::render::DESKTOP_ATLAS_CONFIG);
+  auto bridge = Bridge::create(nacar::bridge::CreateParams{.machine = *machine,
+                                                           .scene = *scene,
+                                                           .text = **text});
   static_cast<void>(scene->update(VIEWPORT));
   const auto amountSlot =
       machine->program().elements[0].firstSlot + AMOUNT_LOCAL;

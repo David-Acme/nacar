@@ -1,5 +1,6 @@
 #include "runtime/bridge/bridge.hxx"
 
+#include "frame/text-store.hxx"
 #include "runtime/bridge/bridge-errors.hxx"
 #include "runtime/catalog/element-catalog.hxx"
 #include "runtime/vm/machine.hxx"
@@ -21,13 +22,16 @@ namespace
 inline constexpr std::uint32_t GEOMETRY_PART = 1;
 inline constexpr std::uint32_t FILL_PART = 2;
 inline constexpr std::uint32_t CORNERS_PART = 4;
+inline constexpr std::uint32_t TEXT_PART = 8;
 inline constexpr std::uint32_t X_LOCAL = 0;
 inline constexpr std::uint32_t Y_LOCAL = 1;
 inline constexpr std::uint32_t WIDTH_LOCAL = 2;
 inline constexpr std::uint32_t HEIGHT_LOCAL = 3;
 inline constexpr std::uint32_t INSET_LOCAL = 4;
 inline constexpr std::uint32_t RADIUS_LOCAL = 5;
+inline constexpr std::uint32_t TEXT_LOCAL = 5;
 inline constexpr std::uint32_t COLOR_LOCAL = 6;
+inline constexpr std::uint32_t FONT_SIZE_LOCAL = 7;
 
 Result<scene::NodeKind> kindOf(const vm::Element& element)
 {
@@ -37,6 +41,9 @@ Result<scene::NodeKind> kindOf(const vm::Element& element)
   const auto name = catalog::catalogElements()[*element.catalogIndex].name;
   if (name == "Rect") {
     return scene::NodeKind::rect;
+  }
+  if (name == "Text") {
+    return scene::NodeKind::text;
   }
   if (name == "Item" || name == "Toggle") {
     return scene::NodeKind::group;
@@ -52,7 +59,12 @@ std::uint32_t partsOf(const scene::NodeKind kind, const std::uint32_t local)
   if (kind == scene::NodeKind::rect && local == RADIUS_LOCAL) {
     return CORNERS_PART;
   }
-  if (kind == scene::NodeKind::rect && local == COLOR_LOCAL) {
+  if (kind == scene::NodeKind::text &&
+      (local == TEXT_LOCAL || local == FONT_SIZE_LOCAL)) {
+    return TEXT_PART;
+  }
+  if ((kind == scene::NodeKind::rect || kind == scene::NodeKind::text) &&
+      local == COLOR_LOCAL) {
     return FILL_PART;
   }
   return 0;
@@ -62,6 +74,9 @@ std::uint32_t allPartsOf(const scene::NodeKind kind)
 {
   if (kind == scene::NodeKind::rect) {
     return GEOMETRY_PART | FILL_PART | CORNERS_PART;
+  }
+  if (kind == scene::NodeKind::text) {
+    return GEOMETRY_PART | FILL_PART | TEXT_PART;
   }
   return GEOMETRY_PART;
 }
@@ -75,14 +90,15 @@ scene::Color colorOf(const std::uint32_t packed)
 }
 }
 
-Bridge::Bridge(vm::Machine& machine, scene::Scene& scene)
-    : machine_{&machine}, scene_{&scene}
+Bridge::Bridge(const CreateParams& params)
+    : machine_{&params.machine}, scene_{&params.scene}, text_{&params.text},
+      font_{params.font}
 {
 }
 
-Result<Bridge> Bridge::create(vm::Machine& machine, scene::Scene& scene)
+Result<Bridge> Bridge::create(const CreateParams& params)
 {
-  const auto& program = machine.program();
+  const auto& program = params.machine.program();
   auto roots = std::size_t{0};
   for (const auto& element : program.elements) {
     if (element.parent == vm::NO_PARENT) {
@@ -95,7 +111,7 @@ Result<Bridge> Bridge::create(vm::Machine& machine, scene::Scene& scene)
   if (roots > 1) {
     return fail(bridge_errors::MULTIPLE_ROOTS);
   }
-  auto bridge = Bridge{machine, scene};
+  auto bridge = Bridge{params};
   if (auto indexed = bridge.index(program); !indexed) {
     return tl::unexpected(indexed.error());
   }
@@ -112,6 +128,7 @@ Result<void> Bridge::index(const vm::Program& program)
   const auto slots = static_cast<std::uint32_t>(program.slotTypes.size());
   kinds_.resize(count);
   nodes_.resize(count);
+  texts_.resize(count);
   dirty_.assign(count, 0);
   dirtyList_.reserve(count);
   partsOfSlot_.assign(slots, 0);
@@ -148,6 +165,7 @@ Result<void> Bridge::index(const vm::Program& program)
 Result<void> Bridge::build()
 {
   const auto count = static_cast<std::uint32_t>(elements_.size());
+  scene_->setResourceRelease(text_->releaseOf());
   for (auto element = std::uint32_t{0}; element < count; ++element) {
     if (elements_[element].parent == vm::NO_PARENT) {
       nodes_[element] = scene_->root();
@@ -164,6 +182,12 @@ Result<void> Bridge::build()
         !attached) {
       removeCreated(element + 1);
       return tl::unexpected(attached.error());
+    }
+    if (kinds_[element] == scene::NodeKind::text) {
+      if (auto bound = bindText(element); !bound) {
+        removeCreated(element + 1);
+        return tl::unexpected(bound.error());
+      }
     }
   }
   for (auto element = count; element-- > 0;) {
@@ -182,6 +206,18 @@ void Bridge::removeCreated(const std::uint32_t upTo)
       static_cast<void>(scene_->removeSubtree(nodes_[element]));
     }
   }
+}
+
+Result<void> Bridge::bindText(const std::uint32_t element)
+{
+  const auto node = nodes_[element];
+  if (auto set = scene_->setResource(node, element); !set) {
+    return tl::unexpected(set.error());
+  }
+  if (auto set = scene_->setPaintExtent(node, text_->extentOf(element)); !set) {
+    return tl::unexpected(set.error());
+  }
+  return scene_->setMeasure(node, text_->measureOf(element));
 }
 
 Result<void> Bridge::apply(std::span<const std::uint32_t> changedSlots)
@@ -252,7 +288,43 @@ Result<void> Bridge::update(const std::uint32_t element,
       return tl::unexpected(set.error());
     }
   }
+  if ((parts & TEXT_PART) != 0) {
+    if (auto written = updateText(element); !written) {
+      return tl::unexpected(written.error());
+    }
+  }
   return {};
+}
+
+Result<void> Bridge::updateText(const std::uint32_t element)
+{
+  const auto first = elements_[element].firstSlot;
+  auto text = machine_->text(first + TEXT_LOCAL);
+  if (!text) {
+    return tl::unexpected(text.error());
+  }
+  auto sizeMicro = machine_->number(first + FONT_SIZE_LOCAL);
+  if (!sizeMicro) {
+    return tl::unexpected(sizeMicro.error());
+  }
+  auto& state = texts_[element];
+  if (state.written && state.sizeMicro == *sizeMicro && state.text == *text) {
+    return {};
+  }
+  const auto sizeDp = static_cast<float>(*sizeMicro) /
+                      static_cast<float>(catalog::MICRO_PER_DP);
+  if (auto set = text_->setText(frame::TextSpec{.resource = element,
+                                                .font = font_,
+                                                .sizeDp = sizeDp,
+                                                .text = *text});
+      !set) {
+    return tl::unexpected(set.error());
+  }
+  ++textWrites_;
+  state.text.assign(*text);
+  state.sizeMicro = *sizeMicro;
+  state.written = true;
+  return scene_->setMeasure(nodes_[element], text_->measureOf(element));
 }
 
 Result<nacar::Style> Bridge::styleOf(const std::uint32_t element) const
@@ -324,5 +396,10 @@ Result<scene::NodeHandle> Bridge::nodeOf(const std::uint32_t element) const
     return fail(bridge_errors::UNKNOWN_ELEMENT);
   }
   return nodes_[element];
+}
+
+std::uint64_t Bridge::textWrites() const noexcept
+{
+  return textWrites_;
 }
 }

@@ -1,3 +1,4 @@
+#include "bridge-text-store.hxx"
 #include "compiler/check/check.hxx"
 #include "compiler/emit/emit.hxx"
 #include "compiler/syntax/parser.hxx"
@@ -7,8 +8,10 @@
 #include "runtime/vm/loader.hxx"
 #include "runtime/vm/machine.hxx"
 #include "runtime/vm/program.hxx"
+#include "runtimeBridgeFonts.hxx"
 #include "scene/scene.hxx"
 
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
 #include <memory>
@@ -22,6 +25,7 @@
 namespace
 {
 using nacar::bridge::Bridge;
+using nacar::bridge::CreateParams;
 using nacar::scene::Color;
 using nacar::scene::Corners;
 using nacar::scene::DisplayChanges;
@@ -96,7 +100,10 @@ TEST_CASE("the component root is the scene root and each element becomes one "
 )");
   REQUIRE(machine.has_value());
   auto scene = newScene();
-  auto bridge = Bridge::create(**machine, scene);
+  auto textStore =
+      nacar::test::makeBridgeStore(nacar::test::runtimeBridgeFonts());
+  auto bridge = Bridge::create(
+      CreateParams{.machine = **machine, .scene = scene, .text = *textStore});
   REQUIRE(bridge.has_value());
 
   const auto root = bridge->nodeOf(0);
@@ -156,7 +163,10 @@ TEST_CASE("x and y place a child when its inset is not written",
 )");
   REQUIRE(machine.has_value());
   auto scene = newScene();
-  auto bridge = Bridge::create(**machine, scene);
+  auto textStore =
+      nacar::test::makeBridgeStore(nacar::test::runtimeBridgeFonts());
+  auto bridge = Bridge::create(
+      CreateParams{.machine = **machine, .scene = scene, .text = *textStore});
   REQUIRE(bridge.has_value());
   REQUIRE(scene.update(VIEWPORT).has_value());
 
@@ -182,7 +192,10 @@ TEST_CASE(
 )");
   REQUIRE(machine.has_value());
   auto scene = newScene();
-  auto bridge = Bridge::create(**machine, scene);
+  auto textStore =
+      nacar::test::makeBridgeStore(nacar::test::runtimeBridgeFonts());
+  auto bridge = Bridge::create(
+      CreateParams{.machine = **machine, .scene = scene, .text = *textStore});
   REQUIRE(bridge.has_value());
   REQUIRE(scene.update(VIEWPORT).has_value());
 
@@ -206,7 +219,10 @@ TEST_CASE("an inset with a width keeps the width and drops right in LTR",
 )");
   REQUIRE(machine.has_value());
   auto scene = newScene();
-  auto bridge = Bridge::create(**machine, scene);
+  auto textStore =
+      nacar::test::makeBridgeStore(nacar::test::runtimeBridgeFonts());
+  auto bridge = Bridge::create(
+      CreateParams{.machine = **machine, .scene = scene, .text = *textStore});
   REQUIRE(bridge.has_value());
   REQUIRE(scene.update(VIEWPORT).has_value());
 
@@ -229,7 +245,10 @@ TEST_CASE("a child with no written geometry sits at the origin with no size",
 )");
   REQUIRE(machine.has_value());
   auto scene = newScene();
-  auto bridge = Bridge::create(**machine, scene);
+  auto textStore =
+      nacar::test::makeBridgeStore(nacar::test::runtimeBridgeFonts());
+  auto bridge = Bridge::create(
+      CreateParams{.machine = **machine, .scene = scene, .text = *textStore});
   REQUIRE(bridge.has_value());
   REQUIRE(scene.update(VIEWPORT).has_value());
 
@@ -253,7 +272,10 @@ TEST_CASE("the root takes the viewport size, and its own width overrides it "
 )");
   REQUIRE(machine.has_value());
   auto scene = newScene();
-  const auto bridge = Bridge::create(**machine, scene);
+  auto textStore =
+      nacar::test::makeBridgeStore(nacar::test::runtimeBridgeFonts());
+  const auto bridge = Bridge::create(
+      CreateParams{.machine = **machine, .scene = scene, .text = *textStore});
   REQUIRE(bridge.has_value());
   REQUIRE(scene.update(VIEWPORT).has_value());
   const auto root = scene.info(scene.root());
@@ -271,7 +293,11 @@ TEST_CASE("the root takes the viewport size, and its own width overrides it "
 )");
   REQUIRE(sized.has_value());
   auto sizedScene = newScene();
-  const auto sizedBridge = Bridge::create(**sized, sizedScene);
+  auto sizedStore =
+      nacar::test::makeBridgeStore(nacar::test::runtimeBridgeFonts());
+  const auto sizedBridge = Bridge::create(CreateParams{.machine = **sized,
+                                                       .scene = sizedScene,
+                                                       .text = *sizedStore});
   REQUIRE(sizedBridge.has_value());
   REQUIRE(sizedScene.update(VIEWPORT).has_value());
   const auto sizedRoot = sizedScene.info(sizedScene.root());
@@ -300,7 +326,10 @@ TEST_CASE("a child is placed inside its parent by the parent's own origin",
 )");
   REQUIRE(machine.has_value());
   auto scene = newScene();
-  auto bridge = Bridge::create(**machine, scene);
+  auto textStore =
+      nacar::test::makeBridgeStore(nacar::test::runtimeBridgeFonts());
+  auto bridge = Bridge::create(
+      CreateParams{.machine = **machine, .scene = scene, .text = *textStore});
   REQUIRE(bridge.has_value());
   REQUIRE(scene.update(VIEWPORT).has_value());
 
@@ -332,7 +361,10 @@ TEST_CASE("a host write moves only the node whose x it reaches",
 )");
   REQUIRE(machine.has_value());
   auto scene = newScene();
-  auto bridge = Bridge::create(**machine, scene);
+  auto textStore =
+      nacar::test::makeBridgeStore(nacar::test::runtimeBridgeFonts());
+  auto bridge = Bridge::create(
+      CreateParams{.machine = **machine, .scene = scene, .text = *textStore});
   REQUIRE(bridge.has_value());
   REQUIRE(scene.update(VIEWPORT).has_value());
   auto consumer = 0;
@@ -388,7 +420,10 @@ TEST_CASE(
 )");
   REQUIRE(machine.has_value());
   auto scene = newScene();
-  auto bridge = Bridge::create(**machine, scene);
+  auto textStore =
+      nacar::test::makeBridgeStore(nacar::test::runtimeBridgeFonts());
+  auto bridge = Bridge::create(
+      CreateParams{.machine = **machine, .scene = scene, .text = *textStore});
   REQUIRE(bridge.has_value());
   REQUIRE(scene.update(VIEWPORT).has_value());
 
@@ -423,7 +458,10 @@ TEST_CASE("a toggle's state changes no node", "[runtime-bridge][apply]")
 )");
   REQUIRE(machine.has_value());
   auto scene = newScene();
-  auto bridge = Bridge::create(**machine, scene);
+  auto textStore =
+      nacar::test::makeBridgeStore(nacar::test::runtimeBridgeFonts());
+  auto bridge = Bridge::create(
+      CreateParams{.machine = **machine, .scene = scene, .text = *textStore});
   REQUIRE(bridge.has_value());
   REQUIRE(scene.update(VIEWPORT).has_value());
   auto consumer = 0;
@@ -462,31 +500,135 @@ export component Second {
 )");
   REQUIRE(machine.has_value());
   auto scene = newScene();
-  const auto bridge = Bridge::create(**machine, scene);
+  auto textStore =
+      nacar::test::makeBridgeStore(nacar::test::runtimeBridgeFonts());
+  const auto bridge = Bridge::create(
+      CreateParams{.machine = **machine, .scene = scene, .text = *textStore});
   REQUIRE_FALSE(bridge.has_value());
   CHECK(nacar::is(bridge.error(), nacar::bridge_errors::MULTIPLE_ROOTS));
   CHECK(scene.nodeCount() == 1U);
 }
 
-TEST_CASE("a Text element is refused until the scene text API exists",
-          "[runtime-bridge][create]")
+TEST_CASE("a Text element is a text node whose string comes from state and "
+          "is measured by the scene",
+          "[runtime-bridge][text]")
 {
   auto machine = loadText(R"(export component Label {
-    Rect {
-        width: 4dp
+    in property label: string
+    Text {
+        text: root.label
+        fontSize: 14dp
     }
+}
+)");
+  REQUIRE(machine.has_value());
+  const auto label = slotOf(**machine, SlotParams{.element = 0, .local = 5});
+  REQUIRE((**machine).begin().has_value());
+  REQUIRE((**machine).writeString(label, "Hola").has_value());
+  REQUIRE((**machine).commit().has_value());
+  auto scene = newScene();
+  auto textStore =
+      nacar::test::makeBridgeStore(nacar::test::runtimeBridgeFonts());
+  auto bridge = Bridge::create(
+      CreateParams{.machine = **machine, .scene = scene, .text = *textStore});
+  REQUIRE(bridge.has_value());
+  REQUIRE(scene.update(VIEWPORT).has_value());
+  const auto node = bridge->nodeOf(1);
+  REQUIRE(node.has_value());
+  CHECK(scene.info(*node)->kind == NodeKind::text);
+  CHECK(bridge->textWrites() == 1U);
+  const auto before = scene.info(*node)->frame.width;
+  REQUIRE(before > 0.0F);
+
+  REQUIRE((**machine).begin().has_value());
+  REQUIRE((**machine).writeString(label, "Hola mundo").has_value());
+  const auto committed = (**machine).commit();
+  REQUIRE(committed.has_value());
+  REQUIRE(bridge->apply(*committed).has_value());
+  REQUIRE(scene.update(VIEWPORT).has_value());
+  CHECK(bridge->textWrites() == 2U);
+  CHECK(scene.info(*node)->frame.width > before);
+}
+
+TEST_CASE("a commit that writes the same text again calls setText zero times",
+          "[runtime-bridge][text]")
+{
+  auto machine = loadText(R"(export component Label {
+    in property label: string
+    Text {
+        text: root.label
+        fontSize: 14dp
+    }
+}
+)");
+  REQUIRE(machine.has_value());
+  const auto label = slotOf(**machine, SlotParams{.element = 0, .local = 5});
+  REQUIRE((**machine).begin().has_value());
+  REQUIRE((**machine).writeString(label, "Hola").has_value());
+  REQUIRE((**machine).commit().has_value());
+  auto scene = newScene();
+  auto textStore =
+      nacar::test::makeBridgeStore(nacar::test::runtimeBridgeFonts());
+  auto bridge = Bridge::create(
+      CreateParams{.machine = **machine, .scene = scene, .text = *textStore});
+  REQUIRE(bridge.has_value());
+  REQUIRE(scene.update(VIEWPORT).has_value());
+  const auto writesBefore = bridge->textWrites();
+
+  REQUIRE((**machine).begin().has_value());
+  REQUIRE((**machine).writeString(label, "Hola").has_value());
+  const auto committed = (**machine).commit();
+  REQUIRE(committed.has_value());
+  REQUIRE_FALSE(committed->empty());
+  REQUIRE(bridge->apply(*committed).has_value());
+  CHECK(bridge->textWrites() == writesBefore);
+
+  const auto textSlot = slotOf(**machine, SlotParams{.element = 1, .local = 5});
+  const auto reported = std::array<std::uint32_t, 1>{textSlot};
+  REQUIRE(bridge->apply(reported).has_value());
+  CHECK(bridge->textWrites() == writesBefore);
+}
+
+TEST_CASE("fontSize sets the measured height, and 14dp applies when it is not "
+          "written",
+          "[runtime-bridge][text]")
+{
+  const auto heightOf = [](std::string_view source) {
+    auto machine = loadText(source);
+    REQUIRE(machine.has_value());
+    auto scene = newScene();
+    auto textStore =
+        nacar::test::makeBridgeStore(nacar::test::runtimeBridgeFonts());
+    auto bridge = Bridge::create(
+        CreateParams{.machine = **machine, .scene = scene, .text = *textStore});
+    REQUIRE(bridge.has_value());
+    REQUIRE(scene.update(VIEWPORT).has_value());
+    const auto node = bridge->nodeOf(1);
+    REQUIRE(node.has_value());
+    return scene.info(*node)->frame.height;
+  };
+  const auto unset = heightOf(R"(export component Plain {
+    Text {
+        text: "Hola"
+    }
+}
+)");
+  const auto fourteen = heightOf(R"(export component Fourteen {
     Text {
         text: "Hola"
         fontSize: 14dp
     }
 }
 )");
-  REQUIRE(machine.has_value());
-  auto scene = newScene();
-  const auto bridge = Bridge::create(**machine, scene);
-  REQUIRE_FALSE(bridge.has_value());
-  CHECK(nacar::is(bridge.error(), nacar::bridge_errors::UNSUPPORTED_ELEMENT));
-  CHECK(scene.nodeCount() == 1U);
+  const auto twentyEight = heightOf(R"(export component TwentyEight {
+    Text {
+        text: "Hola"
+        fontSize: 28dp
+    }
+}
+)");
+  CHECK(unset == fourteen);
+  CHECK(twentyEight > fourteen);
 }
 
 TEST_CASE("a value the scene refuses removes every node the create made",
@@ -503,7 +645,10 @@ TEST_CASE("a value the scene refuses removes every node the create made",
 )");
   REQUIRE(machine.has_value());
   auto scene = newScene();
-  const auto bridge = Bridge::create(**machine, scene);
+  auto textStore =
+      nacar::test::makeBridgeStore(nacar::test::runtimeBridgeFonts());
+  const auto bridge = Bridge::create(
+      CreateParams{.machine = **machine, .scene = scene, .text = *textStore});
   REQUIRE_FALSE(bridge.has_value());
   CHECK(nacar::is(bridge.error(), nacar::layout_errors::INVALID_STYLE));
   CHECK(scene.nodeCount() == 1U);
