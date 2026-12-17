@@ -44,7 +44,9 @@ Result<void*> Arena::allocateRaw(std::size_t size, std::size_t alignment)
 
   const auto searchStart = current_;
   for (; current_ < chunks_.size(); ++current_) {
-    if (void* const pointer = carve(chunks_[current_], size, alignment);
+    if (void* const pointer = carve(CarveSpec{.chunk = chunks_[current_],
+                                              .size = size,
+                                              .alignment = alignment});
         pointer != nullptr) {
       return pointer;
     }
@@ -63,7 +65,8 @@ Result<void*> Arena::allocateRaw(std::size_t size, std::size_t alignment)
       Chunk{.bytes = std::vector<std::byte>(chunkSize), .used = 0});
   capacity_ += chunkSize;
   current_ = chunks_.size() - 1U;
-  return carve(chunks_.back(), size, alignment);
+  return carve(
+      CarveSpec{.chunk = chunks_.back(), .size = size, .alignment = alignment});
 }
 
 void Arena::reset() noexcept
@@ -84,17 +87,17 @@ std::size_t Arena::chunkCount() const noexcept
   return chunks_.size();
 }
 
-void* Arena::carve(Chunk& chunk, std::size_t size, std::size_t alignment)
+void* Arena::carve(CarveSpec spec)
 {
-  const auto available = chunk.bytes.size() - chunk.used;
-  void* pointer = chunk.bytes.data() + chunk.used;
+  const auto available = spec.chunk.bytes.size() - spec.chunk.used;
+  void* pointer = spec.chunk.bytes.data() + spec.chunk.used;
   auto space = available;
-  if (std::align(alignment, size, pointer, space) == nullptr) {
+  if (std::align(spec.alignment, spec.size, pointer, space) == nullptr) {
     return nullptr;
   }
   const auto offset = static_cast<std::size_t>(
-      static_cast<std::byte*>(pointer) - chunk.bytes.data());
-  chunk.used = offset + size;
+      static_cast<std::byte*>(pointer) - spec.chunk.bytes.data());
+  spec.chunk.used = offset + spec.size;
   return pointer;
 }
 }
