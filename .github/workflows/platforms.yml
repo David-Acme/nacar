@@ -14,9 +14,107 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  host-tools-linux:
+    name: host nacar CLI for the cross jobs (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out the repository (actions/checkout v7.0.1)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Point Conan at the runner temp directory
+        run: echo "CONAN_HOME=$RUNNER_TEMP/conan-home" >> "$GITHUB_ENV"
+      - name: Restore Conan packages (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/conan-home/p
+          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc-${{ hashFiles('conanfile.py', 'conan/profiles/*', 'conan/recipes/**') }}
+      - name: Install ccache from the Ubuntu archive
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          packages: ccache
+      - name: Install Conan 2.30.0 in a venv
+        run: |
+          python3 -m venv "$RUNNER_TEMP/conan-venv"
+          "$RUNNER_TEMP/conan-venv/bin/pip" install --disable-pip-version-check conan==2.30.0
+          echo "$RUNNER_TEMP/conan-venv/bin" >> "$GITHUB_PATH"
+      - name: Conan install and host build of the nacar CLI (debug preset)
+        timeout-minutes: 60
+        run: |
+          conan profile detect --force
+          printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
+          conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
+          conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
+          cmake --preset debug
+          cmake --build --preset debug --target nacar --parallel 4
+      - name: Stage the host nacar CLI
+        run: |
+          mkdir -p build/host-tools
+          cp build/debug/tools/cli/nacar build/host-tools/nacar
+          build/host-tools/nacar --version
+        shell: bash
+      - name: Upload the host nacar CLI (actions/upload-artifact v7.0.2)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nacar-host-tools-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/host-tools/nacar
+          if-no-files-found: error
+          retention-days: 1
+  host-tools-macos:
+    name: host nacar CLI for the iOS jobs (macOS)
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - name: Check out the repository (actions/checkout v7.0.1)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Point Conan at the runner temp directory
+        run: echo "CONAN_HOME=$RUNNER_TEMP/conan-home" >> "$GITHUB_ENV"
+      - name: Restore Conan packages (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/conan-home/p
+          key: conan-${{ runner.os }}-${{ runner.arch }}-apple-clang-macos-${{ hashFiles('conanfile.py', 'conan/profiles/*', 'conan/recipes/**') }}
+      - name: Select the newest Xcode 26
+        run: |
+          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          version=$(xcodebuild -version)
+          printf '%s\n' "$version"
+          case "$version" in "Xcode 26."*) ;; *) exit 1 ;; esac
+      - name: Install Conan 2.30.0 in a venv
+        run: |
+          python3 -m venv "$RUNNER_TEMP/conan-venv"
+          "$RUNNER_TEMP/conan-venv/bin/pip" install --disable-pip-version-check conan==2.30.0
+          echo "$RUNNER_TEMP/conan-venv/bin" >> "$GITHUB_PATH"
+      - name: Conan install and host build of the nacar CLI (macos-debug preset)
+        timeout-minutes: 60
+        run: |
+          conan profile detect --force
+          printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
+          conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
+          conan install . -pr:h=conan/profiles/macos -pr:b=default --output-folder=build/conan-macos-debug --build=missing -s build_type=Debug
+          cmake --preset macos-debug -DCMAKE_CXX_COMPILER_LAUNCHER=
+          cmake --build --preset macos-debug --target nacar --parallel 4
+      - name: Stage the host nacar CLI
+        run: |
+          mkdir -p build/host-tools
+          cp build/macos-debug/tools/cli/nacar build/host-tools/nacar
+          build/host-tools/nacar --version
+        shell: bash
+      - name: Upload the host nacar CLI (actions/upload-artifact v7.0.2)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nacar-host-tools-macos-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/host-tools/nacar
+          if-no-files-found: error
+          retention-days: 1
   android-emulator:
     name: android-x86_64-debug tests on an API 35 emulator
     runs-on: ubuntu-24.04
+    needs: host-tools-linux
     timeout-minutes: 150
     steps:
       - name: Check out the repository (actions/checkout v7.0.1)
@@ -56,16 +154,18 @@ jobs:
           printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
           conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
           conan install . -pr:h=conan/profiles/android-x86_64 -pr:b=default --output-folder=build/conan-android-x86_64-debug --build=missing -s build_type=Debug
+      - name: Download the host nacar CLI (actions/download-artifact v8.0.2)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nacar-host-tools-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/host-tools
+      - name: Make the host nacar CLI executable
+        run: chmod +x build/host-tools/nacar
       - name: Configure android-x86_64-debug
-        run: cmake --preset android-x86_64-debug
-      - name: Build android-x86_64-debug (keep going) and compare the failed objects with the expected list
+        run: cmake --preset android-x86_64-debug -DNACAR_HOST_TOOLS_DIR="$GITHUB_WORKSPACE/build/host-tools"
+      - name: Build android-x86_64-debug
         timeout-minutes: 90
-        run: |
-          cmake --build --preset android-x86_64-debug --parallel 4 -- -k 0 > "$RUNNER_TEMP/build.log" 2>&1 || true
-          cat "$RUNNER_TEMP/build.log"
-          { grep '^FAILED: ' "$RUNNER_TEMP/build.log" || true; } | sed -E 's/^FAILED: (\[code=[0-9]+\] )?//; s/ +$//; s/^/build /' | sort > "$RUNNER_TEMP/actual-build.txt"
-          { grep '^build ' .github/expected-failures/android-x86_64-debug.txt || true; } | sort > "$RUNNER_TEMP/expected-build.txt"
-          diff "$RUNNER_TEMP/expected-build.txt" "$RUNNER_TEMP/actual-build.txt"
+        run: cmake --build --preset android-x86_64-debug --parallel 4 -- -k 0
       - name: Run the tests on the emulator (reactivecircus/android-emulator-runner v2.38.0)
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         timeout-minutes: 90
@@ -73,17 +173,12 @@ jobs:
           api-level: 35
           target: default
           arch: x86_64
-          script: PATH="$ANDROID_HOME/platform-tools:$PATH" NACAR_ANDROID_SERIAL=emulator-5554 NACAR_ANDROID_RUN_ID=ci NACAR_REQUIRE_SYSTEM_FONTS=1 ctest --preset android-x86_64-debug -j 1 --timeout 300 || true
-      - name: Compare the Android test failures with the expected list
-        run: |
-          failed=build/android-x86_64-debug/Testing/Temporary/LastTestsFailed.log
-          { if test -f "$failed"; then sed -E 's/^[0-9]+://' "$failed"; fi; } | sort | sed 's/^/test /' > "$RUNNER_TEMP/actual-test.txt"
-          { grep '^test ' .github/expected-failures/android-x86_64-debug.txt || true; } | sort > "$RUNNER_TEMP/expected-test.txt"
-          diff "$RUNNER_TEMP/expected-test.txt" "$RUNNER_TEMP/actual-test.txt"
+          script: PATH="$ANDROID_HOME/platform-tools:$PATH" NACAR_ANDROID_SERIAL=emulator-5554 NACAR_ANDROID_RUN_ID=ci NACAR_REQUIRE_SYSTEM_FONTS=1 ctest --preset android-x86_64-debug -j 1 --timeout 300 --no-tests=error
 
   android-build:
     name: ${{ matrix.preset }} build only (no emulator)
     runs-on: ubuntu-24.04
+    needs: host-tools-linux
     timeout-minutes: 150
     env:
       PRESET: ${{ matrix.preset }}
@@ -129,20 +224,23 @@ jobs:
           printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
           conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
           conan install . -pr:h="conan/profiles/$CONAN_PROFILE" -pr:b=default --output-folder="build/conan-$PRESET" --build=missing -s build_type=Release
+      - name: Download the host nacar CLI (actions/download-artifact v8.0.2)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nacar-host-tools-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/host-tools
+      - name: Make the host nacar CLI executable
+        run: chmod +x build/host-tools/nacar
       - name: Configure ${{ matrix.preset }}
-        run: cmake --preset "$PRESET"
-      - name: Build ${{ matrix.preset }} (keep going) and compare the failed objects with the expected list
+        run: cmake --preset "$PRESET" -DNACAR_HOST_TOOLS_DIR="$GITHUB_WORKSPACE/build/host-tools"
+      - name: Build ${{ matrix.preset }}
         timeout-minutes: 90
-        run: |
-          cmake --build --preset "$PRESET" --parallel 4 -- -k 0 > "$RUNNER_TEMP/build.log" 2>&1 || true
-          cat "$RUNNER_TEMP/build.log"
-          { grep '^FAILED: ' "$RUNNER_TEMP/build.log" || true; } | sed -E 's/^FAILED: (\[code=[0-9]+\] )?//; s/ +$//; s/^/build /' | sort > "$RUNNER_TEMP/actual-build.txt"
-          { grep '^build ' ".github/expected-failures/$PRESET.txt" || true; } | sort > "$RUNNER_TEMP/expected-build.txt"
-          diff "$RUNNER_TEMP/expected-build.txt" "$RUNNER_TEMP/actual-build.txt"
+        run: cmake --build --preset "$PRESET" --parallel 4 -- -k 0
 
   mingw-wine:
     name: ${{ matrix.preset }} cross build and Wine tests
     runs-on: ubuntu-24.04
+    needs: host-tools-linux
     timeout-minutes: 180
     env:
       PRESET: ${{ matrix.preset }}
@@ -208,16 +306,18 @@ jobs:
           printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
           conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
           conan install . -pr:h=conan/profiles/mingw-x86_64 -pr:b=default --output-folder="build/conan-$PRESET" --build=missing -s build_type="$BUILD_TYPE"
+      - name: Download the host nacar CLI (actions/download-artifact v8.0.2)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nacar-host-tools-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/host-tools
+      - name: Make the host nacar CLI executable
+        run: chmod +x build/host-tools/nacar
       - name: Configure ${{ matrix.preset }}
-        run: cmake --preset "$PRESET"
-      - name: Build ${{ matrix.preset }} (keep going) and compare the failed objects with the expected list
+        run: cmake --preset "$PRESET" -DNACAR_HOST_TOOLS_DIR="$GITHUB_WORKSPACE/build/host-tools"
+      - name: Build ${{ matrix.preset }}
         timeout-minutes: 90
-        run: |
-          cmake --build --preset "$PRESET" --parallel 4 -- -k 0 > "$RUNNER_TEMP/build.log" 2>&1 || true
-          cat "$RUNNER_TEMP/build.log"
-          { grep '^FAILED: ' "$RUNNER_TEMP/build.log" || true; } | sed -E 's/^FAILED: (\[code=[0-9]+\] )?//; s/ +$//; s/^/build /' | sort > "$RUNNER_TEMP/actual-build.txt"
-          { grep '^build ' ".github/expected-failures/$PRESET.txt" || true; } | sort > "$RUNNER_TEMP/expected-build.txt"
-          diff "$RUNNER_TEMP/expected-build.txt" "$RUNNER_TEMP/actual-build.txt"
+        run: cmake --build --preset "$PRESET" --parallel 4 -- -k 0
       - name: Start one persistent Wine server and its services with their output detached
         id: wine-session
         run: |
@@ -231,13 +331,7 @@ jobs:
           NACAR_REQUIRE_SYSTEM_LOCALE: 1
           NACAR_REQUIRE_SYSTEM_FONTS: 1
           NACAR_FALLBACK_EXEMPT_SCRIPTS: emoji
-        run: ctest --preset "$PRESET" -j 1 --timeout 300 || true
-      - name: Compare the Wine test failures with the expected list
-        run: |
-          failed="build/$PRESET/Testing/Temporary/LastTestsFailed.log"
-          { if test -f "$failed"; then sed -E 's/^[0-9]+://' "$failed"; fi; } | sort | sed 's/^/test /' > "$RUNNER_TEMP/actual-test.txt"
-          { grep '^test ' ".github/expected-failures/$PRESET.txt" || true; } | sort > "$RUNNER_TEMP/expected-test.txt"
-          diff "$RUNNER_TEMP/expected-test.txt" "$RUNNER_TEMP/actual-test.txt"
+        run: ctest --preset "$PRESET" -j 1 --timeout 300 --no-tests=error
       - name: Stop the Wine server
         if: always() && steps.wine-session.outcome == 'success'
         run: '"$RUNNER_TEMP/wine/wine-11.23-amd64-wow64/bin/wineserver" -k'
@@ -437,6 +531,7 @@ jobs:
   ios-simulator:
     name: ios-simulator-debug tests on an iOS 26 simulator
     runs-on: macos-15
+    needs: host-tools-macos
     timeout-minutes: 150
     steps:
       - name: Check out the repository (actions/checkout v7.0.1)
@@ -470,10 +565,17 @@ jobs:
           printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
           conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
           conan install . -pr:h=conan/profiles/ios-simulator -pr:b=default --output-folder=build/conan-ios-simulator-debug --build=missing -s build_type=Debug
+      - name: Download the host nacar CLI (actions/download-artifact v8.0.2)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nacar-host-tools-macos-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/host-tools
+      - name: Make the host nacar CLI executable
+        run: chmod +x build/host-tools/nacar
       - name: Configure and build ios-simulator-debug
         timeout-minutes: 90
         run: |
-          cmake --preset ios-simulator-debug
+          cmake --preset ios-simulator-debug -DNACAR_HOST_TOOLS_DIR="$GITHUB_WORKSPACE/build/host-tools"
           cmake --build --preset ios-simulator-debug --parallel 4 -- -k 0
       - name: Boot an iPhone 16 simulator on the newest iOS runtime
         run: |
@@ -491,6 +593,7 @@ jobs:
   ios-device:
     name: ios-arm64-release device build
     runs-on: macos-15
+    needs: host-tools-macos
     timeout-minutes: 120
     steps:
       - name: Check out the repository (actions/checkout v7.0.1)
@@ -524,8 +627,15 @@ jobs:
           printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
           conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
           conan install . -pr:h=conan/profiles/ios-arm64 -pr:b=default --output-folder=build/conan-ios-arm64-release --build=missing -s build_type=Release
+      - name: Download the host nacar CLI (actions/download-artifact v8.0.2)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nacar-host-tools-macos-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/host-tools
+      - name: Make the host nacar CLI executable
+        run: chmod +x build/host-tools/nacar
       - name: Configure and build ios-arm64-release
         timeout-minutes: 90
         run: |
-          cmake --preset ios-arm64-release
+          cmake --preset ios-arm64-release -DNACAR_HOST_TOOLS_DIR="$GITHUB_WORKSPACE/build/host-tools"
           cmake --build --preset ios-arm64-release --parallel 4 -- -k 0
