@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <icu-api.hxx>
 #include <map>
 #include <memory>
 #include <nacar/base/error/result.hxx>
@@ -23,58 +24,77 @@ namespace nacar::icu
 {
 namespace
 {
-using Char = char16_t;
-using ErrorCode = std::int32_t;
+using Char = std::uint16_t;
+using ErrorCode = UErrorCode;
 using Date = double;
-using DateFormat = DateFormatOpaque;
-using PatternGenerator = PatternGeneratorOpaque;
-using NumberFormat = NumberFormatOpaque;
-using ListFormatter = ListFormatterOpaque;
+using DateFormat = UDateFormat;
+using PatternGenerator = UDateTimePatternGenerator;
+using NumberFormat = UNumberFormat;
+using ListFormatter = UListFormatter;
 
-inline constexpr ErrorCode OK_STATUS = 0;
-inline constexpr ErrorCode BUFFER_OVERFLOW_STATUS = 15;
-inline constexpr std::int32_t DATE_PATTERN_STYLE = -2;
-inline constexpr std::int32_t PATTERN_NO_OPTIONS = 0;
-inline constexpr std::int32_t NUMBER_DECIMAL_STYLE = 1;
-inline constexpr std::int32_t NUMBER_CURRENCY_STYLE = 2;
-inline constexpr std::int32_t NUMBER_PERCENT_STYLE = 3;
-inline constexpr std::int32_t NUMBER_GROUPING_ATTRIBUTE = 1;
-inline constexpr std::int32_t NUMBER_MAX_FRACTION_ATTRIBUTE = 6;
-inline constexpr std::int32_t NUMBER_MIN_FRACTION_ATTRIBUTE = 7;
-inline constexpr std::int32_t NUMBER_ROUNDING_MODE_ATTRIBUTE = 11;
-inline constexpr std::int32_t NUMBER_CURRENCY_CODE_ATTRIBUTE = 5;
+inline constexpr ErrorCode OK_STATUS = static_cast<ErrorCode>(0);
+inline constexpr ErrorCode BUFFER_OVERFLOW_STATUS = static_cast<ErrorCode>(15);
+inline constexpr UDateFormatStyle DATE_PATTERN_STYLE =
+    static_cast<UDateFormatStyle>(-2);
+inline constexpr UDateTimePatternMatchOptions PATTERN_NO_OPTIONS =
+    static_cast<UDateTimePatternMatchOptions>(0);
+inline constexpr UNumberFormatStyle NUMBER_DECIMAL_STYLE =
+    static_cast<UNumberFormatStyle>(1);
+inline constexpr UNumberFormatStyle NUMBER_CURRENCY_STYLE =
+    static_cast<UNumberFormatStyle>(2);
+inline constexpr UNumberFormatStyle NUMBER_PERCENT_STYLE =
+    static_cast<UNumberFormatStyle>(3);
+inline constexpr UNumberFormatAttribute NUMBER_GROUPING_ATTRIBUTE =
+    static_cast<UNumberFormatAttribute>(1);
+inline constexpr UNumberFormatAttribute NUMBER_MAX_FRACTION_ATTRIBUTE =
+    static_cast<UNumberFormatAttribute>(6);
+inline constexpr UNumberFormatAttribute NUMBER_MIN_FRACTION_ATTRIBUTE =
+    static_cast<UNumberFormatAttribute>(7);
+inline constexpr UNumberFormatAttribute NUMBER_ROUNDING_MODE_ATTRIBUTE =
+    static_cast<UNumberFormatAttribute>(11);
+inline constexpr UNumberFormatTextAttribute NUMBER_CURRENCY_CODE_ATTRIBUTE =
+    static_cast<UNumberFormatTextAttribute>(5);
 inline constexpr std::int32_t ROUND_HALF_EVEN = 4;
-inline constexpr std::int32_t LIST_TYPE_CONJUNCTION = 0;
-inline constexpr std::int32_t LIST_TYPE_DISJUNCTION = 1;
-inline constexpr std::int32_t LIST_TYPE_UNITS = 2;
-inline constexpr std::int32_t LIST_WIDTH_WIDE = 0;
+inline constexpr UListFormatterType LIST_TYPE_CONJUNCTION =
+    static_cast<UListFormatterType>(0);
+inline constexpr UListFormatterType LIST_TYPE_DISJUNCTION =
+    static_cast<UListFormatterType>(1);
+inline constexpr UListFormatterType LIST_TYPE_UNITS =
+    static_cast<UListFormatterType>(2);
+inline constexpr UListFormatterWidth LIST_WIDTH_WIDE =
+    static_cast<UListFormatterWidth>(0);
 
 using VersionFn = void (*)(std::uint8_t*);
-using DateOpenFn = DateFormat* (*)(std::int32_t, std::int32_t, const char*,
-                                   const Char*, std::int32_t, const Char*,
-                                   std::int32_t, ErrorCode*);
+using DateOpenFn = DateFormat* (*)(UDateFormatStyle, UDateFormatStyle,
+                                   const char*, const Char*, std::int32_t,
+                                   const Char*, std::int32_t, ErrorCode*);
 using DateFormatFn = std::int32_t (*)(const DateFormat*, Date, Char*,
-                                      std::int32_t, void*, ErrorCode*);
+                                      std::int32_t, UFieldPosition*,
+                                      ErrorCode*);
 using DateCloseFn = void (*)(DateFormat*);
 using GeneratorOpenFn = PatternGenerator* (*)(const char*, ErrorCode*);
 using GeneratorCloseFn = void (*)(PatternGenerator*);
 using GeneratorBestPatternFn = std::int32_t (*)(PatternGenerator*, const Char*,
-                                                std::int32_t, std::int32_t,
+                                                std::int32_t,
+                                                UDateTimePatternMatchOptions,
                                                 Char*, std::int32_t,
                                                 ErrorCode*);
-using NumberOpenFn = NumberFormat* (*)(std::int32_t, const Char*, std::int32_t,
-                                       const char*, void*, ErrorCode*);
+using NumberOpenFn = NumberFormat* (*)(UNumberFormatStyle, const Char*,
+                                       std::int32_t, const char*, UParseError*,
+                                       ErrorCode*);
 using NumberCloseFn = void (*)(NumberFormat*);
 using NumberFormatDecimalFn = std::int32_t (*)(const NumberFormat*, const char*,
                                                std::int32_t, Char*,
-                                               std::int32_t, void*, ErrorCode*);
-using NumberSetAttributeFn = void (*)(NumberFormat*, std::int32_t,
+                                               std::int32_t, UFieldPosition*,
+                                               ErrorCode*);
+using NumberSetAttributeFn = void (*)(NumberFormat*, UNumberFormatAttribute,
                                       std::int32_t);
-using NumberSetTextAttributeFn = void (*)(NumberFormat*, std::int32_t,
+using NumberSetTextAttributeFn = void (*)(NumberFormat*,
+                                          UNumberFormatTextAttribute,
                                           const Char*, std::int32_t,
                                           ErrorCode*);
-using ListOpenFn = ListFormatter* (*)(const char*, std::int32_t, std::int32_t,
-                                      ErrorCode*);
+using ListOpenFn = ListFormatter* (*)(const char*, UListFormatterType,
+                                      UListFormatterWidth, ErrorCode*);
 using ListCloseFn = void (*)(ListFormatter*);
 using ListFormatFn = std::int32_t (*)(const ListFormatter*, const Char* const*,
                                       const std::int32_t*, std::int32_t, Char*,
@@ -133,14 +153,14 @@ using Owned = std::unique_ptr<Owner, void (*)(Owner*)>;
 
 struct NumericStyle
 {
-  std::int32_t style = icu::NUMBER_DECIMAL_STYLE;
+  UNumberFormatStyle style = icu::NUMBER_DECIMAL_STYLE;
   std::string_view currency;
 };
 
 struct NumberFormatSpec
 {
   std::string localeId;
-  std::int32_t style = icu::NUMBER_DECIMAL_STYLE;
+  UNumberFormatStyle style = icu::NUMBER_DECIMAL_STYLE;
   std::int32_t minimumDigits = 0;
   std::int32_t maximumDigits = 0;
   bool grouping = true;
@@ -157,9 +177,9 @@ struct BufferSpec
 };
 
 template <typename CharType, typename Call>
-Result<std::basic_string<CharType>> readBuffer(Call call)
+Result<std::vector<CharType>> readBuffer(Call call)
 {
-  auto buffer = std::basic_string<CharType>(START_CAPACITY, CharType{});
+  auto buffer = std::vector<CharType>(START_CAPACITY, CharType{});
   auto length = std::int32_t{0};
   auto status = icu::OK_STATUS;
   call(BufferSpec<CharType>{.buffer = buffer.data(),
@@ -265,7 +285,8 @@ std::string statusText(icu::ErrorCode status)
   return "ICU status " + std::to_string(status);
 }
 
-Result<std::u16string> toUtf16(const icu::IcuApi& api, std::string_view text)
+Result<std::vector<icu::Char>> toUtf16(const icu::IcuApi& api,
+                                       std::string_view text)
 {
   return readBuffer<icu::Char>([&api, text](BufferSpec<icu::Char> target) {
     const auto [buffer, capacity, length, status] = target;
@@ -274,13 +295,18 @@ Result<std::u16string> toUtf16(const icu::IcuApi& api, std::string_view text)
   });
 }
 
-Result<std::string> toUtf8(const icu::IcuApi& api, const std::u16string& text)
+Result<std::string> toUtf8(const icu::IcuApi& api,
+                           const std::vector<icu::Char>& text)
 {
-  return readBuffer<char>([&api, &text](BufferSpec<char> target) {
+  auto bytes = readBuffer<char>([&api, &text](BufferSpec<char> target) {
     const auto [buffer, capacity, length, status] = target;
     api.toUtf8(buffer, capacity, length, text.data(),
                static_cast<std::int32_t>(text.size()), status);
   });
+  if (!bytes) {
+    return tl::unexpected{bytes.error()};
+  }
+  return std::string(bytes->begin(), bytes->end());
 }
 
 class IcuBackend final : public LocaleBackend
@@ -372,7 +398,7 @@ public:
       return tl::unexpected{formatter.error()};
     }
     const auto handle = *formatter;
-    auto items = std::vector<std::u16string>{};
+    auto items = std::vector<std::vector<icu::Char>>{};
     for (const auto& item : request.items) {
       auto converted = toUtf16(api_, item);
       if (!converted) {
@@ -446,7 +472,7 @@ private:
   }
 
   Result<Owned<icu::ListFormatter>>
-  openListFormatter(const std::string& localeId, std::int32_t type) const
+  openListFormatter(const std::string& localeId, UListFormatterType type) const
   {
     auto status = icu::OK_STATUS;
     Owned<icu::ListFormatter> formatter{api_.listOpen(localeId.c_str(), type,
