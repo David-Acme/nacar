@@ -61,9 +61,17 @@ FontFace sansFace()
   return std::move(face).value();
 }
 
-void layoutOf(FontFace& face, std::string_view text, double widthPx,
-              ParagraphLayout& out)
+struct LayoutRequest
 {
+  FontFace& face;
+  std::string_view text;
+  double widthPx;
+  ParagraphLayout& out;
+};
+
+void layoutOf(const LayoutRequest& request)
+{
+  const auto& [face, text, widthPx, out] = request;
   REQUIRE(nacar::text::layoutParagraph(
               ParagraphParams{.face = face,
                               .sizePx = static_cast<double>(SIZE_DP),
@@ -75,6 +83,13 @@ void layoutOf(FontFace& face, std::string_view text, double widthPx,
               .has_value());
 }
 
+nacar::Size measuredBy(const nacar::MeasureFunction& measure,
+                       nacar::MeasureRequest request)
+{
+  request.key = measure.key;
+  return measure.callback(measure.context, request);
+}
+
 Scene makeScene()
 {
   auto created = Scene::create();
@@ -82,14 +97,22 @@ Scene makeScene()
   return std::move(*created);
 }
 
-NodeHandle addTextNode(Scene& scene, NodeHandle parent, nacar::Align alignSelf)
+struct TextNodeSpec
 {
-  auto created = scene.createNode(NodeKind::text);
+  Scene& tree;
+  NodeHandle parent;
+  nacar::Align alignSelf{};
+};
+
+NodeHandle addTextNode(const TextNodeSpec& spec)
+{
+  const auto& [tree, parent, alignSelf] = spec;
+  auto created = tree.createNode(NodeKind::text);
   REQUIRE(created.has_value());
   auto style = nacar::Style{};
   style.alignSelf = alignSelf;
-  REQUIRE(scene.setStyle(*created, style).has_value());
-  REQUIRE(scene.appendChild(parent, *created).has_value());
+  REQUIRE(tree.setStyle(*created, style).has_value());
+  REQUIRE(tree.appendChild(parent, *created).has_value());
   return *created;
 }
 }
@@ -100,15 +123,27 @@ TEST_CASE("a measured single-line text node takes the width and height its "
 {
   auto store = makeStore();
   const auto font = addFont(*store, frameTextFontBytes(SANS_FILE));
-  setTextOf(*store, RESOURCE, font, SIZE_DP, HOLA);
+  setTextOf(*store, nacar::frame::TextSpec{.resource = RESOURCE,
+                                           .font = font,
+                                           .sizeDp = SIZE_DP,
+                                           .text = HOLA});
   auto scene = makeScene();
-  const auto node = addTextNode(scene, scene.root(), nacar::Align::flexStart);
-  bindText(scene, node, *store, RESOURCE);
+  const auto node =
+      addTextNode(TextNodeSpec{.tree = scene,
+                               .parent = scene.root(),
+                               .alignSelf = nacar::Align::flexStart});
+  bindText(nacar::test::TextBinding{.tree = scene,
+                                    .node = node,
+                                    .store = *store,
+                                    .resource = RESOURCE});
   REQUIRE(scene.update(VIEWPORT).has_value());
 
   auto face = sansFace();
   auto expected = ParagraphLayout{};
-  layoutOf(face, HOLA, UNBOUNDED_PX, expected);
+  layoutOf(LayoutRequest{.face = face,
+                         .text = HOLA,
+                         .widthPx = UNBOUNDED_PX,
+                         .out = expected});
   const auto info = scene.info(node);
   REQUIRE(info.has_value());
   CHECK(info->frame.width == pixelsOf(expected.width()));
@@ -123,42 +158,50 @@ TEST_CASE("the measure callback wraps text to the width the constraint offers, "
 {
   auto store = makeStore();
   const auto font = addFont(*store, frameTextFontBytes(SANS_FILE));
-  setTextOf(*store, RESOURCE, font, SIZE_DP, HOLA);
+  setTextOf(*store, nacar::frame::TextSpec{.resource = RESOURCE,
+                                           .font = font,
+                                           .sizeDp = SIZE_DP,
+                                           .text = HOLA});
   const auto measure = store->measureOf(RESOURCE);
   auto face = sansFace();
 
   auto single = ParagraphLayout{};
-  layoutOf(face, HOLA, UNBOUNDED_PX, single);
+  layoutOf(LayoutRequest{.face = face,
+                         .text = HOLA,
+                         .widthPx = UNBOUNDED_PX,
+                         .out = single});
   const auto unbounded =
-      measure.callback(measure.context,
-                       nacar::MeasureRequest{.width = nacar::Constraint{},
-                                             .height = {}});
+      measuredBy(measure, nacar::MeasureRequest{.width = nacar::Constraint{},
+                                                .height = {}});
   CHECK(unbounded.width == pixelsOf(single.width()));
   CHECK(unbounded.height == pixelsOf(single.height()));
 
   const auto offered = pixelsOf(single.width()) / 2.0F;
   auto wrapped = ParagraphLayout{};
-  layoutOf(face, HOLA, static_cast<double>(offered), wrapped);
+  layoutOf(LayoutRequest{.face = face,
+                         .text = HOLA,
+                         .widthPx = static_cast<double>(offered),
+                         .out = wrapped});
   REQUIRE(wrapped.lines().size() >= 2U);
   const auto atMost =
-      measure.callback(measure.context,
-                       nacar::MeasureRequest{
-                           .width =
-                               nacar::Constraint{.mode =
-                                                     nacar::MeasureMode::atMost,
-                                                 .points = offered},
-                           .height = {}});
+      measuredBy(measure,
+                 nacar::MeasureRequest{
+                     .width =
+                         nacar::Constraint{.mode = nacar::MeasureMode::atMost,
+                                           .points = offered},
+                     .height = {}});
   CHECK(atMost.width == pixelsOf(wrapped.width()));
   CHECK(atMost.height == pixelsOf(wrapped.height()));
   CHECK(atMost.width <= offered);
   CHECK(atMost.height > unbounded.height);
 
-  const auto exactly = measure.callback(
-      measure.context,
-      nacar::MeasureRequest{
-          .width = nacar::Constraint{.mode = nacar::MeasureMode::exactly,
-                                     .points = offered},
-          .height = {}});
+  const auto exactly =
+      measuredBy(measure,
+                 nacar::MeasureRequest{
+                     .width =
+                         nacar::Constraint{.mode = nacar::MeasureMode::exactly,
+                                           .points = offered},
+                     .height = {}});
   CHECK(exactly.width == pixelsOf(wrapped.width()));
   CHECK(exactly.height == pixelsOf(wrapped.height()));
 }
@@ -169,7 +212,10 @@ TEST_CASE("a text node in a row takes its measured width and the flex-grow "
 {
   auto store = makeStore();
   const auto font = addFont(*store, frameTextFontBytes(SANS_FILE));
-  setTextOf(*store, RESOURCE, font, SIZE_DP, HOLA);
+  setTextOf(*store, nacar::frame::TextSpec{.resource = RESOURCE,
+                                           .font = font,
+                                           .sizeDp = SIZE_DP,
+                                           .text = HOLA});
   auto scene = makeScene();
   auto row = nacar::Style{};
   row.positionType = nacar::PositionType::absolute;
@@ -183,8 +229,14 @@ TEST_CASE("a text node in a row takes its measured width and the flex-grow "
   REQUIRE(container.has_value());
   REQUIRE(scene.setStyle(*container, row).has_value());
   REQUIRE(scene.appendChild(scene.root(), *container).has_value());
-  const auto text = addTextNode(scene, *container, nacar::Align::flexStart);
-  bindText(scene, text, *store, RESOURCE);
+  const auto text =
+      addTextNode(TextNodeSpec{.tree = scene,
+                               .parent = *container,
+                               .alignSelf = nacar::Align::flexStart});
+  bindText(nacar::test::TextBinding{.tree = scene,
+                                    .node = text,
+                                    .store = *store,
+                                    .resource = RESOURCE});
   auto grow = nacar::Style{};
   grow.flexGrow = 1.0F;
   grow.height = nacar::test::pointsOf(10.0F);
@@ -211,12 +263,14 @@ TEST_CASE("setText rejects an unknown font and a size out of range, and keeps "
 {
   auto store = makeStore();
   const auto font = addFont(*store, frameTextFontBytes(SANS_FILE));
-  setTextOf(*store, RESOURCE, font, SIZE_DP, HOLA);
+  setTextOf(*store, nacar::frame::TextSpec{.resource = RESOURCE,
+                                           .font = font,
+                                           .sizeDp = SIZE_DP,
+                                           .text = HOLA});
   const auto measure = store->measureOf(RESOURCE);
   const auto before =
-      measure.callback(measure.context,
-                       nacar::MeasureRequest{.width = nacar::Constraint{},
-                                             .height = {}});
+      measuredBy(measure, nacar::MeasureRequest{.width = nacar::Constraint{},
+                                                .height = {}});
 
   const auto unknown = store->setText(TextSpec{.resource = RESOURCE,
                                                .font = font + 7U,
@@ -241,9 +295,8 @@ TEST_CASE("setText rejects an unknown font and a size out of range, and keeps "
   CHECK(nacar::is(notANumber.error(), nacar::frame_errors::INVALID_TEXT_SIZE));
 
   const auto after =
-      measure.callback(measure.context,
-                       nacar::MeasureRequest{.width = nacar::Constraint{},
-                                             .height = {}});
+      measuredBy(measure, nacar::MeasureRequest{.width = nacar::Constraint{},
+                                                .height = {}});
   CHECK(after.width == before.width);
   CHECK(after.height == before.height);
 }
@@ -254,10 +307,19 @@ TEST_CASE("a builder without a text store counts a text node as skipped and "
 {
   auto store = makeStore();
   const auto font = addFont(*store, frameTextFontBytes(SANS_FILE));
-  setTextOf(*store, RESOURCE, font, SIZE_DP, HOLA);
+  setTextOf(*store, nacar::frame::TextSpec{.resource = RESOURCE,
+                                           .font = font,
+                                           .sizeDp = SIZE_DP,
+                                           .text = HOLA});
   auto scene = makeScene();
-  const auto node = addTextNode(scene, scene.root(), nacar::Align::flexStart);
-  bindText(scene, node, *store, RESOURCE);
+  const auto node =
+      addTextNode(TextNodeSpec{.tree = scene,
+                               .parent = scene.root(),
+                               .alignSelf = nacar::Align::flexStart});
+  bindText(nacar::test::TextBinding{.tree = scene,
+                                    .node = node,
+                                    .store = *store,
+                                    .resource = RESOURCE});
   REQUIRE(
       scene.setFill(node, Color{.red = 0, .green = 0, .blue = 0, .alpha = 255})
           .has_value());
@@ -275,10 +337,19 @@ TEST_CASE("each glyph of a text node is one mask in the node's fill colour "
 {
   auto store = makeStore();
   const auto font = addFont(*store, frameTextFontBytes(SANS_FILE));
-  setTextOf(*store, RESOURCE, font, SIZE_DP, HOLA);
+  setTextOf(*store, nacar::frame::TextSpec{.resource = RESOURCE,
+                                           .font = font,
+                                           .sizeDp = SIZE_DP,
+                                           .text = HOLA});
   auto scene = makeScene();
-  const auto node = addTextNode(scene, scene.root(), nacar::Align::flexStart);
-  bindText(scene, node, *store, RESOURCE);
+  const auto node =
+      addTextNode(TextNodeSpec{.tree = scene,
+                               .parent = scene.root(),
+                               .alignSelf = nacar::Align::flexStart});
+  bindText(nacar::test::TextBinding{.tree = scene,
+                                    .node = node,
+                                    .store = *store,
+                                    .resource = RESOURCE});
   REQUIRE(scene
               .setFill(node,
                        Color{.red = 200, .green = 10, .blue = 20, .alpha = 255})
@@ -318,8 +389,14 @@ TEST_CASE("removing text nodes releases their bindings, and a thousand "
     auto created = scene.createNode(NodeKind::text);
     REQUIRE(created.has_value());
     REQUIRE(scene.appendChild(scene.root(), *created).has_value());
-    setTextOf(*store, resource, font, 14.0F, "hola");
-    bindText(scene, *created, *store, resource);
+    setTextOf(*store, nacar::frame::TextSpec{.resource = resource,
+                                             .font = font,
+                                             .sizeDp = 14.0F,
+                                             .text = "hola"});
+    bindText(nacar::test::TextBinding{.tree = scene,
+                                      .node = *created,
+                                      .store = *store,
+                                      .resource = resource});
     REQUIRE(store->bindingCount() == baseline + 1U);
     REQUIRE(scene.removeSubtree(*created).has_value());
     REQUIRE(store->bindingCount() == baseline);
@@ -343,20 +420,69 @@ TEST_CASE("a binding lives while any node uses its resource, and is released "
     return *created;
   };
 
-  setTextOf(*store, 1U, font, 14.0F, "hola");
+  setTextOf(*store, nacar::frame::TextSpec{.resource = 1U,
+                                           .font = font,
+                                           .sizeDp = 14.0F,
+                                           .text = "hola"});
   const auto first = addText();
-  bindText(scene, first, *store, 1U);
+  bindText(nacar::test::TextBinding{.tree = scene,
+                                    .node = first,
+                                    .store = *store,
+                                    .resource = 1U});
   const auto second = addText();
-  bindText(scene, second, *store, 1U);
+  bindText(nacar::test::TextBinding{.tree = scene,
+                                    .node = second,
+                                    .store = *store,
+                                    .resource = 1U});
   CHECK(store->bindingCount() == baseline + 1U);
 
   REQUIRE(scene.removeSubtree(first).has_value());
   CHECK(store->bindingCount() == baseline + 1U);
 
-  setTextOf(*store, 2U, font, 14.0F, "adios");
-  bindText(scene, second, *store, 2U);
+  setTextOf(*store, nacar::frame::TextSpec{.resource = 2U,
+                                           .font = font,
+                                           .sizeDp = 14.0F,
+                                           .text = "adios"});
+  bindText(nacar::test::TextBinding{.tree = scene,
+                                    .node = second,
+                                    .store = *store,
+                                    .resource = 2U});
   CHECK(store->bindingCount() == baseline + 1U);
 
   REQUIRE(scene.removeSubtree(second).has_value());
   CHECK(store->bindingCount() == baseline);
+}
+
+TEST_CASE("a node that still holds the measure of a released resource gets "
+          "no text, never another resource's text",
+          "[frame][text][measure]")
+{
+  auto store = makeStore();
+  const auto font = addFont(*store, frameTextFontBytes(SANS_FILE));
+  setTextOf(*store, nacar::frame::TextSpec{.resource = RESOURCE,
+                                           .font = font,
+                                           .sizeDp = SIZE_DP,
+                                           .text = HOLA});
+  setTextOf(*store, nacar::frame::TextSpec{.resource = RESOURCE + 1U,
+                                           .font = font,
+                                           .sizeDp = SIZE_DP,
+                                           .text = "adios, mundo largo"});
+  auto scene = makeScene();
+  scene.setResourceRelease(store->releaseOf());
+  const auto node =
+      addTextNode(TextNodeSpec{.tree = scene,
+                               .parent = scene.root(),
+                               .alignSelf = nacar::Align::flexStart});
+  bindText(nacar::test::TextBinding{.tree = scene,
+                                    .node = node,
+                                    .store = *store,
+                                    .resource = RESOURCE});
+  REQUIRE(scene.update(VIEWPORT).has_value());
+  REQUIRE(scene.info(node)->frame.width > 0.0F);
+
+  REQUIRE(scene.setResource(node, RESOURCE + 1U).has_value());
+  CHECK(store->bindingCount() == 1U);
+  REQUIRE(scene.update(VIEWPORT).has_value());
+  CHECK(scene.info(node)->frame.width == 0.0F);
+  CHECK(scene.info(node)->frame.height == 0.0F);
 }

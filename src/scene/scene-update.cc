@@ -154,7 +154,10 @@ Result<void> Scene::refreshInk(std::uint32_t index, bool stale)
   if (extent == nullptr || !stale) {
     return {};
   }
-  const auto ink = extent->callback(extent->context, nodeAt(index)->bounds);
+  const auto ink =
+      extent->callback(extent->context,
+                       PaintExtentRequest{.key = extent->key,
+                                          .bounds = nodeAt(index)->bounds});
   if (!ink) {
     return tl::unexpected(ink.error());
   }

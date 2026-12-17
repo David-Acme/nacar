@@ -63,23 +63,25 @@ inline std::uint32_t addFont(frame::TextStore& store,
   return *font;
 }
 
-inline void setTextOf(frame::TextStore& store, std::uint32_t resource,
-                      std::uint32_t font, float sizeDp, std::string_view text)
+inline void setTextOf(frame::TextStore& store, const frame::TextSpec& spec)
 {
-  REQUIRE(store
-              .setText(frame::TextSpec{.resource = resource,
-                                       .font = font,
-                                       .sizeDp = sizeDp,
-                                       .text = text})
-              .has_value());
+  REQUIRE(store.setText(spec).has_value());
 }
 
-inline void bindText(scene::Scene& scene, scene::NodeHandle node,
-                     frame::TextStore& store, std::uint32_t resource)
+struct TextBinding
 {
-  REQUIRE(scene.setResource(node, resource).has_value());
-  REQUIRE(scene.setMeasure(node, store.measureOf(resource)).has_value());
-  REQUIRE(scene.setPaintExtent(node, store.extentOf(resource)).has_value());
+  scene::Scene& tree;
+  scene::NodeHandle node;
+  frame::TextStore& store;
+  std::uint32_t resource{};
+};
+
+inline void bindText(const TextBinding& binding)
+{
+  const auto& [tree, node, store, resource] = binding;
+  REQUIRE(tree.setResource(node, resource).has_value());
+  REQUIRE(tree.setMeasure(node, store.measureOf(resource)).has_value());
+  REQUIRE(tree.setPaintExtent(node, store.extentOf(resource)).has_value());
 }
 
 struct GlyphBox

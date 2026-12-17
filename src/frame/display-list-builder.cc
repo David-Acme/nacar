@@ -175,7 +175,9 @@ Result<void> DisplayListBuilder::rebuild(const scene::Scene& scene,
     const auto inherited =
         ancestors_.empty() ? Inherited{.opacity = FULL_OPACITY, .clip = surface}
                            : ancestors_.back();
-    const auto judged = judge(*info, inherited, list_.masks);
+    const auto judged = judge(JudgeRequest{.info = *info,
+                                           .inherited = inherited,
+                                           .masks = list_.masks});
     if (!judged) {
       return tl::unexpected(judged.error());
     }
@@ -184,10 +186,15 @@ Result<void> DisplayListBuilder::rebuild(const scene::Scene& scene,
     slot.owner = current;
     setOutcome(slot, judgement.outcome);
     if (judgement.outcome == Outcome::rect) {
-      appendRect(list_, judgement.record, slot);
+      appendRect(RectAppend{.target = list_,
+                            .record = judgement.record,
+                            .slot = slot});
     }
     if (judgement.outcome == Outcome::text) {
-      attachMasks(list_, judgement.maskBegin, judgement.maskCount, slot);
+      attachMasks(MaskAttach{.target = list_,
+                             .begin = judgement.maskBegin,
+                             .count = judgement.maskCount,
+                             .slot = slot});
     }
     if (judgement.traversed && info->firstChild.has_value()) {
       ancestors_.push_back(childInherited(inherited, *info, judgement.opacity));
@@ -300,18 +307,29 @@ Result<void> DisplayListBuilder::merge(const scene::Scene& scene)
     if (slot.stamp == epoch_) {
       const auto& judgement = updates_[slot.update].judgement;
       if (judgement.outcome == Outcome::rect) {
-        appendRect(next_, judgement.record, slot);
+        appendRect(RectAppend{.target = next_,
+                              .record = judgement.record,
+                              .slot = slot});
       }
       else if (judgement.outcome == Outcome::text) {
-        appendMasks(next_, pending_, judgement.maskBegin, judgement.maskCount,
-                    slot);
+        appendMasks(MaskAppend{.target = next_,
+                               .source = pending_,
+                               .begin = judgement.maskBegin,
+                               .count = judgement.maskCount,
+                               .slot = slot});
       }
     }
     else if (slot.outcome == Outcome::rect) {
-      appendRect(next_, list_.rects[slot.rect], slot);
+      appendRect(RectAppend{.target = next_,
+                            .record = list_.rects[slot.rect],
+                            .slot = slot});
     }
     else if (slot.outcome == Outcome::text) {
-      appendMasks(next_, list_.masks, slot.mask, slot.maskCount, slot);
+      appendMasks(MaskAppend{.target = next_,
+                             .source = list_.masks,
+                             .begin = slot.mask,
+                             .count = slot.maskCount,
+                             .slot = slot});
     }
   });
   std::swap(list_, next_);
@@ -349,14 +367,14 @@ Result<DisplayListBuilder::Judgement> DisplayListBuilder::judgeNode(
     }
     inherited = childInherited(inherited, ancestor, opacity);
   }
-  return judge(info, inherited, pending_);
+  return judge(
+      JudgeRequest{.info = info, .inherited = inherited, .masks = pending_});
 }
 
 Result<DisplayListBuilder::Judgement>
-DisplayListBuilder::judge(const scene::NodeInfo& info,
-                          const Inherited& inherited,
-                          std::vector<render::MaskRecord>& masks)
+DisplayListBuilder::judge(const JudgeRequest& request)
 {
+  const auto& [info, inherited, masks] = request;
   const auto opacity = inherited.opacity * info.opacity.value_or(FULL_OPACITY);
   auto judgement = Judgement{
       .outcome = Outcome::visited,
@@ -474,9 +492,9 @@ void DisplayListBuilder::tally(Outcome outcome, bool added)
   }
 }
 
-void DisplayListBuilder::appendRect(render::DisplayList& target,
-                                    render::RectRecord record, Slot& slot)
+void DisplayListBuilder::appendRect(const RectAppend& request)
 {
+  const auto& [target, record, slot] = request;
   target.rects.push_back(record);
   target.order.push_back(render::PrimitiveRef{
       .kind = render::PrimitiveKind::rect,
@@ -485,10 +503,9 @@ void DisplayListBuilder::appendRect(render::DisplayList& target,
   slot.rect = static_cast<std::uint32_t>(target.rects.size() - 1U);
 }
 
-void DisplayListBuilder::attachMasks(render::DisplayList& target,
-                                     std::uint32_t begin, std::uint32_t count,
-                                     Slot& slot)
+void DisplayListBuilder::attachMasks(const MaskAttach& request)
 {
+  const auto& [target, begin, count, slot] = request;
   slot.mask = begin;
   slot.maskCount = count;
   for (auto offset = std::uint32_t{0}; offset < count; ++offset) {
@@ -499,10 +516,9 @@ void DisplayListBuilder::attachMasks(render::DisplayList& target,
   }
 }
 
-void DisplayListBuilder::appendMasks(
-    render::DisplayList& target, const std::vector<render::MaskRecord>& source,
-    std::uint32_t begin, std::uint32_t count, Slot& slot)
+void DisplayListBuilder::appendMasks(const MaskAppend& request)
 {
+  const auto& [target, source, begin, count, slot] = request;
   slot.mask = static_cast<std::uint32_t>(target.masks.size());
   slot.maskCount = count;
   for (auto offset = std::uint32_t{0}; offset < count; ++offset) {

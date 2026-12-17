@@ -86,25 +86,46 @@ private:
   Result<void> refresh(const scene::Scene& scene,
                        const scene::Viewport& viewport);
   Result<void> merge(const scene::Scene& scene);
+  struct JudgeRequest
+  {
+    const scene::NodeInfo& info;
+    const Inherited& inherited;
+    std::vector<render::MaskRecord>& masks;
+  };
+  struct RectAppend
+  {
+    render::DisplayList& target;
+    render::RectRecord record;
+    Slot& slot;
+  };
+  struct MaskAttach
+  {
+    render::DisplayList& target;
+    std::uint32_t begin;
+    std::uint32_t count;
+    Slot& slot;
+  };
+  struct MaskAppend
+  {
+    render::DisplayList& target;
+    const std::vector<render::MaskRecord>& source;
+    std::uint32_t begin;
+    std::uint32_t count;
+    Slot& slot;
+  };
   Result<Judgement> judgeNode(const scene::Scene& scene,
                               scene::NodeHandle handle,
                               const scene::NodeInfo& info,
                               const scene::Viewport& viewport);
-  Result<Judgement> judge(const scene::NodeInfo& info,
-                          const Inherited& inherited,
-                          std::vector<render::MaskRecord>& masks);
+  Result<Judgement> judge(const JudgeRequest& request);
   std::uint64_t evictionCount() const;
   Slot& slotAt(std::uint32_t index);
   void setOutcome(Slot& slot, Outcome outcome);
   void retire(Slot& slot);
   void tally(Outcome outcome, bool added);
-  void appendRect(render::DisplayList& target, render::RectRecord record,
-                  Slot& slot);
-  void attachMasks(render::DisplayList& target, std::uint32_t begin,
-                   std::uint32_t count, Slot& slot);
-  void appendMasks(render::DisplayList& target,
-                   const std::vector<render::MaskRecord>& source,
-                   std::uint32_t begin, std::uint32_t count, Slot& slot);
+  void appendRect(const RectAppend& request);
+  void attachMasks(const MaskAttach& request);
+  void appendMasks(const MaskAppend& request);
 
   render::DisplayList list_;
   render::DisplayList next_;

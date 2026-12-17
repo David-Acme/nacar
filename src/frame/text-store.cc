@@ -122,7 +122,8 @@ MeasureFunction TextStore::measureOf(std::uint32_t resource)
 {
   return MeasureFunction{
       .callback = &measureCallback,
-      .context = &bindingFor(resource),
+      .context = this,
+      .key = resource,
   };
 }
 
@@ -130,7 +131,8 @@ scene::PaintExtent TextStore::extentOf(std::uint32_t resource)
 {
   return scene::PaintExtent{
       .callback = &extentCallback,
-      .context = &bindingFor(resource),
+      .context = this,
+      .key = resource,
   };
 }
 
@@ -199,17 +201,24 @@ const render::Atlas& TextStore::atlas() const noexcept
 
 Size TextStore::measureCallback(void* context, const MeasureRequest& request)
 {
-  const auto& binding = *static_cast<Binding*>(context);
-  return binding.owner->measure(binding, request);
+  auto& store = *static_cast<TextStore*>(context);
+  const auto* binding = store.findBinding(request.key);
+  return binding == nullptr ? Size{} : store.measure(*binding, request);
 }
 
-Result<Frame> TextStore::extentCallback(void* context, const Frame& frame)
+Result<Frame>
+TextStore::extentCallback(void* context,
+                          const scene::PaintExtentRequest& request)
 {
-  auto& binding = *static_cast<Binding*>(context);
-  if (auto laid = binding.owner->layoutFor(binding, frame.width); !laid) {
+  auto& store = *static_cast<TextStore*>(context);
+  auto* binding = store.findBinding(request.key);
+  if (binding == nullptr) {
+    return Frame{};
+  }
+  if (auto laid = store.layoutFor(*binding, request.bounds.width); !laid) {
     return tl::unexpected<Error>{laid.error()};
   }
-  return binding.ink;
+  return binding->ink;
 }
 
 Size TextStore::measure(const Binding& binding, const MeasureRequest& request)
@@ -344,13 +353,7 @@ TextStore::Binding& TextStore::bindingFor(std::uint32_t resource)
 {
   auto& slot = bindings_[resource];
   if (slot == nullptr) {
-    if (spares_.empty()) {
-      spares_.reserve(bindings_.size());
-      spares_.push_back(std::make_unique<Binding>());
-    }
-    slot = std::move(spares_.back());
-    spares_.pop_back();
-    slot->owner = this;
+    slot = std::make_unique<Binding>();
     slot->resource = resource;
   }
   return *slot;
@@ -363,20 +366,7 @@ scene::ResourceRelease TextStore::releaseOf()
 
 void TextStore::releaseCallback(void* context, std::uint32_t resource)
 {
-  static_cast<TextStore*>(context)->release(resource);
-}
-
-void TextStore::release(std::uint32_t resource)
-{
-  const auto found = bindings_.find(resource);
-  if (found == bindings_.end()) {
-    return;
-  }
-  auto binding = std::move(found->second);
-  bindings_.erase(found);
-  *binding = Binding{};
-  binding->owner = this;
-  spares_.push_back(std::move(binding));
+  static_cast<TextStore*>(context)->bindings_.erase(resource);
 }
 
 TextStore::Binding* TextStore::findBinding(std::uint32_t resource)

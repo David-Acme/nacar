@@ -57,12 +57,25 @@ TEST_CASE("glyphs that evict a plot between frames force a rebuild, and the "
   auto incremental = std::vector<NodeHandle>{};
   auto reference = std::vector<NodeHandle>{};
   for (auto resource = std::uint32_t{1}; resource <= NODE_COUNT; ++resource) {
-    setTextOf(*twin.store, resource, 0U, FIRST_SIZE_DP, HOLA);
-    setTextOf(*twin.referenceStore, resource, 0U, FIRST_SIZE_DP, HOLA);
+    setTextOf(*twin.store, nacar::frame::TextSpec{.resource = resource,
+                                                  .font = 0U,
+                                                  .sizeDp = FIRST_SIZE_DP,
+                                                  .text = HOLA});
+    setTextOf(*twin.referenceStore,
+              nacar::frame::TextSpec{.resource = resource,
+                                     .font = 0U,
+                                     .sizeDp = FIRST_SIZE_DP,
+                                     .text = HOLA});
     incremental.push_back(flowText(twin.incremental, twin.incremental.root()));
     reference.push_back(flowText(twin.reference, twin.reference.root()));
-    bindText(twin.incremental, incremental.back(), *twin.store, resource);
-    bindText(twin.reference, reference.back(), *twin.referenceStore, resource);
+    bindText(nacar::test::TextBinding{.tree = twin.incremental,
+                                      .node = incremental.back(),
+                                      .store = *twin.store,
+                                      .resource = resource});
+    bindText(nacar::test::TextBinding{.tree = twin.reference,
+                                      .node = reference.back(),
+                                      .store = *twin.referenceStore,
+                                      .resource = resource});
     REQUIRE(twin.incremental
                 .setFill(incremental.back(), nacar::scene::Color{.red = 10,
                                                                  .green = 10,
@@ -81,8 +94,15 @@ TEST_CASE("glyphs that evict a plot between frames force a rebuild, and the "
   for (auto step = std::size_t{1}; step <= STEPS; ++step) {
     const auto size = FIRST_SIZE_DP + static_cast<float>(step);
     for (auto resource = std::uint32_t{1}; resource <= NODE_COUNT; ++resource) {
-      setTextOf(*twin.store, resource, 0U, size, HOLA);
-      setTextOf(*twin.referenceStore, resource, 0U, size, HOLA);
+      setTextOf(*twin.store, nacar::frame::TextSpec{.resource = resource,
+                                                    .font = 0U,
+                                                    .sizeDp = size,
+                                                    .text = HOLA});
+      setTextOf(*twin.referenceStore,
+                nacar::frame::TextSpec{.resource = resource,
+                                       .font = 0U,
+                                       .sizeDp = size,
+                                       .text = HOLA});
       REQUIRE(twin.incremental.setResource(incremental[resource - 1U], resource)
                   .has_value());
       REQUIRE(twin.reference.setResource(reference[resource - 1U], resource)

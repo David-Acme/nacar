@@ -18,7 +18,6 @@
 
 namespace
 {
-using nacar::frame::TextStore;
 using nacar::scene::Color;
 using nacar::scene::NodeHandle;
 using nacar::scene::NodeKind;
@@ -102,9 +101,17 @@ std::optional<std::size_t> pickLive(Random& random, const Model& model)
   return candidates[random.below(candidates.size())];
 }
 
-NodeHandle parentIn(Scene& scene, const Model& model,
-                    std::optional<std::size_t> index, bool incremental)
+struct ParentLookup
 {
+  Scene& scene;
+  const Model& model;
+  std::optional<std::size_t> index;
+  bool incremental{};
+};
+
+NodeHandle parentIn(const ParentLookup& request)
+{
+  const auto& [scene, model, index, incremental] = request;
   if (!index.has_value()) {
     return scene.root();
   }
@@ -112,8 +119,16 @@ NodeHandle parentIn(Scene& scene, const Model& model,
   return incremental ? entry.incremental : entry.reference;
 }
 
-void addNode(Model& model, Random& random, NodeKind kind)
+struct NodeDraw
 {
+  Model& model;
+  Random& random;
+  NodeKind kind{};
+};
+
+void addNode(const NodeDraw& request)
+{
+  const auto& [model, random, kind] = request;
   auto parent = pickLive(random, model);
   if (parent.has_value() && model.entries[*parent].kind == NodeKind::text) {
     parent = std::nullopt;
@@ -142,11 +157,17 @@ void addNode(Model& model, Random& random, NodeKind kind)
     }
     static_cast<void>(scene.setStyle(*created, style));
     static_cast<void>(
-        scene.appendChild(parentIn(scene, model, parent, incremental),
+        scene.appendChild(parentIn(ParentLookup{.scene = scene,
+                                                .model = model,
+                                                .index = parent,
+                                                .incremental = incremental}),
                           *created));
     static_cast<void>(scene.setFill(*created, colour));
     if (kind == NodeKind::text) {
-      bindText(scene, *created, store, resource);
+      bindText(nacar::test::TextBinding{.tree = scene,
+                                        .node = *created,
+                                        .store = store,
+                                        .resource = resource});
     }
     if (incremental) {
       entry.incremental = *created;
@@ -158,10 +179,16 @@ void addNode(Model& model, Random& random, NodeKind kind)
   model.entries.push_back(entry);
 }
 
+struct SideView
+{
+  Scene& scene;
+  bool incremental{};
+};
+
 void forEachSide(Model& model, auto apply)
 {
-  apply(model.twin.incremental, *model.twin.store, true);
-  apply(model.twin.reference, *model.twin.referenceStore, false);
+  apply(SideView{.scene = model.twin.incremental, .incremental = true});
+  apply(SideView{.scene = model.twin.reference, .incremental = false});
 }
 
 void setTextOfResource(Model& model, Random& random)
@@ -170,8 +197,15 @@ void setTextOfResource(Model& model, Random& random)
       1U + static_cast<std::uint32_t>(random.below(RESOURCE_COUNT));
   const auto word = WORDS.at(random.below(WORDS.size()));
   const auto size = SIZE_CHOICES.at(random.below(SIZE_CHOICES.size()));
-  setTextOf(*model.twin.store, resource, 0U, size, word);
-  setTextOf(*model.twin.referenceStore, resource, 0U, size, word);
+  setTextOf(*model.twin.store, nacar::frame::TextSpec{.resource = resource,
+                                                      .font = 0U,
+                                                      .sizeDp = size,
+                                                      .text = word});
+  setTextOf(*model.twin.referenceStore,
+            nacar::frame::TextSpec{.resource = resource,
+                                   .font = 0U,
+                                   .sizeDp = size,
+                                   .text = word});
   for (auto index = std::size_t{0}; index < model.entries.size(); ++index) {
     const auto& entry = model.entries[index];
     if (entry.kind != NodeKind::text || entry.resource != resource ||
@@ -189,15 +223,16 @@ void applyOperation(Model& model, Random& random)
 {
   const auto operation = random.below(12);
   if (operation <= 2) {
-    addNode(model, random, NodeKind::text);
+    addNode(NodeDraw{.model = model, .random = random, .kind = NodeKind::text});
     return;
   }
   if (operation == 3) {
-    addNode(model, random, NodeKind::group);
+    addNode(
+        NodeDraw{.model = model, .random = random, .kind = NodeKind::group});
     return;
   }
   if (operation == 4) {
-    addNode(model, random, NodeKind::rect);
+    addNode(NodeDraw{.model = model, .random = random, .kind = NodeKind::rect});
     return;
   }
   if (operation == 5) {
@@ -213,14 +248,16 @@ void applyOperation(Model& model, Random& random)
   const auto opacity = OPACITIES.at(random.below(OPACITIES.size()));
   switch (operation) {
     case 6:
-      forEachSide(model, [&](Scene& scene, TextStore&, bool incremental) {
+      forEachSide(model, [&](const SideView& side) {
+        const auto& [scene, incremental] = side;
         static_cast<void>(
             scene.setFill(incremental ? entry.incremental : entry.reference,
                           colour));
       });
       break;
     case 7:
-      forEachSide(model, [&](Scene& scene, TextStore&, bool incremental) {
+      forEachSide(model, [&](const SideView& side) {
+        const auto& [scene, incremental] = side;
         static_cast<void>(
             scene.setOpacity(incremental ? entry.incremental : entry.reference,
                              opacity));
@@ -228,7 +265,8 @@ void applyOperation(Model& model, Random& random)
       break;
     case 8: {
       const auto box = randomBox(random);
-      forEachSide(model, [&](Scene& scene, TextStore&, bool incremental) {
+      forEachSide(model, [&](const SideView& side) {
+        const auto& [scene, incremental] = side;
         auto style = nacar::Style{};
         if (entry.kind == NodeKind::text) {
           style.alignSelf = nacar::Align::flexStart;
@@ -245,7 +283,8 @@ void applyOperation(Model& model, Random& random)
     }
     case 9: {
       const auto clips = random.below(2) == 0U;
-      forEachSide(model, [&](Scene& scene, TextStore&, bool incremental) {
+      forEachSide(model, [&](const SideView& side) {
+        const auto& [scene, incremental] = side;
         static_cast<void>(scene.setClipsChildren(incremental ? entry.incremental
                                                              : entry.reference,
                                                  clips));
@@ -253,7 +292,8 @@ void applyOperation(Model& model, Random& random)
       break;
     }
     case 10:
-      forEachSide(model, [&](Scene& scene, TextStore&, bool incremental) {
+      forEachSide(model, [&](const SideView& side) {
+        const auto& [scene, incremental] = side;
         static_cast<void>(scene.removeSubtree(incremental ? entry.incremental
                                                           : entry.reference));
       });

@@ -35,7 +35,8 @@ struct Ink
   bool fails = false;
 };
 
-nacar::Result<Frame> inkOf(void* context, const Frame&)
+nacar::Result<Frame> inkOf(void* context,
+                           const nacar::scene::PaintExtentRequest&)
 {
   auto* ink = static_cast<Ink*>(context);
   ink->calls += 1;
@@ -75,12 +76,21 @@ Scene makeScene()
   return scene;
 }
 
-NodeHandle addPlaced(Scene& scene, NodeHandle parent, NodeKind kind, Frame box)
+struct PlacedNode
 {
-  auto created = scene.createNode(kind);
+  Scene& tree;
+  NodeHandle parent;
+  NodeKind kind{};
+  Frame box;
+};
+
+NodeHandle addPlaced(const PlacedNode& node)
+{
+  const auto& [tree, parent, kind, box] = node;
+  auto created = tree.createNode(kind);
   REQUIRE(created.has_value());
-  REQUIRE(scene.setStyle(*created, boxStyle(box)).has_value());
-  REQUIRE(scene.appendChild(parent, *created).has_value());
+  REQUIRE(tree.setStyle(*created, boxStyle(box)).has_value());
+  REQUIRE(tree.appendChild(parent, *created).has_value());
   return *created;
 }
 
@@ -91,13 +101,20 @@ std::vector<Frame> damageOf(Scene& scene)
   return {damage->begin(), damage->end()};
 }
 
-void expectFrame(const Frame& actual, float x, float y, float width,
-                 float height)
+struct ExpectedFrame
 {
-  CHECK(actual.x == x);
-  CHECK(actual.y == y);
-  CHECK(actual.width == width);
-  CHECK(actual.height == height);
+  float x;
+  float y;
+  float width;
+  float height;
+};
+
+void expectFrame(const Frame& actual, const ExpectedFrame& expected)
+{
+  CHECK(actual.x == expected.x);
+  CHECK(actual.y == expected.y);
+  CHECK(actual.width == expected.width);
+  CHECK(actual.height == expected.height);
 }
 }
 
@@ -105,15 +122,18 @@ TEST_CASE("a text node with an extent damages its ink, not its frame",
           "[scene][extent]")
 {
   auto scene = makeScene();
-  const auto text =
-      addPlaced(scene, scene.root(), NodeKind::text,
-                Frame{.x = 20, .y = 10, .width = 40, .height = 20});
+  const auto text = addPlaced(
+      PlacedNode{.tree = scene,
+                 .parent = scene.root(),
+                 .kind = NodeKind::text,
+                 .box = Frame{.x = 20, .y = 10, .width = 40, .height = 20}});
   auto ink = Ink{.local = Frame{.x = 2, .y = 3, .width = 10, .height = 4}};
   REQUIRE(scene.setPaintExtent(text, extentOf(ink)).has_value());
 
   const auto damage = damageOf(scene);
   REQUIRE(damage.size() == 1U);
-  expectFrame(damage[0], 22, 13, 10, 4);
+  expectFrame(damage[0],
+              ExpectedFrame{.x = 22, .y = 13, .width = 10, .height = 4});
   CHECK(ink.calls == 1U);
 }
 
@@ -121,20 +141,26 @@ TEST_CASE("a text node without an extent still damages its frame",
           "[scene][extent]")
 {
   auto scene = makeScene();
-  addPlaced(scene, scene.root(), NodeKind::text,
-            Frame{.x = 20, .y = 10, .width = 40, .height = 20});
+  addPlaced(
+      PlacedNode{.tree = scene,
+                 .parent = scene.root(),
+                 .kind = NodeKind::text,
+                 .box = Frame{.x = 20, .y = 10, .width = 40, .height = 20}});
   const auto damage = damageOf(scene);
   REQUIRE(damage.size() == 1U);
-  expectFrame(damage[0], 20, 10, 40, 20);
+  expectFrame(damage[0],
+              ExpectedFrame{.x = 20, .y = 10, .width = 40, .height = 20});
 }
 
 TEST_CASE("a colour change damages the ink once and reads the extent again",
           "[scene][extent]")
 {
   auto scene = makeScene();
-  const auto text =
-      addPlaced(scene, scene.root(), NodeKind::text,
-                Frame{.x = 20, .y = 10, .width = 40, .height = 20});
+  const auto text = addPlaced(
+      PlacedNode{.tree = scene,
+                 .parent = scene.root(),
+                 .kind = NodeKind::text,
+                 .box = Frame{.x = 20, .y = 10, .width = 40, .height = 20}});
   auto ink = Ink{.local = Frame{.x = 2, .y = 3, .width = 10, .height = 4}};
   REQUIRE(scene.setPaintExtent(text, extentOf(ink)).has_value());
   damageOf(scene);
@@ -142,7 +168,8 @@ TEST_CASE("a colour change damages the ink once and reads the extent again",
   REQUIRE(scene.setFill(text, Color{.red = 9, .alpha = 255}).has_value());
   const auto damage = damageOf(scene);
   REQUIRE(damage.size() == 1U);
-  expectFrame(damage[0], 22, 13, 10, 4);
+  expectFrame(damage[0],
+              ExpectedFrame{.x = 22, .y = 13, .width = 10, .height = 4});
   CHECK(ink.calls == 2U);
 }
 
@@ -150,9 +177,11 @@ TEST_CASE("changing the ink damages the union of the old and new ink",
           "[scene][extent]")
 {
   auto scene = makeScene();
-  const auto text =
-      addPlaced(scene, scene.root(), NodeKind::text,
-                Frame{.x = 20, .y = 10, .width = 40, .height = 20});
+  const auto text = addPlaced(
+      PlacedNode{.tree = scene,
+                 .parent = scene.root(),
+                 .kind = NodeKind::text,
+                 .box = Frame{.x = 20, .y = 10, .width = 40, .height = 20}});
   auto ink = Ink{.local = Frame{.x = 2, .y = 3, .width = 10, .height = 4}};
   REQUIRE(scene.setPaintExtent(text, extentOf(ink)).has_value());
   damageOf(scene);
@@ -161,7 +190,8 @@ TEST_CASE("changing the ink damages the union of the old and new ink",
   REQUIRE(scene.setFill(text, Color{.red = 9, .alpha = 255}).has_value());
   const auto damage = damageOf(scene);
   REQUIRE(damage.size() == 1U);
-  expectFrame(damage[0], 22, 13, 11, 5);
+  expectFrame(damage[0],
+              ExpectedFrame{.x = 22, .y = 13, .width = 11, .height = 5});
 }
 
 TEST_CASE("a move damages the old and the new ink and only translates the "
@@ -169,9 +199,11 @@ TEST_CASE("a move damages the old and the new ink and only translates the "
           "[scene][extent]")
 {
   auto scene = makeScene();
-  const auto text =
-      addPlaced(scene, scene.root(), NodeKind::text,
-                Frame{.x = 20, .y = 10, .width = 40, .height = 20});
+  const auto text = addPlaced(
+      PlacedNode{.tree = scene,
+                 .parent = scene.root(),
+                 .kind = NodeKind::text,
+                 .box = Frame{.x = 20, .y = 10, .width = 40, .height = 20}});
   auto ink = Ink{.local = Frame{.x = 2, .y = 3, .width = 10, .height = 4}};
   REQUIRE(scene.setPaintExtent(text, extentOf(ink)).has_value());
   damageOf(scene);
@@ -185,8 +217,10 @@ TEST_CASE("a move damages the old and the new ink and only translates the "
           .has_value());
   const auto damage = damageOf(scene);
   REQUIRE(damage.size() == 2U);
-  expectFrame(damage[0], 22, 13, 10, 4);
-  expectFrame(damage[1], 102, 53, 10, 4);
+  expectFrame(damage[0],
+              ExpectedFrame{.x = 22, .y = 13, .width = 10, .height = 4});
+  expectFrame(damage[1],
+              ExpectedFrame{.x = 102, .y = 53, .width = 10, .height = 4});
   CHECK(ink.calls == calls);
 }
 
@@ -195,9 +229,11 @@ TEST_CASE("a resize reads the extent again, and an update with nothing dirty "
           "[scene][extent]")
 {
   auto scene = makeScene();
-  const auto text =
-      addPlaced(scene, scene.root(), NodeKind::text,
-                Frame{.x = 20, .y = 10, .width = 40, .height = 20});
+  const auto text = addPlaced(
+      PlacedNode{.tree = scene,
+                 .parent = scene.root(),
+                 .kind = NodeKind::text,
+                 .box = Frame{.x = 20, .y = 10, .width = 40, .height = 20}});
   auto ink = Ink{.local = Frame{.x = 2, .y = 3, .width = 10, .height = 4}};
   REQUIRE(scene.setPaintExtent(text, extentOf(ink)).has_value());
   damageOf(scene);
@@ -218,9 +254,11 @@ TEST_CASE("a resize reads the extent again, and an update with nothing dirty "
 TEST_CASE("an empty extent damages nothing", "[scene][extent]")
 {
   auto scene = makeScene();
-  const auto text =
-      addPlaced(scene, scene.root(), NodeKind::text,
-                Frame{.x = 20, .y = 10, .width = 40, .height = 20});
+  const auto text = addPlaced(
+      PlacedNode{.tree = scene,
+                 .parent = scene.root(),
+                 .kind = NodeKind::text,
+                 .box = Frame{.x = 20, .y = 10, .width = 40, .height = 20}});
   auto ink = Ink{};
   REQUIRE(scene.setPaintExtent(text, extentOf(ink)).has_value());
   CHECK(damageOf(scene).empty());
@@ -229,29 +267,36 @@ TEST_CASE("an empty extent damages nothing", "[scene][extent]")
 TEST_CASE("an ancestor's clip limits the damaged ink", "[scene][extent]")
 {
   auto scene = makeScene();
-  const auto parent =
-      addPlaced(scene, scene.root(), NodeKind::group,
-                Frame{.x = 0, .y = 0, .width = 20, .height = 10});
+  const auto parent = addPlaced(
+      PlacedNode{.tree = scene,
+                 .parent = scene.root(),
+                 .kind = NodeKind::group,
+                 .box = Frame{.x = 0, .y = 0, .width = 20, .height = 10}});
   REQUIRE(scene.setClipsChildren(parent, true).has_value());
   damageOf(scene);
 
-  const auto text =
-      addPlaced(scene, parent, NodeKind::text,
-                Frame{.x = 15, .y = 5, .width = 40, .height = 20});
+  const auto text = addPlaced(
+      PlacedNode{.tree = scene,
+                 .parent = parent,
+                 .kind = NodeKind::text,
+                 .box = Frame{.x = 15, .y = 5, .width = 40, .height = 20}});
   auto ink = Ink{.local = Frame{.x = 0, .y = 0, .width = 10, .height = 10}};
   REQUIRE(scene.setPaintExtent(text, extentOf(ink)).has_value());
 
   const auto damage = damageOf(scene);
   REQUIRE(damage.size() == 1U);
-  expectFrame(damage[0], 15, 5, 5, 5);
+  expectFrame(damage[0],
+              ExpectedFrame{.x = 15, .y = 5, .width = 5, .height = 5});
 }
 
 TEST_CASE("removing a text node damages its ink", "[scene][extent]")
 {
   auto scene = makeScene();
-  const auto text =
-      addPlaced(scene, scene.root(), NodeKind::text,
-                Frame{.x = 20, .y = 10, .width = 40, .height = 20});
+  const auto text = addPlaced(
+      PlacedNode{.tree = scene,
+                 .parent = scene.root(),
+                 .kind = NodeKind::text,
+                 .box = Frame{.x = 20, .y = 10, .width = 40, .height = 20}});
   auto ink = Ink{.local = Frame{.x = 2, .y = 3, .width = 10, .height = 4}};
   REQUIRE(scene.setPaintExtent(text, extentOf(ink)).has_value());
   damageOf(scene);
@@ -259,17 +304,24 @@ TEST_CASE("removing a text node damages its ink", "[scene][extent]")
   REQUIRE(scene.removeSubtree(text).has_value());
   const auto damage = damageOf(scene);
   REQUIRE(damage.size() == 1U);
-  expectFrame(damage[0], 22, 13, 10, 4);
+  expectFrame(damage[0],
+              ExpectedFrame{.x = 22, .y = 13, .width = 10, .height = 4});
 }
 
 TEST_CASE("only text nodes take an extent, and the function must exist",
           "[scene][extent]")
 {
   auto scene = makeScene();
-  const auto group = addPlaced(scene, scene.root(), NodeKind::group,
-                               Frame{.x = 0, .y = 0, .width = 5, .height = 5});
-  const auto text = addPlaced(scene, scene.root(), NodeKind::text,
-                              Frame{.x = 0, .y = 0, .width = 5, .height = 5});
+  const auto group = addPlaced(
+      PlacedNode{.tree = scene,
+                 .parent = scene.root(),
+                 .kind = NodeKind::group,
+                 .box = Frame{.x = 0, .y = 0, .width = 5, .height = 5}});
+  const auto text = addPlaced(
+      PlacedNode{.tree = scene,
+                 .parent = scene.root(),
+                 .kind = NodeKind::text,
+                 .box = Frame{.x = 0, .y = 0, .width = 5, .height = 5}});
   auto ink = Ink{};
 
   const auto onGroup = scene.setPaintExtent(group, extentOf(ink));
@@ -285,9 +337,11 @@ TEST_CASE("an extent that fails or is not finite fails the update",
           "[scene][extent]")
 {
   auto scene = makeScene();
-  const auto text =
-      addPlaced(scene, scene.root(), NodeKind::text,
-                Frame{.x = 20, .y = 10, .width = 40, .height = 20});
+  const auto text = addPlaced(
+      PlacedNode{.tree = scene,
+                 .parent = scene.root(),
+                 .kind = NodeKind::text,
+                 .box = Frame{.x = 20, .y = 10, .width = 40, .height = 20}});
   auto ink = Ink{.fails = true};
   REQUIRE(scene.setPaintExtent(text, extentOf(ink)).has_value());
   const auto failed = scene.update(VIEWPORT);
@@ -295,8 +349,11 @@ TEST_CASE("an extent that fails or is not finite fails the update",
   CHECK(nacar::is(failed.error(), nacar::scene_errors::INVALID_VALUE));
 
   auto other = makeScene();
-  const auto node = addPlaced(other, other.root(), NodeKind::text,
-                              Frame{.x = 0, .y = 0, .width = 5, .height = 5});
+  const auto node = addPlaced(
+      PlacedNode{.tree = other,
+                 .parent = other.root(),
+                 .kind = NodeKind::text,
+                 .box = Frame{.x = 0, .y = 0, .width = 5, .height = 5}});
   auto infinite =
       Ink{.local = Frame{.x = 0,
                          .y = 0,

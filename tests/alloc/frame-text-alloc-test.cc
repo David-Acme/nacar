@@ -3,6 +3,7 @@
 #include "frame/display-list-builder.hxx"
 #include "frame/frame-paint.hxx"
 #include "frame/repaint-rects.hxx"
+#include "frame/text-store.hxx"
 #include "frameTextAllocFonts.hxx"
 #include "render-canvas.hxx"
 #include "render/paint.hxx"
@@ -78,7 +79,10 @@ NodeHandle addText(TextTwin& twin)
   REQUIRE(twin.incremental.setStyle(*created, style).has_value());
   REQUIRE(twin.incremental.appendChild(twin.incremental.root(), *created)
               .has_value());
-  bindText(twin.incremental, *created, *twin.store, RESOURCE);
+  bindText(nacar::test::TextBinding{.tree = twin.incremental,
+                                    .node = *created,
+                                    .store = *twin.store,
+                                    .resource = RESOURCE});
   REQUIRE(twin.incremental
               .setFill(*created,
                        Color{.red = 10, .green = 10, .blue = 10, .alpha = 255})
@@ -119,7 +123,10 @@ TEST_CASE("the allocation counter sees a heap allocation in this binary",
 TEST_CASE("repainting unchanged text allocates nothing", "[frame][text][alloc]")
 {
   auto twin = makeTextTwin(sansBytes());
-  setTextOf(*twin.store, RESOURCE, 0U, SIZE_DP, HOLA);
+  setTextOf(*twin.store, nacar::frame::TextSpec{.resource = RESOURCE,
+                                                .font = 0U,
+                                                .sizeDp = SIZE_DP,
+                                                .text = HOLA});
   static_cast<void>(addText(twin));
   primeTextTwin(twin);
   const auto regions = std::vector<PixelRect>{SURFACE};
@@ -150,7 +157,10 @@ TEST_CASE("a colour change of a text node allocates nothing",
           "[frame][text][alloc]")
 {
   auto twin = makeTextTwin(sansBytes());
-  setTextOf(*twin.store, RESOURCE, 0U, SIZE_DP, HOLA);
+  setTextOf(*twin.store, nacar::frame::TextSpec{.resource = RESOURCE,
+                                                .font = 0U,
+                                                .sizeDp = SIZE_DP,
+                                                .text = HOLA});
   const auto node = addText(twin);
   primeTextTwin(twin);
   auto rects = std::vector<PixelRect>{};
@@ -179,13 +189,19 @@ TEST_CASE("a text change whose glyphs are cached allocates nothing",
           "[frame][text][alloc]")
 {
   auto twin = makeTextTwin(sansBytes());
-  setTextOf(*twin.store, RESOURCE, 0U, SIZE_DP, HOLA);
+  setTextOf(*twin.store, nacar::frame::TextSpec{.resource = RESOURCE,
+                                                .font = 0U,
+                                                .sizeDp = SIZE_DP,
+                                                .text = HOLA});
   const auto node = addText(twin);
   primeTextTwin(twin);
   auto rects = std::vector<PixelRect>{};
   const auto change = [&](std::size_t round) {
-    setTextOf(*twin.store, RESOURCE, 0U, SIZE_DP,
-              round % 2U == 0U ? HOLA : ADIOS);
+    setTextOf(*twin.store,
+              nacar::frame::TextSpec{.resource = RESOURCE,
+                                     .font = 0U,
+                                     .sizeDp = SIZE_DP,
+                                     .text = round % 2U == 0U ? HOLA : ADIOS});
     REQUIRE(twin.incremental.setResource(node, RESOURCE).has_value());
     paintFrame(twin, rects);
   };
@@ -206,26 +222,38 @@ TEST_CASE("a text change that rasterizes new glyphs allocates a bounded "
           "[frame][text][alloc]")
 {
   auto twin = makeTextTwin(sansBytes());
-  setTextOf(*twin.store, RESOURCE, 0U, SIZE_DP, HOLA);
+  setTextOf(*twin.store, nacar::frame::TextSpec{.resource = RESOURCE,
+                                                .font = 0U,
+                                                .sizeDp = SIZE_DP,
+                                                .text = HOLA});
   const auto node = addText(twin);
   primeTextTwin(twin);
   auto rects = std::vector<PixelRect>{};
   for (auto round = std::size_t{0}; round < WARM_ROUNDS; ++round) {
-    setTextOf(*twin.store, RESOURCE, 0U, SIZE_DP,
-              round % 2U == 0U ? HOLA : ADIOS);
+    setTextOf(*twin.store,
+              nacar::frame::TextSpec{.resource = RESOURCE,
+                                     .font = 0U,
+                                     .sizeDp = SIZE_DP,
+                                     .text = round % 2U == 0U ? HOLA : ADIOS});
     REQUIRE(twin.incremental.setResource(node, RESOURCE).has_value());
     paintFrame(twin, rects);
   }
 
   const auto storeBefore = nacar::test::allocationCount();
-  setTextOf(*twin.store, RESOURCE, 0U, SIZE_DP, COLD);
+  setTextOf(*twin.store, nacar::frame::TextSpec{.resource = RESOURCE,
+                                                .font = 0U,
+                                                .sizeDp = SIZE_DP,
+                                                .text = COLD});
   const auto storeAllocated = nacar::test::allocationCount() - storeBefore;
   const auto frameBefore = nacar::test::allocationCount();
   REQUIRE(twin.incremental.setResource(node, RESOURCE).has_value());
   paintFrame(twin, rects);
   const auto frameAllocated = nacar::test::allocationCount() - frameBefore;
   const auto repeatBefore = nacar::test::allocationCount();
-  setTextOf(*twin.store, RESOURCE, 0U, SIZE_DP, COLD);
+  setTextOf(*twin.store, nacar::frame::TextSpec{.resource = RESOURCE,
+                                                .font = 0U,
+                                                .sizeDp = SIZE_DP,
+                                                .text = COLD});
   REQUIRE(twin.incremental.setResource(node, RESOURCE).has_value());
   paintFrame(twin, rects);
   const auto repeatAllocated = nacar::test::allocationCount() - repeatBefore;
@@ -248,8 +276,14 @@ TEST_CASE("removing a text node releases its binding without allocating more "
     auto node = scene.createNode(nacar::scene::NodeKind::text);
     REQUIRE(node.has_value());
     REQUIRE(scene.appendChild(scene.root(), *node).has_value());
-    setTextOf(*store, resource, font, SIZE_DP, HOLA);
-    bindText(scene, *node, *store, resource);
+    setTextOf(*store, nacar::frame::TextSpec{.resource = resource,
+                                             .font = font,
+                                             .sizeDp = SIZE_DP,
+                                             .text = HOLA});
+    bindText(nacar::test::TextBinding{.tree = scene,
+                                      .node = *node,
+                                      .store = *store,
+                                      .resource = resource});
     const auto before = nacar::test::allocationCount();
     REQUIRE(scene.removeSubtree(*node).has_value());
     return nacar::test::allocationCount() - before;

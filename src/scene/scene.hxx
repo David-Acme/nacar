@@ -89,13 +89,20 @@ struct NodeInfo
   std::optional<std::uint32_t> resource;
 };
 
-using PaintExtentCallback = Result<Frame> (*)(void* context,
-                                              const Frame& frame);
+struct PaintExtentRequest
+{
+  std::uint32_t key = 0;
+  Frame bounds{};
+};
+
+using PaintExtentCallback =
+    Result<Frame> (*)(void* context, const PaintExtentRequest& request);
 
 struct PaintExtent
 {
   PaintExtentCallback callback = nullptr;
   void* context = nullptr;
+  std::uint32_t key = 0;
 };
 
 using ResourceReleaseCallback = void (*)(void* context, std::uint32_t resource);

@@ -1,6 +1,7 @@
 #include "frame-text-fixtures.hxx"
 #include "frame-text-unit-fonts.hxx"
 #include "frame/display-list-builder.hxx"
+#include "frame/text-store.hxx"
 #include "scene/scene.hxx"
 
 #include <algorithm>
@@ -64,8 +65,16 @@ NodeHandle flowText(Scene& scene, NodeHandle parent)
   return *created;
 }
 
-void addRectTo(Scene& scene, nacar::Frame box, Color fill)
+struct FilledRect
 {
+  Scene& scene;
+  nacar::Frame box;
+  Color fill;
+};
+
+void addRectTo(const FilledRect& request)
+{
+  const auto& [scene, box, fill] = request;
   const auto rect = scene.createNode(NodeKind::rect);
   REQUIRE(rect.has_value());
   REQUIRE(scene.setStyle(*rect, nacar::test::absoluteBox(box)).has_value());
@@ -77,21 +86,30 @@ Twin makeTwin(std::string_view text)
 {
   auto twin = Twin{makeTextTwin(frameTextFontBytes(SANS_FILE)), NodeHandle{},
                    NodeHandle{}};
-  setTextOf(*twin.store, RESOURCE, 0U, SIZE_DP, text);
-  setTextOf(*twin.referenceStore, RESOURCE, 0U, SIZE_DP, text);
+  setTextOf(*twin.store, nacar::frame::TextSpec{.resource = RESOURCE,
+                                                .font = 0U,
+                                                .sizeDp = SIZE_DP,
+                                                .text = text});
+  setTextOf(*twin.referenceStore, nacar::frame::TextSpec{.resource = RESOURCE,
+                                                         .font = 0U,
+                                                         .sizeDp = SIZE_DP,
+                                                         .text = text});
   for (auto* scene : {&twin.incremental, &twin.reference}) {
     auto& store =
         scene == &twin.incremental ? *twin.store : *twin.referenceStore;
     const auto block = absoluteGroup(*scene, BLOCK_BOX);
     const auto node = flowText(*scene, block);
-    bindText(*scene, node, store, RESOURCE);
+    bindText(nacar::test::TextBinding{.tree = *scene,
+                                      .node = node,
+                                      .store = store,
+                                      .resource = RESOURCE});
     REQUIRE(scene->setFill(node, TEXT_FILL).has_value());
-    addRectTo(*scene,
-              nacar::Frame{.x = 70.0F,
-                           .y = 4.0F,
-                           .width = 20.0F,
-                           .height = 10.0F},
-              ROOT_FILL);
+    addRectTo(FilledRect{.scene = *scene,
+                         .box = nacar::Frame{.x = 70.0F,
+                                             .y = 4.0F,
+                                             .width = 20.0F,
+                                             .height = 10.0F},
+                         .fill = ROOT_FILL});
     if (scene == &twin.incremental) {
       twin.block = block;
       twin.text = node;
@@ -133,8 +151,14 @@ nacar::Frame boxFrame(const GlyphBox& box)
 
 void setTextBoth(Twin& twin, std::string_view text)
 {
-  setTextOf(*twin.store, RESOURCE, 0U, SIZE_DP, text);
-  setTextOf(*twin.referenceStore, RESOURCE, 0U, SIZE_DP, text);
+  setTextOf(*twin.store, nacar::frame::TextSpec{.resource = RESOURCE,
+                                                .font = 0U,
+                                                .sizeDp = SIZE_DP,
+                                                .text = text});
+  setTextOf(*twin.referenceStore, nacar::frame::TextSpec{.resource = RESOURCE,
+                                                         .font = 0U,
+                                                         .sizeDp = SIZE_DP,
+                                                         .text = text});
   REQUIRE(twin.incremental.setResource(twin.text, RESOURCE).has_value());
   REQUIRE(twin.reference.setResource(twin.text, RESOURCE).has_value());
 }
@@ -255,8 +279,10 @@ TEST_CASE("a sibling added elsewhere keeps an unchanged text node's glyphs in "
   REQUIRE(before.glyphs > 0U);
   const auto sibling =
       nacar::Frame{.x = 40.0F, .y = 30.0F, .width = 20.0F, .height = 8.0F};
-  addRectTo(twin.incremental, sibling, ROOT_FILL);
-  addRectTo(twin.reference, sibling, ROOT_FILL);
+  addRectTo(
+      FilledRect{.scene = twin.incremental, .box = sibling, .fill = ROOT_FILL});
+  addRectTo(
+      FilledRect{.scene = twin.reference, .box = sibling, .fill = ROOT_FILL});
   const auto result = syncTextTwin(twin);
   INFO(result.mismatch);
   const auto after = glyphBoxOf(twin.builder.list());

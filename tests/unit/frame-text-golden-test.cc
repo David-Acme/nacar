@@ -75,9 +75,18 @@ NodeHandle textNode(Scene& scene, NodeHandle parent)
   return *created;
 }
 
-Canvas paintOnce(Scene& scene, TextStore& store, Viewport viewport,
-                 std::uint32_t width, std::uint32_t height)
+struct PaintRequest
 {
+  Scene& scene;
+  TextStore& store;
+  Viewport viewport;
+  std::uint32_t width{};
+  std::uint32_t height{};
+};
+
+Canvas paintOnce(const PaintRequest& request)
+{
+  const auto& [scene, store, viewport, width, height] = request;
   REQUIRE(scene.update(viewport).has_value());
   auto builder = DisplayListBuilder{&store};
   REQUIRE(builder.build(scene, viewport).has_value());
@@ -101,30 +110,44 @@ Canvas holaCanvas(TextStore& store)
               .has_value());
   REQUIRE(scene.appendChild(scene.root(), *container).has_value());
   const auto text = textNode(scene, *container);
-  bindText(scene, text, store, RESOURCE);
+  bindText(nacar::test::TextBinding{.tree = scene,
+                                    .node = text,
+                                    .store = store,
+                                    .resource = RESOURCE});
   REQUIRE(scene
               .setFill(text,
                        Color{.red = 20, .green = 20, .blue = 20, .alpha = 255})
               .has_value());
-  return paintOnce(scene, store,
-                   Viewport{.width = static_cast<float>(HOLA_WIDTH),
-                            .height = static_cast<float>(HOLA_HEIGHT)},
-                   HOLA_WIDTH, HOLA_HEIGHT);
+  return paintOnce(
+      PaintRequest{.scene = scene,
+                   .store = store,
+                   .viewport =
+                       Viewport{.width = static_cast<float>(HOLA_WIDTH),
+                                .height = static_cast<float>(HOLA_HEIGHT)},
+                   .width = HOLA_WIDTH,
+                   .height = HOLA_HEIGHT});
 }
 
 Canvas bidiCanvas(TextStore& store)
 {
   auto scene = makeScene();
   const auto text = textNode(scene, scene.root());
-  bindText(scene, text, store, RESOURCE);
+  bindText(nacar::test::TextBinding{.tree = scene,
+                                    .node = text,
+                                    .store = store,
+                                    .resource = RESOURCE});
   REQUIRE(
       scene
           .setFill(text, Color{.red = 0, .green = 0, .blue = 160, .alpha = 255})
           .has_value());
-  return paintOnce(scene, store,
-                   Viewport{.width = static_cast<float>(HOLA_WIDTH),
-                            .height = static_cast<float>(HOLA_HEIGHT)},
-                   HOLA_WIDTH, HOLA_HEIGHT);
+  return paintOnce(
+      PaintRequest{.scene = scene,
+                   .store = store,
+                   .viewport =
+                       Viewport{.width = static_cast<float>(HOLA_WIDTH),
+                                .height = static_cast<float>(HOLA_HEIGHT)},
+                   .width = HOLA_WIDTH,
+                   .height = HOLA_HEIGHT});
 }
 
 Canvas clippedCanvas(TextStore& store)
@@ -137,15 +160,22 @@ Canvas clippedCanvas(TextStore& store)
   REQUIRE(scene.setClipsChildren(*container, true).has_value());
   REQUIRE(scene.appendChild(scene.root(), *container).has_value());
   const auto text = textNode(scene, *container);
-  bindText(scene, text, store, RESOURCE);
+  bindText(nacar::test::TextBinding{.tree = scene,
+                                    .node = text,
+                                    .store = store,
+                                    .resource = RESOURCE});
   REQUIRE(scene
               .setFill(text,
                        Color{.red = 200, .green = 30, .blue = 30, .alpha = 255})
               .has_value());
-  return paintOnce(scene, store,
-                   Viewport{.width = static_cast<float>(CLIP_WIDTH),
-                            .height = static_cast<float>(CLIP_HEIGHT)},
-                   CLIP_WIDTH, CLIP_HEIGHT);
+  return paintOnce(
+      PaintRequest{.scene = scene,
+                   .store = store,
+                   .viewport =
+                       Viewport{.width = static_cast<float>(CLIP_WIDTH),
+                                .height = static_cast<float>(CLIP_HEIGHT)},
+                   .width = CLIP_WIDTH,
+                   .height = CLIP_HEIGHT});
 }
 
 std::span<const std::uint8_t> goldenBytes(std::string_view name)
@@ -210,7 +240,10 @@ TEST_CASE("Hola, mundo paints the same pixels as its golden, at 1x on the CPU",
 {
   auto store = makeStore();
   const auto font = addFont(*store, frameTextFontBytes(SANS_FILE));
-  setTextOf(*store, RESOURCE, font, SIZE_DP, HOLA_TEXT);
+  setTextOf(*store, nacar::frame::TextSpec{.resource = RESOURCE,
+                                           .font = font,
+                                           .sizeDp = SIZE_DP,
+                                           .text = HOLA_TEXT});
   const auto canvas = holaCanvas(*store);
   CHECK(inkPixels(canvas) > 0U);
   checkGolden("frame-text-hola.rgba", canvas);
@@ -222,7 +255,10 @@ TEST_CASE(
 {
   auto store = makeStore();
   const auto font = addFont(*store, frameTextFontBytes(BIDI_FILE));
-  setTextOf(*store, RESOURCE, font, SIZE_DP, BIDI_TEXT);
+  setTextOf(*store, nacar::frame::TextSpec{.resource = RESOURCE,
+                                           .font = font,
+                                           .sizeDp = SIZE_DP,
+                                           .text = BIDI_TEXT});
   const auto canvas = bidiCanvas(*store);
   CHECK(inkPixels(canvas) > 0U);
   checkGolden("frame-text-bidi.rgba", canvas);
@@ -234,7 +270,10 @@ TEST_CASE("a clipped text node paints only inside its clip and matches its "
 {
   auto store = makeStore();
   const auto font = addFont(*store, frameTextFontBytes(SANS_FILE));
-  setTextOf(*store, RESOURCE, font, SIZE_DP, HOLA_TEXT);
+  setTextOf(*store, nacar::frame::TextSpec{.resource = RESOURCE,
+                                           .font = font,
+                                           .sizeDp = SIZE_DP,
+                                           .text = HOLA_TEXT});
   const auto canvas = clippedCanvas(*store);
   CHECK(inkPixels(canvas) > 0U);
   auto leaked = std::size_t{0};

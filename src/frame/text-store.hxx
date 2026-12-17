@@ -71,7 +71,6 @@ public:
 private:
   struct Binding
   {
-    TextStore* owner = nullptr;
     std::uint32_t resource = 0;
     std::string text;
     std::uint32_t font = NO_FONT;
@@ -85,9 +84,9 @@ private:
   };
 
   static Size measureCallback(void* context, const MeasureRequest& request);
-  static Result<Frame> extentCallback(void* context, const Frame& frame);
+  static Result<Frame> extentCallback(void* context,
+                                      const scene::PaintExtentRequest& request);
   static void releaseCallback(void* context, std::uint32_t resource);
-  void release(std::uint32_t resource);
 
   Binding& bindingFor(std::uint32_t resource);
   Binding* findBinding(std::uint32_t resource);
@@ -102,7 +101,6 @@ private:
   text::GlyphCache glyphs_;
   text::ParagraphLayout scratch_;
   std::map<std::uint32_t, std::unique_ptr<Binding>> bindings_;
-  std::vector<std::unique_ptr<Binding>> spares_;
   text::GlyphBitmap metrics_{};
 };
 }
