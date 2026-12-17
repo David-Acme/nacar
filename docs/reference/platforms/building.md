@@ -29,6 +29,10 @@ The families are `android-x86_64`, `android-arm64`, `mingw-x86_64`, `windows-msv
 
 The profiles set `tools.cmake.cmaketoolchain:user_presets` to empty, so Conan does not write a `CMakeUserPresets.json` into the source tree.
 
+## Host tools for cross builds
+
+A cross build cannot run its own `nacar` CLI on the build host. Compiling `.nac` sources therefore needs `NACAR_HOST_TOOLS_DIR`, the directory of a native `nacar` CLI. Configure fails with a message when it is missing. Build the native `nacar` target first and give the cross configure its `tools/cli` directory. See [nac-compile.md](nac-compile.md).
+
 ## Environment
 
 | Variable | Used by | Default |

@@ -47,6 +47,7 @@ maps each Appendix C number to the record that covers it.
 | [0035](0035-color-type.md) | The `color` type | Proposed, 2026-12-16 | proposal §8; CSS Color 4; Slint |
 | [0036](0036-variable-system-fonts.md) | Variable system fonts: named instance, axis values and their validation | Accepted, 2026-12-17 (auditor) | follows ADR 0004 and ADR 0010; spike-free, sources in the record |
 | [0037](0037-shader-formats-and-dxc-source-build.md) | Shader formats per platform and DXC built from source | Accepted, 2026-12-16 (auditor) | no proposal section; DXC licences recorded in `licenses/` |
+| [0042](0042-compiling-nac-at-build-time.md) | Compiling .nac at build time: the host CLI for cross builds | Proposed, 2026-12-17 | no proposal section; Qt `QT_HOST_PATH`, LLVM `LLVM_NATIVE_TOOL_DIR`, Mastering CMake; follows ADR 0031 |
 
 ## Appendix C of the proposal, mapped to the records
 
