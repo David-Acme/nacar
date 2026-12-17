@@ -6,6 +6,7 @@
 
 #include <filesystem>
 #include <fmt/base.h>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <string_view>
 #include <vector>
