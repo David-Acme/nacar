@@ -17,6 +17,11 @@ and `tools/tidy/parameter-struct-module.cc`; the build is `tools/tidy/CMakeLists
   With `NACAR_TIDY=OFF` and the Clang package unreachable, configure must
   succeed. With `NACAR_TIDY=ON`, a missing Clang package and a major mismatch
   must each fail with their message.
+- `ctest -R tidy-plugin-no-clang-link` runs only with `NACAR_TIDY=ON`. It runs
+  `readelf -d` on the plugin and fails if any `DT_NEEDED` entry matches
+  `libclang` or `libLLVM`. The plugin must link no Clang or LLVM library: the
+  official clang-tidy is statically linked and aborts when a second Clang is
+  loaded into it (ADR 0034, link rule).
 
 ## Configuration
 
@@ -31,6 +36,9 @@ With `NACAR_TIDY=OFF`, configure does not search for run-clang-tidy, clang-tidy
 or the Clang package. With `NACAR_TIDY=ON`, configure stops with a message that
 names what is missing:
 
+- the host is not Linux. The link rule and the DT_NEEDED test are verified only
+  on Linux;
+- readelf is not found (the DT_NEEDED test needs it);
 - run-clang-tidy is not found;
 - clang-tidy is not found next to run-clang-tidy or on PATH;
 - the Clang CMake package is not at `<prefix>/lib/cmake/clang`. `<prefix>` is

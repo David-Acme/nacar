@@ -90,6 +90,35 @@ The tidy target runs the same check with `-load` over the repository. The
 check is an error in the tidy target only after the existing findings are
 converted (batch F); until then the tidy target lists them as warnings.
 
+## Link rule
+
+The plugin links no Clang or LLVM library. Its Clang and LLVM symbols resolve
+from the clang-tidy process when `-load` loads the plugin. `tools/tidy/CMakeLists.txt`
+passes the Clang include directories and nothing else. The ctest entry
+`tidy-plugin-no-clang-link`, registered only with `NACAR_TIDY`, runs `readelf -d`
+on the built plugin and fails if any `DT_NEEDED` entry matches `libclang` or
+`libLLVM`.
+
+The reason was measured. The official LLVM 23.1.5 Linux tarball's clang-tidy is
+statically linked: its `lib/cmake/clang/ClangConfig.cmake` sets
+`CLANG_LINK_CLANG_DYLIB "OFF"`, and `readelf -d` on its `bin/clang-tidy` lists
+only libm, libz, libstdc++, libgcc_s, libc and the dynamic loader. A plugin that
+also links `libclang-cpp.so` loads a second copy of Clang into that process.
+With the tarball clang-tidy, the plugin aborted with exit 134 and
+`LLVM ERROR: support is already registered for analysis: AnalysisName(PointerFlowAnalysisResult)`,
+then `free(): double free detected`. The Arch clang-tidy uses the shared
+`libclang-cpp.so`, so only the static toolchain shows the abort. Linked to
+nothing, the plugin loads with either clang-tidy, reports the canary finding,
+and `-list-checks` shows the check.
+
+This follows LLVM's clang-tidy plugin pattern. The clang-tools-extra test
+plugin `CTTestTidyModule` is declared with `llvm_add_library(... MODULE ...
+PLUGIN_TOOL clang-tidy)` (`clang-tools-extra/test/CMakeLists.txt`, llvm-project
+`llvmorg-23.1.5`, read through a web fetch). The rule here rests on the
+measurement above, not on that citation: the fetch showed the `MODULE` and
+`PLUGIN_TOOL` lines, and it did not show how `AddLLVM.cmake` implements
+`PLUGIN_TOOL` or that the file lists no Clang library.
+
 ## Consequences
 
 - Only configurations with `NACAR_TIDY=ON` need run-clang-tidy, clang-tidy and
@@ -101,6 +130,9 @@ converted (batch F); until then the tidy target lists them as warnings.
 - With `NACAR_TIDY=ON`, a cross-compiling configuration is an error: the plugin
   is a host tool, and a plugin built for the target would not load into the host
   clang-tidy.
+- With `NACAR_TIDY=ON`, a non-Linux host is an error too. The link rule and the
+  DT_NEEDED test were verified only on Linux, so the option is refused on other
+  hosts rather than assumed to work there.
 - Exemptions follow the compiler's system-header rule. A fake library header
   that a test passes with `-isystem` is exempt; the same header included with
   quotes is not. The fakes in `tests/support/` are not vendored, so they include
@@ -121,3 +153,6 @@ converted (batch F); until then the tidy target lists them as warnings.
   repository, so the fakes include the system headers instead.
 - Listing exempt function names. Rejected: a list is not a compiler fact, and it
   rots when the function is renamed.
+- Linking the plugin to `clang-cpp` or `libclang-cpp.so`, the usual
+  `target_link_libraries` for a Clang plugin. Rejected: with the static official
+  clang-tidy it loads a second copy of Clang and aborts (see the link rule).
