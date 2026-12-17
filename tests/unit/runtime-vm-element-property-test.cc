@@ -128,8 +128,16 @@ Program generate(SeededRandom& random)
   return program;
 }
 
-bool onChain(const Program& program, std::uint32_t target, std::uint32_t from)
+struct OnChainParams
 {
+  const Program& program;
+  std::uint32_t target = 0;
+  std::uint32_t from = 0;
+};
+
+bool onChain(OnChainParams params)
+{
+  const auto [program, target, from] = params;
   auto current = from;
   while (true) {
     if (current == target) {
@@ -167,7 +175,9 @@ bool oracleValid(const Program& program)
       }
     }
     else if (element.parent >= index ||
-             !onChain(program, element.parent, index - 1)) {
+             !onChain(OnChainParams{.program = program,
+                                    .target = element.parent,
+                                    .from = index - 1})) {
       return false;
     }
     if (!element.catalogIndex) {
