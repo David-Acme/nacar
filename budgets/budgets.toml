@@ -84,7 +84,7 @@ metric = "idle-wakeups"
 unit = "count"
 budget = 0
 margin_percent = 0
-platforms = ["linux", "macos"]
+platforms = ["linux", "windows", "macos"]
 
 [[budget]]
 name = "idle-frames-hello-world"
