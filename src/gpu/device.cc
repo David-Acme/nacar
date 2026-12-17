@@ -21,7 +21,6 @@
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <span>
-#include <string_view>
 #include <tl/expected.hpp>
 #include <utility>
 #include <vector>

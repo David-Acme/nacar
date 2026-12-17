@@ -6,9 +6,9 @@
 #include <SDL3/SDL_gpu.h>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
-#include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace

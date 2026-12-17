@@ -1,7 +1,9 @@
 #include "gpu/shader-format.hxx"
 
+#include "embedded-file.hxx"
 #include "gpu/gpu-errors.hxx"
 
+#include <SDL3/SDL_gpu.h>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -23,10 +25,15 @@ struct ShaderFiles
 };
 
 constexpr std::array<ShaderFiles, 3> SHADER_FILES{{
-    {SDL_GPU_SHADERFORMAT_DXIL, "rect.vertex.dxil", "rect.fragment.dxil"},
-    {SDL_GPU_SHADERFORMAT_METALLIB, "rect.vertex.metallib",
-     "rect.fragment.metallib"},
-    {SDL_GPU_SHADERFORMAT_SPIRV, "rect.spv", "rect.spv"},
+    {.format = SDL_GPU_SHADERFORMAT_DXIL,
+     .vertex = "rect.vertex.dxil",
+     .fragment = "rect.fragment.dxil"},
+    {.format = SDL_GPU_SHADERFORMAT_METALLIB,
+     .vertex = "rect.vertex.metallib",
+     .fragment = "rect.fragment.metallib"},
+    {.format = SDL_GPU_SHADERFORMAT_SPIRV,
+     .vertex = "rect.spv",
+     .fragment = "rect.spv"},
 }};
 
 const nacar::embed::EmbeddedFile*

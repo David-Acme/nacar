@@ -5,6 +5,7 @@
 #include "gpu/shader-format.hxx"
 #include "gpuShaders.hxx"
 
+#include <SDL3/SDL_gpu.h>
 #include <array>
 #include <bit>
 #include <catch2/catch_test_macros.hpp>
@@ -426,7 +427,7 @@ TEST_CASE("the embedded rect shader declares no DrawParameters capability")
   const auto files = nacar::gpu::shaders::gpuShaders();
   const auto blobs = gpu::selectShaderBlobs(SDL_GPU_SHADERFORMAT_SPIRV, files);
   if ((gpu::embeddedShaderFormats(files) & SDL_GPU_SHADERFORMAT_SPIRV) == 0) {
-    REQUIRE_FALSE(blobs.has_value());
+    REQUIRE(!blobs.has_value());
     return;
   }
   REQUIRE(blobs.has_value());
