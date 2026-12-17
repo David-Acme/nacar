@@ -127,6 +127,13 @@ Checked by review and by clang-tidy where a check exists.
   `ERROR`, `far` and `near`. The list is `PLATFORM_MACRO_NAMES` in
   `tools/gates/banned-gate.cc`. `min` and `max` are allowed only with a scope
   qualifier, as in `std::max` or `std::numeric_limits<T>::max()`.
+- Compiler builtins: an identifier that starts with `__builtin_`, in any C or
+  C++ file and in the `.hxx.in` templates. MSVC has none of them, while GCC and
+  Clang accept them, so the build breaks only on Windows. Use `std::bit_cast`,
+  the `<bit>` functions (`std::popcount`, `std::countl_zero`,
+  `std::countr_zero`), `std::numeric_limits` checks before the arithmetic, or
+  `[[likely]]` and `[[unlikely]]`. The banned gate names the identifier in each
+  violation.
 
 ## Time
 
