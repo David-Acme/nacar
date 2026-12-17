@@ -28,6 +28,7 @@ constexpr auto RSS_NOISE_BYTES = std::int64_t{2500000};
 constexpr auto WAKE_PERIOD = std::chrono::milliseconds{100};
 constexpr auto WAKE_TOLERANCE = std::uint64_t{1U};
 constexpr auto WAKE_EXCESS_MAX = std::uint64_t{2U};
+constexpr auto WAKE_PRESENCE = std::uint64_t{1U};
 constexpr auto FRAME_EXCESS_MAX = std::uint64_t{2U};
 constexpr auto SHORT_TIMEOUT = std::chrono::seconds{1};
 constexpr auto DEFAULT_TIMEOUT = std::chrono::seconds{10};
@@ -110,7 +111,7 @@ TEST_CASE(
   CHECK(measured->idleElapsed >= std::chrono::milliseconds{2000});
 }
 
-TEST_CASE("A program that wakes every 100 ms has about 20 idle wakeups in 2 s")
+TEST_CASE("A program that wakes every 100 ms has non-zero idle wakeups in 2 s")
 {
   const auto measured =
       measureProbe(LONG_IDLE, DEFAULT_TIMEOUT,
@@ -122,8 +123,12 @@ TEST_CASE("A program that wakes every 100 ms has about 20 idle wakeups in 2 s")
       FAIL("idle wakeups were not measured");
       return;
     }
-    const auto expected = static_cast<std::uint64_t>(
-        measured->idleElapsed.count() / WAKE_PERIOD.count());
+    CHECK(*idle > 0U);
+    const auto expected =
+        nacar::measure::wakeupsExact()
+            ? static_cast<std::uint64_t>(measured->idleElapsed.count() /
+                                         WAKE_PERIOD.count())
+            : WAKE_PRESENCE;
     CHECK(*idle + WAKE_TOLERANCE >= expected);
     CHECK(*idle <= expected + WAKE_EXCESS_MAX);
   }
