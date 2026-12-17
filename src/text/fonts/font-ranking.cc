@@ -1,4 +1,5 @@
 #include "text/fonts/font-ranking.hxx"
+#include "text/fonts/fonts-errors.hxx"
 
 #include <algorithm>
 #include <cstddef>
@@ -148,5 +149,17 @@ std::vector<std::size_t> fallbackOrder(FallbackOrderSpec spec)
     return rank(faces[index]);
   });
   return order;
+}
+
+Result<void> fontFileOf(const SystemFace& face, FontFile& out)
+{
+  if (face.axisCount > MAX_FONT_AXES) {
+    return fail(text_errors::TOO_MANY_AXES);
+  }
+  out = FontFile{.path = face.path,
+                 .faceIndex = face.faceIndex,
+                 .axisCount = static_cast<std::uint8_t>(face.axisCount),
+                 .axes = face.axes};
+  return {};
 }
 }

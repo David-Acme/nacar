@@ -50,26 +50,12 @@ SystemFace faceOf(const AFont* font)
   face.italic = AFont_isItalic(font);
   face.locale = textOf(AFont_getLocale(font));
   face.family = familyKeyOfPath(face.path);
-  face.axisCount = AFont_getAxisCount(font);
-  for (auto index = std::size_t{0};
-       index < face.axisCount && index < MAX_FONT_AXES; ++index) {
+  setAxes(face, AFont_getAxisCount(font), [font](std::size_t index) {
     const auto axis = static_cast<std::uint32_t>(index);
-    face.axes[index] = FontAxisValue{.tag = AFont_getAxisTag(font, axis),
-                                     .value = AFont_getAxisValue(font, axis)};
-  }
+    return FontAxisValue{.tag = AFont_getAxisTag(font, axis),
+                         .value = AFont_getAxisValue(font, axis)};
+  });
   return face;
-}
-
-Result<void> fileOf(const SystemFace& face, FontFile& out)
-{
-  if (face.axisCount > MAX_FONT_AXES) {
-    return fail(text_errors::TOO_MANY_AXES);
-  }
-  out = FontFile{.path = face.path,
-                 .faceIndex = face.faceIndex,
-                 .axisCount = static_cast<std::uint8_t>(face.axisCount),
-                 .axes = face.axes};
-  return {};
 }
 
 class SystemFontBackend final : public FontBackend
@@ -111,7 +97,7 @@ public:
     if (index == NO_FACE) {
       return fail(text_errors::NO_MATCH, "no system font file is listed");
     }
-    return fileOf(faces_[index], out);
+    return fontFileOf(faces_[index], out);
   }
 
   Result<void> findFont(const FontQuery& query, FontFile& out) override
@@ -128,7 +114,7 @@ public:
     if (index == NO_FACE) {
       return fail(text_errors::NO_MATCH, "no system font file matches");
     }
-    return fileOf(faces_[index], out);
+    return fontFileOf(faces_[index], out);
   }
 
   Result<void> fallbackFonts(const FallbackQuery& query,
@@ -140,7 +126,7 @@ public:
                                          .primaryFamily = query.primaryFamily,
                                          .locale = query.locale})) {
       auto candidate = FontFile{};
-      if (auto found = fileOf(faces_[index], candidate); !found) {
+      if (auto found = fontFileOf(faces_[index], candidate); !found) {
         return found;
       }
       out.push_back(std::move(candidate));

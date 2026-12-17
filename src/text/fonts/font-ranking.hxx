@@ -2,9 +2,11 @@
 
 #include "text/fonts/font-query.hxx"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <nacar/base/error/result.hxx>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -46,4 +48,16 @@ struct FallbackOrderSpec
 };
 
 std::vector<std::size_t> fallbackOrder(FallbackOrderSpec spec);
+
+template <typename AxisAt>
+void setAxes(SystemFace& face, std::size_t count, AxisAt axisAt)
+{
+  face.axisCount = count;
+  const auto stored = std::min(count, MAX_FONT_AXES);
+  for (auto index = std::size_t{0}; index < stored; ++index) {
+    face.axes[index] = axisAt(index);
+  }
+}
+
+Result<void> fontFileOf(const SystemFace& face, FontFile& out);
 }
