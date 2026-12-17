@@ -348,9 +348,11 @@ TEST_CASE("fallback order of no faces is empty")
 
 TEST_CASE("the axis values of a face keep the order the platform lists them")
 {
-  const auto listed = std::vector<FontAxisValue>{
-      FontAxisValue{.tag = WGHT_TAG, .value = 700.0F},
-      FontAxisValue{.tag = SLNT_TAG, .value = -12.0F}};
+  const auto listed =
+      std::vector<FontAxisValue>{FontAxisValue{.tag = WGHT_TAG,
+                                               .value = 700.0F},
+                                 FontAxisValue{.tag = SLNT_TAG,
+                                               .value = -12.0F}};
   auto face = SystemFace{};
   setAxes(face, listed.size(),
           [&listed](std::size_t index) { return listed[index]; });
@@ -362,7 +364,8 @@ TEST_CASE("the axis values of a face keep the order the platform lists them")
   CHECK(axes[1].value == -12.0F);
 }
 
-TEST_CASE("a face with more axes than the catalog holds reads only the catalog size")
+TEST_CASE(
+    "a face with more axes than the catalog holds reads only the catalog size")
 {
   auto reads = std::size_t{0};
   auto face = SystemFace{};
@@ -377,7 +380,8 @@ TEST_CASE("a face with more axes than the catalog holds reads only the catalog s
   CHECK(axes[MAX_FONT_AXES - 1].tag == MAX_FONT_AXES - 1);
 }
 
-TEST_CASE("a face with up to 16 axes becomes a font file with its path, face index and axes")
+TEST_CASE("a face with up to 16 axes becomes a font file with its path, face "
+          "index and axes")
 {
   auto face = SystemFace{};
   face.path = "/system/fonts/NacarTestVariable.ttf";

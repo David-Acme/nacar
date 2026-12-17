@@ -1,4 +1,5 @@
 #include "text/fonts/font-ranking.hxx"
+
 #include "text/fonts/fonts-errors.hxx"
 
 #include <algorithm>
