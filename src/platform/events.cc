@@ -198,11 +198,16 @@ std::optional<Event> windowWithMetrics(PlatformState& state, SDL_WindowID sdlId)
 
 std::optional<Event> translate(PlatformState& state, const SDL_Event& event)
 {
+  if (event.type == state.wakeType) {
+    return WakeRequested{};
+  }
   switch (event.type) {
     case SDL_EVENT_QUIT:
       return QuitRequested{};
     case SDL_EVENT_WINDOW_SHOWN:
       return windowOnly<WindowShown>(state, event.window.windowID);
+    case SDL_EVENT_WINDOW_EXPOSED:
+      return windowOnly<WindowExposed>(state, event.window.windowID);
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
       return windowOnly<WindowCloseRequested>(state, event.window.windowID);
     case SDL_EVENT_WINDOW_RESIZED:
@@ -305,6 +310,24 @@ Result<void> Platform::pollEvents(std::vector<Event>& out)
   }
   auto& state = **active;
   auto event = SDL_Event{};
+  while (SDL_PollEvent(&event)) {
+    appendTranslated(state, event, out);
+  }
+  return {};
+}
+
+Result<void> Platform::waitEvents(std::vector<Event>& out)
+{
+  const auto active = detail::activeState(state_);
+  if (!active) {
+    return tl::unexpected{active.error()};
+  }
+  auto& state = **active;
+  auto event = SDL_Event{};
+  if (!SDL_WaitEvent(&event)) {
+    return fail(platform_errors::WAIT_FAILED, SDL_GetError());
+  }
+  appendTranslated(state, event, out);
   while (SDL_PollEvent(&event)) {
     appendTranslated(state, event, out);
   }

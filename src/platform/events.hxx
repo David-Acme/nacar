@@ -194,8 +194,21 @@ struct TextInput
   friend bool operator==(const TextInput&, const TextInput&) = default;
 };
 
-using Event = std::variant<QuitRequested, WindowCloseRequested, WindowShown,
-                           WindowResized, WindowScaleChanged, PointerMoved,
-                           PointerPressed, PointerReleased, PointerWheel,
-                           KeyPressed, KeyReleased, TextInput>;
+struct WindowExposed
+{
+  WindowId window;
+
+  friend bool operator==(const WindowExposed&, const WindowExposed&) = default;
+};
+
+struct WakeRequested
+{
+  friend bool operator==(const WakeRequested&, const WakeRequested&) = default;
+};
+
+using Event =
+    std::variant<QuitRequested, WindowCloseRequested, WindowShown,
+                 WindowResized, WindowScaleChanged, WindowExposed, PointerMoved,
+                 PointerPressed, PointerReleased, PointerWheel, KeyPressed,
+                 KeyReleased, TextInput, WakeRequested>;
 }

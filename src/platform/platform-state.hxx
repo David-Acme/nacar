@@ -2,6 +2,7 @@
 
 #include "platform/platform.hxx"
 
+#include <SDL3/SDL_rect.h>
 #include <SDL3/SDL_video.h>
 #include <cstdint>
 #include <memory>
@@ -25,6 +26,8 @@ struct PlatformState
   std::thread::id owner;
   std::vector<WindowSlot> windows;
   std::uint64_t skippedEvents = 0;
+  std::uint32_t wakeType = 0;
+  std::vector<SDL_Rect> presentRects;
 };
 
 namespace detail

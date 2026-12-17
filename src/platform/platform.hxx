@@ -4,9 +4,11 @@
 #include "platform/window.hxx"
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <nacar/base/error/result.hxx>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -18,6 +20,36 @@ struct PlatformState;
 struct PlatformDesc
 {
   std::string videoDriver;
+};
+
+struct PixelView
+{
+  std::span<const std::byte> pixels;
+  std::int32_t width = 0;
+  std::int32_t height = 0;
+  std::size_t stride = 0;
+};
+
+struct PixelRect
+{
+  std::int32_t x = 0;
+  std::int32_t y = 0;
+  std::int32_t width = 0;
+  std::int32_t height = 0;
+
+  friend bool operator==(const PixelRect&, const PixelRect&) = default;
+};
+
+class Waker
+{
+public:
+  Result<void> wake() const;
+
+private:
+  friend class Platform;
+  explicit Waker(std::uint32_t eventType);
+
+  std::uint32_t eventType_ = 0;
 };
 
 class Platform
@@ -37,9 +69,13 @@ public:
   Result<void> setTitle(WindowId id, std::string_view title);
 
   Result<void> pollEvents(std::vector<Event>& out);
+  Result<void> waitEvents(std::vector<Event>& out);
   Result<void> waitEvents(std::vector<Event>& out,
                           std::chrono::milliseconds timeout);
   Result<std::uint64_t> skippedEventCount() const;
+  Result<Waker> waker() const;
+  Result<void> present(WindowId id, const PixelView& view,
+                       std::span<const PixelRect> rects);
 
   Result<std::string> clipboardText() const;
   Result<void> setClipboardText(std::string_view text);
