@@ -86,9 +86,9 @@ jobs:
           done
       - name: Build the head gate and benchmark, and the base benchmark when base registers it (release preset)
         run: |
-          (cd head && cmake --preset release && cmake --build --preset release --target nacar-gate nacar-bench-scene nacar-bench-hit --parallel 4)
+          (cd head && cmake --preset release && cmake --build --preset release --target nacar-gate nacar-bench-scene nacar-bench-hit nacar-bench-text-frame --parallel 4)
           (cd base && cmake --preset release)
-          for bench in nacar-bench-scene nacar-bench-hit; do
+          for bench in nacar-bench-scene nacar-bench-hit nacar-bench-text-frame; do
             if grep -Eq "/${bench}(\||\$)" base/build/release/nacar-benchmarks.txt; then
               (cd base && cmake --build --preset release --target "$bench" --parallel 4)
             else

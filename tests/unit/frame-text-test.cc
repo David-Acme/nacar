@@ -123,7 +123,7 @@ TEST_CASE("a measured single-line text node takes the width and height its "
           "paragraph reports",
           "[frame][text][measure]")
 {
-  auto store = makeStore();
+  const auto store = makeStore();
   const auto font = addFont(*store, frameTextFontBytes(SANS_FILE));
   setTextOf(*store, nacar::frame::TextSpec{.resource = RESOURCE,
                                            .font = font,
@@ -212,7 +212,7 @@ TEST_CASE("a text node in a row takes its measured width and the flex-grow "
           "sibling takes the rest",
           "[frame][text][layout]")
 {
-  auto store = makeStore();
+  const auto store = makeStore();
   const auto font = addFont(*store, frameTextFontBytes(SANS_FILE));
   setTextOf(*store, nacar::frame::TextSpec{.resource = RESOURCE,
                                            .font = font,
@@ -307,7 +307,7 @@ TEST_CASE("a builder without a text store counts a text node as skipped and "
           "emits no glyphs",
           "[frame][text]")
 {
-  auto store = makeStore();
+  const auto store = makeStore();
   const auto font = addFont(*store, frameTextFontBytes(SANS_FILE));
   setTextOf(*store, nacar::frame::TextSpec{.resource = RESOURCE,
                                            .font = font,
@@ -337,7 +337,7 @@ TEST_CASE("each glyph of a text node is one mask in the node's fill colour "
           "scaled by its opacity",
           "[frame][text]")
 {
-  auto store = makeStore();
+  const auto store = makeStore();
   const auto font = addFont(*store, frameTextFontBytes(SANS_FILE));
   setTextOf(*store, nacar::frame::TextSpec{.resource = RESOURCE,
                                            .font = font,
@@ -489,4 +489,201 @@ TEST_CASE("a node that still holds the measure of a released resource gets "
   REQUIRE(scene.update(VIEWPORT).has_value());
   CHECK(scene.info(node)->frame.width == 0.0F);
   CHECK(scene.info(node)->frame.height == 0.0F);
+}
+
+TEST_CASE("one setText and one frame of a single-line text node lay out once "
+          "and rasterize each glyph once",
+          "[frame][text][cache]")
+{
+  auto store = makeStore();
+  const auto font = addFont(*store, frameTextFontBytes(SANS_FILE));
+  setTextOf(*store, nacar::frame::TextSpec{.resource = RESOURCE,
+                                           .font = font,
+                                           .sizeDp = SIZE_DP,
+                                           .text = "ALA"});
+  auto scene = makeScene();
+  const auto node =
+      addTextNode(TextNodeSpec{.tree = scene,
+                               .parent = scene.root(),
+                               .alignSelf = nacar::Align::flexStart});
+  bindText(nacar::test::TextBinding{.tree = scene,
+                                    .node = node,
+                                    .store = *store,
+                                    .resource = RESOURCE});
+  REQUIRE(
+      scene.setFill(node, Color{.red = 0, .green = 0, .blue = 0, .alpha = 255})
+          .has_value());
+  REQUIRE(scene.update(VIEWPORT).has_value());
+  auto builder = DisplayListBuilder{&*store};
+  REQUIRE(builder.build(scene, VIEWPORT).has_value());
+  CHECK(builder.counters().text == 1U);
+  CHECK(store->layouts() == 1U);
+  CHECK(store->rasterizations() == 2U);
+  CHECK(store->glyphLookups() == 6U);
+}
+
+TEST_CASE("an unchanged frame lays out no text and rasterizes no glyph",
+          "[frame][text][cache]")
+{
+  auto store = makeStore();
+  const auto font = addFont(*store, frameTextFontBytes(SANS_FILE));
+  setTextOf(*store, nacar::frame::TextSpec{.resource = RESOURCE,
+                                           .font = font,
+                                           .sizeDp = SIZE_DP,
+                                           .text = "ALA"});
+  auto scene = makeScene();
+  const auto node =
+      addTextNode(TextNodeSpec{.tree = scene,
+                               .parent = scene.root(),
+                               .alignSelf = nacar::Align::flexStart});
+  bindText(nacar::test::TextBinding{.tree = scene,
+                                    .node = node,
+                                    .store = *store,
+                                    .resource = RESOURCE});
+  REQUIRE(
+      scene.setFill(node, Color{.red = 0, .green = 0, .blue = 0, .alpha = 255})
+          .has_value());
+  REQUIRE(scene.update(VIEWPORT).has_value());
+  auto builder = DisplayListBuilder{&*store};
+  REQUIRE(builder.build(scene, VIEWPORT).has_value());
+  const auto layouts = store->layouts();
+  const auto rasterizations = store->rasterizations();
+  const auto lookups = store->glyphLookups();
+  REQUIRE(scene.update(VIEWPORT).has_value());
+  REQUIRE(builder.build(scene, VIEWPORT).has_value());
+  CHECK(store->layouts() == layouts);
+  CHECK(store->rasterizations() == rasterizations);
+  CHECK(store->glyphLookups() == lookups);
+  REQUIRE(
+      scene
+          .setFill(node, Color{.red = 255, .green = 0, .blue = 0, .alpha = 255})
+          .has_value());
+  REQUIRE(scene.update(VIEWPORT).has_value());
+  REQUIRE(builder.build(scene, VIEWPORT).has_value());
+  CHECK(store->layouts() == layouts);
+  CHECK(store->rasterizations() == rasterizations);
+  CHECK(store->glyphLookups() - lookups == 3U);
+}
+
+TEST_CASE("measuring unchanged wrapped text at one width lays it out once",
+          "[frame][text][cache]")
+{
+  auto store = makeStore();
+  const auto font = addFont(*store, frameTextFontBytes(SANS_FILE));
+  setTextOf(*store, nacar::frame::TextSpec{.resource = RESOURCE,
+                                           .font = font,
+                                           .sizeDp = SIZE_DP,
+                                           .text = HOLA});
+  const auto measure = store->measureOf(RESOURCE);
+  const auto request = nacar::MeasureRequest{
+      .width = nacar::Constraint{.mode = nacar::MeasureMode::exactly,
+                                 .points = 20.0F}};
+  const auto before = store->layouts();
+  const auto first = measuredBy(measure, request);
+  CHECK(store->layouts() == before + 1U);
+  const auto second = measuredBy(measure, request);
+  CHECK(store->layouts() == before + 1U);
+  CHECK(second.width == first.width);
+  CHECK(second.height == first.height);
+  CHECK(first.height > 0.0F);
+}
+
+TEST_CASE("a single left-to-right line lays out the same at the width that "
+          "holds it as at the widest width",
+          "[frame][text][cache]")
+{
+  auto face = sansFace();
+  for (const auto text :
+       {std::string_view{"ALA"}, HOLA, std::string_view{"Hola mundo, hola"}}) {
+    auto widest = ParagraphLayout{};
+    layoutOf(LayoutRequest{.face = face,
+                           .text = text,
+                           .widthPx = UNBOUNDED_PX,
+                           .out = widest});
+    REQUIRE(widest.lines().size() == 1U);
+    REQUIRE(!widest.rightToLeft());
+    const auto tight =
+        static_cast<double>(widest.width()) /
+        static_cast<double>(nacar::text::POSITION_UNITS_PER_PIXEL);
+    auto fitted = ParagraphLayout{};
+    layoutOf(LayoutRequest{.face = face,
+                           .text = text,
+                           .widthPx = tight,
+                           .out = fitted});
+    REQUIRE(fitted.glyphs().size() == widest.glyphs().size());
+    CHECK(fitted.width() == widest.width());
+    CHECK(fitted.height() == widest.height());
+    for (auto index = std::size_t{0}; index < widest.glyphs().size(); ++index) {
+      const auto& expected = widest.glyphs()[index];
+      const auto& actual = fitted.glyphs()[index];
+      CHECK(actual.glyphId == expected.glyphId);
+      CHECK(actual.x == expected.x);
+      CHECK(actual.y == expected.y);
+      CHECK(actual.advance == expected.advance);
+    }
+  }
+}
+
+TEST_CASE("a measured width that the paint also uses lays out once",
+          "[frame][text][cache]")
+{
+  auto store = makeStore();
+  const auto font = addFont(*store, frameTextFontBytes(SANS_FILE));
+  setTextOf(*store, nacar::frame::TextSpec{.resource = RESOURCE,
+                                           .font = font,
+                                           .sizeDp = SIZE_DP,
+                                           .text = HOLA});
+  const auto measure = store->measureOf(RESOURCE);
+  const auto extent = store->extentOf(RESOURCE);
+  const auto before = store->layouts();
+  static_cast<void>(
+      measuredBy(measure,
+                 nacar::MeasureRequest{
+                     .width =
+                         nacar::Constraint{.mode = nacar::MeasureMode::exactly,
+                                           .points = 20.0F}}));
+  CHECK(store->layouts() == before + 1U);
+  const auto painted =
+      extent.callback(extent.context,
+                      nacar::scene::PaintExtentRequest{
+                          .key = RESOURCE,
+                          .bounds = nacar::Frame{.x = 0.0F,
+                                                 .y = 0.0F,
+                                                 .width = 20.0F,
+                                                 .height = 20.0F}});
+  REQUIRE(painted.has_value());
+  CHECK(store->layouts() == before + 1U);
+}
+
+TEST_CASE("a measure repeats its size without laying out again after another "
+          "width laid the text out",
+          "[frame][text][cache]")
+{
+  auto store = makeStore();
+  const auto font = addFont(*store, frameTextFontBytes(SANS_FILE));
+  setTextOf(*store, nacar::frame::TextSpec{.resource = RESOURCE,
+                                           .font = font,
+                                           .sizeDp = SIZE_DP,
+                                           .text = HOLA});
+  const auto measure = store->measureOf(RESOURCE);
+  const auto extent = store->extentOf(RESOURCE);
+  const auto request = nacar::MeasureRequest{
+      .width = nacar::Constraint{.mode = nacar::MeasureMode::exactly,
+                                 .points = 20.0F}};
+  const auto first = measuredBy(measure, request);
+  const auto before = store->layouts();
+  REQUIRE(extent
+              .callback(extent.context,
+                        nacar::scene::PaintExtentRequest{
+                            .key = RESOURCE,
+                            .bounds = nacar::Frame{.x = 0.0F,
+                                                   .y = 0.0F,
+                                                   .width = 60.0F,
+                                                   .height = 20.0F}})
+              .has_value());
+  CHECK(store->layouts() == before + 1U);
+  const auto again = measuredBy(measure, request);
+  CHECK(store->layouts() == before + 1U);
+  CHECK(again.width == first.width);
+  CHECK(again.height == first.height);
 }

@@ -118,6 +118,15 @@ margin_percent = 0.1
 platforms = ["linux"]
 
 [[budget]]
+name = "text-frame-instructions"
+spec = "relative: instructions of nacar-bench-text-frame under Valgrind cachegrind, head against base built in the same job (ADR 0033)"
+kind = "instructions"
+target = "nacar-bench-text-frame"
+unit = "count"
+margin_percent = 0.1
+platforms = ["linux"]
+
+[[budget]]
 name = "scene-colour-update-wall"
 spec = "relative: wall clock of colour-update-ns, interleaved runs, Mann-Whitney U (ADR 0033)"
 kind = "wall-clock"
