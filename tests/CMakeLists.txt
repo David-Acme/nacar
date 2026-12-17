@@ -1,4 +1,4 @@
-if(NACAR_PLATFORM MATCHES "^(linux|macos)$")
+if(NACAR_PLATFORM STREQUAL "linux")
   set(NACAR_LSAN_HOOK_SOURCES ${PROJECT_SOURCE_DIR}/tests/support/gpu-lsan-suppressions.cc)
 else()
   set(NACAR_LSAN_HOOK_SOURCES)
