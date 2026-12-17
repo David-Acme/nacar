@@ -1,6 +1,7 @@
 #include "gates/gate-errors.hxx"
 #include "gates/tree-gate.hxx"
 #include "gates/violation.hxx"
+#include "path-lock.hxx"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -12,7 +13,7 @@
 #include <random>
 #include <string>
 #include <string_view>
-#include <system_error>
+#include <utility>
 #include <vector>
 
 namespace
@@ -27,16 +28,6 @@ fs::path scratchRoot(const std::string& name)
   fs::remove_all(root);
   fs::create_directories(root);
   return root;
-}
-
-bool readable(const fs::path& path)
-{
-  if (fs::is_directory(path)) {
-    auto error = std::error_code{};
-    static_cast<void>(fs::directory_iterator{path, error});
-    return !error;
-  }
-  return std::ifstream{path}.is_open();
 }
 
 void writeFile(const fs::path& file, const std::string& content)
@@ -150,12 +141,11 @@ TEST_CASE(
   const auto root = scratchRoot("unreadable");
   writeFile(root / "src" / "a.cc", "throw a;\n");
   writeFile(root / "src" / "b.cc", "int b;\n");
-  fs::permissions(root / "src" / "a.cc", fs::perms::none);
-  const auto enforced = !readable(root / "src" / "a.cc");
-
-  const auto violations = nacar::gates::checkTree("banned", root).value();
-  fs::permissions(root / "src" / "a.cc",
-                  fs::perms::owner_read | fs::perms::owner_write);
+  const auto [enforced, violations] = [&] {
+    const auto lock = nacar::test_support::ReadLock{root / "src" / "a.cc"};
+    return std::pair{lock.enforced(),
+                     nacar::gates::checkTree("banned", root).value()};
+  }();
 
   if (!enforced) {
     fs::remove_all(root);
