@@ -36,6 +36,7 @@ public:
   Result<void> writeString(std::uint32_t slot, std::string_view value);
   Result<std::span<const std::uint32_t>> commit();
 
+  const Program& program() const noexcept;
   Result<std::int64_t> number(std::uint32_t slot) const;
   Result<std::uint32_t> color(std::uint32_t slot) const;
   Result<std::string_view> text(std::uint32_t slot) const;
