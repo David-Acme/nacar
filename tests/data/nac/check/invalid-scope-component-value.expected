@@ -8,7 +8,7 @@ p0 c0 label in string
 elements 3
 e0 Badge component c0 c0 root slots=0+6
 e1 Host component c1 c1 root slots=6+5
-e2 Rect catalog c1 parent=e1 slots=11+6
+e2 Rect catalog c1 parent=e1 slots=11+7
 bindings 1
 b0 assign e2.radius [109,114) deps=
 aliases 0

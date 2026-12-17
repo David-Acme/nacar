@@ -32,10 +32,12 @@ public:
   Result<void> writeLength(std::uint32_t slot, std::int64_t value);
   Result<void> writeDuration(std::uint32_t slot, std::int64_t value);
   Result<void> writeBool(std::uint32_t slot, bool value);
+  Result<void> writeColor(std::uint32_t slot, std::uint32_t value);
   Result<void> writeString(std::uint32_t slot, std::string_view value);
   Result<std::span<const std::uint32_t>> commit();
 
   Result<std::int64_t> number(std::uint32_t slot) const;
+  Result<std::uint32_t> color(std::uint32_t slot) const;
   Result<std::string_view> text(std::uint32_t slot) const;
 
   std::size_t slotCount() const noexcept;

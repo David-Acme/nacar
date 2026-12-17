@@ -1,10 +1,11 @@
-#include "embedded-file.hxx"
 #include "gpu-test-support.hxx"
 #include "gpu/device.hxx"
 #include "gpu/gpu-errors.hxx"
 #include "gpu/rect-instance.hxx"
+#include "gpu/shader-format.hxx"
 #include "gpuShaders.hxx"
 
+#include <SDL3/SDL_gpu.h>
 #include <array>
 #include <bit>
 #include <catch2/catch_test_macros.hpp>
@@ -60,11 +61,12 @@ std::size_t bytesFor(std::uint32_t width, std::uint32_t height)
 
 TEST_CASE("gpu error codes are gpu-prefixed, unique and have a message")
 {
-  const auto definitions = std::array<const nacar::ErrorDefinition*, 8>{
+  const auto definitions = std::array<const nacar::ErrorDefinition*, 9>{
       &gpu_errors::DEVICE_UNAVAILABLE, &gpu_errors::BACKEND_FAILURE,
-      &gpu_errors::SHADER_UNAVAILABLE, &gpu_errors::STALE_HANDLE,
-      &gpu_errors::INVALID_SIZE,       &gpu_errors::FRAME_STATE,
-      &gpu_errors::UPLOAD_OVERFLOW,    &gpu_errors::BUFFER_TOO_SMALL,
+      &gpu_errors::SHADER_UNAVAILABLE, &gpu_errors::SHADER_FORMAT_MISMATCH,
+      &gpu_errors::STALE_HANDLE,       &gpu_errors::INVALID_SIZE,
+      &gpu_errors::FRAME_STATE,        &gpu_errors::UPLOAD_OVERFLOW,
+      &gpu_errors::BUFFER_TOO_SMALL,
   };
   auto codes = std::set<std::string_view>{};
   for (const auto* definition : definitions) {
@@ -539,19 +541,20 @@ TEST_CASE("the embedded rect shader declares no DrawParameters capability")
   constexpr std::uint32_t OP_CAPABILITY = 17U;
   constexpr std::uint32_t CAPABILITY_DRAW_PARAMETERS = 4427U;
   constexpr std::size_t WORD_BYTES = sizeof(std::uint32_t);
-  const nacar::test::EmbeddedFile* file = nullptr;
-  for (const auto& candidate : nacar::test::gpuShaders()) {
-    if (candidate.name == "rect.spv") {
-      file = &candidate;
-    }
+  const auto files = nacar::gpu::shaders::gpuShaders();
+  const auto blobs = gpu::selectShaderBlobs(SDL_GPU_SHADERFORMAT_SPIRV, files);
+  if ((gpu::embeddedShaderFormats(files) & SDL_GPU_SHADERFORMAT_SPIRV) == 0) {
+    REQUIRE(!blobs.has_value());
+    return;
   }
-  REQUIRE(file != nullptr);
-  REQUIRE(file->bytes.size() % WORD_BYTES == 0);
-  const auto words = file->bytes.size() / WORD_BYTES;
+  REQUIRE(blobs.has_value());
+  const auto bytes = blobs->vertex;
+  REQUIRE(bytes.size() % WORD_BYTES == 0);
+  const auto words = bytes.size() / WORD_BYTES;
   REQUIRE(words > HEADER_WORDS);
   const auto wordAt = [&](std::size_t index) {
     auto value = std::uint32_t{0};
-    std::memcpy(&value, file->bytes.data() + index * WORD_BYTES, WORD_BYTES);
+    std::memcpy(&value, bytes.data() + index * WORD_BYTES, WORD_BYTES);
     return value;
   };
   REQUIRE(wordAt(0) == SPIRV_MAGIC);

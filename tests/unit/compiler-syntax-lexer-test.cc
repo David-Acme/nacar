@@ -379,8 +379,7 @@ TEST_CASE("a lone ampersand or pipe is an unexpected character")
 
 TEST_CASE("characters outside the grammar are unexpected characters")
 {
-  for (const auto text :
-       {"#", "[", "]", ";", "@", "$", "%", "^", "~", "`", "\\"}) {
+  for (const auto text : {"[", "]", ";", "@", "$", "%", "^", "~", "`", "\\"}) {
     INFO(std::string{text});
     requireDiagnostics(lexed(text),
                        {{.code = &nacar::syntax_errors::UNEXPECTED_CHARACTER,
@@ -648,4 +647,46 @@ TEST_CASE("a second byte-order mark at the start is an unexpected character")
   CHECK(lexed->lexemes[1].begin == 3);
   REQUIRE(lexed->diagnostics.size() == 1);
   CHECK(lexed->diagnostics[0].begin == 3);
+}
+
+TEST_CASE("a hash and the letters and digits after it are one colour literal")
+{
+  const auto output = lexed("#F5F5F7");
+  REQUIRE(output.lexemes.size() == 2);
+  CHECK(output.lexemes[0].kind == TokenKind::colorLiteral);
+  CHECK(output.lexemes[0].begin == 0);
+  CHECK(output.lexemes[0].length == 7);
+  CHECK(output.lexemes[0].unitLength == 0);
+  CHECK(output.diagnostics.empty());
+}
+
+TEST_CASE("a colour literal with no characters after the hash is still a "
+          "colour literal token, checked later")
+{
+  const auto output = lexed("#");
+  REQUIRE(output.lexemes.size() == 2);
+  CHECK(output.lexemes[0].kind == TokenKind::colorLiteral);
+  CHECK(output.lexemes[0].length == 1);
+  CHECK(output.diagnostics.empty());
+}
+
+TEST_CASE("a colour literal ends at the first character that is not a letter, "
+          "digit or underscore")
+{
+  const auto output = lexed("#12-3");
+  requireLexemes(output,
+                 {{.kind = TokenKind::colorLiteral, .begin = 0, .length = 3},
+                  {.kind = TokenKind::minus, .begin = 3, .length = 1},
+                  {.kind = TokenKind::integer, .begin = 4, .length = 1},
+                  {.kind = TokenKind::eof, .begin = 5, .length = 0}});
+  CHECK(output.diagnostics.empty());
+}
+
+TEST_CASE("a colour literal may hold letters that are not hexadecimal digits")
+{
+  const auto output = lexed("#GGxy_9");
+  REQUIRE(output.lexemes.size() == 2);
+  CHECK(output.lexemes[0].kind == TokenKind::colorLiteral);
+  CHECK(output.lexemes[0].length == 7);
+  CHECK(output.diagnostics.empty());
 }

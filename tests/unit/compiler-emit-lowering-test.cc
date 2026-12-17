@@ -7,7 +7,9 @@
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
+#include <cstdint>
 #include <nacar/base/error/result.hxx>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -561,4 +563,200 @@ TEST_CASE("the checker rejects the bindings the emitter would refuse by type",
     width: r.nosuch
 }
 )") == std::vector<std::string>{"check.unknown-property"});
+}
+
+TEST_CASE("colour literals push packed colours and equality compares colours",
+          "[compiler-emit][lowering]")
+{
+  const auto emitted = emitText(R"(export component Paint {
+    in property fill: color
+    property stroke: color = #1D1D1F
+    property same: bool = fill == stroke
+}
+)");
+  REQUIRE(emitted.has_value());
+  CHECK(listing(*emitted) == "b0 s6: [push color 488447999]\n"
+                             "b1 s7: [load s5] [load s6] [eq.color]\n");
+  CHECK(emitted->constants[0].number == 0x1D1D1FFF);
+}
+
+TEST_CASE(
+    "the element table lists a root and its catalog children in pre-order",
+    "[compiler-emit][lowering]")
+{
+  const auto emitted = emitText(R"(export component Card {
+    property title: string = "x"
+    Rect {
+        width: 1dp
+    }
+    Text {
+        text: "Hola"
+    }
+}
+)");
+  REQUIRE(emitted.has_value());
+  REQUIRE(emitted->elements.size() == 3);
+  CHECK(emitted->elements[0].catalogIndex == std::nullopt);
+  CHECK(emitted->elements[0].parent == nacar::vm::NO_PARENT);
+  CHECK(emitted->elements[0].firstSlot == 0);
+  CHECK(emitted->elements[1].catalogIndex == std::optional<std::uint32_t>{1});
+  CHECK(emitted->elements[1].parent == 0);
+  CHECK(emitted->elements[1].firstSlot == 6);
+  CHECK(emitted->elements[2].catalogIndex == std::optional<std::uint32_t>{3});
+  CHECK(emitted->elements[2].parent == 0);
+  CHECK(emitted->elements[2].firstSlot == 13);
+}
+
+TEST_CASE(
+    "a nested component instance expands its component under the instance",
+    "[compiler-emit][lowering]")
+{
+  const auto emitted = emitText(R"(export component Badge {
+    in property label: string
+    out property count: length = 0
+    Rect {
+        id: tag
+        width: 4dp
+    }
+}
+
+export component Host {
+    Badge {
+        id: badge
+        label: "new"
+    }
+    width: badge.count
+}
+)");
+  REQUIRE(emitted.has_value());
+  REQUIRE(emitted->elements.size() == 5);
+  CHECK(emitted->elements[0].parent == nacar::vm::NO_PARENT);
+  CHECK(emitted->elements[0].firstSlot == 0);
+  CHECK(emitted->elements[1].catalogIndex == std::optional<std::uint32_t>{1});
+  CHECK(emitted->elements[1].parent == 0);
+  CHECK(emitted->elements[1].firstSlot == 7);
+  CHECK(emitted->elements[2].catalogIndex == std::nullopt);
+  CHECK(emitted->elements[2].parent == nacar::vm::NO_PARENT);
+  CHECK(emitted->elements[2].firstSlot == 14);
+  CHECK(emitted->elements[3].catalogIndex == std::nullopt);
+  CHECK(emitted->elements[3].parent == 2);
+  CHECK(emitted->elements[3].firstSlot == 19);
+  CHECK(emitted->elements[4].catalogIndex == std::optional<std::uint32_t>{1});
+  CHECK(emitted->elements[4].parent == 3);
+  CHECK(emitted->elements[4].firstSlot == 26);
+  CHECK(emitted->slotTypes.size() == 33);
+  CHECK(emitted->bindings.size() == 5);
+}
+
+TEST_CASE("an expanded child reads the instance's own property, not its slot "
+          "neighbour",
+          "[compiler-emit][lowering]")
+{
+  const auto emitted = emitText(R"(export component Badge {
+    in property label: length = 3dp
+    Rect {
+        width: label
+    }
+}
+
+export component Host {
+    Badge {
+        label: 9dp
+    }
+}
+)");
+  REQUIRE(emitted.has_value());
+  CHECK(listing(*emitted) == "b0 s5: [push length 3000000]\n"
+                             "b1 s8: [load s5]\n"
+                             "b2 s23: [push length 9000000]\n"
+                             "b3 s26: [load s23]\n");
+}
+
+TEST_CASE("a recursive component instance is refused before it expands",
+          "[compiler-emit][lowering]")
+{
+  const auto emitted = emitText(R"(export component Loop {
+    Loop {
+    }
+}
+)");
+  CHECK(errorCode(emitted) == "emit.recursive-instance");
+}
+
+TEST_CASE("a two-way colour alias is represented by its right-hand side",
+          "[compiler-emit][lowering]")
+{
+  SECTION("a Rect on the right takes the Rect default")
+  {
+    const auto emitted = emitText(R"(export component Paint {
+    Text {
+        id: label
+        color <=> box.color
+    }
+    Rect {
+        id: box
+    }
+}
+)");
+    REQUIRE(emitted.has_value());
+    CHECK(emitted->groups[11] == 19);
+    CHECK(emitted->groups[19] == 19);
+  }
+  SECTION("a Text on the right takes the Text default")
+  {
+    const auto emitted = emitText(R"(export component Paint {
+    Rect {
+        id: box
+        color <=> label.color
+    }
+    Text {
+        id: label
+    }
+}
+)");
+    REQUIRE(emitted.has_value());
+    CHECK(emitted->groups[11] == 18);
+    CHECK(emitted->groups[18] == 18);
+  }
+}
+
+TEST_CASE("an initializer on the right of a two-way colour alias is a checker "
+          "duplicate",
+          "[compiler-emit][lowering]")
+{
+  const auto parsed = nacar::syntax::parse(R"(export component Tint {
+    Rect {
+        id: box
+        color: #112233FF
+    }
+    Text {
+        id: label
+        color <=> box.color
+    }
+}
+)");
+  REQUIRE(parsed.has_value());
+  const auto verdict = nacar::check::check(*parsed);
+  REQUIRE(verdict.has_value());
+  REQUIRE(verdict->diagnostics.size() == 1);
+  CHECK(std::string{verdict->diagnostics[0].code->code} ==
+        "check.duplicate-binding");
+}
+
+TEST_CASE(
+    "catalog colours that share a two-way binding and a default are emitted",
+    "[compiler-emit][lowering]")
+{
+  const auto emitted = emitText(R"(export component Paint {
+    Rect {
+        id: box
+    }
+    Rect {
+        id: other
+        color <=> box.color
+    }
+}
+)");
+  REQUIRE(emitted.has_value());
+  CHECK(emitted->elements.size() == 3);
 }

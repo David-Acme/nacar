@@ -11,12 +11,12 @@ platforms = ["linux"]
 
 [[budget]]
 name = "size-nacar-cli"
-spec = "provisional: stripped nacar CLI, measured on the release preset (gcc 16.2.1)"
+spec = "provisional: stripped nacar CLI with the embedded .nac compiler, measured on the release preset (gcc 16.2.1)"
 kind = "size"
 target = "nacar"
 path = "tools/cli/nacar"
 unit = "bytes"
-budget = 321816
+budget = 682264
 margin_percent = 20
 platforms = ["linux"]
 

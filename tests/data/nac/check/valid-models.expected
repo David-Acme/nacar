@@ -5,7 +5,7 @@ imports 0
 f0 c0 pick callback (value:length, label:string)
 elements 2
 e0 Lists component c0 c0 root slots=0+5
-e1 Rect catalog c0 id=first parent=e0 slots=5+6
+e1 Rect catalog c0 id=first parent=e0 slots=5+7
 bindings 1
 b0 assign e1.width [143,146) deps=
 aliases 0

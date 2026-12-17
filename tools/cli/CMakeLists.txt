@@ -1,6 +1,7 @@
 nacar_find_conan_package(tomlplusplus)
+nacar_platform_source(NACAR_PROJECT_FILES_PLATFORM_SOURCE project-files)
 
-nacar_module(NAME tools-cli SOURCES manifest.cc manifest-rules.cc console.cc diagnostic.cc project-files.cc source-diagnostics.cc check-command.cc compile-command.cc cli.cc DEPENDS nacar::base-error nacar::base-validate nacar::base-json nacar::compiler-syntax nacar::compiler-check nacar::compiler-emit nacar::runtime-vm fmt::fmt tomlplusplus::tomlplusplus)
+nacar_module(NAME tools-cli SOURCES manifest.cc manifest-rules.cc console.cc diagnostic.cc project-files.cc ${NACAR_PROJECT_FILES_PLATFORM_SOURCE} source-diagnostics.cc check-command.cc compile-command.cc cli.cc DEPENDS nacar::base-error nacar::base-validate nacar::base-json nacar::compiler-syntax nacar::compiler-check nacar::compiler-emit nacar::runtime-vm fmt::fmt tomlplusplus::tomlplusplus)
 target_include_directories(nacar_tools_cli PUBLIC ${PROJECT_SOURCE_DIR}/tools PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_compile_definitions(nacar_tools_cli PRIVATE
   TOML_EXCEPTIONS=0

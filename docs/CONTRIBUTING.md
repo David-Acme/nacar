@@ -34,7 +34,7 @@ A change must pass the gates and the lint checks that CI runs (see `.github/work
 
 - `nacar-gate comments`, `nacar-gate banned`, `nacar-gate layout`, `nacar-gate log-content`, `nacar-gate licenses`, `nacar-gate deps` and `nacar-gate includes` on the repository. The log content gate is described in [the log content gate reference](reference/gates/log-content.md), the licenses gate in [the licenses gate reference](reference/gates/licenses.md), the dependency gate in [the deps gate reference](reference/gates/deps.md), and the includes gate in [the includes gate reference](reference/gates/includes.md). A new dependency needs its record in `licenses/third-party.txt` before it merges.
 - The clang-format check: `cmake -DCLANG_FORMAT="$(command -v clang-format)" -DROOT="$PWD" -P cmake/nacar-check-format.cmake`.
-- clang-tidy: `cmake --preset clang-debug && cmake --build --preset clang-debug --target tidy`.
+- clang-tidy: `cmake --preset clang-debug && cmake --build --preset clang-debug --target tidy`. The target starts one clang-tidy process per core and ignores the build's `-j`, because `run-clang-tidy` schedules its own processes. To share the machine with other builds, configure with `-DNACAR_TIDY_JOBS=<count>`.
 - The coverage gate, which checks the line and branch thresholds of the core: see [the coverage gate reference](reference/gates/coverage.md).
 - The fuzz targets, when a change touches a parser: `cmake --preset fuzz && cmake --build --preset fuzz --target nacar-fuzz && ctest --preset fuzz -L fuzz`. CI runs them for 60 seconds each on every pull request and for an hour each every night; see [fuzzing.md](reference/fuzzing.md).
 

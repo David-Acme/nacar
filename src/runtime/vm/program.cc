@@ -1,5 +1,7 @@
 #include "runtime/vm/program.hxx"
 
+#include "runtime/catalog/element-catalog.hxx"
+
 #include <string_view>
 
 namespace nacar::vm
@@ -60,7 +62,25 @@ std::string_view nameOf(ValueType type)
       return "length";
     case ValueType::duration:
       return "duration";
+    case ValueType::color:
+      return "color";
   }
   return "?";
 }
+
+ValueType catalogValueType(catalog::PropertyType type)
+{
+  switch (type) {
+    case catalog::PropertyType::boolean:
+      return ValueType::boolean;
+    case catalog::PropertyType::string:
+      return ValueType::string;
+    case catalog::PropertyType::length:
+      return ValueType::length;
+    case catalog::PropertyType::color:
+      return ValueType::color;
+  }
+  return ValueType::boolean;
+}
+
 }

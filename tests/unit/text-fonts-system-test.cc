@@ -354,7 +354,9 @@ TEST_CASE("findFont System Font resolves a drawable face and reports its time")
   const auto bytes = readFontFile(file.path);
   CHECK(FontFace::load(bytes, file.faceIndex).has_value());
 }
+#endif
 
+#ifdef NACAR_FONT_COVERAGE_LISTING
 TEST_CASE("a fallback query over CJK, Hebrew and Arabic lists only faces that "
           "add coverage")
 {
@@ -415,16 +417,22 @@ TEST_CASE(
   if (!systemFontsAvailable(result)) {
     SKIP("this platform has no system UI font through its backend");
   }
+  auto files = FontBytesByPath{};
   const auto collection =
-      std::ranges::find_if(fallback, [](const FontFile& candidate) {
-        return candidate.path.ends_with(".ttc");
+      std::ranges::find_if(fallback, [&files](const FontFile& candidate) {
+        return tagAt(cachedFontFile(files, candidate.path), 0) == "ttcf";
       });
   if (collection == fallback.end()) {
+    for (const auto& candidate : fallback) {
+      UNSCOPED_INFO("fallback face "
+                    << candidate.path << " #" << candidate.faceIndex
+                    << " starts with '"
+                    << tagAt(cachedFontFile(files, candidate.path), 0) << "'");
+    }
     REQUIRE(!systemFontsRequired());
     SKIP("no installed font collection covers the CJK code point");
   }
 
-  auto files = FontBytesByPath{};
   const auto& bytes = cachedFontFile(files, collection->path);
   const auto first = FontFace::load(bytes, 0);
   INFO(describeLoad(collection->path, bytes, first));

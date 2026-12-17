@@ -1,10 +1,10 @@
 #include "compiler/check/check-errors.hxx"
 #include "compiler/check/check.hxx"
 #include "compiler/check/checker.hxx"
-#include "compiler/check/element-catalog.hxx"
 #include "compiler/check/green-walk.hxx"
 #include "compiler/check/type-rules.hxx"
 #include "compiler/syntax/token-kind.hxx"
+#include "runtime/catalog/element-catalog.hxx"
 
 #include <algorithm>
 #include <cstddef>
@@ -235,7 +235,7 @@ Result<void> Checker::typeHandler(const Pending& pending, const Cursor& name,
     signal = OPAQUE_PROPERTY;
   }
   else if (info.type.kind == ElementKind::catalog) {
-    const auto signals = catalogElements()[info.type.index].signals;
+    const auto signals = catalog::catalogElements()[info.type.index].signals;
     for (auto candidate = std::size_t{0}; candidate < signals.size();
          ++candidate) {
       if (signals[candidate] == signalName) {

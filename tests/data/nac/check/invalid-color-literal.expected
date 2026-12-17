@@ -1,0 +1,20 @@
+diagnostics 3
+check.color-not-hex 2:29 [53,57)
+check.color-digit-count 3:29 [86,92)
+check.color-digit-count 4:29 [121,122)
+components 1
+c0 Paint exported root=e0 properties=0+4 callables=0+0
+imports 0
+p0 c0 wrong none color
+p1 c0 short none color
+p2 c0 empty none color
+p3 c0 right none color
+elements 1
+e0 Paint component c0 c0 root slots=0+9
+bindings 4
+b0 init e0.wrong [53,57) deps=
+b1 init e0.short [86,92) deps=
+b2 init e0.empty [121,122) deps=
+b3 init e0.right [151,158) deps=
+aliases 0
+storage

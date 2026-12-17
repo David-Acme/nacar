@@ -1,6 +1,8 @@
 #include "base/time/tz-source-windows.hxx"
+#include "base/time/tz-source.hxx"
 
 #include <catch2/catch_test_macros.hpp>
+#include <filesystem>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/time/time-errors.hxx>
 #include <string>
@@ -11,6 +13,7 @@ using nacar::is;
 using nacar::time_errors::INVALID_TIME_ZONE_NAME;
 using nacar::time_errors::TZDATA_UNAVAILABLE;
 using nacar::time_errors::UNKNOWN_TIME_ZONE;
+using nacar::tz_detail::systemZoneData;
 using nacar::tz_detail::utf8FromWideText;
 using nacar::tz_detail::zoneNameFromWindowsKey;
 }
@@ -61,4 +64,14 @@ TEST_CASE(
   REQUIRE_FALSE(text.has_value());
   CHECK(is(text.error(), INVALID_TIME_ZONE_NAME));
   CHECK(text.error().detail == "TZ is not valid UTF-16");
+}
+
+TEST_CASE("system zone data on Windows reads the bundled tzdata whatever the "
+          "zone root")
+{
+  const auto data =
+      systemZoneData({.root = std::filesystem::path{"no-such-zone-root"}},
+                     "Europe/London");
+  REQUIRE(data.has_value());
+  CHECK_FALSE(data->empty());
 }

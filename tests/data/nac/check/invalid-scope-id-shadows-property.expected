@@ -6,7 +6,7 @@ imports 0
 p0 c0 tag in length
 elements 2
 e0 Shadow component c0 c0 root slots=0+6
-e1 Rect catalog c0 id=tag parent=e0 slots=6+6
+e1 Rect catalog c0 id=tag parent=e0 slots=6+7
 bindings 1
 b0 assign e1.width [96,99) deps=
 aliases 0

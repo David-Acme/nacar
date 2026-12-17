@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -19,6 +20,7 @@ using nacar::Result;
 using nacar::vm::BindingSpec;
 using nacar::vm::Constant;
 using nacar::vm::decodeBlob;
+using nacar::vm::Element;
 using nacar::vm::encodeBlob;
 using nacar::vm::Instruction;
 using nacar::vm::MAX_BINDINGS;
@@ -37,6 +39,8 @@ namespace reactive = nacar::reactive;
 
 constexpr auto LENGTH = ValueType::length;
 constexpr auto BOOLEAN = ValueType::boolean;
+constexpr auto COLOR = ValueType::color;
+constexpr auto STRING = ValueType::string;
 
 Instruction op(Opcode opcode, ValueType type, std::uint32_t operand = 0)
 {
@@ -51,6 +55,7 @@ Opcode opcodeFromTag(std::uint8_t tag)
 Program valid()
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.slotTypes = {LENGTH, LENGTH, LENGTH};
   program.groups = {0, 1, 2};
   program.constants = {Constant{.type = LENGTH, .number = 5, .text = {}}};
@@ -68,6 +73,7 @@ Program valid()
 Program conditional()
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.slotTypes = {BOOLEAN, LENGTH, LENGTH};
   program.groups = {0, 1, 2};
   program.constants = {Constant{.type = LENGTH, .number = 0, .text = {}}};
@@ -120,6 +126,7 @@ void putU32(std::vector<std::uint8_t>& bytes, std::size_t at,
 Program sourcesOnly(std::size_t count)
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.slotTypes.assign(count, LENGTH);
   program.groups.resize(count);
   for (auto index = std::size_t{0}; index < count; ++index) {
@@ -263,6 +270,7 @@ TEST_CASE("a cycle between two bindings is rejected",
           "[runtime-vm][verifier][corruption]")
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.slotTypes = {LENGTH, LENGTH};
   program.groups = {0, 1};
   program.code = {op(Opcode::load, LENGTH, 1), op(Opcode::load, LENGTH, 0)};
@@ -284,6 +292,7 @@ TEST_CASE("a binding that reads its own slot is rejected as a cycle",
           "[runtime-vm][verifier][corruption]")
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.slotTypes = {LENGTH};
   program.groups = {0};
   program.code = {op(Opcode::load, LENGTH, 0)};
@@ -407,6 +416,7 @@ Instruction pushed(ValueType type)
 Program withCode(std::vector<Instruction> code, ValueType result)
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.slotTypes = {result};
   program.groups = {0};
   program.constants = {Constant{.type = LENGTH, .number = 5, .text = {}},
@@ -590,4 +600,167 @@ TEST_CASE("an unconditional jump onto a path with another depth is rejected",
                                 pushed(LENGTH)},
                                LENGTH)),
                   vm_errors::STACK_RESIDUE);
+}
+
+TEST_CASE("colour constants must fit in 32 bits", "[runtime-vm][verifier]")
+{
+  auto widest = valid();
+  widest.constants.push_back(
+      Constant{.type = COLOR, .number = 0xFFFFFFFF, .text = {}});
+  CHECK(verifyProgram(widest).has_value());
+
+  auto overflow = valid();
+  overflow.constants.push_back(
+      Constant{.type = COLOR, .number = 0x100000000, .text = {}});
+  requireRejected(verifyProgram(overflow), vm_errors::BAD_CONSTANT);
+
+  auto negative = valid();
+  negative.constants.push_back(
+      Constant{.type = COLOR, .number = -1, .text = {}});
+  requireRejected(verifyProgram(negative), vm_errors::BAD_CONSTANT);
+}
+
+TEST_CASE("colour equality verifies and colour ordering does not",
+          "[runtime-vm][verifier]")
+{
+  auto program = Program{};
+  program.elements = {Element{}};
+  program.slotTypes = {COLOR, COLOR, BOOLEAN};
+  program.groups = {0, 1, 2};
+  program.code = {op(Opcode::load, COLOR, 0), op(Opcode::load, COLOR, 1),
+                  op(Opcode::equal, COLOR)};
+  program.bindings = {BindingSpec{.target = 2,
+                                  .codeBegin = 0,
+                                  .codeCount = 3,
+                                  .dependencyBegin = 0,
+                                  .dependencyCount = 2}};
+  program.dependencies = {0, 1};
+  CHECK(verifyProgram(program).has_value());
+
+  program.code[2] = op(Opcode::less, COLOR);
+  requireRejected(verifyProgram(program), vm_errors::TYPE_MISMATCH);
+}
+
+namespace
+{
+Program elementTree()
+{
+  auto program = Program{};
+  program.slotTypes = {LENGTH, LENGTH, LENGTH, LENGTH, LENGTH, LENGTH,
+                       LENGTH, LENGTH, LENGTH, LENGTH, LENGTH, COLOR};
+  program.groups = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+  program.elements = {Element{.catalogIndex = std::nullopt,
+                              .parent = nacar::vm::NO_PARENT,
+                              .firstSlot = 0},
+                      Element{.catalogIndex = std::uint32_t{1},
+                              .parent = 0,
+                              .firstSlot = 5}};
+  return program;
+}
+}
+
+TEST_CASE("a component with a catalog child in pre-order verifies",
+          "[runtime-vm][verifier]")
+{
+  CHECK(verifyProgram(elementTree()).has_value());
+}
+
+TEST_CASE("the element tree must be pre-order with component roots",
+          "[runtime-vm][verifier]")
+{
+  auto child = elementTree();
+  child.elements[1].parent = 1;
+  requireRejected(verifyProgram(child), vm_errors::BAD_ELEMENT_TREE);
+
+  auto catalogRoot = elementTree();
+  catalogRoot.elements[0].catalogIndex = std::uint32_t{1};
+  requireRejected(verifyProgram(catalogRoot), vm_errors::BAD_ELEMENT_TREE);
+
+  auto reopened = elementTree();
+  reopened.elements.insert(reopened.elements.begin() + 1,
+                           Element{.catalogIndex = std::nullopt,
+                                   .parent = nacar::vm::NO_PARENT,
+                                   .firstSlot = 5});
+  requireRejected(verifyProgram(reopened), vm_errors::BAD_ELEMENT_TREE);
+
+  auto empty = elementTree();
+  empty.elements.clear();
+  requireRejected(verifyProgram(empty), vm_errors::BAD_ELEMENT_TREE);
+}
+
+TEST_CASE("element slot ranges cover the slots in order and match their kind",
+          "[runtime-vm][verifier]")
+{
+  auto unknown = elementTree();
+  unknown.elements[1].catalogIndex = std::uint32_t{9};
+  requireRejected(verifyProgram(unknown), vm_errors::BAD_ELEMENT_KIND);
+
+  auto shifted = elementTree();
+  shifted.elements[0].firstSlot = 1;
+  requireRejected(verifyProgram(shifted), vm_errors::BAD_ELEMENT_SLOTS);
+
+  auto shortened = elementTree();
+  shortened.elements.push_back(
+      Element{.catalogIndex = std::nullopt, .parent = 0, .firstSlot = 11});
+  requireRejected(verifyProgram(shortened), vm_errors::BAD_ELEMENT_SLOTS);
+
+  auto backwards = elementTree();
+  backwards.elements.push_back(
+      Element{.catalogIndex = std::nullopt, .parent = 0, .firstSlot = 3});
+  backwards.elements[1].firstSlot = 5;
+  requireRejected(verifyProgram(backwards), vm_errors::BAD_ELEMENT_SLOTS);
+
+  auto typed = elementTree();
+  typed.slotTypes[11] = LENGTH;
+  requireRejected(verifyProgram(typed), vm_errors::TYPE_MISMATCH);
+}
+
+namespace
+{
+Program textTree()
+{
+  auto program = Program{};
+  program.slotTypes = {LENGTH, LENGTH, LENGTH, LENGTH, LENGTH, LENGTH, LENGTH,
+                       LENGTH, LENGTH, LENGTH, LENGTH, COLOR,  LENGTH, LENGTH,
+                       LENGTH, LENGTH, LENGTH, STRING, COLOR,  LENGTH};
+  program.groups = {0,  1,  2,  3,  4,  5,  6,  7,  8,  9,
+                    10, 11, 12, 13, 14, 15, 16, 17, 18, 19};
+  program.elements =
+      {Element{},
+       Element{.catalogIndex = std::uint32_t{1}, .parent = 0, .firstSlot = 5},
+       Element{.catalogIndex = std::uint32_t{3}, .parent = 0, .firstSlot = 12}};
+  return program;
+}
+}
+
+TEST_CASE("catalog defaults that disagree on a shared value are accepted, the "
+          "representative's default wins",
+          "[runtime-vm][verifier]")
+{
+  auto shared = textTree();
+  shared.groups[18] = 11;
+  CHECK(verifyProgram(shared).has_value());
+}
+
+TEST_CASE("catalog defaults that agree on a shared value are accepted",
+          "[runtime-vm][verifier]")
+{
+  auto agreeing = textTree();
+  agreeing.groups[6] = 5;
+  CHECK(verifyProgram(agreeing).has_value());
+}
+
+TEST_CASE("a derived group takes its value from its binding, not a default",
+          "[runtime-vm][verifier]")
+{
+  auto derived = textTree();
+  derived.groups[18] = 11;
+  derived.constants = {Constant{.type = COLOR, .number = 1, .text = {}}};
+  derived.code = {op(Opcode::pushConstant, COLOR, 0)};
+  derived.bindings = {BindingSpec{.target = 11,
+                                  .codeBegin = 0,
+                                  .codeCount = 1,
+                                  .dependencyBegin = 0,
+                                  .dependencyCount = 0}};
+  CHECK(verifyProgram(derived).has_value());
 }

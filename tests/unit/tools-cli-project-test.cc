@@ -2,6 +2,9 @@
 #include "cli/cli-errors.hxx"
 #include "cli/project-files.hxx"
 #include "scratch-directory.hxx"
+#if defined(NACAR_TEST_WINDOWS)
+#include "junction.hxx"
+#endif
 
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
@@ -15,6 +18,7 @@
 
 namespace
 {
+using nacar::cli::isLinkReparseTag;
 using nacar::cli::MAX_SOURCE_FILE_BYTES;
 using nacar::cli::MAX_SOURCE_FILES;
 using nacar::test_support::invoke;
@@ -232,22 +236,45 @@ TEST_CASE("a project of exactly the file-count limit is accepted and one more "
 
 TEST_CASE("a directory symlink cycle under src is not followed")
 {
-#if !defined(NACAR_HAS_MKFIFO)
-  SKIP("directory symlinks are checked on POSIX only");
-#else
   const auto scratch = ScratchDirectory{};
   writeProject(scratch);
   writeFile(scratch.path() / "src" / "real" / "bad.nac", PARSE_ERROR_SOURCE);
+#if defined(NACAR_TEST_WINDOWS)
+  const auto loop =
+      nacar::test_support::Junction{scratch.path() / "src" / "loop",
+                                    scratch.path() / "src"};
+  REQUIRE(loop.error().empty());
+  const auto back =
+      nacar::test_support::Junction{scratch.path() / "src" / "real" / "back",
+                                    scratch.path() / "src"};
+  REQUIRE(back.error().empty());
+#else
   std::filesystem::create_directory_symlink(scratch.path() / "src",
                                             scratch.path() / "src" / "loop");
   std::filesystem::create_directory_symlink("..", scratch.path() / "src" /
                                                       "real" / "back");
+#endif
   const auto result = invoke({"check", manifestPath(scratch)});
   CHECK(result.code == 1);
   CHECK(result.out ==
         "src/real/bad.nac:1:18: Unexpected character outside a string or "
         "comment [syntax.unexpected-character]\n");
-#endif
+}
+
+TEST_CASE("only name surrogate reparse points are not descended by the walker")
+{
+  constexpr auto REPARSE_ATTRIBUTE = std::uint32_t{0x400};
+  constexpr auto MOUNT_POINT_TAG = std::uint32_t{0xA0000003};
+  constexpr auto SYMLINK_TAG = std::uint32_t{0xA000000C};
+  constexpr auto CLOUD_6_TAG = std::uint32_t{0x9000601A};
+  constexpr auto DEDUP_TAG = std::uint32_t{0x80000013};
+  constexpr auto APPEXECLINK_TAG = std::uint32_t{0x8000001B};
+  CHECK(isLinkReparseTag(REPARSE_ATTRIBUTE, MOUNT_POINT_TAG));
+  CHECK(isLinkReparseTag(REPARSE_ATTRIBUTE, SYMLINK_TAG));
+  CHECK_FALSE(isLinkReparseTag(REPARSE_ATTRIBUTE, CLOUD_6_TAG));
+  CHECK_FALSE(isLinkReparseTag(REPARSE_ATTRIBUTE, DEDUP_TAG));
+  CHECK_FALSE(isLinkReparseTag(REPARSE_ATTRIBUTE, APPEXECLINK_TAG));
+  CHECK_FALSE(isLinkReparseTag(0, MOUNT_POINT_TAG));
 }
 
 TEST_CASE("a .nac entry that is a directory exits 2 with cli.not-regular-file")
