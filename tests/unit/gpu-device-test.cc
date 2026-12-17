@@ -229,6 +229,127 @@ TEST_CASE("uploads and draws check instance sizes and the transfer capacity")
   REQUIRE(device.endFrame().has_value());
 }
 
+TEST_CASE("an upload that crosses the transfer capacity is rejected")
+{
+  constexpr std::size_t INSTANCE_BYTES = sizeof(gpu::RectInstance);
+  constexpr std::size_t UPLOAD_ALIGNMENT = 16;
+  constexpr std::size_t CAPACITY =
+      (INSTANCE_BYTES + INSTANCE_BYTES / 2 + UPLOAD_ALIGNMENT - 1) /
+      UPLOAD_ALIGNMENT * UPLOAD_ALIGNMENT;
+  static_assert(CAPACITY > INSTANCE_BYTES && CAPACITY < 2 * INSTANCE_BYTES);
+  auto device = gpu_test::requireDevice(
+      gpu::DeviceParameters{.validation = true, .uploadCapacity = CAPACITY});
+  auto instances = device.createBuffer(2 * INSTANCE_BYTES);
+  REQUIRE(instances.has_value());
+  const auto single = std::array<gpu::RectInstance, 1>{};
+
+  REQUIRE(device.beginFrame().has_value());
+  REQUIRE(device.uploadRects(*instances, single).has_value());
+  CHECK(failedWith(device.uploadRects(*instances, single),
+                   gpu_errors::UPLOAD_OVERFLOW));
+  REQUIRE(device.endFrame().has_value());
+}
+
+TEST_CASE("an upload that ends exactly at the transfer capacity succeeds")
+{
+  constexpr std::size_t INSTANCE_BYTES = sizeof(gpu::RectInstance);
+  auto device = gpu_test::requireDevice(
+      gpu::DeviceParameters{.validation = true,
+                            .uploadCapacity = INSTANCE_BYTES});
+  auto instances = device.createBuffer(INSTANCE_BYTES);
+  REQUIRE(instances.has_value());
+  const auto single = std::array<gpu::RectInstance, 1>{};
+
+  REQUIRE(device.beginFrame().has_value());
+  REQUIRE(device.uploadRects(*instances, single).has_value());
+  CHECK(failedWith(device.uploadRects(*instances, single),
+                   gpu_errors::UPLOAD_OVERFLOW));
+  REQUIRE(device.endFrame().has_value());
+}
+
+TEST_CASE("each buffer uploaded in one frame draws its own instances")
+{
+  constexpr std::uint32_t COLUMNS = 8;
+  constexpr std::uint32_t ROWS = 4;
+  auto device = gpu_test::requireDevice();
+  auto target = device.createRenderTarget(COLUMNS, ROWS);
+  REQUIRE(target.has_value());
+  auto pipeline = device.createPipeline(gpu::PipelineKind::rect);
+  REQUIRE(pipeline.has_value());
+  auto left = device.createBuffer(sizeof(gpu::RectInstance));
+  auto right = device.createBuffer(sizeof(gpu::RectInstance));
+  REQUIRE(left.has_value());
+  REQUIRE(right.has_value());
+  const auto rect = [](float start, float width, gpu::Float4 fill) {
+    return gpu::RectInstance{
+        .box = gpu::Float4{.x = start,
+                           .y = 0.0F,
+                           .z = width,
+                           .w = static_cast<float>(ROWS)},
+        .radii = gpu::Float4{},
+        .fill = fill,
+        .border = gpu::Float4{},
+        .clip = gpu::Float4{.x = 0.0F,
+                            .y = 0.0F,
+                            .z = static_cast<float>(COLUMNS),
+                            .w = static_cast<float>(ROWS)},
+        .clipRadii = gpu::Float4{},
+        .params = gpu::Float4{},
+    };
+  };
+  const auto half = static_cast<float>(COLUMNS) / 2.0F;
+  const auto leftRect =
+      rect(0.0F, half, gpu::Float4{.x = 1.0F, .y = 0.0F, .z = 0.0F, .w = 1.0F});
+  const auto rightRect =
+      rect(half, half, gpu::Float4{.x = 0.0F, .y = 0.0F, .z = 1.0F, .w = 1.0F});
+
+  REQUIRE(device.beginFrame().has_value());
+  REQUIRE(
+      device
+          .uploadRects(*left, std::span<const gpu::RectInstance>{&leftRect, 1})
+          .has_value());
+  REQUIRE(device
+              .uploadRects(*right,
+                           std::span<const gpu::RectInstance>{&rightRect, 1})
+              .has_value());
+  REQUIRE(device
+              .drawRects(gpu::RectPassParameters{
+                  .target = *target,
+                  .pipeline = *pipeline,
+                  .instances = *left,
+                  .count = 1,
+                  .clear = true,
+                  .clearColor = gpu::Rgba{.red = 0.0F,
+                                          .green = 0.0F,
+                                          .blue = 0.0F,
+                                          .alpha = 1.0F},
+              })
+              .has_value());
+  REQUIRE(device
+              .drawRects(gpu::RectPassParameters{
+                  .target = *target,
+                  .pipeline = *pipeline,
+                  .instances = *right,
+                  .count = 1,
+                  .clear = false,
+              })
+              .has_value());
+  REQUIRE(device.endFrame().has_value());
+
+  const auto pixels = readTarget(device, *target, bytesFor(COLUMNS, ROWS));
+  for (auto row = std::uint32_t{0}; row < ROWS; ++row) {
+    for (auto column = std::uint32_t{0}; column < COLUMNS; ++column) {
+      const auto offset =
+          (static_cast<std::size_t>(row) * COLUMNS + column) * BYTES_PER_PIXEL;
+      const auto inLeft = column < COLUMNS / 2;
+      CHECK(std::abs(pixels[offset] - (inLeft ? 255 : 0)) <= CHANNEL_TOLERANCE);
+      CHECK(pixels[offset + 1] == 0);
+      CHECK(std::abs(pixels[offset + 2] - (inLeft ? 0 : 255)) <=
+            CHANNEL_TOLERANCE);
+    }
+  }
+}
+
 TEST_CASE("readback needs a span that holds the whole target")
 {
   auto device = gpu_test::requireDevice();
@@ -359,12 +480,8 @@ TEST_CASE("sizes that do not fit SDL's 32-bit fields are rejected before SDL "
 
 TEST_CASE(
     "without a Vulkan driver device creation reports gpu.device-unavailable",
-    "[no-driver]")
+    "[.no-driver]")
 {
-  if (std::getenv("NACAR_GPU_NO_DRIVER") == nullptr) {
-    SKIP("only the gpu-device-no-driver test points the Vulkan loader at no "
-         "driver");
-  }
   const auto device =
       gpu::Device::create(gpu::DeviceParameters{.validation = false});
   REQUIRE(!device);

@@ -311,7 +311,7 @@ if(NACAR_PLATFORM MATCHES "^(linux|windows|macos)$")
     TEST_PROPERTIES ENVIRONMENT "VK_LAYER_SETTINGS_PATH=${NACAR_GPU_VALIDATION_SETTINGS}" FAIL_REGULAR_EXPRESSION "Validation (Error|Warning|Performance)")
   target_include_directories(nacar-test-gpu-device PRIVATE ${PROJECT_SOURCE_DIR}/tests/support ${NACAR_EMBED_DIR})
   if(NACAR_PLATFORM STREQUAL "linux")
-    add_test(NAME gpu-device-no-driver COMMAND nacar-test-gpu-device "[no-driver]")
+    add_test(NAME gpu-device-no-driver COMMAND nacar-test-gpu-device "[.no-driver]")
     set_tests_properties(gpu-device-no-driver PROPERTIES
       ENVIRONMENT "NACAR_GPU_NO_DRIVER=1;VK_DRIVER_FILES=/nonexistent/nacar-no-driver.json")
     nacar_unit_test(NAME gpu-device-fault SOURCES gpu-device-fault-test.cc ../support/gpu-sdl-fault.cc
