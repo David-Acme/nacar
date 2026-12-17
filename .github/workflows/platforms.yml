@@ -14,9 +14,103 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  host-tools-linux:
+    name: host nacar CLI for the cross jobs (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out the repository (actions/checkout v7.0.1)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Point Conan at the runner temp directory
+        run: echo "CONAN_HOME=$RUNNER_TEMP/conan-home" >> "$GITHUB_ENV"
+      - name: Restore Conan packages (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/conan-home/p
+          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc-${{ hashFiles('conanfile.py', 'conan/profiles/*', 'conan/recipes/**') }}
+      - name: Install ccache from the Ubuntu archive
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          packages: ccache
+      - name: Install Conan 2.30.0 in a venv
+        run: |
+          python3 -m venv "$RUNNER_TEMP/conan-venv"
+          "$RUNNER_TEMP/conan-venv/bin/pip" install --disable-pip-version-check conan==2.30.0
+          echo "$RUNNER_TEMP/conan-venv/bin" >> "$GITHUB_PATH"
+      - name: Conan install and host build of the nacar CLI (debug preset)
+        timeout-minutes: 60
+        run: |
+          conan profile detect --force
+          printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
+          conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
+          conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
+          cmake --preset debug
+          cmake --build --preset debug --target nacar --parallel 4
+      - name: Stage the host nacar CLI
+        run: |
+          mkdir -p build/host-tools
+          cp build/debug/tools/cli/nacar build/host-tools/nacar
+          build/host-tools/nacar --version
+        shell: bash
+      - name: Keep the host nacar CLI for the cross jobs (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: build/host-tools
+          key: nacar-host-tools-linux-${{ github.run_id }}-${{ github.run_attempt }}
+  host-tools-macos:
+    name: host nacar CLI for the iOS jobs (macOS)
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - name: Check out the repository (actions/checkout v7.0.1)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Point Conan at the runner temp directory
+        run: echo "CONAN_HOME=$RUNNER_TEMP/conan-home" >> "$GITHUB_ENV"
+      - name: Restore Conan packages (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/conan-home/p
+          key: conan-${{ runner.os }}-${{ runner.arch }}-apple-clang-macos-${{ hashFiles('conanfile.py', 'conan/profiles/*', 'conan/recipes/**') }}
+      - name: Select the newest Xcode 26
+        run: |
+          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          version=$(xcodebuild -version)
+          printf '%s\n' "$version"
+          case "$version" in "Xcode 26."*) ;; *) exit 1 ;; esac
+      - name: Install Conan 2.30.0 in a venv
+        run: |
+          python3 -m venv "$RUNNER_TEMP/conan-venv"
+          "$RUNNER_TEMP/conan-venv/bin/pip" install --disable-pip-version-check conan==2.30.0
+          echo "$RUNNER_TEMP/conan-venv/bin" >> "$GITHUB_PATH"
+      - name: Conan install and host build of the nacar CLI (macos-debug preset)
+        timeout-minutes: 60
+        run: |
+          conan profile detect --force
+          printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
+          conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
+          conan install . -pr:h=conan/profiles/macos -pr:b=default --output-folder=build/conan-macos-debug --build=missing -s build_type=Debug
+          cmake --preset macos-debug -DCMAKE_CXX_COMPILER_LAUNCHER=
+          cmake --build --preset macos-debug --target nacar --parallel 4
+      - name: Stage the host nacar CLI
+        run: |
+          mkdir -p build/host-tools
+          cp build/macos-debug/tools/cli/nacar build/host-tools/nacar
+          build/host-tools/nacar --version
+        shell: bash
+      - name: Keep the host nacar CLI for the cross jobs (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: build/host-tools
+          key: nacar-host-tools-macos-${{ github.run_id }}-${{ github.run_attempt }}
   android-emulator:
     name: android-x86_64-debug tests on an API 35 emulator
     runs-on: ubuntu-24.04
+    needs: host-tools-linux
     timeout-minutes: 150
     steps:
       - name: Check out the repository (actions/checkout v7.0.1)
@@ -56,8 +150,16 @@ jobs:
           printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
           conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
           conan install . -pr:h=conan/profiles/android-x86_64 -pr:b=default --output-folder=build/conan-android-x86_64-debug --build=missing -s build_type=Debug
+      - name: Restore the host nacar CLI (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: build/host-tools
+          key: nacar-host-tools-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+      - name: Make the host nacar CLI executable
+        run: chmod +x build/host-tools/nacar
       - name: Configure android-x86_64-debug
-        run: cmake --preset android-x86_64-debug
+        run: cmake --preset android-x86_64-debug -DNACAR_HOST_TOOLS_DIR="$GITHUB_WORKSPACE/build/host-tools"
       - name: Build android-x86_64-debug (keep going) and compare the failed objects with the expected list
         timeout-minutes: 90
         run: |
@@ -84,6 +186,7 @@ jobs:
   android-build:
     name: ${{ matrix.preset }} build only (no emulator)
     runs-on: ubuntu-24.04
+    needs: host-tools-linux
     timeout-minutes: 150
     env:
       PRESET: ${{ matrix.preset }}
@@ -129,8 +232,16 @@ jobs:
           printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
           conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
           conan install . -pr:h="conan/profiles/$CONAN_PROFILE" -pr:b=default --output-folder="build/conan-$PRESET" --build=missing -s build_type=Release
+      - name: Restore the host nacar CLI (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: build/host-tools
+          key: nacar-host-tools-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+      - name: Make the host nacar CLI executable
+        run: chmod +x build/host-tools/nacar
       - name: Configure ${{ matrix.preset }}
-        run: cmake --preset "$PRESET"
+        run: cmake --preset "$PRESET" -DNACAR_HOST_TOOLS_DIR="$GITHUB_WORKSPACE/build/host-tools"
       - name: Build ${{ matrix.preset }} (keep going) and compare the failed objects with the expected list
         timeout-minutes: 90
         run: |
@@ -143,6 +254,7 @@ jobs:
   mingw-wine:
     name: ${{ matrix.preset }} cross build and Wine tests
     runs-on: ubuntu-24.04
+    needs: host-tools-linux
     timeout-minutes: 180
     env:
       PRESET: ${{ matrix.preset }}
@@ -208,8 +320,16 @@ jobs:
           printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
           conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
           conan install . -pr:h=conan/profiles/mingw-x86_64 -pr:b=default --output-folder="build/conan-$PRESET" --build=missing -s build_type="$BUILD_TYPE"
+      - name: Restore the host nacar CLI (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: build/host-tools
+          key: nacar-host-tools-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+      - name: Make the host nacar CLI executable
+        run: chmod +x build/host-tools/nacar
       - name: Configure ${{ matrix.preset }}
-        run: cmake --preset "$PRESET"
+        run: cmake --preset "$PRESET" -DNACAR_HOST_TOOLS_DIR="$GITHUB_WORKSPACE/build/host-tools"
       - name: Build ${{ matrix.preset }} (keep going) and compare the failed objects with the expected list
         timeout-minutes: 90
         run: |
@@ -437,6 +557,7 @@ jobs:
   ios-simulator:
     name: ios-simulator-debug tests on an iOS 26 simulator
     runs-on: macos-15
+    needs: host-tools-macos
     timeout-minutes: 150
     steps:
       - name: Check out the repository (actions/checkout v7.0.1)
@@ -470,10 +591,18 @@ jobs:
           printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
           conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
           conan install . -pr:h=conan/profiles/ios-simulator -pr:b=default --output-folder=build/conan-ios-simulator-debug --build=missing -s build_type=Debug
+      - name: Restore the host nacar CLI (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: build/host-tools
+          key: nacar-host-tools-macos-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+      - name: Make the host nacar CLI executable
+        run: chmod +x build/host-tools/nacar
       - name: Configure and build ios-simulator-debug
         timeout-minutes: 90
         run: |
-          cmake --preset ios-simulator-debug
+          cmake --preset ios-simulator-debug -DNACAR_HOST_TOOLS_DIR="$GITHUB_WORKSPACE/build/host-tools"
           cmake --build --preset ios-simulator-debug --parallel 4 -- -k 0
       - name: Boot an iPhone 16 simulator on the newest iOS runtime
         run: |
@@ -491,6 +620,7 @@ jobs:
   ios-device:
     name: ios-arm64-release device build
     runs-on: macos-15
+    needs: host-tools-macos
     timeout-minutes: 120
     steps:
       - name: Check out the repository (actions/checkout v7.0.1)
@@ -524,8 +654,16 @@ jobs:
           printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
           conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
           conan install . -pr:h=conan/profiles/ios-arm64 -pr:b=default --output-folder=build/conan-ios-arm64-release --build=missing -s build_type=Release
+      - name: Restore the host nacar CLI (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: build/host-tools
+          key: nacar-host-tools-macos-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+      - name: Make the host nacar CLI executable
+        run: chmod +x build/host-tools/nacar
       - name: Configure and build ios-arm64-release
         timeout-minutes: 90
         run: |
-          cmake --preset ios-arm64-release
+          cmake --preset ios-arm64-release -DNACAR_HOST_TOOLS_DIR="$GITHUB_WORKSPACE/build/host-tools"
           cmake --build --preset ios-arm64-release --parallel 4 -- -k 0
