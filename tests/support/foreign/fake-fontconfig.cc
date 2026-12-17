@@ -2,6 +2,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <fontconfig-api.hxx>
 #include <memory>
 #include <string>
@@ -26,6 +27,7 @@ struct FcPattern
   FcString lang;
   mutable FcString file;
   int index = 0;
+  int weight = 0;
   mutable FcCharSet charset;
 };
 
@@ -94,6 +96,21 @@ struct FakeFace
   std::string_view file;
   int index;
   std::u32string_view covers;
+};
+
+struct VariableFace
+{
+  int index;
+  int weight;
+};
+
+inline constexpr std::string_view VARIABLE_FAMILY = "Fake Variable";
+inline constexpr std::string_view VARIABLE_FILE = NACAR_FAKE_VARIABLE_FONT;
+
+inline constexpr auto VARIABLE_FACES = std::array<VariableFace, 3>{
+    VariableFace{.index = 0, .weight = 400},
+    VariableFace{.index = 2 * 65536, .weight = 700},
+    VariableFace{.index = 3 * 65536, .weight = 900},
 };
 
 inline constexpr auto FACES = std::array<FakeFace, 3>{
@@ -168,6 +185,23 @@ FcPattern* patternFor(const FakeFace& face)
   pattern->file = fcString(face.file);
   pattern->index = face.index;
   pattern->charset.chars.assign(face.covers.begin(), face.covers.end());
+  return pattern;
+}
+
+FcPattern* variablePatternFor(int weight)
+{
+  auto best = VARIABLE_FACES.begin();
+  for (auto face = VARIABLE_FACES.begin(); face != VARIABLE_FACES.end();
+       ++face) {
+    if (std::abs(face->weight - weight) < std::abs(best->weight - weight)) {
+      best = face;
+    }
+  }
+  auto* pattern = allocate<FcPattern>();
+  pattern->family = fcString(VARIABLE_FAMILY);
+  pattern->file = fcString(VARIABLE_FILE);
+  pattern->index = best->index;
+  pattern->weight = best->weight;
   return pattern;
 }
 }
@@ -328,9 +362,15 @@ FcBool FcPatternAddString(FcPattern* pattern, const char* object,
   return 1;
 }
 
-FcBool FcPatternAddInteger(FcPattern*, const char* object, int)
+FcBool FcPatternAddInteger(FcPattern* pattern, const char* object, int value)
 {
-  return failing("FcPatternAddInteger", object) ? 0 : 1;
+  if (failing("FcPatternAddInteger", object)) {
+    return 0;
+  }
+  if (std::string_view{object} == "weight") {
+    pattern->weight = value;
+  }
+  return 1;
 }
 
 FcBool FcPatternAddCharSet(FcPattern*, const char* object, const FcCharSet*)
@@ -413,6 +453,9 @@ FcPattern* FcFontMatch(FcConfig* config, FcPattern* request, FcResult* result)
     return nullptr;
   }
   *result = FcResultMatch;
+  if (sameFamily(fcString(VARIABLE_FAMILY), request->family)) {
+    return variablePatternFor(request->weight);
+  }
   for (const auto& face : FACES) {
     if (sameFamily(fcString(face.family), request->family)) {
       return patternFor(face);

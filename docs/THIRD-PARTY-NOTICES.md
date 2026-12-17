@@ -98,6 +98,9 @@ SOFTWARE.
   Sans. Its name records read NacarTestSans, because the Bitstream Vera
   licence does not allow a modified font to carry the Bitstream or Vera names.
   The full licence text is beside it in `tests/data/fonts/DejaVu-LICENSE.txt`.
+- Derivative: `tests/data/fonts/nacar-test-variable.ttf` is generated from that
+  subset by `tests/data/fonts/generate-nacar-test-variable.py`, with the `wght`,
+  `ital` and `slnt` axes and the name NacarTestVariable.
 - Shipped: no. Test data only, embedded in the `nacar-test-text` test
   executable.
 - Licence: the Bitstream Vera Fonts licence and the Arev Fonts licence; the

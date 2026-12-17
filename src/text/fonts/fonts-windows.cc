@@ -1,6 +1,8 @@
 #include "text/fonts/font-backend.hxx"
 #include "text/fonts/font-query.hxx"
 #include "text/fonts/fonts-errors.hxx"
+#include "text/fonts/fonts-windows-axes.hxx"
+#include "text/fonts/fonts-windows-com.hxx"
 
 #include <windows.h>
 
@@ -12,6 +14,7 @@
 #include <cstdlib>
 #include <dwrite.h>
 #include <dwrite_2.h>
+#include <dwrite_3.h>
 #include <memory>
 #include <nacar/base/error/result.hxx>
 #include <string>
@@ -37,20 +40,10 @@ inline constexpr int UTF16_SHIFT = 10;
 using DWriteCreateFactoryFn = HRESULT(__stdcall*)(DWRITE_FACTORY_TYPE, REFIID,
                                                   IUnknown**);
 
-template <typename Interface>
-struct ComRelease
-{
-  void operator()(Interface* object) const { object->Release(); }
-};
-
-template <typename Interface>
-using ComPtr = std::unique_ptr<Interface, ComRelease<Interface>>;
-
-template <typename Interface>
-ComPtr<Interface> adopt(Interface* object)
-{
-  return ComPtr<Interface>{object};
-}
+using dwrite::adopt;
+using dwrite::axesOf;
+using dwrite::checked;
+using dwrite::ComPtr;
 
 class ModuleHandle final
 {
@@ -73,15 +66,6 @@ public:
 private:
   HMODULE module_;
 };
-
-Result<void> checked(HRESULT hr, std::string_view call)
-{
-  if (SUCCEEDED(hr)) {
-    return {};
-  }
-  return fail(text_errors::LOOKUP_FAILED,
-              std::string{call} + " failed with HRESULT " + std::to_string(hr));
-}
 
 Result<void> opened(HRESULT hr, std::string_view call)
 {
@@ -229,9 +213,8 @@ Result<void> fileOf(IDWriteFont* font, FontFile& out)
     return ok;
   }
   wide.resize(length);
-  out.path = toUtf8(wide);
-  out.faceIndex = face->GetIndex();
-  return {};
+  out = FontFile{.path = toUtf8(wide), .faceIndex = face->GetIndex()};
+  return axesOf(face.get(), out);
 }
 
 class CodePointSource final : public IDWriteTextAnalysisSource
@@ -440,7 +423,10 @@ public:
       }
       const auto mapped = adopt(mappedRaw);
       auto candidate = FontFile{};
-      if (!fileOf(mapped.get(), candidate)) {
+      if (auto found = fileOf(mapped.get(), candidate); !found) {
+        if (is(found.error(), text_errors::TOO_MANY_AXES)) {
+          return found;
+        }
         continue;
       }
       const auto duplicate =

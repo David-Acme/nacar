@@ -101,7 +101,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
   if (size < HEADER_BYTES) {
     return 0;
   }
-  static auto face = nacar::text::FontFace::load(fontBytes(), 0);
+  static auto face =
+      nacar::text::FontFace::load(fontBytes(), nacar::text::fonts::FontFile{});
   require(face.has_value());
 
   const auto text =

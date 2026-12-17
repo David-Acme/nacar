@@ -1,5 +1,7 @@
 #pragma once
 
+#include "text/fonts/font-query.hxx"
+
 #include <cstddef>
 #include <cstdint>
 #include <freetype/freetype.h>
@@ -53,7 +55,7 @@ class FontFace
 {
 public:
   static Result<FontFace> load(std::span<const std::byte> bytes,
-                               std::uint32_t faceIndex);
+                               const fonts::FontFile& file);
 
   FontFace(FontFace&& other) noexcept;
   FontFace& operator=(FontFace&& other) noexcept;

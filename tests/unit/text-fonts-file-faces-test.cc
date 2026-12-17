@@ -2,6 +2,7 @@
 #include "text/font-face.hxx"
 #include "text/fonts/font-drawable.hxx"
 #include "text/fonts/font-file-faces.hxx"
+#include "text/fonts/font-query.hxx"
 #include "text/fonts/fonts-errors.hxx"
 #include "textFileFaceFonts.hxx"
 
@@ -491,7 +492,7 @@ TEST_CASE("a font cut inside its last table is drawable only if FontFace "
   auto drawability = FaceDrawability{};
   const auto drawable = drawability.drawable(file.string(), 0);
   REQUIRE(drawable.has_value());
-  const auto face = FontFace::load(truncated, 0);
+  const auto face = FontFace::load(truncated, nacar::text::fonts::FontFile{});
   const auto implied = !*drawable || face.has_value();
   CHECK(implied);
 }

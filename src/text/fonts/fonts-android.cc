@@ -54,12 +54,12 @@ SystemFace faceOf(const AFont* font)
   face.weight = AFont_getWeight(font);
   face.italic = AFont_isItalic(font);
   face.locale = textOf(AFont_getLocale(font));
+  setAxes(face, AFont_getAxisCount(font), [font](std::size_t index) {
+    const auto axis = static_cast<std::uint32_t>(index);
+    return FontAxisValue{.tag = AFont_getAxisTag(font, axis),
+                         .value = AFont_getAxisValue(font, axis)};
+  });
   return face;
-}
-
-FontFile fileOf(const SystemFace& face)
-{
-  return FontFile{.path = face.path, .faceIndex = face.faceIndex};
 }
 
 class SystemFontBackend final : public FontBackend
@@ -105,8 +105,7 @@ public:
     if (index == NO_FACE) {
       return fail(text_errors::NO_MATCH, "no system font file is listed");
     }
-    out = fileOf(faces_[index]);
-    return {};
+    return fontFileOf(faces_[index], out);
   }
 
   Result<void> findFont(const FontQuery& query, FontFile& out) override
@@ -126,8 +125,7 @@ public:
     if (index == NO_FACE) {
       return fail(text_errors::NO_MATCH, "no system font file matches");
     }
-    out = fileOf(faces_[index]);
-    return {};
+    return fontFileOf(faces_[index], out);
   }
 
   Result<void> fallbackFonts(const FallbackQuery& query,
@@ -166,8 +164,12 @@ public:
           return tl::unexpected{has.error()};
         }
         if (*has) {
+          auto candidate = FontFile{};
+          if (auto found = fontFileOf(faces_[index], candidate); !found) {
+            return found;
+          }
           listed.push_back(index);
-          out.push_back(fileOf(faces_[index]));
+          out.push_back(std::move(candidate));
           break;
         }
       }
