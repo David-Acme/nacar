@@ -139,6 +139,9 @@ Result<void> Scene::removeSubtree(NodeHandle handle)
     opacities_.erase(node);
     borders_.erase(node);
     corners_.erase(node);
+    if (const auto* resource = resources_.find(node); resource != nullptr) {
+      releaseResource(*resource);
+    }
     resources_.erase(node);
     measures_.erase(node);
     extents_.erase(node);

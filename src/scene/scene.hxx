@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <nacar/base/error/result.hxx>
 #include <nacar/layout/layout-tree.hxx>
@@ -97,6 +98,14 @@ struct PaintExtent
   void* context = nullptr;
 };
 
+using ResourceReleaseCallback = void (*)(void* context, std::uint32_t resource);
+
+struct ResourceRelease
+{
+  ResourceReleaseCallback callback = nullptr;
+  void* context = nullptr;
+};
+
 struct UpdateCounters
 {
   std::size_t layoutPasses = 0;
@@ -160,6 +169,7 @@ public:
   Result<void> setResource(NodeHandle node, std::uint32_t resource);
   Result<void> setMeasure(NodeHandle node, MeasureFunction measure);
   Result<void> setPaintExtent(NodeHandle node, PaintExtent extent);
+  void setResourceRelease(ResourceRelease release) noexcept;
 
   Result<NodeInfo> info(NodeHandle node) const;
   Result<std::span<const Frame>> update(const Viewport& viewport);
@@ -283,6 +293,10 @@ private:
   ComponentTable<float> opacities_;
   ComponentTable<Border> borders_;
   ComponentTable<Corners> corners_;
+  void retainResource(std::uint32_t resource);
+  void releaseResource(std::uint32_t resource);
+  ResourceRelease resourceRelease_{};
+  std::map<std::uint32_t, std::uint32_t> resourceUsers_;
   ComponentTable<std::uint32_t> resources_;
   ComponentTable<MeasureFunction> measures_;
   ComponentTable<PaintExtent> extents_;

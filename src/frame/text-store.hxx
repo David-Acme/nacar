@@ -59,6 +59,8 @@ public:
   Result<void> setText(const TextSpec& spec);
   MeasureFunction measureOf(std::uint32_t resource);
   scene::PaintExtent extentOf(std::uint32_t resource);
+  scene::ResourceRelease releaseOf();
+  std::size_t bindingCount() const noexcept { return bindings_.size(); }
   void beginFrame() noexcept;
   Result<void> emitGlyphs(const GlyphRequest& request,
                           std::vector<render::MaskRecord>& out);
@@ -84,6 +86,8 @@ private:
 
   static Size measureCallback(void* context, const MeasureRequest& request);
   static Result<Frame> extentCallback(void* context, const Frame& frame);
+  static void releaseCallback(void* context, std::uint32_t resource);
+  void release(std::uint32_t resource);
 
   Binding& bindingFor(std::uint32_t resource);
   Binding* findBinding(std::uint32_t resource);
@@ -98,6 +102,7 @@ private:
   text::GlyphCache glyphs_;
   text::ParagraphLayout scratch_;
   std::map<std::uint32_t, std::unique_ptr<Binding>> bindings_;
+  std::vector<std::unique_ptr<Binding>> spares_;
   text::GlyphBitmap metrics_{};
 };
 }

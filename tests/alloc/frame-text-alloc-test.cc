@@ -15,6 +15,7 @@
 #include <nacar/layout/style.hxx>
 #include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace
@@ -231,4 +232,43 @@ TEST_CASE("a text change that rasterizes new glyphs allocates a bounded "
   CHECK(storeAllocated <= COLD_STORE_BOUND);
   CHECK(frameAllocated <= COLD_FRAME_BOUND);
   CHECK(repeatAllocated == 0U);
+}
+
+TEST_CASE("removing a text node releases its binding without allocating more "
+          "than removing a rect",
+          "[frame][text][alloc]")
+{
+  auto store = nacar::test::makeStore();
+  const auto font = nacar::test::addFont(*store, sansBytes());
+  auto created = nacar::scene::Scene::create();
+  REQUIRE(created.has_value());
+  auto scene = std::move(*created);
+  scene.setResourceRelease(store->releaseOf());
+  const auto textRemoval = [&](std::uint32_t resource) {
+    auto node = scene.createNode(nacar::scene::NodeKind::text);
+    REQUIRE(node.has_value());
+    REQUIRE(scene.appendChild(scene.root(), *node).has_value());
+    setTextOf(*store, resource, font, SIZE_DP, HOLA);
+    bindText(scene, *node, *store, resource);
+    const auto before = nacar::test::allocationCount();
+    REQUIRE(scene.removeSubtree(*node).has_value());
+    return nacar::test::allocationCount() - before;
+  };
+  const auto rectRemoval = [&] {
+    auto node = scene.createNode(nacar::scene::NodeKind::rect);
+    REQUIRE(node.has_value());
+    REQUIRE(scene.appendChild(scene.root(), *node).has_value());
+    const auto before = nacar::test::allocationCount();
+    REQUIRE(scene.removeSubtree(*node).has_value());
+    return nacar::test::allocationCount() - before;
+  };
+  for (auto round = std::uint32_t{0}; round < WARM_ROUNDS; ++round) {
+    static_cast<void>(textRemoval(round + 1U));
+    static_cast<void>(rectRemoval());
+  }
+
+  const auto text = textRemoval(WARM_ROUNDS + 1U);
+  const auto rect = rectRemoval();
+  CHECK(store->bindingCount() == 0U);
+  CHECK(text == rect);
 }

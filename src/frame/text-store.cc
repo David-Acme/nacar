@@ -344,11 +344,39 @@ TextStore::Binding& TextStore::bindingFor(std::uint32_t resource)
 {
   auto& slot = bindings_[resource];
   if (slot == nullptr) {
-    slot = std::make_unique<Binding>();
+    if (spares_.empty()) {
+      spares_.reserve(bindings_.size());
+      spares_.push_back(std::make_unique<Binding>());
+    }
+    slot = std::move(spares_.back());
+    spares_.pop_back();
     slot->owner = this;
     slot->resource = resource;
   }
   return *slot;
+}
+
+scene::ResourceRelease TextStore::releaseOf()
+{
+  return scene::ResourceRelease{.callback = &releaseCallback, .context = this};
+}
+
+void TextStore::releaseCallback(void* context, std::uint32_t resource)
+{
+  static_cast<TextStore*>(context)->release(resource);
+}
+
+void TextStore::release(std::uint32_t resource)
+{
+  const auto found = bindings_.find(resource);
+  if (found == bindings_.end()) {
+    return;
+  }
+  auto binding = std::move(found->second);
+  bindings_.erase(found);
+  *binding = Binding{};
+  binding->owner = this;
+  spares_.push_back(std::move(binding));
 }
 
 TextStore::Binding* TextStore::findBinding(std::uint32_t resource)

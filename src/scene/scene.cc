@@ -207,7 +207,12 @@ Result<void> Scene::setResource(NodeHandle node, std::uint32_t resource)
   if (kind != NodeKind::text && kind != NodeKind::image) {
     return fail(scene_errors::WRONG_KIND);
   }
+  const auto previous = valueOf(resources_, *index);
+  retainResource(resource);
   resources_.assign(*index, resource);
+  if (previous) {
+    releaseResource(*previous);
+  }
   if (nodeAt(*index)->measured) {
     const auto dirty = layout_->markDirty(nodeAt(*index)->layout);
     if (!dirty) {
@@ -217,6 +222,28 @@ Result<void> Scene::setResource(NodeHandle node, std::uint32_t resource)
   }
   markPaint(*index);
   return {};
+}
+
+void Scene::setResourceRelease(ResourceRelease release) noexcept
+{
+  resourceRelease_ = release;
+}
+
+void Scene::retainResource(std::uint32_t resource)
+{
+  ++resourceUsers_[resource];
+}
+
+void Scene::releaseResource(std::uint32_t resource)
+{
+  const auto users = resourceUsers_.find(resource);
+  if (users == resourceUsers_.end() || --users->second != 0) {
+    return;
+  }
+  resourceUsers_.erase(users);
+  if (resourceRelease_.callback != nullptr) {
+    resourceRelease_.callback(resourceRelease_.context, resource);
+  }
 }
 
 Result<void> Scene::setMeasure(NodeHandle node, MeasureFunction measure)

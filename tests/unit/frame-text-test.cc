@@ -303,3 +303,60 @@ TEST_CASE("each glyph of a text node is one mask in the node's fill colour "
     CHECK(mask.alpha.size() >= static_cast<std::size_t>(mask.width));
   }
 }
+
+TEST_CASE("removing text nodes releases their bindings, and a thousand "
+          "create-and-remove cycles leave none behind",
+          "[frame][text]")
+{
+  auto store = makeStore();
+  const auto font = addFont(*store, frameTextFontBytes(SANS_FILE));
+  auto scene = makeScene();
+  scene.setResourceRelease(store->releaseOf());
+  const auto baseline = store->bindingCount();
+  for (auto cycle = std::uint32_t{0}; cycle < std::uint32_t{1000}; ++cycle) {
+    const auto resource = cycle + 1U;
+    auto created = scene.createNode(NodeKind::text);
+    REQUIRE(created.has_value());
+    REQUIRE(scene.appendChild(scene.root(), *created).has_value());
+    setTextOf(*store, resource, font, 14.0F, "hola");
+    bindText(scene, *created, *store, resource);
+    REQUIRE(store->bindingCount() == baseline + 1U);
+    REQUIRE(scene.removeSubtree(*created).has_value());
+    REQUIRE(store->bindingCount() == baseline);
+  }
+  CHECK(store->bindingCount() == baseline);
+}
+
+TEST_CASE("a binding lives while any node uses its resource, and is released "
+          "when its last user removes it or moves to another resource",
+          "[frame][text]")
+{
+  auto store = makeStore();
+  const auto font = addFont(*store, frameTextFontBytes(SANS_FILE));
+  auto scene = makeScene();
+  scene.setResourceRelease(store->releaseOf());
+  const auto baseline = store->bindingCount();
+  const auto addText = [&] {
+    auto created = scene.createNode(NodeKind::text);
+    REQUIRE(created.has_value());
+    REQUIRE(scene.appendChild(scene.root(), *created).has_value());
+    return *created;
+  };
+
+  setTextOf(*store, 1U, font, 14.0F, "hola");
+  const auto first = addText();
+  bindText(scene, first, *store, 1U);
+  const auto second = addText();
+  bindText(scene, second, *store, 1U);
+  CHECK(store->bindingCount() == baseline + 1U);
+
+  REQUIRE(scene.removeSubtree(first).has_value());
+  CHECK(store->bindingCount() == baseline + 1U);
+
+  setTextOf(*store, 2U, font, 14.0F, "adios");
+  bindText(scene, second, *store, 2U);
+  CHECK(store->bindingCount() == baseline + 1U);
+
+  REQUIRE(scene.removeSubtree(second).has_value());
+  CHECK(store->bindingCount() == baseline);
+}
