@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-using UChar = char16_t;
+using UChar = std::uint16_t;
 using UDate = double;
 
 enum UErrorCode : int;
@@ -63,7 +63,7 @@ UListFormatter* ulistfmt_openForType(const char* locale,
                                      UErrorCode* status);
 void ulistfmt_close(UListFormatter* listfmt);
 std::int32_t ulistfmt_format(const UListFormatter* listfmt,
-                             const UChar* const strings[],
+                             const UChar* const* strings,
                              const std::int32_t* stringLengths,
                              std::int32_t stringCount, UChar* result,
                              std::int32_t resultCapacity, UErrorCode* status);
