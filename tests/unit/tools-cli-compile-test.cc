@@ -12,6 +12,7 @@
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 namespace
@@ -104,6 +105,24 @@ TEST_CASE("compile replaces an existing destination with the new bytes")
   CHECK(result.code == 0);
   CHECK(readBytes(output) == readBytes(reference));
   CHECK(entriesOf(scratch.path()).size() == 3);
+}
+
+TEST_CASE("compile replaces the destination instead of writing through it, so "
+          "a hard link to the old file keeps its bytes")
+{
+  const auto scratch = ScratchDirectory{};
+  writeFile(scratch.path() / "App.nac", VALID_SOURCE);
+  const auto output = scratch.path() / "App.blob";
+  const auto kept = scratch.path() / "kept.blob";
+  writeFile(output, "old contents that are not a blob");
+  auto error = std::error_code{};
+  std::filesystem::create_hard_link(output, kept, error);
+  REQUIRE_FALSE(error);
+  const auto result = invoke({"compile", (scratch.path() / "App.nac").string(),
+                              "--out", output.string()});
+  CHECK(result.code == 0);
+  CHECK(readBytes(kept) == "old contents that are not a blob");
+  expectVerifiedBlob(readBytes(output));
 }
 
 TEST_CASE("a source with diagnostics exits 1, prints them, writes no output "
