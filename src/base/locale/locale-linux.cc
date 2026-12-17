@@ -66,10 +66,17 @@ std::optional<std::int32_t> probeMajor(void* common)
   return std::nullopt;
 }
 
-icu::SymbolResolver resolverFor(void* common, void* i18n, std::string suffix)
+struct ResolverSpec
 {
-  return [common, i18n,
-          suffix = std::move(suffix)](std::string_view name) -> void* {
+  void* common;
+  void* i18n;
+  std::string suffix;
+};
+
+icu::SymbolResolver resolverFor(ResolverSpec spec)
+{
+  return [common = spec.common, i18n = spec.i18n,
+          suffix = std::move(spec.suffix)](std::string_view name) -> void* {
     const auto symbol = std::string{name} + suffix;
     void* library = name.starts_with(ICU_COMMON_PREFIX) ? common : i18n;
     return dlsym(library, symbol.c_str());
@@ -96,8 +103,10 @@ Result<std::unique_ptr<LocaleBackend>> loadPair(const LibraryPair& pair)
                 "no u_getVersion_N symbol in " + pair.common);
   }
   auto handles = std::make_unique<DlHandles>(common, i18n);
-  return icu::openIcuBackend(resolverFor(common, i18n,
-                                         "_" + std::to_string(*major)),
+  const auto suffix = "_" + std::to_string(*major);
+  return icu::openIcuBackend(resolverFor(ResolverSpec{.common = common,
+                                                      .i18n = i18n,
+                                                      .suffix = suffix}),
                              std::move(handles));
 }
 }

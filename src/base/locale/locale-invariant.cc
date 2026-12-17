@@ -80,10 +80,17 @@ Result<DecimalValue> percentOf(DecimalValue value)
   return DecimalValue{.mantissa = mantissa, .scale = 0};
 }
 
-Result<std::string> formatExact(DecimalValue value, std::int32_t minimum,
-                                std::int32_t maximum, bool grouping)
+struct ExactSpec
 {
-  auto text = decimalText(value);
+  DecimalValue value;
+  std::int32_t minimum;
+  std::int32_t maximum;
+  bool grouping;
+};
+
+Result<std::string> formatExact(ExactSpec spec)
+{
+  auto text = decimalText(spec.value);
   auto sign = std::string{};
   if (text.front() == '-') {
     sign = "-";
@@ -94,17 +101,17 @@ Result<std::string> formatExact(DecimalValue value, std::int32_t minimum,
       point == std::string::npos ? text : text.substr(0, point);
   auto fraction =
       point == std::string::npos ? std::string{} : text.substr(point + 1);
-  while (fraction.size() > static_cast<std::size_t>(minimum) &&
+  while (fraction.size() > static_cast<std::size_t>(spec.minimum) &&
          fraction.back() == '0') {
     fraction.pop_back();
   }
-  if (fraction.size() > static_cast<std::size_t>(maximum)) {
+  if (fraction.size() > static_cast<std::size_t>(spec.maximum)) {
     return fail(locale_errors::UNROUNDED_VALUE);
   }
-  while (fraction.size() < static_cast<std::size_t>(minimum)) {
+  while (fraction.size() < static_cast<std::size_t>(spec.minimum)) {
     fraction.push_back('0');
   }
-  auto result = sign + (grouping ? groupInteger(integer) : integer);
+  auto result = sign + (spec.grouping ? groupInteger(integer) : integer);
   if (!fraction.empty()) {
     result += "." + fraction;
   }
@@ -130,8 +137,10 @@ public:
 
   Result<std::string> formatNumber(const NumberRequest& request) const override
   {
-    return formatExact(request.value, request.minFractionDigits,
-                       request.maxFractionDigits, request.grouping);
+    return formatExact(ExactSpec{.value = request.value,
+                                 .minimum = request.minFractionDigits,
+                                 .maximum = request.maxFractionDigits,
+                                 .grouping = request.grouping});
   }
 
   Result<std::string> formatPercent(const NumberRequest& request) const override
@@ -140,8 +149,10 @@ public:
     if (!percent) {
       return tl::unexpected{percent.error()};
     }
-    auto text = formatExact(*percent, request.minFractionDigits,
-                            request.maxFractionDigits, request.grouping);
+    auto text = formatExact(ExactSpec{.value = *percent,
+                                      .minimum = request.minFractionDigits,
+                                      .maximum = request.maxFractionDigits,
+                                      .grouping = request.grouping});
     if (!text) {
       return tl::unexpected{text.error()};
     }
@@ -151,9 +162,12 @@ public:
   Result<std::string> formatMoney(const MoneyRequest& request) const override
   {
     const auto digits = request.amount.currency.minorUnits;
-    return formatExact(DecimalValue{.mantissa = request.amount.minor,
-                                    .scale = digits},
-                       digits, digits, true)
+    return formatExact(
+               ExactSpec{.value = DecimalValue{.mantissa = request.amount.minor,
+                                               .scale = digits},
+                         .minimum = digits,
+                         .maximum = digits,
+                         .grouping = true})
         .map([&request](const std::string& text) {
           return std::string{request.amount.currency.code} + " " + text;
         });

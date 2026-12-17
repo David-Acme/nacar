@@ -147,18 +147,33 @@ struct NumberFormatSpec
   std::string currency;
 };
 
+template <typename CharType>
+struct BufferSpec
+{
+  CharType* buffer;
+  std::int32_t capacity;
+  std::int32_t* length;
+  icu::ErrorCode* status;
+};
+
 template <typename CharType, typename Call>
 Result<std::basic_string<CharType>> readBuffer(Call call)
 {
   auto buffer = std::basic_string<CharType>(START_CAPACITY, CharType{});
   auto length = std::int32_t{0};
   auto status = icu::OK_STATUS;
-  call(buffer.data(), static_cast<std::int32_t>(START_CAPACITY), &length,
-       &status);
+  call(BufferSpec<CharType>{.buffer = buffer.data(),
+                            .capacity =
+                                static_cast<std::int32_t>(START_CAPACITY),
+                            .length = &length,
+                            .status = &status});
   if (status == icu::BUFFER_OVERFLOW_STATUS) {
     buffer.assign(static_cast<std::size_t>(length) + 1, CharType{});
     status = icu::OK_STATUS;
-    call(buffer.data(), length + 1, &length, &status);
+    call(BufferSpec<CharType>{.buffer = buffer.data(),
+                              .capacity = length + 1,
+                              .length = &length,
+                              .status = &status});
   }
   if (status > icu::OK_STATUS) {
     return fail(locale_errors::FORMAT_FAILED,
@@ -204,9 +219,16 @@ std::string languageOf(std::string_view id, char separator)
   return language;
 }
 
-std::string icuLocaleId(const Locale& locale, std::string_view keyword,
-                        const std::vector<std::string>& languages)
+struct LocaleIdSpec
 {
+  const Locale& locale;
+  std::string_view keyword;
+  const std::vector<std::string>& languages;
+};
+
+std::string icuLocaleId(LocaleIdSpec spec)
+{
+  const auto [locale, keyword, languages] = spec;
   if (!std::ranges::binary_search(languages, languageOf(locale.tag, '-'))) {
     return std::string{ROOT_LOCALE_ID} + std::string{keyword};
   }
@@ -245,19 +267,17 @@ std::string statusText(icu::ErrorCode status)
 
 Result<std::u16string> toUtf16(const icu::IcuApi& api, std::string_view text)
 {
-  return readBuffer<icu::Char>(
-      [&api, text](icu::Char* buffer, std::int32_t capacity,
-                   std::int32_t* length, icu::ErrorCode* status) {
-        api.fromUtf8(buffer, capacity, length, text.data(),
-                     static_cast<std::int32_t>(text.size()), status);
-      });
+  return readBuffer<icu::Char>([&api, text](BufferSpec<icu::Char> target) {
+    const auto [buffer, capacity, length, status] = target;
+    api.fromUtf8(buffer, capacity, length, text.data(),
+                 static_cast<std::int32_t>(text.size()), status);
+  });
 }
 
 Result<std::string> toUtf8(const icu::IcuApi& api, const std::u16string& text)
 {
-  return readBuffer<char>([&api, &text](char* buffer, std::int32_t capacity,
-                                        std::int32_t* length,
-                                        icu::ErrorCode* status) {
+  return readBuffer<char>([&api, &text](BufferSpec<char> target) {
+    const auto [buffer, capacity, length, status] = target;
     api.toUtf8(buffer, capacity, length, text.data(),
                static_cast<std::int32_t>(text.size()), status);
   });
@@ -277,7 +297,9 @@ public:
   formatDateTime(const DateTimeRequest& request) const override
   {
     const auto localeId =
-        icuLocaleId(request.locale, GREGORIAN_KEYWORD, api_.languages);
+        icuLocaleId(LocaleIdSpec{.locale = request.locale,
+                                 .keyword = GREGORIAN_KEYWORD,
+                                 .languages = api_.languages});
     const auto format =
         dateFormats_.get(localeId + " " + std::string{request.skeleton},
                          [this, &localeId, &request] {
@@ -289,8 +311,8 @@ public:
     const auto handle = *format;
     const auto date = static_cast<icu::Date>(wallMilliseconds(request));
     auto text = readBuffer<icu::Char>(
-        [this, handle, date](icu::Char* buffer, std::int32_t capacity,
-                             std::int32_t* length, icu::ErrorCode* status) {
+        [this, handle, date](BufferSpec<icu::Char> target) {
+          const auto [buffer, capacity, length, status] = target;
           *length =
               api_.dateFormat(handle, date, buffer, capacity, nullptr, status);
         });
@@ -333,7 +355,10 @@ public:
     if (request.items.empty()) {
       return std::string{};
     }
-    const auto localeId = icuLocaleId(request.locale, "", api_.languages);
+    const auto localeId =
+        icuLocaleId(LocaleIdSpec{.locale = request.locale,
+                                 .keyword = "",
+                                 .languages = api_.languages});
     const auto type =
         request.style == ListStyle::disjunction   ? icu::LIST_TYPE_DISJUNCTION
         : request.style == ListStyle::conjunction ? icu::LIST_TYPE_CONJUNCTION
@@ -362,9 +387,8 @@ public:
       lengths.push_back(static_cast<std::int32_t>(item.size()));
     }
     auto text = readBuffer<icu::Char>(
-        [this, handle, &pointers,
-         &lengths](icu::Char* buffer, std::int32_t capacity,
-                   std::int32_t* length, icu::ErrorCode* status) {
+        [this, handle, &pointers, &lengths](BufferSpec<icu::Char> target) {
+          const auto [buffer, capacity, length, status] = target;
           *length = api_.listFormat(handle, pointers.data(), lengths.data(),
                                     static_cast<std::int32_t>(pointers.size()),
                                     buffer, capacity, status);
@@ -391,17 +415,15 @@ private:
       return fail(locale_errors::FORMAT_FAILED,
                   "udatpg_open " + statusText(status));
     }
-    auto pattern = readBuffer<icu::Char>(
-        [this, &generator, &converted](icu::Char* buffer, std::int32_t capacity,
-                                       std::int32_t* length,
-                                       icu::ErrorCode* error) {
-          *length =
-              api_.generatorBestPattern(generator.get(), converted->data(),
-                                        static_cast<std::int32_t>(
-                                            converted->size()),
-                                        icu::PATTERN_NO_OPTIONS, buffer,
-                                        capacity, error);
-        });
+    auto pattern = readBuffer<icu::Char>([this, &generator, &converted](
+                                             BufferSpec<icu::Char> target) {
+      const auto [buffer, capacity, length, error] = target;
+      *length = api_.generatorBestPattern(generator.get(), converted->data(),
+                                          static_cast<std::int32_t>(
+                                              converted->size()),
+                                          icu::PATTERN_NO_OPTIONS, buffer,
+                                          capacity, error);
+    });
     if (!pattern) {
       return tl::unexpected{pattern.error()};
     }
@@ -481,8 +503,10 @@ private:
   {
     const auto decimal = decimalText(request.value);
     const auto spec =
-        NumberFormatSpec{.localeId =
-                             icuLocaleId(request.locale, "", api_.languages),
+        NumberFormatSpec{.localeId = icuLocaleId(
+                             LocaleIdSpec{.locale = request.locale,
+                                          .keyword = "",
+                                          .languages = api_.languages}),
                          .style = style.style,
                          .minimumDigits = request.minFractionDigits,
                          .maximumDigits = request.maxFractionDigits,
@@ -495,14 +519,14 @@ private:
       return tl::unexpected{format.error()};
     }
     const auto handle = *format;
-    auto text = readBuffer<icu::Char>(
-        [this, handle, &decimal](icu::Char* buffer, std::int32_t capacity,
-                                 std::int32_t* length, icu::ErrorCode* status) {
-          *length = api_.numberFormatDecimal(handle, decimal.data(),
-                                             static_cast<std::int32_t>(
-                                                 decimal.size()),
-                                             buffer, capacity, nullptr, status);
-        });
+    auto text = readBuffer<icu::Char>([this, handle,
+                                       &decimal](BufferSpec<icu::Char> target) {
+      const auto [buffer, capacity, length, status] = target;
+      *length =
+          api_.numberFormatDecimal(handle, decimal.data(),
+                                   static_cast<std::int32_t>(decimal.size()),
+                                   buffer, capacity, nullptr, status);
+    });
     if (!text) {
       return tl::unexpected{text.error()};
     }
