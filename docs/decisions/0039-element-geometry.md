@@ -19,7 +19,7 @@ The spec's Switch example (§8) reads `track.height` and `track.width`, which ar
 
 ## Decision
 
-1. Explicit properties. The blob records, for each element, which of its geometry properties the program writes. A property is explicit when the emitter lowers a binding that writes its slot, or when it is one side of a two-way alias `a <=> path`. Both sides of an alias are writers, because both must be writable and they share one storage. The record is a 32-bit mask per element (blob version 3, see [vm.md](../reference/runtime/vm.md)). Bit `i` is the local property `i` of the element. A catalog element has a bit for each of its catalog properties. A component element (a root or an instance) has bits for its five `Item` properties only, because its declared properties are not geometry.
+1. Explicit properties. The blob records, for each element, which of its geometry properties the program writes. A property is explicit when the emitter lowers a binding that writes its slot, or when it is one side of a two-way alias `a <=> path`. Both sides of an alias are writers, because both must be writable and they share one storage. The record is a 32-bit mask per element (blob version 3, see [vm.md](../reference/runtime/vm.md)). Bit `i` is the local property `i` of the element. A catalog element has a bit for each of its catalog properties. A non-state component element (a root or an instance) has bits for its five `Item` properties only, because its declared properties are not geometry. A state component has no `Item` properties, so it has no bits.
 
 2. Placement. Every catalog element and every component instance that is not a root is `positionType absolute` in its parent.
    - `left` is `inset` if `inset` is explicit, otherwise `x`.

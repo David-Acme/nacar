@@ -760,3 +760,96 @@ TEST_CASE(
   REQUIRE(emitted.has_value());
   CHECK(emitted->elements.size() == 3);
 }
+
+TEST_CASE("an element's explicit mask holds the properties its program writes",
+          "[compiler-emit][mask]")
+{
+  const auto emitted = emitText(R"(export component Box {
+    Rect {
+        inset: 0
+        color: #FFFFFF
+        radius: 4dp
+    }
+}
+)");
+  REQUIRE(emitted.has_value());
+  REQUIRE(emitted->elements.size() == 2);
+  CHECK(emitted->elements[0].explicitMask == 0);
+  CHECK(emitted->elements[1].explicitMask == 0x70);
+}
+
+TEST_CASE("a component root's written geometry is explicit, its unwritten "
+          "geometry is not",
+          "[compiler-emit][mask]")
+{
+  const auto emitted = emitText(R"(export component Frame {
+    x: 2dp
+    height: 9dp
+    Rect {
+        inset: 0
+    }
+}
+)");
+  REQUIRE(emitted.has_value());
+  REQUIRE(emitted->elements.size() == 2);
+  CHECK(emitted->elements[0].explicitMask == 0x09);
+  CHECK(emitted->elements[1].explicitMask == 0x10);
+}
+
+TEST_CASE("both sides of a two-way binding are explicit",
+          "[compiler-emit][mask]")
+{
+  const auto emitted = emitText(R"(export component Link {
+    Rect {
+        id: first
+    }
+    Rect {
+        id: second
+        height <=> first.height
+    }
+}
+)");
+  REQUIRE(emitted.has_value());
+  REQUIRE(emitted->elements.size() == 3);
+  CHECK(emitted->elements[1].explicitMask == 0x08);
+  CHECK(emitted->elements[2].explicitMask == 0x08);
+}
+
+TEST_CASE("a state component's written properties set no geometry bit",
+          "[compiler-emit][mask]")
+{
+  const auto emitted = emitText(R"(state Counter {
+    property total: length = 0
+    property doubled: length = total + total
+}
+)");
+  REQUIRE(emitted.has_value());
+  REQUIRE(emitted->elements.size() == 1);
+  CHECK(emitted->elements[0].explicitMask == 0);
+}
+
+TEST_CASE("an instance's mask holds its Item properties the host writes, and "
+          "a declared property has no bit",
+          "[compiler-emit][mask]")
+{
+  const auto emitted = emitText(R"(export component Badge {
+    in property label: length = 3dp
+    Rect {
+        width: label
+    }
+}
+
+export component Host {
+    Badge {
+        label: 9dp
+        y: 4dp
+    }
+}
+)");
+  REQUIRE(emitted.has_value());
+  REQUIRE(emitted->elements.size() == 5);
+  CHECK(emitted->elements[1].explicitMask == 0x04);
+  CHECK(emitted->elements[2].explicitMask == 0);
+  CHECK(emitted->elements[3].explicitMask == 0x02);
+  CHECK(emitted->elements[4].explicitMask == 0x04);
+}

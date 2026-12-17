@@ -46,7 +46,7 @@ Value types: boolean 1, string 2, length 3, duration 4, colour 5. A boolean cons
 The explicit mask holds bit `i` for local property `i` of the element. Bit `i` is set when
 the program writes that property: a binding that lowers to its slot, or either side of a two-way
 alias (see [ADR 0039](../../decisions/0039-element-geometry.md)). A catalog element has a bit
-for each of its catalog properties. A component has bits for its five `Item` properties only
+for each of its catalog properties. A non-state component has bits for its five `Item` properties only, and a state component has none
 (`x`, `y`, `width`, `height` and `inset`), because its declared properties are not geometry.
 Reserved bytes are zero on write and ignored on read. Jump operands are absolute: the target
 instruction index times 8.

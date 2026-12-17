@@ -91,6 +91,8 @@ private:
   Result<void> markWriters();
   Result<void> emitBindings();
   Result<void> emitBinding(const Unit& unit);
+  void buildMasks();
+  std::uint32_t explicitBits(std::uint32_t element) const;
   void emitDefault(vm::ValueType type);
   Result<void> checkLimits() const;
 
@@ -156,6 +158,7 @@ private:
   std::uint32_t activeFrame_ = 0;
   Result<void> deferred_;
   std::vector<bool> hasAssignment_;
+  std::vector<bool> explicit_;
   vm::Program program_;
   std::map<ConstantKey, std::uint32_t> constantIndex_;
   std::int64_t depth_ = 0;
