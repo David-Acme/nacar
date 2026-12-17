@@ -35,6 +35,7 @@ Native debug tree (`build/debug`, ccache warm, `nacar-capped`, no `-j`):
 | Cold: new tree, `CCACHE_DISABLE=1`, configure then `--target nacar` | configure 11 s; build 39 s, 58 steps (`build/scratch-logs/cold-configure.log`, `cold-nacar.log`) |
 | `cmake --build --target nacar-test-nac-build` | 9 s, 9 steps |
 | Configure of `mingw-x86_64-debug` without `NACAR_HOST_TOOLS_DIR` | exit 1 at the new check, 2.2 s |
+| Source fingerprint script, whole tree (`cmake -P cmake/nacar-fingerprint.cmake`), 5 runs | 0.73 to 0.76 s each; an empty `cmake -P` script takes 0.26 to 0.29 s, so the hashing is about 0.47 s. Load average 29 on 16 cores (shared machine); the output equals `nacar --fingerprint` (`build/scratch-fingerprint/timing-*.txt`) |
 
 The CLI build is the only host work a cross build would need. Option A adds a second configure and a second build inside every cross build directory, on top of the host Conan install it needs. That is 11 s and 39 s cold, for each cross build directory, before the Conan install.
 
@@ -54,6 +55,16 @@ One cache variable names the directory: `NACAR_HOST_TOOLS_DIR`, the directory of
 
 The check runs only when the function is called. A cross build that compiles no `.nac` file does not need the variable. The check creates the imported executable `nacar-host-cli`, whose `IMPORTED_LOCATION` is the host CLI. The blob command and its `DEPENDS` use that target, so a rebuilt host CLI recompiles every blob. The test in `tests/nac-build` builds such a blob in each cross tree, so today every cross tree that builds tests needs the variable.
 
+### Host identity: the source fingerprint
+
+The version check alone cannot tell a stale host CLI from a current one. A codegen change that does not bump the version passes it, and the cross blobs would silently differ from the native ones. The CLI therefore embeds a fingerprint of the sources it was built from, and a cross build compares it with its own tree before any blob compiles. ADR 0031 asks for an exact check, so the fingerprint is exact, not a heuristic.
+
+- **Inputs:** every file under `src/`, `include/`, `tools/cli/` and `conan/`, and `conanfile.py`, sorted by relative path. Each file contributes `<digest>  <path>` to a manifest, and the fingerprint is the SHA-256 of the manifest. The digest is the SHA-256 of the file's text, or of its exact bytes when it contains a NUL byte.
+- **Line endings:** CMake's text read turns CRLF into LF, so a Windows checkout hashes like a Linux one. The module also replaces CRLF explicitly. A file with a NUL byte is binary: git does not convert it, so its CR bytes are content and it is hashed as bytes.
+- **Native:** `cmake/nacar-fingerprint.cmake` runs as a custom command at build time. Its DEPENDS is the glob of the inputs, taken with `CONFIGURE_DEPENDS` at configure time so that an added file counts. Its output is embedded in the `nacar` binary through `nacar_embed_files`. `nacar --fingerprint` prints the value (`tools/cli/main.cc`, one function before dispatch).
+- **Cross:** the same script, run with `cmake -P`, fingerprints the tree, runs `<host CLI> --fingerprint`, and fails when the two values differ. The message names both values and the fix. Each blob command depends on the stamp file this writes, so a changed input re-checks the host CLI before any blob compiles.
+- **Not covered:** CMake files and presets, and the flags the host CLI was built with. A blob's bytes come from the host CLI as built, so a different flag set could change them. CI builds the host CLI once per host and passes that one file to every cross job.
+
 ### Options not taken
 
 - **A: automatic native sub-build (LLVM style).** It needs a host Conan install of all ten packages anyway, so the manual step stays. It adds a configure and a CLI build inside each cross tree, repeated for every cross directory: 2 s and 18 s warm in this tree, before the cold cost. Rejected.
@@ -71,29 +82,55 @@ The check runs only when the function is called. A cross build that compiles no 
 - `nacar-test-nac-build` (Catch2) embeds `sources/card.nac` through the function and a reference blob from a direct `nacar compile` of the same file. It checks that the two are byte-identical and that the embedded blob decodes and verifies with `vm::decodeBlob` and `vm::verifyProgram`. Under Wine in `mingw-x86_64-debug` it runs as a PE binary.
 - `nac-build-invalid-source` (ctest) configures a native probe project in `tests/nac-build/invalid`. The project uses the function on `sources/invalid-missing-unit.nac`, and the test checks that the build fails and prints `[check.missing-unit]` and the file name. The probe is a separate project because `nacar_embed_files` registers each embed target globally, and with `NACAR_TIDY=ON` (the `clang-debug` preset) the `tidy` target depends on all of them. A failing blob in the main tree would break `tidy`.
 
+- `nac-build-fingerprint-rules` (ctest, every tree) runs `tests/nac-build/fingerprint-rules.cmake` on temporary trees. It checks: every input root changes the fingerprint and a file outside them does not; a moved file changes it; a same-length edit changes it; a CRLF tree equals its LF copy; the order of the input list does not matter; a binary input keeps its CR bytes and the bytes after its NUL.
+- `nac-build-fingerprint-flag` (ctest, every tree) checks that `nacar --fingerprint` prints the value of this source tree. On MinGW and Android the binary runs through the emulator runner.
+- `nac-build-host-fingerprint-match` and `nac-build-host-fingerprint-mismatch` (ctest, cross trees on non-Windows hosts) configure a probe project with the cross toolchain and a fake host CLI, a `/bin/sh` script that reports this tree's fingerprint or another one. The matching case builds the stamp and checks that it holds the value. The mismatched case fails the stamp, and its output names both values and `NACAR_HOST_TOOLS_DIR`.
+
+One mutant per rule was run against these tests. Each mutant is a copy of `cmake/nacar-fingerprint.cmake` (or of the CLI's expected value), and a mutant counts as caught when its test fails:
+
+| Rule | Mutant | Result |
+|---|---|---|
+| R1 inputs | `conan/` left out | caught by `nac-build-fingerprint-rules` |
+| R1 inputs | `conanfile.py` left out | caught by `nac-build-fingerprint-rules` |
+| R1 scope | `docs/` added to the inputs | caught by `nac-build-fingerprint-rules` |
+| R2 paths | relative path not hashed | caught by `nac-build-fingerprint-rules` |
+| R3 contents | size used in place of the contents | caught by `nac-build-fingerprint-rules` (same-length edit) |
+| R4 line endings | text hashed as exact bytes | caught by `nac-build-fingerprint-rules` |
+| R4 line endings | explicit CRLF replace removed | survived: equivalent on CMake 3.31, whose text read already turns CRLF into LF. The replace stays as a guard for other CMake versions |
+| R5 order | input list not sorted | caught by `nac-build-fingerprint-rules` |
+| R6 binary | binary file read as text | caught by `nac-build-fingerprint-rules` (CR bytes lost) |
+| R7 cross check | mismatch reported as a status, not an error | caught by `nac-build-host-fingerprint-mismatch` |
+| R8 native embed | `nacar --fingerprint` prints another value | caught by `nac-build-fingerprint-flag` (run against a fake binary) |
+
 ### CI (`.github/workflows/platforms.yml`)
 
-- Two new jobs build the native CLI once per host OS: `host-tools-linux` (the `debug` preset, Conan profile of `ci.yml`'s debug job, so the `gcc` cache key is shared) and `host-tools-macos` (the `macos-debug` preset with the `macos` profile, same cache key as the macOS job). Each job builds only the `nacar` target, copies it to `build/host-tools/nacar`, runs `nacar --version`, and saves the directory with `actions/cache` under `nacar-host-tools-<os>-<run_id>-<run_attempt>`.
-- The cross jobs (`android-emulator`, `android-build`, `mingw-wine`, `ios-simulator`, `ios-device`) declare `needs:` on their host job, restore the same key with `fail-on-cache-miss: true`, run `chmod +x`, and pass `-DNACAR_HOST_TOOLS_DIR="$GITHUB_WORKSPACE/build/host-tools"` to their configure step.
-- Why `actions/cache` and not an artifact: the repository pins `actions/upload-artifact` but no `actions/download-artifact`. A new action pin needs a commit SHA that could not be verified offline. `actions/cache` is already pinned. The key includes the run id and attempt, so a re-run never restores a stale binary.
-- Cost, per run: one host Conan install and one CLI build per host OS, plus a restore in each cross job. The cross jobs wait for their host job, so its duration adds to their wall clock.
+- Two host jobs build the native CLI once per host OS: `host-tools-linux` (the `debug` preset, with the Conan profile of `ci.yml`'s debug job, so the `gcc` cache key is shared) and `host-tools-macos` (the `macos-debug` preset with the `macos` profile). Each job builds only the `nacar` target, copies it to `build/host-tools/nacar`, runs `nacar --version`, and uploads that file with `actions/upload-artifact` v7.0.2 (`cf430e030ddbb5b0abf93d22962f4752f3646cd9`). The artifact is named `nacar-host-tools-<os>-<run_id>-<run_attempt>` and kept for one day (`retention-days: 1`).
+- The five cross jobs (`android-emulator`, `android-build`, `mingw-wine`, `ios-simulator`, `ios-device`) declare `needs:` on their host job. They download the artifact with `actions/download-artifact` v8.0.2 (`9000827ccba6bdab643e8b6fd33ac0654aef8333`) into `build/host-tools`, then run `chmod +x`, because artifacts lose the executable bit. Their configure step passes `-DNACAR_HOST_TOOLS_DIR="$GITHUB_WORKSPACE/build/host-tools"`.
+- Why artifacts: `upload-artifact` and `download-artifact` are GitHub's mechanism for passing files between jobs. The earlier version used `actions/cache`, which stored two single-use entries per run and competed with the Conan caches for the repository's 10 GB cache limit. An artifact is not a cache entry, so it does not compete with them.
+- Cost, per run: one host Conan install and one CLI build per host OS, plus an upload and a download per cross job. The cross jobs wait for their host job, so its duration adds to their wall clock.
 
 ## Consequences
 
 - A cross configure that builds tests needs `NACAR_HOST_TOOLS_DIR`, and so does every CI cross job. A developer builds `nacar` in a native tree once and then configures.
-- The version check compares `nacar X.Y.Z` only. Two CLIs of the same version but different commits pass it. The target runtime still decodes and verifies the embedded blob, so a host CLI whose blob format the target runtime rejects fails the test for that fixture. The byte comparison alone would not catch it, because both blobs come from the same host CLI. A commit-level check would need the CLI to print a build identifier, which is a change in `tools/cli`.
+- A host CLI built from another source tree fails the cross stamp, and a CLI built before this check, which prints no fingerprint, fails the same way. The fingerprint does not cover CMake files or the host CLI's build flags, so a host CLI built with other flags passes it. The target runtime still decodes and verifies the embedded blob, so a blob format the target runtime rejects fails the test for that fixture.
+- The native fingerprint is recomputed when an input changes: about the time in Measurements, then the CLI relinks, and the blobs recompile because the CLI is their dependency.
+- The Android and iOS presets no longer set `CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE`. `nacar_module` passes `DISCOVERY_MODE PRE_TEST` itself, so the variable was never read, and every Android configure printed a warning. The MinGW presets still set it. Nothing reads it there either, and removing it is a separate change.
 - A rebuild of the native CLI rebuilds every cross blob. This is the intended link between the compiler and its output.
 - `nacar_compile_nac` uses `nacar_embed_files`, so each call adds an embed target to the global list that `tidy` depends on. Every blob the project embeds must therefore compile. The invalid-source test avoids this by using a separate project.
 
 ## Open
 
 - MSVC and iOS are not built here. MSVC uses the native `nacar` target, which `windows-msvc-*` builds in CI. The iOS jobs need the new `host-tools-macos` job to pass in CI, which was not run.
-- Android emulator tests were not run here: the android configure and the test target build were run, and the emulator was not started.
-- A commit identity for the host CLI (see Consequences). Option C (export file) can replace the directory variable if the team prefers a CMake package.
+- Android emulator: the nac-build tests ran on `emulator-5580` with `NACAR_ANDROID_RUN_ID=nacbuild` (7 of 7 passed). CI's emulator job (`emulator-5554`, the whole Android suite) was not run here.
+- GitHub CI was not run for this branch. The `platforms.yml` changes (artifacts, no expected-failure lists, plain build and ctest steps) were checked only with actionlint. The Wine and Android steps now fail on any failing test, so the first CI run decides whether the suites are green there.
+- The fingerprint timings were taken on a shared machine (load about 29 on 16 cores). Re-measure when the machine is quiet.
+- Option C (export file) can replace the directory variable if the team prefers a CMake package.
 - The CI host job's Conan install and its cold cost on the runner are not measured; the timings above are local, and the cold row has no Conan install.
 
 ## Sources
 
+- GitHub, actions/upload-artifact (v7.0.2 pin): https://github.com/actions/upload-artifact
+- GitHub, actions/download-artifact (v8.0.2 pin): https://github.com/actions/download-artifact
 - Qt, `QT_HOST_PATH`: https://doc.qt.io/qt-6/cmake-variable-qt-host-path.html
 - Qt blog, Qt 6 build system: https://www.qt.io/blog/qt-6-build-system
 - Qt forum, "You need to set QT_HOST_PATH to cross compile Qt": https://forum.qt.io/topic/130820/qt-6-2-0-you-need-to-set-qt_host_path-to-cross-compile-qt
