@@ -8,7 +8,9 @@
 #include <array>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
+#ifdef NACAR_FONT_CORE_TEXT
 #include <chrono>
+#endif
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -312,9 +314,7 @@ TEST_CASE("a fallback query over CJK, Hebrew and Arabic lists only faces that "
 {
   auto fonts = FontDiscovery{openPlatformBackend()};
   auto probe = FontFile{};
-  if (!systemFontsAvailable(fonts.systemUiFont(FontQuery{}, probe))) {
-    SKIP("this platform has no system UI font through its backend");
-  }
+  REQUIRE(fonts.systemUiFont(FontQuery{}, probe).has_value());
   auto points = std::vector<char32_t>{};
   for (auto point = char32_t{0x4E00}; point < 0x4E00 + 128; ++point) {
     points.push_back(point);
