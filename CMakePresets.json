@@ -123,8 +123,7 @@
       "toolchainFile": "${sourceDir}/build/conan-android-x86_64-debug/conan_toolchain.cmake",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-android.cmake;--",
-        "CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST"
+        "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-android.cmake;--"
       }
     },
     {
@@ -134,8 +133,7 @@
       "toolchainFile": "${sourceDir}/build/conan-android-x86_64-release/conan_toolchain.cmake",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-android.cmake;--",
-        "CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST"
+        "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-android.cmake;--"
       }
     },
     {
@@ -145,8 +143,7 @@
       "toolchainFile": "${sourceDir}/build/conan-android-arm64-release/conan_toolchain.cmake",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-android.cmake;--",
-        "CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST"
+        "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-android.cmake;--"
       }
     },
     {
@@ -274,7 +271,6 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-ios-simulator.cmake;--",
-        "CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST",
         "CMAKE_MACOSX_BUNDLE": "OFF"
       }
     },
@@ -290,8 +286,7 @@
       "toolchainFile": "${sourceDir}/build/conan-ios-arm64-release/conan_toolchain.cmake",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_MACOSX_BUNDLE": "OFF",
-        "CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST"
+        "CMAKE_MACOSX_BUNDLE": "OFF"
       }
     }
   ],
