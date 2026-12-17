@@ -20,6 +20,7 @@ The convention for the packed index is shared by both engines and is confirmed b
   - Android: `SkFontMgr_android.cpp` does not call `AFont_*`. It parses the framework's font XML and uses its own scanner, so it has no precedent for the NDK axis calls.
   - Windows: `SkFontMgr_win_dw.cpp` converts each OpenType tag with `SkEndianSwap32`, because DirectWrite stores tags little-endian.
   - CoreText: `SkTypeface_mac_ct.cpp` keys the variation dictionary by the axis identifier (the tag as an integer), stores double values clamped to the axis range, and applies them with `CTFontCreateCopyWithAttributes`. https://github.com/google/skia/blob/main/src/ports/SkTypeface_mac_ct.cpp
+- Chromium, Blink's Linux font cache (`third_party/blink/renderer/platform/fonts/linux/font_cache_linux.cc`): it passes the fallback's TrueType collection index through unchanged and reads no named-instance bits, so it does not decode the fontconfig packing either. The file that supplies that index was not checked. Read 2026-12-16. https://chromium.googlesource.com/chromium/src/+/refs/heads/main/third_party/blink/renderer/platform/fonts/linux/font_cache_linux.cc
 - OpenType `fvar`, "Variation Instance Selection": an axis value below `minValue` is `minValue`, and one above `maxValue` is `maxValue`. Tags are four characters stored big-endian (`wght` is `0x77676874`). https://learn.microsoft.com/typography/opentype/spec/fvar
 - Android NDK (API 29): `AFont_getAxisCount`, `AFont_getAxisTag` and `AFont_getAxisValue` give the font variation settings of one `AFont`, as OpenType tags and float values. The NDK example is a bold italic font with `wght` 700 and `slnt` -12, so the list is sparse. https://developer.android.com/ndk/reference/group/font
 - DirectWrite: `IDWriteFontFace5::GetFontAxisValues` returns every axis value of the face, in font order, clamped to the supported range. It requires Windows 10 build 16299 (1709). `DWRITE_FONT_AXIS_VALUE` has `axisTag` and `value`. https://learn.microsoft.com/windows/win32/api/dwrite_3/nf-dwrite_3-idwritefontface5-getfontaxisvalues and https://learn.microsoft.com/windows/win32/api/dwrite_3/ns-dwrite_3-dwrite_font_axis_value. `DWRITE_MAKE_OPENTYPE_TAG` packs the first character into the low byte (`dwrite.h` in the llvm-mingw headers), which is the reverse of OpenType order.
@@ -72,6 +73,7 @@ The convention for the packed index is shared by both engines and is confirmed b
 
 ## Sources
 
+- Chromium, `font_cache_linux.cc`, read 2026-12-16: https://chromium.googlesource.com/chromium/src/+/refs/heads/main/third_party/blink/renderer/platform/fonts/linux/font_cache_linux.cc
 - Skia, `SkFontMgr_fontconfig.cpp`, `SkFontHost_FreeType.cpp`, `SkFontMgr_win_dw.cpp`, `SkTypeface_mac_ct.cpp`, retrieved 2026-12-16: https://github.com/google/skia
 - OpenType 1.9.1, `fvar` table: https://learn.microsoft.com/typography/opentype/spec/fvar
 - Android NDK, font group: https://developer.android.com/ndk/reference/group/font
