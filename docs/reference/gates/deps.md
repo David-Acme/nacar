@@ -24,6 +24,7 @@ A folder belongs to the layer of the longest table row that it starts with, so
 | frame | `frame` | L5 |
 | runtime | `runtime` | L5 |
 | input | `input` | L6 |
+| app | `app` | L6 |
 | compiler | `compiler` | L7 |
 | kit | `kit` | L8 |
 | capi | `capi`, and the root headers `include/nacar/*.h*` | public boundary |
