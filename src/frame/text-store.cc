@@ -6,6 +6,7 @@
 #include "render/display-list.hxx"
 #include "scene/scene.hxx"
 #include "text/font-face.hxx"
+#include "text/fonts/font-query.hxx"
 #include "text/glyph-cache.hxx"
 #include "text/paragraph/paragraph-layout.hxx"
 #include "text/paragraph/paragraph-types.hxx"
@@ -76,9 +77,9 @@ TextStore::TextStore(text::GlyphCache&& glyphs) : glyphs_{std::move(glyphs)} {}
 TextStore::~TextStore() = default;
 
 Result<std::uint32_t> TextStore::addFont(std::span<const std::byte> bytes,
-                                         std::uint32_t faceIndex)
+                                         const text::fonts::FontFile& file)
 {
-  auto face = text::FontFace::load(bytes, faceIndex);
+  auto face = text::FontFace::load(bytes, file);
   if (!face.has_value()) {
     return tl::unexpected<Error>{face.error()};
   }
