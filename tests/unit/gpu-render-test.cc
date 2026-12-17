@@ -593,7 +593,7 @@ TEST_CASE("a clip cuts every kind of record like the CPU reference")
                                                   .width = 64,
                                                   .height = 48},
                                       support::color(80, 80, 200, 255), clip));
-  auto conic = GradientRect{
+  const auto conic = GradientRect{
       .box = render::Box{.x = 0, .y = 0, .width = 64, .height = 48},
       .kind = render::GradientKind::conic,
       .start = render::Point{.x = 28, .y = 21},
@@ -619,7 +619,8 @@ TEST_CASE("a frame of ten thousand rects is one draw and one upload")
   auto list = render::DisplayList{};
   for (auto index = std::uint32_t{0}; index < MANY_RECTS; ++index) {
     const auto column = static_cast<float>(index % 100U);
-    const auto row = static_cast<float>(index / 100U);
+    const auto rowIndex = index / 100U;
+    const auto row = static_cast<float>(rowIndex);
     support::addRect(list, support::solidRect(render::Box{.x = column * 0.6F,
                                                           .y = row * 0.4F,
                                                           .width = 5.0F,

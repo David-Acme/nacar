@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <span>
 #include <tl/expected.hpp>
@@ -183,7 +184,7 @@ Result<void> Renderer::reserve(BufferSlot& slot, std::size_t count)
     return {};
   }
   const auto capacity =
-      std::max(std::max(count, std::size_t{1}), std::size_t{2} * slot.capacity);
+      std::max({count, std::size_t{1}, std::size_t{2} * slot.capacity});
   auto created = device_.createBuffer(capacity * slot.recordBytes);
   if (!created) {
     return tl::unexpected<Error>{created.error()};

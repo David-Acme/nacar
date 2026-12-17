@@ -1,5 +1,6 @@
 #include "bench-metrics.hxx"
 #include "gpu/device.hxx"
+#include "gpu/rect-instance.hxx"
 #include "render/display-list.hxx"
 #include "render/gpu/gpu-renderer.hxx"
 
@@ -44,7 +45,8 @@ render::DisplayList sceneOf()
   };
   for (auto index = std::uint32_t{0}; index < RECTS; ++index) {
     const auto column = static_cast<float>(index % COLUMNS) * CELL_WIDTH;
-    const auto row = static_cast<float>(index / COLUMNS) * CELL_HEIGHT;
+    const auto rowIndex = index / COLUMNS;
+    const auto row = static_cast<float>(rowIndex) * CELL_HEIGHT;
     const auto bordered = index % 2U == 0U;
     list.order.push_back(render::PrimitiveRef{
         .kind = render::PrimitiveKind::rect,

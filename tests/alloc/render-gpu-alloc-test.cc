@@ -62,7 +62,8 @@ render::DisplayList sceneOf()
   auto list = render::DisplayList{};
   for (auto index = std::uint32_t{0}; index < RECTS; ++index) {
     const auto column = static_cast<float>(index % 40U) * 30.0F;
-    const auto row = static_cast<float>(index / 40U) * 20.0F;
+    const auto rowIndex = index / 40U;
+    const auto row = static_cast<float>(rowIndex) * 20.0F;
     list.order.push_back(render::PrimitiveRef{
         .kind = render::PrimitiveKind::rect,
         .index = static_cast<std::uint32_t>(list.rects.size()),

@@ -1,5 +1,6 @@
 #include "embedded-file.hxx"
 #include "gpu-test-support.hxx"
+#include "gpu/device.hxx"
 #include "gpu/gpu-errors.hxx"
 #include "gpu/shader-format.hxx"
 

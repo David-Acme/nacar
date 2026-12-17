@@ -20,7 +20,7 @@ struct Uint4
   std::uint32_t w = 0;
 };
 
-enum class GradientKindCode : std::uint32_t
+enum class GradientKindCode : std::uint8_t
 {
   solid = 0,
   linear = 1,
