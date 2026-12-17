@@ -247,8 +247,10 @@ Status: Proposed (the auditor decides).
   `tool_requires("spirv-tools/1.4.357.0")` for Windows targets, next to `dxc`. The recipe comes from Conan Center.
   It defaults to `build_executables=True`, so it packages `spirv-val`. The Conan toolchain puts the tool's `bin`
   directory on `CMAKE_PROGRAM_PATH`, as it does for `slangc` and `dxc`.
-- Licence: the recipe declares `license = "Apache-2.0"`. The licences gate records the package with the other tool
-  requirements (see the gate result under Evidence).
+- Licence: the recipe declares `license = "Apache-2.0"`. It is a build-context requirement (`tool:`), so it has no
+  record in `licenses/third-party.txt`; `docs/reference/gates/licenses.md` lists the Windows profiles that carry it.
+  `licenses/conan-graph.txt` has `tool:spirv-tools/1.4.357.0` and its build dependency `tool:spirv-headers/1.4.357.0`
+  on each Windows line, and `nacar-gate licenses .` exits 0.
 
 ### Evidence
 

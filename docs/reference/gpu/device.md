@@ -62,11 +62,12 @@ The driver comes from a per-platform source file selected in CMake:
 Both hints are reset once `SDL_InitSubSystem` returns, so a window the application opens later uses the
 normal driver choice.
 
-The Vulkan backend uses SDL's default options: Vulkan API 1.0, with no feature chain and no
-`SDL_GPUVulkanOptions`. The shaders need no optional Vulkan feature. The vertex shader uses `SV_VulkanVertexID`
-and `SV_VulkanInstanceID`, so no `DrawParameters` capability is declared (see Shader build). Before that change
-the device had to request API 1.1 and enable `shaderDrawParameters` through a hand-declared feature struct, and
-without the feature the pipeline failed validation with `VUID-VkShaderModuleCreateInfo-pCode-08740`.
+The Vulkan backend requests Vulkan API 1.1 through `SDL_GPUVulkanOptions` (`VULKAN_API_VERSION_1_1` in
+`device.cc`) and no feature chain. Vulkan 1.1 is the floor of SPIR-V 1.3 (ADR 0037, amendment). A driver that
+offers only Vulkan 1.0 fails device creation. The shaders need no optional Vulkan feature. The vertex shader uses
+`SV_VulkanVertexID` and `SV_VulkanInstanceID`, so no `DrawParameters` capability is declared (see Shader build).
+Without that choice the pipeline would need `shaderDrawParameters` enabled through a feature struct, and without the
+feature it fails validation with `VUID-VkShaderModuleCreateInfo-pCode-08740`.
 
 ## Shader build
 
@@ -81,7 +82,7 @@ table is `nacar::gpu::shaders::gpuShaders()`. Each platform builds the formats i
 
 | Platform | Embedded files | SDL format | slangc command |
 | --- | --- | --- | --- |
-| Linux | `rect.spv` (both stages) | SPIR-V | `-target spirv -profile spirv_1_0`, then `spirv-val --target-env vulkan1.0` when it is found |
+| Linux | `rect.spv`, `shadow.spv` (both stages) | SPIR-V | `-target spirv -profile spirv_1_3`, then `spirv-val --target-env vulkan1.1`, which is required (configure fails without it) |
 | Windows | `rect.spv`, `rect.vertex.dxil`, `rect.fragment.dxil` | SPIR-V and DXIL | `-target dxil -profile sm_6_0 -DNACAR_TARGET_D3D12`, one stage per compile |
 | macOS | `rect.vertex.metallib`, `rect.fragment.metallib` | Metal library | `-target metallib -DNACAR_TARGET_METAL`, one stage per compile |
 

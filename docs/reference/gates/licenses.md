@@ -127,6 +127,13 @@ Only the `macos` and `macos-x86_64` profiles, Debug and Release:
 - `libiconv/1.17`
 - `m4/1.4.19`
 
+Only the Windows profiles (`windows-msvc`, `windows-msvc-arm64`,
+`windows-clang-cl` and `mingw-x86_64`), Debug and Release, because the Windows
+branch of `conanfile.py` requests SPIR-V tools for `spirv-val`:
+
+- `spirv-tools/1.4.357.0`
+- `spirv-headers/1.4.357.0`
+
 These come from the Conan recipes of the host packages, not from the
 repository. The rule is the 2026-12-15 owner decision on host build and test
 tools (see "What the gate does not cover").
