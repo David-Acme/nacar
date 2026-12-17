@@ -48,6 +48,9 @@ target_compile_definitions(nacar-test-capi PRIVATE
   NACAR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
   NACAR_VERSION_MINOR=${PROJECT_VERSION_MINOR}
   NACAR_VERSION_PATCH=${PROJECT_VERSION_PATCH})
+if(NACAR_PLATFORM MATCHES "^(linux|windows|macos)$")
+  nacar_unit_test(NAME tools-measure SOURCES tools-measure-protocol-test.cc tools-measure-counters-test.cc DEPENDS nacar::tools-measure Threads::Threads)
+endif()
 nacar_unit_test(NAME tools SOURCES tools-source-scanner-test.cc tools-banned-gate-test.cc tools-comments-gate-test.cc tools-layout-gate-test.cc tools-log-content-gate-test.cc tools-licenses-gate-test.cc tools-deps-gate-test.cc tools-file-tree-test.cc tools-tree-gate-test.cc tools-abi-gate-test.cc tools-includes-gate-test.cc tools-budget-math-test.cc tools-budget-file-test.cc ../support/scratch-directory.cc ${NACAR_PATH_LOCK_SOURCES} DEPENDS nacar::tools-gates ${NACAR_PATH_LOCK_LIBS})
 target_include_directories(nacar-test-tools PRIVATE ${PROJECT_SOURCE_DIR}/tools ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_unit_test(NAME base-async SOURCES base-async-task-test.cc base-async-propagation-test.cc base-async-affinity-test.cc base-async-scope-test.cc base-async-pool-test.cc base-async-executor-test.cc DEPENDS nacar::base-async Threads::Threads)
