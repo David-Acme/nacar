@@ -24,7 +24,7 @@ void rasterFrame(FrameShared& shared, render::DisplayList& list,
   const auto& packet = shared.packets.at(index);
   loadList(list, packet);
   if (shared.beforeRaster) {
-    shared.beforeRaster();
+    shared.beforeRaster(shared.targets.at(index));
   }
   auto painted = frame::paintRegions(frame::RegionPaint{
       .list = list,

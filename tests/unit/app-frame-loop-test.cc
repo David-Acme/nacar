@@ -5,12 +5,14 @@
 #include "platform/platform.hxx"
 #include "platform/window.hxx"
 #include "render-canvas.hxx"
+#include "render/render-errors.hxx"
 #include "scene/scene.hxx"
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_surface.h>
 #include <SDL3/SDL_video.h>
+#include <algorithm>
 #include <atomic>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
@@ -29,8 +31,10 @@ namespace
 namespace support = nacar::render_test;
 using nacar::app::FrameLoop;
 using nacar::app::FrameLoopDesc;
+using nacar::platform::Event;
 using nacar::platform::Platform;
 using nacar::platform::PlatformDesc;
+using nacar::platform::WakeRequested;
 using nacar::platform::WindowDesc;
 using nacar::platform::WindowId;
 using nacar::scene::Color;
@@ -43,6 +47,9 @@ using Clock = std::chrono::steady_clock;
 constexpr auto PRESENT_DEADLINE = std::chrono::seconds{10};
 constexpr auto IDLE_WINDOW = std::chrono::milliseconds{300};
 constexpr auto WAIT_LIMIT = std::chrono::seconds{10};
+constexpr auto LONG_IDLE_WINDOW = std::chrono::milliseconds{1500};
+constexpr auto WATCHDOG = std::chrono::seconds{5};
+constexpr auto LOST_WAKE_LIMIT = std::chrono::seconds{3};
 
 Platform startOffscreen()
 {
@@ -108,9 +115,9 @@ NodeHandle addRect(Scene& scene, nacar::Frame box, Color fill)
   return *node;
 }
 
-std::unique_ptr<FrameLoop> createLoop(Platform& platform, WindowId window,
-                                      Scene& scene,
-                                      std::function<void()> beforeRaster = {})
+std::unique_ptr<FrameLoop>
+createLoop(Platform& platform, WindowId window, Scene& scene,
+           std::function<void(std::vector<std::byte>&)> beforeRaster = {})
 {
   auto loop = FrameLoop::create(FrameLoopDesc{
       .platform = platform,
@@ -306,12 +313,13 @@ TEST_CASE("a burst of changes while the render thread is busy coalesces",
   auto entered = std::binary_semaphore{0};
   auto proceed = std::atomic<bool>{false};
   auto armed = std::atomic<bool>{false};
-  auto loop = createLoop(platform, window, scene, [&entered, &proceed, &armed] {
-    if (armed.exchange(false)) {
-      entered.release();
-      proceed.wait(false);
-    }
-  });
+  auto loop = createLoop(platform, window, scene,
+                         [&entered, &proceed, &armed](std::vector<std::byte>&) {
+                           if (armed.exchange(false)) {
+                             entered.release();
+                             proceed.wait(false);
+                           }
+                         });
   const auto openOnExit = OpenOnExit{proceed};
   pumpUntilPresented(*loop, 1);
   settle(*loop);
@@ -358,10 +366,11 @@ TEST_CASE("destroying the loop joins a render thread with a frame in flight",
           Color{.red = 200, .green = 30, .blue = 30, .alpha = 255});
   auto entered = std::binary_semaphore{0};
   auto proceed = std::atomic<bool>{false};
-  auto loop = createLoop(platform, window, scene, [&entered, &proceed] {
-    entered.release();
-    proceed.wait(false);
-  });
+  auto loop = createLoop(platform, window, scene,
+                         [&entered, &proceed](std::vector<std::byte>&) {
+                           entered.release();
+                           proceed.wait(false);
+                         });
   const auto openOnExit = OpenOnExit{proceed};
   REQUIRE(loop->pumpFor(std::chrono::milliseconds{0}).has_value());
   REQUIRE(entered.try_acquire_for(WAIT_LIMIT));
@@ -428,4 +437,115 @@ TEST_CASE("a finished frame wakes the UI thread without waiting for the "
 
   CHECK(loop->counters().framesPresented == base + 1U);
   CHECK(loop->counters().loopWakeups == wakeups + 1U);
+}
+
+TEST_CASE("idle for 1500 ms gives no frames, no wakeups and no presents",
+          "[app]")
+{
+  auto platform = startOffscreen();
+  const auto window = openHidden(platform, 32, 24);
+  auto scene = makeScene();
+  addRect(scene, nacar::Frame{.x = 0, .y = 0, .width = 32, .height = 24},
+          Color{.red = 200, .green = 30, .blue = 30, .alpha = 255});
+  auto loop = createLoop(platform, window, scene);
+  pumpUntilPresented(*loop, 1);
+  settle(*loop);
+  const auto before = loop->counters();
+
+  REQUIRE(loop->pumpFor(LONG_IDLE_WINDOW).has_value());
+
+  CHECK(loop->counters().loopWakeups == before.loopWakeups);
+  CHECK(loop->counters().framesProduced == before.framesProduced);
+  CHECK(loop->counters().framesPresented == before.framesPresented);
+}
+
+TEST_CASE(
+    "a lost wake-up still presents the frame through the completion check",
+    "[app]")
+{
+  auto platform = startOffscreen();
+  const auto window = openHidden(platform, 32, 24);
+  auto scene = makeScene();
+  const auto node =
+      addRect(scene, nacar::Frame{.x = 0, .y = 0, .width = 32, .height = 24},
+              Color{.red = 200, .green = 30, .blue = 30, .alpha = 255});
+  auto gate = std::atomic<bool>{false};
+  auto armed = std::atomic<bool>{false};
+  auto loop = createLoop(platform, window, scene,
+                         [&gate, &armed](std::vector<std::byte>&) {
+                           if (armed.exchange(false)) {
+                             gate.wait(false);
+                           }
+                         });
+  const auto openOnExit = OpenOnExit{gate};
+  pumpUntilPresented(*loop, 1);
+  settle(*loop);
+  const auto base = loop->counters().framesPresented;
+
+  armed.store(true);
+  REQUIRE(scene
+              .setFill(node,
+                       Color{.red = 10, .green = 80, .blue = 90, .alpha = 255})
+              .has_value());
+  REQUIRE(loop->pumpFor(std::chrono::milliseconds{0}).has_value());
+  REQUIRE(loop->frameInFlight());
+  openGate(gate);
+
+  auto events = std::vector<Event>{};
+  const auto deadline = Clock::now() + PRESENT_DEADLINE;
+  auto consumed = false;
+  while (!consumed) {
+    REQUIRE(Clock::now() < deadline);
+    events.clear();
+    REQUIRE(platform.pollEvents(events).has_value());
+    consumed = std::ranges::any_of(events, [](const Event& event) {
+      return std::holds_alternative<WakeRequested>(event);
+    });
+  }
+
+  const auto begin = Clock::now();
+  REQUIRE(loop->pumpFor(WATCHDOG).has_value());
+  const auto elapsed = Clock::now() - begin;
+  CHECK(loop->counters().framesPresented == base + 1U);
+  CHECK(elapsed < LOST_WAKE_LIMIT);
+}
+
+TEST_CASE("a raster error is returned once and the next frame presents",
+          "[app]")
+{
+  auto platform = startOffscreen();
+  const auto window = openHidden(platform, 32, 24);
+  auto scene = makeScene();
+  const auto node =
+      addRect(scene, nacar::Frame{.x = 0, .y = 0, .width = 32, .height = 24},
+              Color{.red = 200, .green = 30, .blue = 30, .alpha = 255});
+  auto armed = std::atomic<bool>{false};
+  auto loop = createLoop(platform, window, scene,
+                         [&armed](std::vector<std::byte>& pixels) {
+                           if (armed.exchange(false)) {
+                             pixels.clear();
+                           }
+                         });
+  pumpUntilPresented(*loop, 1);
+  settle(*loop);
+  const auto base = loop->counters().framesPresented;
+
+  armed.store(true);
+  REQUIRE(scene
+              .setFill(node,
+                       Color{.red = 10, .green = 80, .blue = 90, .alpha = 255})
+              .has_value());
+  const auto failed = loop->pumpFor(PRESENT_DEADLINE);
+  REQUIRE(!failed.has_value());
+  CHECK(failed.error().definition == &nacar::render_errors::INVALID_TARGET);
+  CHECK(!loop->frameInFlight());
+  CHECK(loop->counters().framesPresented == base);
+
+  REQUIRE(scene
+              .setFill(node,
+                       Color{.red = 30, .green = 220, .blue = 40, .alpha = 255})
+              .has_value());
+  pumpUntilPresented(*loop, base + 1);
+  const auto golden = goldenFor(scene, 32, 24);
+  expectPixelIs(surfaceOfOnlyWindow(), golden, 16, 12);
 }

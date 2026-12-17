@@ -74,7 +74,10 @@ presents only the damaged rectangles, through `Platform::present`.
   is the recovery path. A stuck frame is therefore impossible, but presentation
   can be late by up to one interval.
 - `FrameLoopDesc::beforeRaster` is a test hook. It runs on the render thread
-  before each raster and is empty by default.
+  before each raster, receives that frame's raster buffer, and is empty by
+  default. A test empties the buffer to make `render::validateTarget` fail,
+  which is the only raster error reachable from the loop: the buffers are sized
+  together, and damage and display lists come from the scene and builder.
 
 ## Tests
 
@@ -88,5 +91,8 @@ presents only the damaged rectangles, through `Platform::present`.
 | `destroying the loop joins a render thread with a frame in flight` | `nacar-test-app` | Shutdown joins with a frame in flight. |
 | `destroying an idle loop joins the render thread` | `nacar-test-app` | Shutdown joins an idle loop. |
 | `a quit request is reported by pump` | `nacar-test-app` | Quit requests reach the caller. |
+| `idle for 1500 ms gives no frames, no wakeups and no presents` | `nacar-test-app` | No hidden periodic wake-up beyond the 300 ms window. |
+| `a lost wake-up still presents the frame through the completion check` | `nacar-test-app` | A consumed `WakeRequested` does not stall the frame; the completion check presents it within 3 s. |
+| `a raster error is returned once and the next frame presents` | `nacar-test-app` | The error is returned with `INVALID_TARGET`, the loop is idle afterwards, and the next frame presents. |
 | `steady frames through the frame loop allocate nothing` | `nacar-test-app-alloc` | Zero heap allocations over 200 steady frames. |
 | `nacar-test-app-loop-window` | `display-app-loop-window` | A real X11 window shows a frame and then the next one. Skips with code 77 unless `NACAR_DISPLAY_TESTS=1`. |

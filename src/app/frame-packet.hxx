@@ -45,7 +45,7 @@ struct FrameShared
   std::array<FramePacket, memory::FRAME_ARENA_COUNT> packets{};
   std::array<std::vector<std::byte>, memory::FRAME_ARENA_COUNT> targets{};
   platform::Waker waker;
-  std::function<void()> beforeRaster;
+  std::function<void(std::vector<std::byte>& pixels)> beforeRaster;
   std::atomic<std::uint64_t> doorbell{0};
   std::atomic<bool> stop{false};
   std::atomic<std::uint64_t> completed{0};

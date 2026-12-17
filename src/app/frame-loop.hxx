@@ -25,7 +25,7 @@ struct FrameLoopDesc
   platform::Platform& platform;
   platform::WindowId window;
   scene::Scene& scene;
-  std::function<void()> beforeRaster;
+  std::function<void(std::vector<std::byte>& pixels)> beforeRaster;
 };
 
 struct LoopCounters
