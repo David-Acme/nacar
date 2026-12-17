@@ -48,13 +48,19 @@ void releaseOrFail(FrameArenas& frames, std::size_t index)
   REQUIRE(frames.releaseFrame(index).has_value());
 }
 
-std::span<std::uint32_t> writeFrame(FrameArenas& frames, std::size_t index,
-                                    std::uint32_t first)
+struct WriteFrameSpec
 {
-  const auto span = frames.arena(index).allocate<std::uint32_t>(2);
+  FrameArenas& frames;
+  std::size_t index;
+  std::uint32_t first;
+};
+
+std::span<std::uint32_t> writeFrame(WriteFrameSpec spec)
+{
+  const auto span = spec.frames.arena(spec.index).allocate<std::uint32_t>(2);
   REQUIRE(span.has_value());
-  (*span)[0] = first;
-  (*span)[1] = first + 1U;
+  (*span)[0] = spec.first;
+  (*span)[1] = spec.first + 1U;
   return *span;
 }
 }
@@ -149,12 +155,14 @@ TEST_CASE("the producer fills the free arena while the consumer still reads "
 {
   auto frames = framesOf();
   const auto held = beginOrFail(*frames);
-  const auto heldValues = writeFrame(*frames, held, 11);
+  const auto heldValues =
+      writeFrame(WriteFrameSpec{.frames = *frames, .index = held, .first = 11});
   publishOrFail(*frames);
   REQUIRE(frames->takeFrame() == std::optional<std::size_t>{held});
 
   const auto spare = beginOrFail(*frames);
-  const auto freeValues = writeFrame(*frames, spare, 50);
+  const auto freeValues = writeFrame(
+      WriteFrameSpec{.frames = *frames, .index = spare, .first = 50});
   publishOrFail(*frames);
 
   CHECK(spare != held);
@@ -192,7 +200,7 @@ TEST_CASE("the consumer reads a frame through a const view of the pair")
 {
   auto frames = framesOf();
   const auto index = beginOrFail(*frames);
-  writeFrame(*frames, index, 3);
+  writeFrame(WriteFrameSpec{.frames = *frames, .index = index, .first = 3});
   publishOrFail(*frames);
   REQUIRE(frames->takeFrame() == std::optional<std::size_t>{index});
 
