@@ -67,6 +67,7 @@ An exemption is an AST fact. A repository function is never exempt by name.
 |---|---|---|---|
 | Override of a virtual | the overridden method is declared in a system header | `green/external-virtual/override.cc` | `negative/external-virtual.cc` (2 findings) |
 | Address passed to an external function | a function or a lambda converted to a function pointer is an argument of a system-header function | `green/external-address/address.cc`, `lambda.cc` | `negative/external-address.cc`, `negative/external-lambda.cc` |
+| Lambda passed to an external function through a conversion or construction | a lambda is an argument of a system-header function, directly or through implicit conversions or a by-value construction (such as a `std::function` parameter) | `green/external-callback/callback.cc` | `negative/external-callback.cc` |
 | Replaceable global allocation | `FunctionDecl::isReplaceableGlobalAllocationFunction` | `green/replaceable-new/allocation.cc` | `negative/operator-new.cc` |
 | Redeclaration of a system function | the canonical declaration is in a system header | `green/redeclared-system/redeclaration.cc` | `negative/redeclaration.cc` |
 
