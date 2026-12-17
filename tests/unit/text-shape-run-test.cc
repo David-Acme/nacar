@@ -1,6 +1,7 @@
 #include "text-test-font.hxx"
 #include "text/font-errors.hxx"
 #include "text/font-face.hxx"
+#include "text/fonts/font-query.hxx"
 #include "text/shape-run.hxx"
 
 #include <array>

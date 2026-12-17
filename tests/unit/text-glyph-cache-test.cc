@@ -1,6 +1,7 @@
 #include "render/atlas/atlas.hxx"
 #include "text-test-font.hxx"
 #include "text/font-face.hxx"
+#include "text/fonts/font-query.hxx"
 #include "text/glyph-cache-errors.hxx"
 #include "text/glyph-cache.hxx"
 

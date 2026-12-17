@@ -84,8 +84,8 @@ inline constexpr std::string_view VARIABLE_FILE = NACAR_FAKE_VARIABLE_FONT;
 
 inline constexpr auto VARIABLE_FACES = std::array<VariableFace, 3>{
     VariableFace{.index = 0, .weight = 400},
-    VariableFace{.index = 2 << 16, .weight = 700},
-    VariableFace{.index = 3 << 16, .weight = 900},
+    VariableFace{.index = 2 * 65536, .weight = 700},
+    VariableFace{.index = 3 * 65536, .weight = 900},
 };
 
 inline constexpr auto FACES = std::array<FakeFace, 2>{

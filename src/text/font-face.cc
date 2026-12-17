@@ -19,6 +19,7 @@
 #include <nacar/base/error/result.hxx>
 #include <optional>
 #include <span>
+#include <tl/expected.hpp>
 #include <utility>
 #include <vector>
 
@@ -88,8 +89,9 @@ std::optional<std::size_t> axisPosition(const FT_MM_Var* masters,
 
 Result<void> validateAxes(const FT_MM_Var* masters, const fonts::FontFile& file)
 {
-  for (auto index = std::size_t{0}; index < file.axisCount; ++index) {
-    const auto& requested = file.axes[index];
+  const auto axes = std::span{file.axes}.first(file.axisCount);
+  for (auto index = std::size_t{0}; index < axes.size(); ++index) {
+    const auto& requested = axes[index];
     if (!std::isfinite(requested.value)) {
       return fail(font_errors::INVALID_AXIS_VALUE);
     }
@@ -97,7 +99,7 @@ Result<void> validateAxes(const FT_MM_Var* masters, const fonts::FontFile& file)
       return fail(font_errors::UNKNOWN_AXIS);
     }
     for (auto earlier = std::size_t{0}; earlier < index; ++earlier) {
-      if (file.axes[earlier].tag == requested.tag) {
+      if (axes[earlier].tag == requested.tag) {
         return fail(font_errors::DUPLICATE_AXIS);
       }
     }
@@ -136,7 +138,7 @@ Result<void> applyAxisValues(const VariationTarget& target)
     return valid;
   }
 
-  const auto count = static_cast<FT_UInt>(masters->num_axis);
+  const auto count = masters->num_axis;
   auto coordinates = std::vector<FT_Fixed>(count);
   if (FT_Get_Var_Design_Coordinates(target.face, count, coordinates.data()) !=
       0) {
@@ -144,9 +146,15 @@ Result<void> applyAxisValues(const VariationTarget& target)
   }
 
   auto variations = std::array<hb_variation_t, fonts::MAX_FONT_AXES>{};
-  for (auto index = std::size_t{0}; index < target.file.axisCount; ++index) {
-    const auto& requested = target.file.axes[index];
-    const auto position = *axisPosition(masters.get(), requested.tag);
+  const auto axes = std::span{target.file.axes}.first(target.file.axisCount);
+  const auto out = std::span{variations}.first(axes.size());
+  for (auto index = std::size_t{0}; index < axes.size(); ++index) {
+    const auto& requested = axes[index];
+    const auto found = axisPosition(masters.get(), requested.tag);
+    if (!found) {
+      return fail(font_errors::UNKNOWN_AXIS);
+    }
+    const auto position = *found;
     const auto& axis = masters->axis[position];
     const auto clamped =
         std::clamp(static_cast<double>(requested.value),
@@ -154,19 +162,18 @@ Result<void> applyAxisValues(const VariationTarget& target)
                    static_cast<double>(axis.maximum) / FIXED_ONE);
     coordinates[position] =
         static_cast<FT_Fixed>(std::lround(clamped * FIXED_ONE));
-    variations[index] =
-        hb_variation_t{.tag = requested.tag,
-                       .value = static_cast<float>(
-                           static_cast<double>(coordinates[position]) /
-                           FIXED_ONE)};
+    out[index] = hb_variation_t{.tag = requested.tag,
+                                .value = static_cast<float>(
+                                    static_cast<double>(coordinates[position]) /
+                                    FIXED_ONE)};
   }
 
   if (FT_Set_Var_Design_Coordinates(target.face, count, coordinates.data()) !=
       0) {
     return fail(font_errors::VARIATION_FAILED);
   }
-  hb_font_set_variations(target.font, variations.data(),
-                         static_cast<unsigned int>(target.file.axisCount));
+  hb_font_set_variations(target.font, out.data(),
+                         static_cast<unsigned int>(out.size()));
   return {};
 }
 }
@@ -210,7 +217,8 @@ Result<FontFace> FontFace::load(std::span<const std::byte> bytes,
     return fail(font_errors::TOO_MANY_AXES);
   }
 
-  auto hbFace = HarfBuzzFaceHandle(hb_face_create(blob.get(), file.faceIndex));
+  const auto hbFace =
+      HarfBuzzFaceHandle(hb_face_create(blob.get(), file.faceIndex));
   if (file.namedInstance > hb_ot_var_get_named_instance_count(hbFace.get())) {
     return fail(font_errors::NAMED_INSTANCE_OUT_OF_RANGE);
   }

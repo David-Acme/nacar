@@ -1,6 +1,7 @@
 #include "allocation-counter.hxx"
 #include "paragraphAllocFiles.hxx"
 #include "text/font-face.hxx"
+#include "text/fonts/font-query.hxx"
 #include "text/paragraph/paragraph-allocator.hxx"
 #include "text/paragraph/paragraph-layout.hxx"
 #include "text/paragraph/paragraph-types.hxx"

@@ -1,6 +1,7 @@
 #include "text-test-font.hxx"
 #include "text/font-errors.hxx"
 #include "text/font-face.hxx"
+#include "text/fonts/font-query.hxx"
 
 #include <array>
 #include <catch2/catch_test_macros.hpp>

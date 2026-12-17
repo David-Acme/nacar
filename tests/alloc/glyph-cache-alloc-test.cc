@@ -2,6 +2,7 @@
 #include "glyphCacheAllocFonts.hxx"
 #include "render/atlas/atlas.hxx"
 #include "text/font-face.hxx"
+#include "text/fonts/font-query.hxx"
 #include "text/glyph-cache.hxx"
 
 #include <array>

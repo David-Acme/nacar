@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <freetype/freetype.h>
 #include <freetype/ftoutln.h>
+#include <freetype/fttypes.h>
 #include <harfbuzz/hb.h>
 #include <limits>
 #include <nacar/base/error/error-definition.hxx>
