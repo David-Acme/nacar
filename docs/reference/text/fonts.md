@@ -185,22 +185,61 @@ and https://learn.microsoft.com/windows/win32/api/dwrite_2/nn-dwrite_2-idwritefa
 `AFont_getLocale`, then calls `AFont_close`. The library links `android`
 (API 29). Ranking is shared with Linux (`font-ranking.cc`).
 
-The NDK gives no family name for a font. The family is therefore the file name
-before the first `-`, `.` or `_`, lowercased, with spaces removed. Roboto is
-`Roboto-Regular.ttf` and so `roboto`. This is a heuristic and is documented as
-such. Faces inside a collection cannot be selected by family name, so the
-collection test is compiled out on Android (`NACAR_FONT_FACE_NAMES`).
+The NDK gives no family name for a font: `AFont` has no name accessor (the
+function list of `android/font.h`, API 29). The family is read from the face's
+file instead, with `FaceDrawability::familyName` (FreeType's `family_name`, the
+field the tests read too). FreeType 2.15 sets it from name ID 16 (typographic
+family) when the `name` table has it and from name ID 1 otherwise
+(`src/sfnt/sfobjs.c`). A CFF-only face can take its name from the CFF table
+instead (`src/cff/cffobjs.c`); the tests read the same FreeType field, so the two
+agree by construction. OpenType defines name ID 16 as the typographic family and
+name ID 1 as its fallback (https://learn.microsoft.com/typography/opentype/spec/name).
+The key is `familyKeyOfName` of that name, so `Roboto` is `roboto` and
+`Noto Sans CJK JP` is `notosanscjkjp`. `fonts.xml` names its families with
+generic names (`sans-serif`, `serif`, `monospace`) and a few product names
+(`roboto-flex`, `source-sans-pro`), and its `<font>` entries carry PostScript
+names, not family names. The file-name heuristic is removed.
+
+`open()` reads no font file. The first `systemUiFont`, `findFont` or
+`fallbackFonts` call reads every listed file once (`ensureFamilies`), and each
+face is read once per (path, faceIndex). `fonts.xml` lists only some faces of a
+collection: on emulator-5580, `NotoSansCJK-Regular.ttc` is listed as indexes 0 to 3,
+and index 4 (`Noto Sans CJK HK`) is in the file but not in the list. Every face
+of a listed file is therefore added. A face that is not listed takes its family,
+its OS/2 weight and its italic flag from FreeType, and has no locale. A file
+FreeType cannot open is dropped, since nothing can draw it.
 
 System UI font: a face whose family is `roboto`, best by locale, then italic,
 then weight. If none, the best face of any family.
 
+`fallbackFonts` follows the Apple rule. Faces are ranked by `fallbackOrder`. For
+each code point, in order, a code point that a listed face maps is skipped.
+Otherwise the first ranked face whose Unicode charmap maps it is listed, and the
+list stops at 8. The charmap is read with `FT_Select_Charmap` (`FT_ENCODING_UNICODE`)
+and `FT_Get_First_Char` and `FT_Get_Next_Char`, and kept per (path, faceIndex) by
+`FaceDrawability::covers`. A face that FreeType cannot open maps nothing.
+
+The family and collection tests run on Android with `NACAR_FONT_FACE_NAMES`, and
+the coverage-listing test with `NACAR_FONT_COVERAGE_LISTING` (macOS, iOS and
+Android, `tests/unit/CMakeLists.txt`).
+
 `AFontMatcher` is not used. In a process started outside the Android framework,
-`AFontMatcher_match` crashed inside libminikin (`FontCollection::getFamilyForChar`
-with a null collection) for every family and text tried, on emulator-5580
-(API 35, x86_64). `ASystemFontIterator_open` works in the same process. The
+`AFontMatcher_match` crashed inside libminikin (`FontCollection::getFamilyForChar`,
+reached from `FontCollection::itemize`) on the first call of each of three probe
+runs, with the family `sans-serif` and Latin text, on emulator-5580 (API 35,
+x86_64). `ASystemFontIterator_open` works in the same process. The
 collection of system fonts is filled by the framework in Zygote-forked app
 processes. The iterator reads `/system/etc/fonts.xml` when that collection is
-empty. See https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/native/android/system_fonts.cpp.
+empty. `AFontMatcher_match` takes the collection from
+`minikin::SystemFonts::findFontCollection` and calls `fc->itemize` without a null
+check (https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/native/android/system_fonts.cpp,
+`AFontMatcher_match` and `ASystemFontIterator_open`, read at `main`).
+
+On emulator-5580 (API 35, x86_64, debug), the first `systemUiFont`, `findFont` or
+`fallbackFonts` call after the open reads the family of every listed face, which
+costs 35 to 51 ms, and each repeated `fallbackFonts` call costs 2.1 ms against
+0.2 ms before the change. The table is in "Android backend cost, same conditions"
+below.
 
 ### Apple: Core Text, macOS and iOS
 
@@ -355,10 +394,10 @@ locale match, then the rest, stable within each group. Discovery keeps the first
 
 Fallback candidates on Apple are kept only when `CTFontCopyCharacterSet` covers
 the code point. On Linux a candidate is kept only when its `FC_CHARSET` covers a
-requested code point that no earlier kept candidate covers. On Android nothing
-checks coverage: the ordering is the only signal. The Android real-backend test
-checks that a returned candidate covers each probe code point and skips only when
-none does.
+requested code point that no earlier kept candidate covers. On Android the same rule
+holds with FreeType's Unicode charmap (`FaceDrawability::covers`, see "Android:
+ASystemFontIterator"). The Android test `a fallback query over CJK, Hebrew and Arabic
+lists only faces that add coverage` checks it on emulator-5580.
 
 ## Caching
 
@@ -420,6 +459,69 @@ of eight. The first-query ranges overlap only between 4.92 and 4.98 ms, and the 
 inside each build is about 0.5 ms. This sample does not resolve a cost of the filter
 below that spread. The filter adds one `FcPatternGetCharSet` and one `FcCharSetHasChar`
 call per candidate. Those calls were not timed alone.
+
+Android before and after the family and coverage change, on emulator-5580 (API
+35, x86_64), debug build, same harness for both. "Before" is the backend at 2d1a807,
+"after" is this change. Each figure is the median of five rounds, two runs each.
+`open` is `FontBackend::open()` alone. `findFont` is `findFont("Roboto")` on a new
+instance, so its first figure includes the open. The fallback probes are one code
+point per query, after a `systemUiFont` call: U+4E00 with `zh-Hans`, U+05D0 with
+`he-Hebr` and U+1F600 with `und-Zsye`. The fallback column "faces" is the number of
+candidates each query returned.
+
+| Build, run | open | systemUi first | systemUi cached | findFont first | findFont cached |
+|---|---|---|---|---|---|
+| before, run 1 | 29.3 ms | 24.6 ms | 3.25 us | 24.4 ms | 1.74 us |
+| before, run 2 | 30.3 ms | 32.7 ms | 6.66 us | 31.0 ms | 1.78 us |
+| after, run 1 | 36.2 ms | 76.0 ms | 1.16 us | 70.4 ms | 2.29 us |
+| after, run 2 | 21.4 ms | 113.3 ms | 1.79 us | 147.9 ms | 1.87 us |
+
+| Build, run | CJK first | CJK cached | Hebrew first | Hebrew cached | emoji first | emoji cached | faces |
+|---|---|---|---|---|---|---|---|
+| before, run 1 | 4.07 ms | 3.33 us | 3.77 ms | 2.68 us | 3.53 ms | 2.47 us | 8, 8, 8 |
+| before, run 2 | 2.50 ms | 9.51 us | 6.62 ms | 9.48 us | 5.15 ms | 6.01 us | 8, 8, 8 |
+| after, run 1 | 21.6 ms | 6.25 us | 5.57 ms | 2.62 us | 4.13 ms | 13.8 us | 1, 1, 1 |
+| after, run 2 | 17.7 ms | 4.29 us | 11.7 ms | 3.09 us | 12.9 ms | 7.00 us | 1, 1, 1 |
+
+`open` does not read a font file in either build, and it did not change within
+the noise of the two runs. The first `systemUiFont` or `findFont` after the change
+is slower, because `ensureFamilies` reads the family of every face of every listed
+file once, about 35 to 51 ms more on this emulator (see the same-run table below).
+Cached lookups stay in microseconds. The first `fallbackFonts` is slower too,
+because each uncovered code point opens the faces in ranking order until one maps
+it. The lists are shorter, one face for each probe here, against the first 8
+ranked faces, which were not checked for coverage. The runs differ by up to 2.1
+times, so these figures are a range, not a benchmark.
+
+### Android backend cost, same conditions
+
+Twelve process runs per build on emulator-5580 (API 35, x86_64, debug), with the
+before and after binaries alternated, so both see the same device conditions. The
+runs took place between 13:17:58 and 13:18:29 UTC on 2026-12-17. Each process calls
+the backend directly, without `FontDiscovery`. "Before" is the backend at c69b3ac,
+whose `fonts-android.cc` is the same as at 2d1a807. Each cell is the median over the
+twelve runs, with the maximum in brackets. Measured with a temporary test case,
+since removed.
+
+| Metric | before | after |
+|---|---|---|
+| `open()` | 8.70 ms (10.20) | 8.44 ms (10.32) |
+| `findFont("Roboto")`, first, includes the family read | 0.038 ms (0.041) | 39.3 ms (50.9) |
+| `findFont("Roboto")`, second | 0.033 ms (0.036) | 0.035 ms (0.234) |
+| `systemUiFont`, first, on a new backend | 0.038 ms (0.041) | 35.0 ms (43.3) |
+| `fallbackFonts` CJK+Hebrew+Arabic, first, on a new backend | 0.27 ms (0.35) | 57.4 ms (70.3) |
+| `fallbackFonts` CJK+Hebrew+Arabic, first, after `findFont` | 0.27 ms (0.36) | 21.5 ms (34.5) |
+| `fallbackFonts` CJK+Hebrew+Arabic, repeated (mean of 100) | 212 us (376) | 2104 us (2303) |
+| Faces in the `fallbackFonts` result | 418 | 3 |
+| Faces opened with FreeType by the family read | 0 | 420 (418 listed, 2 unlisted collection faces) |
+| Peak RSS growth at the first `findFont` | 0.83 MB (0.90) | 3.07 MB (3.22) |
+
+The base `fallbackFonts` returns every ranked face (418 here), and `FontDiscovery`
+keeps the first `MAX_FALLBACK_CANDIDATES` (8) of them, which is why the table above
+shows 8 faces for the base. The 0.83 MB base peak is allocation noise, because the
+base reads no font file. The after figures for the repeated `fallbackFonts` are
+higher than the cached `FontDiscovery` figures above, because the backend repeats
+the ranked walk each call and `FontDiscovery` answers from its slot cache.
 
 ### Performance: allocations per lookup
 
@@ -508,10 +610,14 @@ fontconfig honours `FONTCONFIG_FILE`: the font count changes from 1003 to 0 with
 - User font directories: only the platform's own font set is searched. Directories
   the user adds (for example fontconfig `<dir>` entries or a nacar font path)
   are not read.
-- Android: `AFontMatcher` inside an app process, once nacar has in-app detection
-  (for example `JNI_GetCreatedJavaVMs`, public from API 31) and an instrumented
-  APK test. Until then the iterator's ordering approximates the system's fallback
-  order.
+- Android: `AFontMatcher` only where the host guarantees an app process. That
+  needs in-app detection (for example `JNI_GetCreatedJavaVMs`, public from API 31)
+  and an instrumented APK test that shows the matcher works there. Until then the
+  iterator's ordering approximates the system's fallback order.
+- Android: a per-device cache of family names, keyed by `ro.build.fingerprint`,
+  would remove the first-call family read (35 to 51 ms on the emulator, above).
+  Not built. The cache file, its invalidation and its test are not written, and the
+  cost on a phone is not measured.
 - Linux: family aliases (fontconfig `<alias>`) are not followed.
 - Variable fonts: a named instance resolves to its face's default instance, because
   `FontFile` carries no instance. Selecting an instance needs a field that is not

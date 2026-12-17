@@ -354,7 +354,9 @@ TEST_CASE("findFont System Font resolves a drawable face and reports its time")
   const auto bytes = readFontFile(file.path);
   CHECK(FontFace::load(bytes, file.faceIndex).has_value());
 }
+#endif
 
+#ifdef NACAR_FONT_COVERAGE_LISTING
 TEST_CASE("a fallback query over CJK, Hebrew and Arabic lists only faces that "
           "add coverage")
 {
