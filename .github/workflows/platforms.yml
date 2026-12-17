@@ -33,7 +33,7 @@ jobs:
       - name: Install ccache from the Ubuntu archive
         uses: ./.github/actions/ubuntu-packages
         with:
-          packages: ccache
+          packages: ccache spirv-tools
       - name: Install Conan 2.30.0 in a venv
         run: |
           python3 -m venv "$RUNNER_TEMP/conan-venv"
@@ -111,7 +111,7 @@ jobs:
       - name: Install ccache from the Ubuntu archive
         uses: ./.github/actions/ubuntu-packages
         with:
-          packages: ccache
+          packages: ccache spirv-tools
       - name: Install Conan 2.30.0 in a venv
         run: |
           python3 -m venv "$RUNNER_TEMP/conan-venv"
@@ -170,7 +170,7 @@ jobs:
       - name: Install ccache from the Ubuntu archive
         uses: ./.github/actions/ubuntu-packages
         with:
-          packages: ccache fonts-noto-core fonts-noto-cjk
+          packages: ccache spirv-tools fonts-noto-core fonts-noto-cjk
       - name: Install Conan 2.30.0 in a venv
         run: |
           python3 -m venv "$RUNNER_TEMP/conan-venv"

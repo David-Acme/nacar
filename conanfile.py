@@ -11,6 +11,7 @@ class NacarConan(ConanFile):
             self.tool_requires("slang/2026.24.1")
         if self.settings.os == "Windows":
             self.tool_requires("dxc/1.10.2611")
+            self.tool_requires("spirv-tools/1.4.357.0")
 
     def requirements(self):
         self.requires("tl-expected/1.2.0")

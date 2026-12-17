@@ -202,8 +202,70 @@ the `-dxc-path` rule above. With it, the MinGW tree compiles `rect.vertex.dxil` 
 Device creation on lavapipe, release, median of five samples, three processes: 98.1, 91.0 and 110.0 ms.
 Measurements, sizes and mutants are in `docs/reference/gpu/device.md`.
 
+## Amendment, 2026-12-17: Vulkan 1.1 floor and spirv-val always run
+
+Status: Proposed (the auditor decides).
+
+### Decision
+
+- The Vulkan backend requests Vulkan API 1.1 when it creates the device. `src/gpu/device.cc` sets
+  `SDL_GPUVulkanOptions.vulkan_api_version` to `VULKAN_API_VERSION_1_1` through
+  `SDL_PROP_GPU_DEVICE_CREATE_VULKAN_OPTIONS_POINTER`. SDL 3.4.16 documents the field in `SDL_gpu.h`. A driver
+  that offers only Vulkan 1.0 makes device creation fail with `gpu.device-unavailable`.
+- `rect.slang` and `shadow.slang` compile with `-profile spirv_1_3` (was `spirv_1_0`). Each SPIR-V compile is
+  followed by `spirv-val --target-env vulkan1.1` as a build step, not an optional one. The validator is
+  `find_program(NACAR_SPIRV_VAL NAMES spirv-val REQUIRED)` on every platform that embeds SPIR-V (Linux and Windows).
+  Configure fails without it. There is no warning-suppression flag.
+- Build logs contain no slangc warning. The `E50011 "SPIR-V version too old"` warning is gone.
+
+### Why
+
+- Slang's SPIR-V backend is stable when it emits SPIR-V 1.3 and later. Support for SPIR-V 1.0, 1.1 and 1.2 is
+  experimental (Slang user guide, `docs/user-guide/a2-01-spirv-target-specific.md` at
+  `shader-slang/slang`, read on 2026-12-17).
+- With `-profile spirv_1_0`, slangc printed `warning[E50011]: SPIR-V version too old` for every shader, including a
+  trivial one. SDL_GPU creates a Vulkan 1.0 instance by default, which accepts only SPIR-V 1.0 modules. The two
+  settings are therefore linked: the shader must come from the stable backend, so the device must request the
+  Vulkan version that accepts it.
+- SPIR-V 1.3 is core in Vulkan 1.1, so the floor is the lowest Vulkan version that accepts the module.
+
+### What the floor excludes
+
+- Vulkan 1.0-only drivers. On such a driver the device is not created, and the GPU backend returns an error
+  instead of drawing.
+- Android GPU is phase F4. The Android build does not compile the GPU device or embed shaders today, so no Android
+  device changes behaviour with this amendment.
+
+### Where spirv-val comes from
+
+- Linux (CI and perf workflows): the distribution package `spirv-tools`. Every Linux install line in
+  `.github/workflows/ci.yml`, `rust.yml`, `codeql.yml`, `platforms.yml` and `perf.yml` installs it. The package name
+  was checked on each distribution: Debian and Ubuntu (`packages.debian.org/sid/spirv-tools`, Ubuntu `spirv-tools`),
+  openSUSE (`software.opensuse.org/package/spirv-tools`), Arch Linux (`spirv-tools` in extra, 1:1.4.363.0-1) and
+  Fedora (`spirv-tools` RPM).
+- Windows and MinGW (built on Linux for a Windows target): `conanfile.py` adds
+  `tool_requires("spirv-tools/1.4.357.0")` for Windows targets, next to `dxc`. The recipe comes from Conan Center.
+  It defaults to `build_executables=True`, so it packages `spirv-val`. The Conan toolchain puts the tool's `bin`
+  directory on `CMAKE_PROGRAM_PATH`, as it does for `slangc` and `dxc`.
+- Licence: the recipe declares `license = "Apache-2.0"`. The licences gate records the package with the other tool
+  requirements (see the gate result under Evidence).
+
+### Evidence
+
+- `slangc src/gpu/shaders/rect.slang -target spirv -profile spirv_1_3 -entry vertexMain -entry fragmentMain -o rect.spv`
+  exited 0 with no output. The same for `shadow.slang`. `spirv-val --target-env vulkan1.1` exited 0 for both.
+- The embedded `rect.spv` and `shadow.spv` have `; Version: 1.3` in `spirv-dis --raw-id`. With
+  `--target-env vulkan1.0` the validator exits 1, so the floor is enforced.
+- The build logs contain no warning (see the Evidence section of ADR 0040 for the counts).
+
 ## Sources
 
+- Slang user guide, SPIR-V target: https://github.com/shader-slang/slang/blob/master/docs/user-guide/a2-01-spirv-target-specific.md
+- SDL 3.4.16, `SDL_gpu.h` (`SDL_GPUVulkanOptions`, `SDL_PROP_GPU_DEVICE_CREATE_VULKAN_OPTIONS_POINTER`)
+- Conan Center recipe `spirv-tools/1.4.357.0` (Apache-2.0)
+- Debian `spirv-tools` (sid): https://packages.debian.org/sid/spirv-tools
+- openSUSE software: https://software.opensuse.org/package/spirv-tools
+- Arch Linux package `spirv-tools`: https://archlinux.org/packages/extra/x86_64/spirv-tools/
 - DirectXShaderCompiler, tag `v1.10.2611`: https://github.com/microsoft/DirectXShaderCompiler/tree/v1.10.2611
 - Release notes: `docs/ReleaseNotes.md` at that tag (lines 378 and 418)
 - `cmake/modules/HCT.cmake` and `CMakeLists.txt` at that tag (lines cited above)

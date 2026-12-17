@@ -1,6 +1,5 @@
 nacar_find_sdl3()
 find_program(NACAR_SLANGC NAMES slangc REQUIRED)
-find_program(NACAR_SPIRV_VAL NAMES spirv-val)
 
 set(NACAR_GPU_SHADER_DIR ${PROJECT_BINARY_DIR}/generated/shaders)
 set(NACAR_GPU_SHADER_SOURCES
@@ -10,19 +9,16 @@ set(NACAR_GPU_SHADER_SOURCES
 set(NACAR_GPU_SHADER_FILES)
 
 if(NOT NACAR_PLATFORM STREQUAL "macos")
+  find_program(NACAR_SPIRV_VAL NAMES spirv-val REQUIRED)
   foreach(NACAR_GPU_STEM rect shadow)
     set(NACAR_GPU_SPIRV ${NACAR_GPU_SHADER_DIR}/${NACAR_GPU_STEM}.spv)
-    set(NACAR_GPU_SPIRV_VALIDATE)
-    if(NACAR_SPIRV_VAL)
-      set(NACAR_GPU_SPIRV_VALIDATE COMMAND ${NACAR_SPIRV_VAL} --target-env vulkan1.0 ${NACAR_GPU_SPIRV})
-    endif()
     add_custom_command(
       OUTPUT ${NACAR_GPU_SPIRV}
       COMMAND ${CMAKE_COMMAND} -E make_directory ${NACAR_GPU_SHADER_DIR}
       COMMAND ${NACAR_SLANGC} ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${NACAR_GPU_STEM}.slang
-        -target spirv -profile spirv_1_0 -entry vertexMain -entry fragmentMain
+        -target spirv -profile spirv_1_3 -entry vertexMain -entry fragmentMain
         -o ${NACAR_GPU_SPIRV}
-      ${NACAR_GPU_SPIRV_VALIDATE}
+      COMMAND ${NACAR_SPIRV_VAL} --target-env vulkan1.1 ${NACAR_GPU_SPIRV}
       DEPENDS ${NACAR_GPU_SHADER_SOURCES}
       VERBATIM)
     list(APPEND NACAR_GPU_SHADER_FILES ${NACAR_GPU_SPIRV})
