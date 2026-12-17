@@ -10,12 +10,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <memory>
 #include <nacar/base/error/result.hxx>
 #include <nacar/layout/layout-tree.hxx>
 #include <nacar/layout/measure.hxx>
-#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -38,6 +38,8 @@ struct GlyphRequest
   render::Color colour{};
   render::RoundedRect clip{};
 };
+
+inline constexpr auto NO_FONT = std::numeric_limits<std::uint32_t>::max();
 
 class TextStore final
 {
@@ -70,7 +72,7 @@ private:
     TextStore* owner = nullptr;
     std::uint32_t resource = 0;
     std::string text;
-    std::optional<std::uint32_t> font;
+    std::uint32_t font = NO_FONT;
     std::uint32_t sizeRaw = 0;
     std::uint64_t version = 0;
     std::unique_ptr<text::ParagraphLayout> layout;

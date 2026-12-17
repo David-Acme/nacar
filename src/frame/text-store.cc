@@ -18,6 +18,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <nacar/layout/layout-tree.hxx>
 #include <nacar/layout/measure.hxx>
@@ -95,7 +96,7 @@ Result<void> TextStore::setText(const TextSpec& spec)
   }
   const auto sizeRaw = static_cast<std::uint32_t>(
       std::round(static_cast<double>(spec.sizeDp) * SIZE_UNITS_PER_DP));
-  const auto probe = text::layoutParagraph(
+  auto probe = text::layoutParagraph(
       text::ParagraphParams{
           .face = *fonts_[spec.font],
           .sizePx = static_cast<double>(sizeRaw) / SIZE_UNITS_PER_DP,
@@ -142,8 +143,8 @@ Result<void> TextStore::emitGlyphs(const GlyphRequest& request,
                                    std::vector<render::MaskRecord>& out)
 {
   auto* binding = findBinding(request.resource);
-  if (binding == nullptr || !binding->font.has_value() ||
-      binding->text.empty() || request.colour.alpha == 0) {
+  if (binding == nullptr || binding->font == NO_FONT || binding->text.empty() ||
+      request.colour.alpha == 0) {
     return {};
   }
   if (auto laid = layoutFor(*binding, request.bounds.width); !laid) {
@@ -198,7 +199,7 @@ const render::Atlas& TextStore::atlas() const noexcept
 
 Size TextStore::measureCallback(void* context, const MeasureRequest& request)
 {
-  auto& binding = *static_cast<Binding*>(context);
+  const auto& binding = *static_cast<Binding*>(context);
   return binding.owner->measure(binding, request);
 }
 
@@ -213,14 +214,14 @@ Result<Frame> TextStore::extentCallback(void* context, const Frame& frame)
 
 Size TextStore::measure(const Binding& binding, const MeasureRequest& request)
 {
-  if (!binding.font.has_value() || binding.text.empty()) {
+  if (binding.font == NO_FONT || binding.text.empty()) {
     return Size{};
   }
   auto width = text::MAX_LAYOUT_WIDTH_PX;
   if (request.width.mode != MeasureMode::undefined) {
     width = static_cast<double>(request.width.points);
   }
-  if (auto laid =
+  if (const auto laid =
           text::layoutParagraph(paramsOf(binding, clampWidth(width)), scratch_);
       !laid) {
     return Size{.width = std::numeric_limits<float>::quiet_NaN(),
@@ -234,7 +235,7 @@ Size TextStore::measure(const Binding& binding, const MeasureRequest& request)
 
 Result<void> TextStore::layoutFor(Binding& binding, float width)
 {
-  if (!binding.font.has_value() || binding.text.empty()) {
+  if (binding.font == NO_FONT || binding.text.empty()) {
     binding.ink = Frame{};
     return {};
   }
@@ -247,7 +248,7 @@ Result<void> TextStore::layoutFor(Binding& binding, float width)
   if (binding.layout == nullptr) {
     binding.layout = std::make_unique<text::ParagraphLayout>();
   }
-  if (auto laid =
+  if (const auto laid =
           text::layoutParagraph(paramsOf(binding, widthPx), *binding.layout);
       !laid) {
     return laid;
@@ -274,7 +275,7 @@ Result<Frame> TextStore::inkOf(const Binding& binding)
   for (const auto& glyph : binding.layout->glyphs()) {
     if (auto rasterized = text::rasterizeGlyph(
             text::RasterizeGlyphParams{
-                .face = *fonts_[*binding.font],
+                .face = *fonts_[binding.font],
                 .glyphId = glyph.glyphId,
                 .sizePx = sizePx,
                 .subpixelX = 0U,
@@ -318,7 +319,7 @@ text::ParagraphParams TextStore::paramsOf(const Binding& binding,
                                           double widthPx)
 {
   return text::ParagraphParams{
-      .face = *fonts_[*binding.font],
+      .face = *fonts_[binding.font],
       .sizePx = static_cast<double>(binding.sizeRaw) / SIZE_UNITS_PER_DP,
       .text = binding.text,
       .widthPx = widthPx,
@@ -330,9 +331,9 @@ text::ParagraphParams TextStore::paramsOf(const Binding& binding,
 Result<text::CachedGlyph> TextStore::glyphFor(const Binding& binding,
                                               const text::PlacedGlyph& glyph)
 {
-  return glyphs_.lookupOrRasterize(*fonts_[*binding.font],
+  return glyphs_.lookupOrRasterize(*fonts_[binding.font],
                                    text::GlyphKey{
-                                       .faceKey = *binding.font,
+                                       .faceKey = binding.font,
                                        .glyphId = glyph.glyphId,
                                        .sizeRaw = binding.sizeRaw,
                                        .subpixel = 0U,
