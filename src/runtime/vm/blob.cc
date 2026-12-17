@@ -196,9 +196,16 @@ Result<void> checkSectionSizes(const Sections& sections)
                     vm_errors::TOO_MANY_ELEMENTS);
 }
 
-Result<void> decodeElements(std::span<const std::uint8_t> bytes,
-                            const Section& section, Program& program)
+struct DecodeElementsParams
 {
+  std::span<const std::uint8_t> bytes;
+  const Section& section;
+  Program& program;
+};
+
+Result<void> decodeElements(DecodeElementsParams params)
+{
+  const auto [bytes, section, program] = params;
   const auto count = section.size / BLOB_ELEMENT_BYTES;
   const auto kinds = catalog::catalogElements().size();
   for (auto index = std::size_t{0}; index < count; ++index) {
@@ -494,7 +501,11 @@ Result<Program> decodeBlob(std::span<const std::uint8_t> bytes)
   }
   decodeBindings(bytes, (*sections)[4], program);
   decodeDependencies(bytes, (*sections)[5], program);
-  if (auto decoded = decodeElements(bytes, (*sections)[6], program); !decoded) {
+  if (auto decoded =
+          decodeElements(DecodeElementsParams{.bytes = bytes,
+                                              .section = (*sections)[6],
+                                              .program = program});
+      !decoded) {
     return tl::unexpected(decoded.error());
   }
   return program;
