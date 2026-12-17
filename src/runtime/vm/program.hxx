@@ -84,12 +84,19 @@ struct BindingSpec
   friend bool operator==(const BindingSpec&, const BindingSpec&) = default;
 };
 
+enum class ElementRole : std::uint8_t
+{
+  visual = 0,
+  state = 1
+};
+
 struct Element
 {
   std::optional<std::uint32_t> catalogIndex;
   std::uint32_t parent = NO_PARENT;
   std::uint32_t firstSlot = 0;
   std::uint32_t explicitMask = 0;
+  ElementRole role = ElementRole::visual;
 
   friend bool operator==(const Element&, const Element&) = default;
 };

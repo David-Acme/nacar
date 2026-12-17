@@ -780,3 +780,36 @@ TEST_CASE("a derived group takes its value from its binding, not a default",
                                   .dependencyCount = 0}};
   CHECK(verifyProgram(derived).has_value());
 }
+
+namespace
+{
+Program stateRoot()
+{
+  auto program = elementTree();
+  program.slotTypes.resize(5);
+  program.groups.resize(5);
+  program.elements = {Element{.catalogIndex = std::nullopt,
+                              .parent = nacar::vm::NO_PARENT,
+                              .firstSlot = 0,
+                              .role = nacar::vm::ElementRole::state}};
+  return program;
+}
+}
+
+TEST_CASE("a state element is a component with no mask and no children",
+          "[runtime-vm][verifier]")
+{
+  CHECK(verifyProgram(stateRoot()).has_value());
+
+  auto catalog = stateRoot();
+  catalog.elements[0].catalogIndex = std::uint32_t{1};
+  requireRejected(verifyProgram(catalog), vm_errors::BAD_ELEMENT_ROLE);
+
+  auto masked = stateRoot();
+  masked.elements[0].explicitMask = 0x01;
+  requireRejected(verifyProgram(masked), vm_errors::BAD_ELEMENT_MASK);
+
+  auto parent = elementTree();
+  parent.elements[0].role = nacar::vm::ElementRole::state;
+  requireRejected(verifyProgram(parent), vm_errors::BAD_ELEMENT_ROLE);
+}

@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <nacar/base/error/result.hxx>
 #include <nacar/layout/style.hxx>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -61,7 +62,7 @@ private:
   std::uint32_t font_ = 0;
   std::uint64_t textWrites_ = 0;
   std::vector<vm::Element> elements_;
-  std::vector<scene::NodeKind> kinds_;
+  std::vector<std::optional<scene::NodeKind>> kinds_;
   std::vector<scene::NodeHandle> nodes_;
   std::vector<TextState> texts_;
   std::vector<std::uint32_t> partsOfSlot_;
