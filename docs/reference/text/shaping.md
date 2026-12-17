@@ -41,7 +41,9 @@ Variations. The named instance is applied first, with `FT_Set_Named_Instance`
 and `hb_font_set_var_named_instance`. Each axis value then sets its axis in the
 coordinates that FreeType and HarfBuzz share, through `FT_Set_Var_Design_Coordinates`
 and `hb_font_set_variations`. A value outside the axis range is clamped to it. Other
-axes keep the instance's values. The rules that reject a value are listed below.
+axes keep the instance's values. When no named instance is set, a request fills the
+axes that no value sets: `wght` from `requestedWeight`, and `ital` or `slnt` from
+`requestedSlant` (ADR 0036, decision 7). The rules that reject a value are listed below.
 
 Load errors: `font.empty-data`, `font.data-too-large` (more than `INT32_MAX`
 bytes), `font.not-a-font` (HarfBuzz or FreeType cannot read the data),

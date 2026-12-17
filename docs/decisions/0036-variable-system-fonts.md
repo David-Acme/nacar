@@ -47,9 +47,19 @@ The convention for the packed index is shared by both engines and is confirmed b
    - Linux: `FC_INDEX` splits into `faceIndex = index & 0xFFFF` and `namedInstance = index >> 16`. Fontconfig gives no axis values.
    - `FC_VARIABLE` is not read. A variable pattern without instance bits has `FC_INDEX` 0, which is the default instance, so `namedInstance` is 0 without a separate check. The fontconfig test for weight 400 (`namedInstance` 0) covers this case. Reading `FC_VARIABLE` would add no information to the lookup.
    - Android: `AFont_getAxisCount`, `AFont_getAxisTag` and `AFont_getAxisValue` fill the axes of each face. A face with more than 16 settings is an error when it is selected.
-   - Windows: `IDWriteFontFace5::GetFontAxisValues` fills the axes. Each tag is byte-swapped from DirectWrite's little-endian packing to OpenType order.
+   - Windows: `IDWriteFontFace5::GetFontAxisValues` fills the axes. Each tag is byte-swapped from DirectWrite's little-endian packing to OpenType order. A platform that reports no axis values leaves them empty (decision 8).
    - Apple: not changed here. The planned mapping follows Skia's `SkTypeface_mac_ct.cpp`: the axis identifier is the tag as an integer, the value is a double clamped to the axis range, and the copy is made with `CTFontCreateCopyWithAttributes`. This is the second round, after the rewrite of `fonts-apple.cc` is merged.
 6. Allocation. `FontFace::load` allocates nothing beyond its handles, except two temporary buffers. `FT_Get_MM_Var` allocates inside FreeType and is freed before `load` returns. The coordinate array is a `std::vector` sized by the face's axis count, and it exists only when axis values are given. FreeType needs an array of the full axis count, and no fixed bound on that count is in the spec.
+7. Requests. A lookup records what it asked for: `FontFile.requestedWeight` (0 when there is no request) and `requestedSlant`. Font discovery stamps both on every result, and the cache keeps the backend's files unstamped. `FontFace::load` then sets the variable axes that the backend did not set, as CSS Fonts 4 maps the query to variations:
+   - Weight: `wght` takes the requested weight. CSS Fonts 4 section 2.2.2, "Missing weights": "For TrueType / OpenType fonts that use variations, the wght variation is used to implement varying weights." The value is clamped to the `fvar` range of decision 4. Section 4.4 of the same specification says that variation values are clamped to the values the font file supports. The specification text fetched for this record does not state the clamp for weight in one sentence, so the clamp rests on section 4.4 together with the `fvar` rule.
+   - Italic: `ital` is set to 1 when the face has an `ital` axis. CSS Fonts 4 section 5.2, "Matching font styles": "For variable fonts with an ital axis, a match is created by setting the ital value to 1." When the face has no `ital` axis but has `slnt`, `slnt` takes -14, as the next item describes.
+   - Oblique: `slnt` takes -14. Section 2.4 says "The lack of an <angle> represents 14deg", and section 5.2 says "For variable fonts with a slnt axis, a match is created by setting the slnt value with the specified oblique value." CSS angles are clockwise-positive and `slnt` is counter-clockwise-positive, so 14deg is -14. Section 5.2 also says "The ital axis is not used to satisfy an oblique request."
+   - A value the backend set is never overridden. An axis listed in `axes` keeps its value, and a named instance (`namedInstance` nonzero) sets every axis, so it suppresses all request defaults.
+   - A static font, with no variations, ignores the request.
+8. Platforms without axis values. Wine's `IDWriteFontFace5::GetFontAxisValues` returns `E_NOTIMPL`: in Wine master, `dwritefontface5_GetFontAxisValues` is a stub (`dlls/dwrite/font.c:1941-1947`, a `FIXME` followed by `return E_NOTIMPL`). The auditor checked that source on 2026-12-17. The implementer could not fetch it, because GitLab blocks automated access and no Wine tree is installed locally. The observed HRESULT is `-2147467263` (`0x80004001`) with Wine 11.23 on a variable face created by the in-memory loader.
+   - Exactly `E_NOTIMPL` from `GetFontAxisValues` means "the platform reports no axis values". The file then has `axisCount` 0, which selects the default instance, and decision 7 still applies to the face.
+   - Every other failed HRESULT stays an error (`text.lookup-failed`, with the HRESULT in the detail). A `DirectWrite` fault is never converted into the fallback.
+   - The rule is `platformReportsNoAxisValues`, a pure function in `font-axis-values.cc`. The tag conversion and the count check are pure too, and their tests run on every platform. The Windows test asserts the real axis values on native Windows. Under Wine it detects Wine in the test code only (`wine_get_version` in `ntdll.dll`) and asserts the fallback. Production code does not branch on Wine.
 
 ## Consequences
 
@@ -57,13 +67,16 @@ The convention for the packed index is shared by both engines and is confirmed b
 - Every backend's result is a complete description. A font file alone is no longer enough to render a lookup result, so the callers of `FontFace::load` pass the `FontFile`.
 - `text` now depends on `text-fonts`, so the layer graph has one new edge, pointing downward. `text-fonts` does not depend on `text`.
 - Errors are explicit. A font the backend cannot describe fails the lookup and does not fall back to the default instance.
+- A variable font without a matching named instance now renders at the requested weight, because decision 7 sets `wght`. Before this record it kept its default weight.
+- Requests reach every backend's result, Apple's included, because discovery stamps them. Apple's values come from the shared `FontFace::load`, and no Apple machine has run this path, so Apple is untested for decision 7.
+- Backends that report explicit axis values (Android, DirectWrite) decide the weight for those faces. Decision 7 sets only the axes they leave out.
+- Under Wine, a variable system font resolves to its default instance, with the request of decision 7 applied. Native Windows keeps the DirectWrite values.
+- Fuzzing: `tests/fuzz/text-font-load-fuzz.cc` now selects a named instance and up to 17 axis entries (declared tags, an unknown tag, a duplicate, and non-finite values). A 60-second run under ASan and UBSan executed 132097 inputs with no finding, and the eight committed seeds replay clean.
 
 ## Open
 
-- Variable pattern without an instance. A variable font whose `fvar` lists no named instance gives fontconfig only its default pattern. A weight request then keeps the default weight. CSS Fonts 4 maps `font-weight` to the `wght` axis instead. Doing the same needs the query's weight in `FontFile` and an optional axis application, which is a design decision for the owner. The smallest reversible behaviour, the default instance, is implemented and tested.
 - Apple. The mapping in decision 5 is not implemented in this record.
 - HarfBuzz stores coordinates as float. A value whose 16.16 form needs more than 24 significant bits (for example 1000.1) is rounded by the float conversion, while FreeType keeps the 16.16 value. The two engines can then differ for such a value. The equality tests use integer axis values, which are exact in both.
-- No fuzz input reaches `namedInstance` or the axes. The fuzz target keeps the face index only.
 
 ## Alternatives
 
@@ -78,6 +91,8 @@ The convention for the packed index is shared by both engines and is confirmed b
 - OpenType 1.9.1, `fvar` table: https://learn.microsoft.com/typography/opentype/spec/fvar
 - Android NDK, font group: https://developer.android.com/ndk/reference/group/font
 - Microsoft Learn, `IDWriteFontFace5::GetFontAxisValues` and `DWRITE_FONT_AXIS_VALUE`: https://learn.microsoft.com/windows/win32/api/dwrite_3/nf-dwrite_3-idwritefontface5-getfontaxisvalues
+- Wine master, `dlls/dwrite/font.c:1941-1947` (`dwritefontface5_GetFontAxisValues` returns `E_NOTIMPL`), checked by the auditor on 2026-12-17. The source is at https://gitlab.winehq.org/wine/wine (GitLab blocked the implementer's automated fetch).
 - FreeType 2.15.0 `freetype/freetype.h` (`FT_FaceRec::face_index`) and `freetype/ftmm.h` (`FT_Set_Named_Instance`), Conan package `freet2f4ea76c3ab29`.
 - HarfBuzz 15.0.0 `src/hb-font.cc` (`hb_font_create`, `hb_font_set_variations`) and `src/hb-face.cc`, Conan package `harfb2b6fba8debfc9`.
 - fontconfig, `fc-query` and `fc-match` on `/usr/share/fonts/TTF/Rubik%5Bwght%5D.ttf` on the implementer's machine.
+- CSS Fonts Level 4, sections 2.2.2, 2.4, 4.4 and 5.2, read 2026-12-17: https://www.w3.org/TR/css-fonts-4/

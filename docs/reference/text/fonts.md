@@ -12,18 +12,20 @@ is private for now.
 (default 400), `stretch` is 50 to 200 (default 100, percent), `slant` is
 `Slant::upright`, `italic` or `oblique`. `locale` is a BCP 47 tag or empty.
 
-`FallbackQuery{primaryFamily, locale, codePoints}`: `codePoints` is 1 to 4096
+`FallbackQuery{primaryFamily, locale, codePoints, weight, slant}`: `weight` and `slant` mean what they mean in `FontQuery`, and `codePoints` is 1 to 4096
 Unicode scalar values, none a surrogate, none above U+10FFFF.
 
-`FontFile{path, faceIndex, namedInstance, axisCount, axes}`: `path` is the font
+`FontFile{path, faceIndex, namedInstance, axisCount, axes, requestedWeight, requestedSlant}`: `path` is the font
 file as the platform names it. `faceIndex` selects a face inside a collection,
 `.ttc` or `.otc`, and is at most `0xFFFF`. `namedInstance` selects a named
 instance of a variable font, counted as FreeType and HarfBuzz count it: 0 is the
 default instance and `n` is the `n`th named instance in the `fvar` table, from 1.
 `axes` holds up to `MAX_FONT_AXES` (16) `FontAxisValue{tag, value}` pairs, where
 `tag` is the OpenType tag in big-endian order and `value` is the axis value;
-`axisCount` says how many are used. The design is in
-[ADR 0036](../../decisions/0036-variable-system-fonts.md).
+`axisCount` says how many are used. `requestedWeight` (0 for no request) and
+`requestedSlant` are the query's weight and slant. `FontFace::load` applies them to
+the variable axes that no backend value and no named instance sets. The design is
+in [ADR 0036](../../decisions/0036-variable-system-fonts.md).
 
 `FontDiscovery` owns one `FontBackend`:
 
@@ -532,10 +534,9 @@ fontconfig honours `FONTCONFIG_FILE`: the font count changes from 1003 to 0 with
 
 - mmap or read: the module returns paths. Whether `FontFace::load` maps the file
   or reads it is open.
-- Variable fonts and weight: a weight request selects the named instance that
-  fontconfig ranks best, but the `wght` axis is not set from the weight. A variable
-  font without a matching named instance therefore keeps its default weight. Mapping
-  the requested weight onto the `wght` axis is open (ADR 0036, "Open").
+- Variable fonts and weight: a request sets `wght` for a variable face whose
+  backend gave no axis value, and `ital` or `slnt` for a slant request (ADR 0036,
+  decision 7, after CSS Fonts 4). Apple has not run this path on hardware.
 - Apple: `fonts-apple.cc` still returns no axis values. Its mapping is the second
   round of ADR 0036.
 - User font directories: only the platform's own font set is searched. Directories
@@ -546,9 +547,6 @@ fontconfig honours `FONTCONFIG_FILE`: the font count changes from 1003 to 0 with
   APK test. Until then the iterator's ordering approximates the system's fallback
   order.
 - Linux: family aliases (fontconfig `<alias>`) are not followed.
-- Variable fonts: a named instance resolves to its face's default instance, because
-  `FontFile` carries no instance. Selecting an instance needs a field that is not
-  added here.
 - Apple: the Core Text backend has not run on a device, a simulator, or a Mac
   in this session. The SDK calls are cited above; the runtime behaviour is open.
   Core Text's fallback ignores the locale argument.

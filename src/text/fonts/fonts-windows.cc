@@ -1,6 +1,8 @@
 #include "text/fonts/font-backend.hxx"
 #include "text/fonts/font-query.hxx"
 #include "text/fonts/fonts-errors.hxx"
+#include "text/fonts/fonts-windows-axes.hxx"
+#include "text/fonts/fonts-windows-com.hxx"
 
 #include <windows.h>
 
@@ -38,20 +40,10 @@ inline constexpr int UTF16_SHIFT = 10;
 using DWriteCreateFactoryFn = HRESULT(__stdcall*)(DWRITE_FACTORY_TYPE, REFIID,
                                                   IUnknown**);
 
-template <typename Interface>
-struct ComRelease
-{
-  void operator()(Interface* object) const { object->Release(); }
-};
-
-template <typename Interface>
-using ComPtr = std::unique_ptr<Interface, ComRelease<Interface>>;
-
-template <typename Interface>
-ComPtr<Interface> adopt(Interface* object)
-{
-  return ComPtr<Interface>{object};
-}
+using dwrite::adopt;
+using dwrite::axesOf;
+using dwrite::checked;
+using dwrite::ComPtr;
 
 class ModuleHandle final
 {
@@ -74,15 +66,6 @@ public:
 private:
   HMODULE module_;
 };
-
-Result<void> checked(HRESULT hr, std::string_view call)
-{
-  if (SUCCEEDED(hr)) {
-    return {};
-  }
-  return fail(text_errors::LOOKUP_FAILED,
-              std::string{call} + " failed with HRESULT " + std::to_string(hr));
-}
 
 Result<void> opened(HRESULT hr, std::string_view call)
 {
@@ -160,42 +143,6 @@ DWRITE_FONT_STRETCH stretchOf(std::uint16_t percent)
     }
   }
   return static_cast<DWRITE_FONT_STRETCH>(best + 1);
-}
-
-std::uint32_t openTypeTag(DWRITE_FONT_AXIS_TAG tag)
-{
-  const auto value = static_cast<std::uint32_t>(tag);
-  return ((value & 0xFFU) << 24U) | ((value & 0xFF00U) << 8U) |
-         ((value >> 8U) & 0xFF00U) | (value >> 24U);
-}
-
-Result<void> axesOf(IDWriteFontFace* face, FontFile& out)
-{
-  auto* face5Raw = static_cast<IDWriteFontFace5*>(nullptr);
-  if (auto ok = checked(face->QueryInterface(__uuidof(IDWriteFontFace5),
-                                             std::bit_cast<void**>(&face5Raw)),
-                        "IDWriteFontFace::QueryInterface IDWriteFontFace5");
-      !ok) {
-    return ok;
-  }
-  const auto face5 = adopt(face5Raw);
-
-  const auto count = face5->GetFontAxisValueCount();
-  if (count > MAX_FONT_AXES) {
-    return fail(text_errors::TOO_MANY_AXES);
-  }
-  auto values = std::array<DWRITE_FONT_AXIS_VALUE, MAX_FONT_AXES>{};
-  if (auto ok = checked(face5->GetFontAxisValues(values.data(), count),
-                        "IDWriteFontFace5::GetFontAxisValues");
-      !ok) {
-    return ok;
-  }
-  out.axisCount = static_cast<std::uint8_t>(count);
-  for (auto index = UINT32{0}; index < count; ++index) {
-    out.axes[index] = FontAxisValue{.tag = openTypeTag(values[index].axisTag),
-                                    .value = values[index].value};
-  }
-  return {};
 }
 
 Result<void> fileOf(IDWriteFont* font, FontFile& out)
