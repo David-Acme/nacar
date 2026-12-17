@@ -110,21 +110,35 @@ Bytes englishOneForIOne()
                                                          .high = 1})})})}));
 }
 
-nacar::Result<PluralCategory>
-select(const Bytes& table, std::string_view locale, std::string_view number)
+struct SelectSpec
 {
-  const auto operands = parsePluralOperands(number);
+  const Bytes& table;
+  std::string_view locale;
+  std::string_view number;
+};
+
+nacar::Result<PluralCategory> select(SelectSpec spec)
+{
+  const auto operands = parsePluralOperands(spec.number);
   REQUIRE(operands.has_value());
-  return selectPluralCategory(std::span<const std::uint8_t>{table},
+  return selectPluralCategory(std::span<const std::uint8_t>{spec.table},
                               PluralQuery{.kind = PluralKind::cardinal,
-                                          .canonicalLocale = locale,
+                                          .canonicalLocale = spec.locale,
                                           .operands = *operands});
 }
 
-PluralCategory selected(const Bytes& table, std::string_view locale,
-                        std::string_view number)
+struct SelectedSpec
 {
-  const auto category = select(table, locale, number);
+  const Bytes& table;
+  std::string_view locale;
+  std::string_view number;
+};
+
+PluralCategory selected(SelectedSpec spec)
+{
+  const auto category = select(SelectSpec{.table = spec.table,
+                                          .locale = spec.locale,
+                                          .number = spec.number});
   REQUIRE(category.has_value());
   return *category;
 }
@@ -145,8 +159,10 @@ TEST_CASE(
                                                       .modulus = 0,
                                                       .low = 1,
                                                       .high = 1})})})}));
-  CHECK(selected(table, "en", "1") == PluralCategory::one);
-  CHECK(selected(table, "en", "2") == PluralCategory::other);
+  CHECK(selected(SelectedSpec{.table = table, .locale = "en", .number = "1"}) ==
+        PluralCategory::one);
+  CHECK(selected(SelectedSpec{.table = table, .locale = "en", .number = "2"}) ==
+        PluralCategory::other);
 }
 
 TEST_CASE("a negated relation holds for every value outside its range")
@@ -158,9 +174,13 @@ TEST_CASE("a negated relation holds for every value outside its range")
                                                       .modulus = 0,
                                                       .low = 1,
                                                       .high = 1})})})}));
-  CHECK(selected(table, "en", "1") == PluralCategory::other);
-  CHECK(selected(table, "en", "2") == PluralCategory::one);
-  CHECK(selected(table, "en", "1.5") == PluralCategory::other);
+  CHECK(selected(SelectedSpec{.table = table, .locale = "en", .number = "1"}) ==
+        PluralCategory::other);
+  CHECK(selected(SelectedSpec{.table = table, .locale = "en", .number = "2"}) ==
+        PluralCategory::one);
+  CHECK(
+      selected(SelectedSpec{.table = table, .locale = "en", .number = "1.5"}) ==
+      PluralCategory::other);
 }
 
 TEST_CASE("a modulus relation reads the decimal remainder")
@@ -171,10 +191,18 @@ TEST_CASE("a modulus relation reads the decimal remainder")
                                                             .modulus = 10,
                                                             .low = 1,
                                                             .high = 1})})})}));
-  CHECK(selected(table, "en", "21") == PluralCategory::one);
-  CHECK(selected(table, "en", "11") == PluralCategory::one);
-  CHECK(selected(table, "en", "11.5") == PluralCategory::other);
-  CHECK(selected(table, "en", "1.5") == PluralCategory::other);
+  CHECK(
+      selected(SelectedSpec{.table = table, .locale = "en", .number = "21"}) ==
+      PluralCategory::one);
+  CHECK(
+      selected(SelectedSpec{.table = table, .locale = "en", .number = "11"}) ==
+      PluralCategory::one);
+  CHECK(selected(
+            SelectedSpec{.table = table, .locale = "en", .number = "11.5"}) ==
+        PluralCategory::other);
+  CHECK(
+      selected(SelectedSpec{.table = table, .locale = "en", .number = "1.5"}) ==
+      PluralCategory::other);
 }
 
 TEST_CASE("each operand is read from the parsed number")
@@ -185,8 +213,12 @@ TEST_CASE("each operand is read from the parsed number")
                                                             .modulus = 0,
                                                             .low = 2,
                                                             .high = 2})})})}));
-  CHECK(selected(visibleDigits, "en", "1.50") == PluralCategory::one);
-  CHECK(selected(visibleDigits, "en", "1.5") == PluralCategory::other);
+  CHECK(selected(SelectedSpec{.table = visibleDigits,
+                              .locale = "en",
+                              .number = "1.50"}) == PluralCategory::one);
+  CHECK(selected(SelectedSpec{.table = visibleDigits,
+                              .locale = "en",
+                              .number = "1.5"}) == PluralCategory::other);
 
   const auto withoutTrailing =
       tableWithKey("en", ruleSet({rule(1, {group({relation({.operand = 5,
@@ -194,8 +226,12 @@ TEST_CASE("each operand is read from the parsed number")
                                                             .modulus = 0,
                                                             .low = 1,
                                                             .high = 1})})})}));
-  CHECK(selected(withoutTrailing, "en", "1.50") == PluralCategory::one);
-  CHECK(selected(withoutTrailing, "en", "1.0") == PluralCategory::other);
+  CHECK(selected(SelectedSpec{.table = withoutTrailing,
+                              .locale = "en",
+                              .number = "1.50"}) == PluralCategory::one);
+  CHECK(selected(SelectedSpec{.table = withoutTrailing,
+                              .locale = "en",
+                              .number = "1.0"}) == PluralCategory::other);
 
   const auto trimmed =
       tableWithKey("en", ruleSet({rule(1, {group({relation({.operand = 3,
@@ -203,7 +239,9 @@ TEST_CASE("each operand is read from the parsed number")
                                                             .modulus = 0,
                                                             .low = 5,
                                                             .high = 5})})})}));
-  CHECK(selected(trimmed, "en", "1.50") == PluralCategory::one);
+  CHECK(selected(
+            SelectedSpec{.table = trimmed, .locale = "en", .number = "1.50"}) ==
+        PluralCategory::one);
 
   const auto fraction =
       tableWithKey("en", ruleSet({rule(1, {group({relation({.operand = 2,
@@ -211,7 +249,9 @@ TEST_CASE("each operand is read from the parsed number")
                                                             .modulus = 0,
                                                             .low = 50,
                                                             .high = 50})})})}));
-  CHECK(selected(fraction, "en", "1.50") == PluralCategory::one);
+  CHECK(selected(SelectedSpec{.table = fraction,
+                              .locale = "en",
+                              .number = "1.50"}) == PluralCategory::one);
 
   const auto exponent =
       tableWithKey("en", ruleSet({rule(1, {group({relation({.operand = 6,
@@ -219,8 +259,12 @@ TEST_CASE("each operand is read from the parsed number")
                                                             .modulus = 0,
                                                             .low = 6,
                                                             .high = 6})})})}));
-  CHECK(selected(exponent, "en", "1c6") == PluralCategory::one);
-  CHECK(selected(exponent, "en", "1") == PluralCategory::other);
+  CHECK(selected(
+            SelectedSpec{.table = exponent, .locale = "en", .number = "1c6"}) ==
+        PluralCategory::one);
+  CHECK(selected(
+            SelectedSpec{.table = exponent, .locale = "en", .number = "1"}) ==
+        PluralCategory::other);
 }
 
 TEST_CASE("a group that fails lets the next group of the rule hold")
@@ -237,31 +281,42 @@ TEST_CASE("a group that fails lets the next group of the rule hold")
                                                       .modulus = 0,
                                                       .low = 1,
                                                       .high = 1})})})}));
-  CHECK(selected(table, "en", "1") == PluralCategory::one);
-  CHECK(selected(table, "en", "2") == PluralCategory::other);
+  CHECK(selected(SelectedSpec{.table = table, .locale = "en", .number = "1"}) ==
+        PluralCategory::one);
+  CHECK(selected(SelectedSpec{.table = table, .locale = "en", .number = "2"}) ==
+        PluralCategory::other);
 }
 
 TEST_CASE("a rule set with no rules selects other")
 {
-  CHECK(selected(tableWithKey("en", ruleSet({})), "en", "1") ==
-        PluralCategory::other);
+  CHECK(selected(SelectedSpec{.table = tableWithKey("en", ruleSet({})),
+                              .locale = "en",
+                              .number = "1"}) == PluralCategory::other);
 }
 
 TEST_CASE("a table falls back from a locale to its language and then to other")
 {
   const auto table = englishOneForIOne();
-  CHECK(selected(table, "en", "1") == PluralCategory::one);
-  CHECK(selected(table, "en-US", "1") == PluralCategory::one);
-  CHECK(selected(table, "en-Latn-US", "1") == PluralCategory::one);
-  CHECK(selected(table, "fr", "1") == PluralCategory::other);
-  CHECK(selected(table, "e", "1") == PluralCategory::other);
+  CHECK(selected(SelectedSpec{.table = table, .locale = "en", .number = "1"}) ==
+        PluralCategory::one);
+  CHECK(selected(
+            SelectedSpec{.table = table, .locale = "en-US", .number = "1"}) ==
+        PluralCategory::one);
+  CHECK(selected(SelectedSpec{.table = table,
+                              .locale = "en-Latn-US",
+                              .number = "1"}) == PluralCategory::one);
+  CHECK(selected(SelectedSpec{.table = table, .locale = "fr", .number = "1"}) ==
+        PluralCategory::other);
+  CHECK(selected(SelectedSpec{.table = table, .locale = "e", .number = "1"}) ==
+        PluralCategory::other);
 }
 
 TEST_CASE("a table with the wrong magic is rejected")
 {
   auto table = englishOneForIOne();
   table[0] = 'X';
-  const auto result = select(table, "en", "1");
+  const auto result =
+      select(SelectSpec{.table = table, .locale = "en", .number = "1"});
   REQUIRE(!result.has_value());
   CHECK(is(result.error(), INVALID_TABLE));
 }
@@ -270,7 +325,8 @@ TEST_CASE("a table shorter than its header is rejected")
 {
   auto table = englishOneForIOne();
   table.resize(11);
-  const auto result = select(table, "en", "1");
+  const auto result =
+      select(SelectSpec{.table = table, .locale = "en", .number = "1"});
   REQUIRE(!result.has_value());
   CHECK(is(result.error(), INVALID_TABLE));
 }
@@ -279,7 +335,8 @@ TEST_CASE("a table with another format version is rejected")
 {
   auto table = englishOneForIOne();
   table[4] = 2;
-  const auto result = select(table, "en", "1");
+  const auto result =
+      select(SelectSpec{.table = table, .locale = "en", .number = "1"});
   REQUIRE(!result.has_value());
   CHECK(is(result.error(), INVALID_TABLE));
 }
@@ -288,7 +345,8 @@ TEST_CASE("a table whose entries run past its end is rejected")
 {
   auto table = englishOneForIOne();
   table[8] = 200;
-  const auto result = select(table, "en", "1");
+  const auto result =
+      select(SelectSpec{.table = table, .locale = "en", .number = "1"});
   REQUIRE(!result.has_value());
   CHECK(is(result.error(), INVALID_TABLE));
 }
@@ -300,7 +358,8 @@ TEST_CASE("a rule set offset past the end of the table is rejected")
   table[25] = 0xFF;
   table[26] = 0xFF;
   table[27] = 0xFF;
-  const auto result = select(table, "en", "1");
+  const auto result =
+      select(SelectSpec{.table = table, .locale = "en", .number = "1"});
   REQUIRE(!result.has_value());
   CHECK(is(result.error(), INVALID_TABLE));
 }
@@ -314,7 +373,8 @@ TEST_CASE("a rule set with an unknown category or operand is rejected")
   auto negated = englishOneForIOne();
   negated[37] = 2;
   for (const auto* table : {&category, &operand, &negated}) {
-    const auto result = select(*table, "en", "1");
+    const auto result =
+        select(SelectSpec{.table = *table, .locale = "en", .number = "1"});
     REQUIRE(!result.has_value());
     CHECK(is(result.error(), INVALID_TABLE));
   }
@@ -324,7 +384,8 @@ TEST_CASE("a rule set cut short is rejected")
 {
   auto table = englishOneForIOne();
   table.pop_back();
-  const auto result = select(table, "en", "1");
+  const auto result =
+      select(SelectSpec{.table = table, .locale = "en", .number = "1"});
   REQUIRE(!result.has_value());
   CHECK(is(result.error(), INVALID_TABLE));
 }
@@ -333,7 +394,8 @@ TEST_CASE("a rule set that claims more rules than it holds is rejected")
 {
   auto table = englishOneForIOne();
   table[32] = 2;
-  const auto result = select(table, "en", "2");
+  const auto result =
+      select(SelectSpec{.table = table, .locale = "en", .number = "2"});
   REQUIRE(!result.has_value());
   CHECK(is(result.error(), INVALID_TABLE));
 }
