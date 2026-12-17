@@ -7,13 +7,16 @@
 #include <crt_externs.h>
 #include <cstdint>
 #include <libproc.h>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <optional>
-#include <signal.h>
 #include <string>
+#include <sys/_types/_id_t.h>
+#include <sys/_types/_pid_t.h>
 #include <sys/resource.h>
-#include <sys/types.h>
+#include <sys/signal.h>
 #include <sys/wait.h>
+#include <tl/expected.hpp>
 
 namespace nacar::measure
 {
