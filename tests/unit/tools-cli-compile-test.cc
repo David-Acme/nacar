@@ -9,10 +9,13 @@
 #include <filesystem>
 #include <fstream>
 #include <ios>
+#include <istream>
 #include <iterator>
 #include <string>
 #include <string_view>
+#if defined(NACAR_TEST_WINDOWS)
 #include <system_error>
+#endif
 #include <vector>
 
 namespace
@@ -30,11 +33,16 @@ constexpr std::string_view VALID_SOURCE = "export component Holder {\n"
 constexpr std::string_view CHECK_ERROR_SOURCE =
     "export component Bad {\n    property total: length = 5\n}\n";
 
+std::string readStream(std::istream& stream)
+{
+  return std::string{std::istreambuf_iterator<char>{stream},
+                     std::istreambuf_iterator<char>{}};
+}
+
 std::string readBytes(const std::filesystem::path& file)
 {
   auto stream = std::ifstream{file, std::ios::binary};
-  return std::string{std::istreambuf_iterator<char>{stream},
-                     std::istreambuf_iterator<char>{}};
+  return readStream(stream);
 }
 
 std::vector<std::string> entriesOf(const std::filesystem::path& directory)
@@ -108,13 +116,14 @@ TEST_CASE("compile replaces an existing destination with the new bytes")
 }
 
 TEST_CASE("compile replaces the destination instead of writing through it, so "
-          "a hard link to the old file keeps its bytes")
+          "the old file keeps its bytes")
 {
   const auto scratch = ScratchDirectory{};
   writeFile(scratch.path() / "App.nac", VALID_SOURCE);
   const auto output = scratch.path() / "App.blob";
-  const auto kept = scratch.path() / "kept.blob";
   writeFile(output, "old contents that are not a blob");
+#if defined(NACAR_TEST_WINDOWS)
+  const auto kept = scratch.path() / "kept.blob";
   auto error = std::error_code{};
   std::filesystem::create_hard_link(output, kept, error);
   REQUIRE_FALSE(error);
@@ -122,6 +131,14 @@ TEST_CASE("compile replaces the destination instead of writing through it, so "
                               "--out", output.string()});
   CHECK(result.code == 0);
   CHECK(readBytes(kept) == "old contents that are not a blob");
+#else
+  auto kept = std::ifstream{output, std::ios::binary};
+  REQUIRE(kept.is_open());
+  const auto result = invoke({"compile", (scratch.path() / "App.nac").string(),
+                              "--out", output.string()});
+  CHECK(result.code == 0);
+  CHECK(readStream(kept) == "old contents that are not a blob");
+#endif
   expectVerifiedBlob(readBytes(output));
 }
 

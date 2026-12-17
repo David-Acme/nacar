@@ -170,6 +170,20 @@ such as a FIFO, a device or a directory named `nacar.toml`, is
 `cli.not-regular-file`. The size is checked before the read and again while
 reading, so a file that grows during the check is also rejected.
 
+The CLI classifies a path before it reads it. On POSIX, `stat` decides: a path
+that does not exist is `cli.missing-file`, any other `stat` error (such as
+`EACCES` below an unsearchable directory) is `cli.unreadable-file`, and a type
+other than a regular file is `cli.not-regular-file`. On Windows the CLI opens
+the path with `CreateFileW` and zero desired access, which queries the
+attributes without reading the file
+([CreateFileW](https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-createfilew)).
+`ERROR_FILE_NOT_FOUND` and `ERROR_PATH_NOT_FOUND` are missing, `ERROR_PIPE_BUSY`
+means a named pipe whose instances are all connected, and any other error is
+unreadable. The open handle then goes to
+[GetFileType](https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-getfiletype):
+only `FILE_TYPE_DISK` is a file, so a named pipe or a character device such as
+`NUL` is `cli.not-regular-file`, and a directory (also a disk handle) is too.
+
 | Key | Type | Required | Default | Rule (error code) |
 |---|---|---|---|---|
 | `app.name` | string | yes | none | Not blank (`validate.blank`). |
