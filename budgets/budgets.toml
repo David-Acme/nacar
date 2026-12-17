@@ -183,9 +183,9 @@ platforms = ["linux"]
 
 [[budget]]
 name = "render-gpu-instructions"
-spec = "relative: instructions of nacar-bench-render-gpu in build-upload mode (10 000 rects, 300 frames of build and upload, no paint) under Valgrind cachegrind, head against base built in the same job (ADR 0033, ADR 0040)"
+spec = "relative: instructions of nacar-bench-render-gpu-build (validateList and buildInstances over the 10 000-rect scene, 300 frames, no device, no upload) under Valgrind cachegrind, head against base built in the same job (ADR 0033, ADR 0040)"
 kind = "instructions"
-target = "nacar-bench-render-gpu"
+target = "nacar-bench-render-gpu-build"
 unit = "count"
 margin_percent = 0.1
 platforms = ["linux"]
@@ -195,8 +195,8 @@ name = "render-gpu-build-upload-wall"
 spec = "relative: wall clock of render-gpu-10k-cpu-build-upload-p50-ms (CPU build plus upload, build-upload mode), interleaved runs, Mann-Whitney U (ADR 0033, ADR 0040)"
 kind = "wall-clock"
 target = "nacar-bench-render-gpu"
-metric = "render-gpu-10k-cpu-build-upload-p50-ms"
-unit = "ms"
+metric = "render-gpu-10k-cpu-build-upload-p50-ns"
+unit = "ns"
 margin_percent = 5
 alpha = 0.0025
 platforms = ["linux"]

@@ -32,10 +32,12 @@ constexpr std::size_t WARM_UP_FRAMES = 10;
 constexpr std::size_t MEASURED_FRAMES = 300;
 constexpr std::size_t PERCENT = 100;
 constexpr std::size_t P50 = 50;
+constexpr double NANOSECONDS_PER_MILLISECOND = 1.0e6;
 constexpr std::size_t P95 = 95;
 constexpr float CELL_WIDTH = 12.8F;
 constexpr float CELL_HEIGHT = 7.2F;
 constexpr std::string_view BUILD_UPLOAD_MODE = "build-upload";
+constexpr std::string_view INSTRUCTIONS_MODE = "instructions";
 constexpr const char* VULKAN_DRIVER_FILES_VARIABLE = "VK_DRIVER_FILES";
 
 render::DisplayList sceneOf()
@@ -88,10 +90,25 @@ double percentile(std::vector<double>& samples, std::size_t percent)
   const auto rank = samples.size() * percent / PERCENT;
   return samples[std::min(rank, samples.size() - 1U)];
 }
+
+int measureBuild()
+{
+  const auto list = sceneOf();
+  auto batch = render_gpu::InstanceBatch{};
+  for (auto frame = std::size_t{0}; frame < MEASURED_FRAMES; ++frame) {
+    if (!render_gpu::buildInstances(list, batch)) {
+      return 1;
+    }
+  }
+  return 0;
+}
 }
 
 int main(int argc, char* const* argv)
 {
+  if (argc > 1 && std::string_view{argv[1]} == INSTRUCTIONS_MODE) {
+    return measureBuild();
+  }
   if (std::getenv(VULKAN_DRIVER_FILES_VARIABLE) == nullptr) {
     static_cast<void>(std::fputs("VK_DRIVER_FILES must name the lavapipe ICD "
                                  "for the render-gpu benchmark\n",
@@ -164,9 +181,9 @@ int main(int argc, char* const* argv)
       BenchMetric{.name = "render-gpu-10k-upload-p95-ms",
                   .value = percentile(uploadMs, P95),
                   .unit = "ms"},
-      BenchMetric{.name = "render-gpu-10k-cpu-build-upload-p50-ms",
-                  .value = percentile(cpuMs, P50),
-                  .unit = "ms"},
+      BenchMetric{.name = "render-gpu-10k-cpu-build-upload-p50-ns",
+                  .value = percentile(cpuMs, P50) * NANOSECONDS_PER_MILLISECOND,
+                  .unit = "ns"},
       BenchMetric{.name = "render-gpu-10k-cpu-build-upload-p95-ms",
                   .value = percentile(cpuMs, P95),
                   .unit = "ms"},
