@@ -35,6 +35,7 @@ constexpr auto PRIVATE_ROOTS =
     std::array<std::string_view, 3>{SRC_ROOT, TOOLS_ROOT, SUPPORT_ROOT};
 constexpr auto INCLUDE_NEXT = std::string_view{"include_next"};
 constexpr auto EMBED_COMMAND = std::string_view{"nacar_embed_files"};
+constexpr auto COMPILE_COMMAND = std::string_view{"nacar_compile_nac"};
 constexpr auto FILE_COMMAND = std::string_view{"file"};
 constexpr auto CONFIGURE_WORD = std::string_view{"configure"};
 constexpr auto OUTPUT_WORD = std::string_view{"output"};
@@ -254,12 +255,14 @@ void addGeneratedHeaders(std::string_view text,
                          std::unordered_set<std::string>& generated)
 {
   const auto code = CMakeCode{text}.strip();
-  for (const auto arguments : callArguments(code, EMBED_COMMAND)) {
-    const auto words = wordsOf(arguments);
-    for (auto index = std::size_t{0}; index + 1 < words.size(); ++index) {
-      if (words[index] == NAME_WORD && isIdentifier(words[index + 1])) {
-        generated.insert(std::string{words[index + 1]} +
-                         std::string{HEADER_SUFFIX});
+  for (const auto command : std::array{EMBED_COMMAND, COMPILE_COMMAND}) {
+    for (const auto arguments : callArguments(code, command)) {
+      const auto words = wordsOf(arguments);
+      for (auto index = std::size_t{0}; index + 1 < words.size(); ++index) {
+        if (words[index] == NAME_WORD && isIdentifier(words[index + 1])) {
+          generated.insert(std::string{words[index + 1]} +
+                           std::string{HEADER_SUFFIX});
+        }
       }
     }
   }
