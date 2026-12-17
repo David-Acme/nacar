@@ -108,6 +108,14 @@ if(NACAR_TIDY)
   if(NOT NACAR_CLANG_TIDY)
     message(FATAL_ERROR "NACAR_TIDY is ON but clang-tidy was not found next to run-clang-tidy (${NACAR_CLANG_TIDY_DIR}) or on PATH: install clang-tidy of the same LLVM major, or set NACAR_CLANG_TIDY")
   endif()
+  set(NACAR_TIDY_JOBS "0" CACHE STRING "clang-tidy processes the tidy target runs at once; 0 means one per core")
+  if(NOT NACAR_TIDY_JOBS MATCHES "^[0-9]+$")
+    message(FATAL_ERROR "NACAR_TIDY_JOBS must be a whole number, got '${NACAR_TIDY_JOBS}'")
+  endif()
+  set(NACAR_TIDY_JOB_ARGS "")
+  if(NACAR_TIDY_JOBS GREATER 0)
+    set(NACAR_TIDY_JOB_ARGS -j ${NACAR_TIDY_JOBS})
+  endif()
   find_program(NACAR_READELF NAMES readelf llvm-readelf)
   if(NOT NACAR_READELF)
     message(FATAL_ERROR "NACAR_TIDY is ON but readelf was not found: install binutils, the plugin link test reads DT_NEEDED with it")
@@ -126,7 +134,7 @@ if(NACAR_TIDY)
       -DFIXTURE=${PROJECT_SOURCE_DIR}/tests/tidy/parameter-struct/red/free-function.cc
       -DEXPECTED_COUNT=1 -DFUNCTION=freeFunction
       -P ${PROJECT_SOURCE_DIR}/cmake/nacar-check-parameter-struct.cmake
-    COMMAND ${NACAR_RUN_CLANG_TIDY} -clang-tidy-binary=${NACAR_CLANG_TIDY} -p ${CMAKE_BINARY_DIR} -quiet
+    COMMAND ${NACAR_RUN_CLANG_TIDY} ${NACAR_TIDY_JOB_ARGS} -clang-tidy-binary=${NACAR_CLANG_TIDY} -p ${CMAKE_BINARY_DIR} -quiet
       "-load=$<TARGET_FILE:nacar-tidy-parameter-struct>" "-warnings-as-errors=*,-nacar-parameter-struct"
       "^${NACAR_TIDY_SOURCE}/(src|tools|tests|examples)/"
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
