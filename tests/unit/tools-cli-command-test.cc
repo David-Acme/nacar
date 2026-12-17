@@ -1,17 +1,14 @@
+#include "cli-invoke.hxx"
 #include "cli/check-command.hxx"
 #include "cli/cli-errors.hxx"
 #include "cli/cli.hxx"
-#include "cli/console.hxx"
 #include "scratch-directory.hxx"
 
-#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
-#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <ios>
-#include <memory>
 #include <nacar/base/error/error-definition.hxx>
 #include <sstream>
 #include <string>
@@ -24,10 +21,9 @@
 
 namespace
 {
-using nacar::cli::Console;
 using nacar::cli::MAX_MANIFEST_BYTES;
-using nacar::cli::run;
 using nacar::cli::versionText;
+using nacar::test_support::invoke;
 using nacar::test_support::RestoredPermissions;
 using nacar::test_support::ScratchDirectory;
 using nacar::test_support::writeFile;
@@ -37,48 +33,6 @@ constexpr std::string_view VALID = "[app]\nname = \"app\"\n"
                                    "version = \"1.2.3\"\n";
 constexpr std::string_view INVALID = "[app]\nname = \"app\"\nid = \"dev\"\n"
                                      "version = \"1.2.3\"\n";
-
-using FilePointer = std::unique_ptr<std::FILE, int (*)(std::FILE*)>;
-
-FilePointer temporaryFile()
-{
-  return FilePointer{std::tmpfile(), &std::fclose};
-}
-
-std::string readAll(std::FILE* file)
-{
-  if (std::fseek(file, 0, SEEK_SET) != 0) {
-    return {};
-  }
-  auto text = std::string{};
-  auto buffer = std::array<char, 256>{};
-  auto count = std::size_t{0};
-  while ((count = std::fread(buffer.data(), 1, buffer.size(), file)) > 0) {
-    text.append(buffer.data(), count);
-  }
-  return text;
-}
-
-struct Invocation
-{
-  int code = -1;
-  std::string out;
-  std::string err;
-};
-
-Invocation invoke(const std::vector<std::string>& arguments)
-{
-  const auto out = temporaryFile();
-  const auto err = temporaryFile();
-  const auto views =
-      std::vector<std::string_view>{arguments.begin(), arguments.end()};
-  const auto console = Console{.out = out.get(), .err = err.get()};
-  auto invocation = Invocation{};
-  invocation.code = run(views, console);
-  invocation.out = readAll(out.get());
-  invocation.err = readAll(err.get());
-  return invocation;
-}
 
 std::string manifestPath(const ScratchDirectory& scratch)
 {

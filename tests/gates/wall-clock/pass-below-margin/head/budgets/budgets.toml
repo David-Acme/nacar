@@ -1,0 +1,10 @@
+[[budget]]
+name = "fixture-wall-clock"
+spec = "fixture: interleaved wall clock against the base root"
+kind = "wall-clock"
+target = "fixture-bench"
+metric = "fixture-metric"
+unit = "ns"
+margin_percent = 5
+alpha = 0.01
+platforms = ["linux"]

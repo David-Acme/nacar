@@ -26,6 +26,12 @@ inline constexpr ErrorDefinition DRIVER_MISMATCH{
     .code = "platform.driver-mismatch",
     .message = "SDL started a video driver other than the one requested"};
 
+inline constexpr ErrorDefinition
+    NO_DISPLAY{.code = "platform.no-display",
+               .message =
+                   "No display server could be reached and no video driver was "
+                   "named"};
+
 inline constexpr ErrorDefinition INVALID_WINDOW_SIZE{
     .code = "platform.invalid-window-size",
     .message = "A window size must be a whole number of logical units from 1 "

@@ -10,7 +10,8 @@ linked only into the CLI.
 |---|---|
 | `nacar --version` | Prints `nacar MAJOR.MINOR.PATCH` from the same `NACAR_VERSION_*` values that `src/capi/version.cc` reports through the C ABI. |
 | `nacar --help`, `nacar help` | Prints the commands and the exit codes. |
-| `nacar check [path]` | Validates the manifest at `path`. `path` is a file, or a directory that contains `nacar.toml`. The default is the current directory. |
+| `nacar check [path] [--format=text\|json]` | Validates the manifest at `path`, then compiles every `.nac` file under `<project>/src/` and reports its problems. `path` is a file, or a directory that contains `nacar.toml`. The default is the current directory. `--format=json` prints a JSON document instead of text. |
+| `nacar compile <source.nac> --out <file>` | Compiles one `.nac` file to a bytecode blob and writes it to `<file>`. The build step that an app's CMake calls to embed bytecode. |
 
 Any other first argument is an unknown command. With no arguments the CLI
 prints the help to stderr. A command with extra arguments is a usage error.
@@ -19,11 +20,13 @@ prints the help to stderr. A command with extra arguments is a usage error.
 
 | Code | Meaning | Where the text goes |
 |---|---|---|
-| 0 | Success, or the manifest is valid. A valid `check` prints nothing. | stdout (for `--version` and `--help`) |
-| 1 | The manifest is invalid. Every problem is printed. | stdout |
-| 2 | Usage error: unknown command, bad arguments, missing or unreadable file, a path that is not a regular file, or a manifest larger than `MAX_MANIFEST_BYTES`. | stderr |
+| 0 | Success: the manifest is valid, every source compiles without a diagnostic, or `compile` wrote its output. A valid `check` prints nothing in text form. | stdout for `--version`, `--help` and `check --format=json`; nothing otherwise |
+| 1 | The manifest or a source has a problem: a diagnostic. Every problem is printed. `compile` writes no output. | stdout for `check`, stderr for `compile` |
+| 2 | Usage error: unknown command, bad arguments, missing or unreadable file, a path that is not a regular file, a bound exceeded, or a compiler failure that is not a source diagnostic. Nothing is written to stdout. | stderr |
 
-The codes match `tools/gates`.
+The codes match `tools/gates` for the manifest checks. A compiler failure
+with no diagnostic (for example `emit.call`, a construct the emitter does not
+build yet) is exit 2, because the source is not known to be wrong.
 
 ## Output
 
@@ -35,6 +38,18 @@ still printed:
 <file>:<line>:<column>: <path>: <message> [<code>]
 ```
 
+A manifest problem is printed with its TOML path. The file is the manifest
+path as it was given. A source problem has no path, and it is printed with the
+file relative to the project root, with `/` separators:
+
+```text
+src/app/App.nac:2:30: Number has no unit; only a bare 0 may omit it [check.missing-unit]: <detail>
+```
+
+The `: <detail>` suffix is printed only when the diagnostic has a detail.
+Columns count Unicode code points, from 1, so a multi-byte character before
+the problem is one column.
+
 A usage error is one line on stderr:
 
 ```text
@@ -43,6 +58,98 @@ nacar: <message> [<code>]: <detail>
 
 `<path>` is the TOML path of the key, such as `platforms.android.min-sdk`.
 Array entries use a zero-based index, such as `rules.imports[0].from`.
+
+### JSON
+
+`nacar check --format=json` prints one JSON document on stdout, followed by a
+newline. The writer is the base JSON writer, so every string is escaped:
+
+```json
+{"version":1,"diagnostics":[{"file":"src/app/App.nac","line":2,"column":30,"endLine":2,"endColumn":31,"code":"check.missing-unit","message":"Number has no unit; only a bare 0 may omit it","detail":""}]}
+```
+
+| Member | Type | Meaning |
+|---|---|---|
+| `version` | integer | The schema version, `1`. |
+| `diagnostics` | array | Manifest problems first, then source problems in file order. |
+| `file` | string | The manifest path as given, or a source path relative to the project root. |
+| `path` | string | Only for manifest problems: the TOML path, such as `app.id`. Absent otherwise. |
+| `line`, `column` | integer or `null` | The 1-based start. `null` when the problem has no position. |
+| `endLine`, `endColumn` | integer or `null` | The 1-based end, exclusive, computed from the start and the length of the problem. `null` for a manifest problem, whose end is not known. |
+| `code` | string | The stable code, such as `check.missing-unit`. |
+| `message` | string | The message of the code. |
+| `detail` | string | Free text for developers. Empty when there is none. |
+
+Columns and line numbers count code points, from 1, as in the text form. The
+JSON form is the same list as the text form, so each problem appears once.
+
+## Sources
+
+`nacar check` compiles each `*.nac` regular file under `<project>/src/`,
+recursively. The project root is the directory of `nacar.toml`. Each file is
+parsed and checked on its own. Imports are recorded but not resolved across
+files yet, so an imported name is reported as unknown.
+
+- Files are listed in byte order of their project-relative path, such as
+  `src/app/App.nac` before `src/b.nac`. Problems of one file are ordered by
+  offset, then by code. The listing does not depend on the platform.
+- Directory symbolic links are not followed. A link that points back into
+  `src` therefore cannot loop. Files that a directory link would reach are
+  listed once, under their real directory.
+- A file symbolic link to a regular file is read. A `.nac` entry that is not a
+  regular file, such as a directory or a broken link, exits 2.
+- The root `src` itself may be a link to a directory.
+- A project without a `src` directory has no sources and is valid.
+
+Bounds. Each is a usage error, exit 2, and nothing is printed to stdout:
+
+| Bound | Value | Code |
+|---|---|---|
+| Size of one `.nac` file | `MAX_SOURCE_FILE_BYTES`, 4 MiB (the compiler's `syntax::MAX_SOURCE_BYTES`) | `cli.source-too-large` |
+| Number of `.nac` files in `src` | `MAX_SOURCE_FILES`, 1024 | `cli.too-many-sources` |
+
+The count is checked while `src` is listed, and the size while each file is
+read. A bound therefore stops the run before the rest of the project is read.
+
+## Compile
+
+`nacar compile <source.nac> --out <file>` runs the same parse and check as
+`nacar check`, then:
+
+1. emits the bytecode program;
+2. encodes it as a blob;
+3. decodes the blob and verifies it again, as the runtime does when it loads a
+   blob. A failure here is `cli.invalid-blob`, exit 2. It is a compiler bug.
+
+Steps 1 to 3 run only when the source has no diagnostic. Otherwise the
+diagnostics are printed to stderr in the text form, the exit code is 1, and no
+file is written.
+
+The output is written atomically. The blob goes to a temporary file in the
+destination directory, which is then renamed over `<file>`. A failed compile
+leaves an existing `<file>` byte-identical. Renaming over an existing file is
+the documented behaviour of `std::filesystem::rename`: on POSIX it is `rename(2)`,
+which replaces the target atomically; on MinGW, libstdc++ calls
+`MoveFileExW` with `MOVEFILE_REPLACE_EXISTING`
+(`libstdc++-v3/src/filesystem/ops-common.h`); on MSVC, the STL calls
+`MoveFileExW` with `MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED`
+(`stl/src/filesystem.cpp`). The temporary file is removed when the rename
+fails. The output is not synced to disk before the rename.
+
+The blob holds no path and no time. Two compiles of the same source give
+identical bytes, wherever the source is.
+
+The destination must not be the source: that is a usage error, `cli.usage`.
+A destination whose directory is missing, or that is a directory, is
+`cli.unwritable-output`, exit 2.
+
+## Exit codes of the compile command
+
+| Code | Meaning |
+|---|---|
+| 0 | The blob was written. Nothing is printed. |
+| 1 | The source has a diagnostic. It is printed on stderr, and no file is written. |
+| 2 | Usage error, a missing, unreadable or non-regular source, a source over the size bound, a compiler failure that is not a diagnostic, a blob that fails verification (`cli.invalid-blob`), or an output that cannot be written. |
 
 Sections are checked in this order: `app`, `rules`, `plugins`, `platforms`,
 then unknown top-level keys. Keys inside a table are visited in sorted order,
@@ -107,10 +214,15 @@ Codes from the CLI catalog `nacar::cli_errors`:
 |---|---|
 | `cli.usage` | Wrong arguments for this command |
 | `cli.unknown-command` | Unknown command |
-| `cli.missing-file` | Manifest file does not exist |
-| `cli.unreadable-file` | Manifest file cannot be read |
-| `cli.not-regular-file` | Manifest path is not a regular file |
+| `cli.missing-file` | File does not exist |
+| `cli.unreadable-file` | File cannot be read |
+| `cli.not-regular-file` | Path is not a regular file |
 | `cli.manifest-too-large` | Manifest file is larger than 1 MiB |
+| `cli.source-too-large` | Source file is larger than 4 MiB |
+| `cli.too-many-sources` | Project has more source files than the limit of 1024 |
+| `cli.unreadable-directory` | Source directory cannot be read |
+| `cli.unwritable-output` | Output file cannot be written |
+| `cli.invalid-blob` | Compiled bytecode failed verification, which is a compiler bug |
 | `cli.toml-syntax` | Manifest is not valid TOML |
 | `cli.missing-key` | Required key is missing |
 | `cli.unknown-key` | Key is not part of the manifest format |

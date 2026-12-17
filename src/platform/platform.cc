@@ -158,7 +158,12 @@ Result<Platform> Platform::start(const PlatformDesc& desc)
     SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, desc.videoDriver.c_str(),
                             SDL_HINT_OVERRIDE);
   }
+  const auto* hint = SDL_GetHint(SDL_HINT_VIDEO_DRIVER);
+  const auto namedByEnvironment = hint != nullptr && *hint != '\0';
   if (!SDL_Init(SDL_SUBSYSTEMS)) {
+    if (desc.videoDriver.empty() && !namedByEnvironment) {
+      return fail(platform_errors::NO_DISPLAY, SDL_GetError());
+    }
     return fail(platform_errors::INIT_FAILED, SDL_GetError());
   }
   const auto* active = SDL_GetCurrentVideoDriver();

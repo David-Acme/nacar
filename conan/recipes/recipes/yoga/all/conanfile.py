@@ -85,3 +85,5 @@ class YogaConan(ConanFile):
 
     def package_info(self):
         self.cpp_info.libs = ["yogacore"]
+        if self.settings.os == "Android":
+            self.cpp_info.system_libs.append("log")

@@ -419,10 +419,72 @@ TEST_CASE("markdown code and other files are not checked by the banned gate")
   CHECK(countOf("CMakeLists.txt", "throw\n") == 0);
 }
 
-TEST_CASE("a header file in a .in template is not checked by the banned gate")
+TEST_CASE(
+    "a header file in a .in template is checked only for compiler builtins")
 {
   CHECK(countOf("src/base/log/log-config.hxx.in", "#cmakedefine NACAR_X\n") ==
         0);
+  CHECK(countOf("src/base/log/log-config.hxx.in",
+                "inline constexpr auto X = __builtin_expect(a, 1);\n") == 1);
+}
+
+TEST_CASE("a compiler builtin is banned and the message says MSVC lacks it")
+{
+  const auto violations =
+      check("src/a.cc",
+            "bool f() { return __builtin_add_overflow(a, b, &r); }\n");
+
+  REQUIRE(violations.size() == 1);
+  CHECK(violations.front().message ==
+        "__builtin_add_overflow is a compiler builtin that does not exist in "
+        "MSVC; use std::numeric_limits checks before the operation");
+}
+
+TEST_CASE("a compiler builtin names its standard alternative")
+{
+  const auto bitCast =
+      check("src/a.cc", "auto b = __builtin_bit_cast(int, f);\n");
+  REQUIRE(bitCast.size() == 1);
+  CHECK(bitCast.front().message ==
+        "__builtin_bit_cast is a compiler builtin that does not exist in MSVC; "
+        "use std::bit_cast");
+
+  const auto expect = check("src/a.cc", "if (__builtin_expect(x, 1)) {}\n");
+  REQUIRE(expect.size() == 1);
+  CHECK(expect.front().message ==
+        "__builtin_expect is a compiler builtin that does not exist in MSVC; "
+        "use [[likely]] or [[unlikely]]");
+
+  const auto unreachable = check("src/a.cc", "__builtin_unreachable();\n");
+  REQUIRE(unreachable.size() == 1);
+  CHECK(unreachable.front().message ==
+        "__builtin_unreachable is a compiler builtin that does not exist in "
+        "MSVC; use a standard C++ alternative");
+}
+
+TEST_CASE("every compiler builtin family is banned")
+{
+  CHECK(countOf("src/a.cc", "int c = __builtin_popcount(x);\n") == 1);
+  CHECK(countOf("src/a.cc", "int c = __builtin_clzll(x);\n") == 1);
+  CHECK(countOf("src/a.cc", "int c = __builtin_ctz(x);\n") == 1);
+  CHECK(countOf("src/a.cc", "bool b = __builtin_sub_overflow(a, b, &c);\n") ==
+        1);
+  CHECK(countOf("src/a.cc", "bool b = __builtin_mul_overflow(a, b, &c);\n") ==
+        1);
+}
+
+TEST_CASE("a compiler builtin is banned in C files too")
+{
+  CHECK(countOf("tests/abi/abi-c-test.c",
+                "int x = __builtin_expect(y, 1);\n") == 1);
+}
+
+TEST_CASE("a compiler builtin name in a string or a longer identifier is not "
+          "reported")
+{
+  CHECK(countOf("src/a.cc", "auto s = \"__builtin_expect\";\n") == 0);
+  CHECK(countOf("src/a.cc", "int my__builtin_flag = 1;\n") == 0);
+  CHECK(countOf("src/a.cc", "// __builtin_expect\n") == 0);
 }
 
 TEST_CASE("a clean library file has no violations")

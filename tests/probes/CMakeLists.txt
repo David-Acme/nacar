@@ -19,6 +19,7 @@ if(NACAR_PLATFORM MATCHES "^(linux|windows)$")
   list(APPEND NACAR_BASE_LOG_PROBE_SCENARIOS platform-sink)
 endif()
 nacar_probe_test(NAME base-log SOURCES base-log-probe.cc DEPENDS nacar::base-log EXPECT stderr-matches-stdout SCENARIOS ${NACAR_BASE_LOG_PROBE_SCENARIOS})
+nacar_probe_test(NAME layout-style SOURCES layout-style-probe.cc DEPENDS nacar::layout yoga::yoga EXPECT abort SCENARIOS unmapped-display unmapped-position-type control)
 
 set(NACAR_PROBE_CHECK ${PROJECT_SOURCE_DIR}/cmake/nacar-check-probe.cmake)
 set(NACAR_FIXTURE_RUN -DPROBE=$<TARGET_FILE:nacar-probe-fixture> -DTARGET_SYSTEM=${CMAKE_SYSTEM_NAME} -DEMULATOR=$<TARGET_PROPERTY:nacar-probe-fixture,CROSSCOMPILING_EMULATOR>)
