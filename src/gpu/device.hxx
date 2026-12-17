@@ -40,6 +40,7 @@ using PipelineHandle = Handle<PipelineTag>;
 enum class PipelineKind : std::uint8_t
 {
   rect,
+  shadow,
 };
 
 struct Rgba
@@ -66,6 +67,30 @@ struct RectPassParameters
   Rgba clearColor = {};
 };
 
+struct DrawBatch
+{
+  PipelineHandle pipeline;
+  BufferHandle instances;
+  std::uint32_t first = 0;
+  std::uint32_t count = 0;
+};
+
+struct DrawPassParameters
+{
+  TextureHandle target;
+  BufferHandle stops;
+  bool clear = true;
+  Rgba clearColor = {};
+  std::span<const DrawBatch> batches;
+};
+
+struct DeviceStatistics
+{
+  std::uint64_t uploads = 0;
+  std::uint64_t passes = 0;
+  std::uint64_t draws = 0;
+};
+
 class Device
 {
 public:
@@ -89,10 +114,14 @@ public:
   Result<void> beginFrame();
   Result<void> uploadRects(BufferHandle buffer,
                            std::span<const RectInstance> instances);
+  Result<void> upload(BufferHandle buffer, std::span<const std::byte> bytes);
   Result<void> drawRects(const RectPassParameters& pass);
+  Result<void> drawPass(const DrawPassParameters& pass);
   Result<void> endFrame();
 
   Result<void> readback(TextureHandle texture, std::span<std::uint8_t> pixels);
+
+  DeviceStatistics statistics() const;
 
 private:
   struct Impl;

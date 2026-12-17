@@ -61,6 +61,8 @@ gpu::RectInstance instanceOf(const render::RectRecord& rect)
       .clip = boxOf(rect.clip.box),
       .clipRadii = radiiOf(rect.clip.radii),
       .params = float4(rect.borderWidth, 0.0F, 0.0F, 0.0F),
+      .gradient = float4(0.0F, 0.0F, 0.0F, 0.0F),
+      .gradientRange = gpu::Uint4{},
   };
 }
 

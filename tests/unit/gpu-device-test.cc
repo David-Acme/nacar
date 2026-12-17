@@ -297,6 +297,8 @@ TEST_CASE("each buffer uploaded in one frame draws its own instances")
                             .w = static_cast<float>(ROWS)},
         .clipRadii = gpu::Float4{},
         .params = gpu::Float4{},
+        .gradient = gpu::Float4{},
+        .gradientRange = gpu::Uint4{},
     };
   };
   const auto half = static_cast<float>(COLUMNS) / 2.0F;
@@ -431,6 +433,8 @@ TEST_CASE("frames in flight keep each uploaded instance until its draw runs")
                             .w = static_cast<float>(ROWS)},
         .clipRadii = gpu::Float4{},
         .params = gpu::Float4{},
+        .gradient = gpu::Float4{},
+        .gradientRange = gpu::Uint4{},
     };
     REQUIRE(device
                 .uploadRects(*buffer,
@@ -542,7 +546,9 @@ TEST_CASE("the embedded rect shader declares no DrawParameters capability")
   constexpr std::uint32_t CAPABILITY_DRAW_PARAMETERS = 4427U;
   constexpr std::size_t WORD_BYTES = sizeof(std::uint32_t);
   const auto files = nacar::gpu::shaders::gpuShaders();
-  const auto blobs = gpu::selectShaderBlobs(SDL_GPU_SHADERFORMAT_SPIRV, files);
+  const auto blobs = gpu::selectShaderBlobs(
+      gpu::ShaderBlobRequest{.format = SDL_GPU_SHADERFORMAT_SPIRV,
+                             .files = files});
   if ((gpu::embeddedShaderFormats(files) & SDL_GPU_SHADERFORMAT_SPIRV) == 0) {
     REQUIRE(!blobs.has_value());
     return;
