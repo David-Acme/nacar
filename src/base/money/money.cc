@@ -47,32 +47,47 @@ std::int64_t signedFrom(std::uint64_t magnitude, bool negative)
                   : static_cast<std::int64_t>(magnitude);
 }
 
-Result<Money> roundHalfEven(const wide::Division& division,
-                            std::uint64_t divisor, bool negative,
-                            Currency currency)
+struct RoundHalfEvenSpec
 {
-  if (division.quotient.high != 0 || division.quotient.low > MAGNITUDE_OF_MIN) {
+  const wide::Division& division;
+  std::uint64_t divisor;
+  bool negative;
+  Currency currency;
+};
+
+Result<Money> roundHalfEven(RoundHalfEvenSpec spec)
+{
+  if (spec.division.quotient.high != 0 ||
+      spec.division.quotient.low > MAGNITUDE_OF_MIN) {
     return fail(money_errors::ARITHMETIC_OVERFLOW);
   }
-  const auto complement = divisor - division.remainder;
-  const auto isTie = division.remainder == complement;
-  const auto isOdd = (division.quotient.low & std::uint64_t{1}) != 0;
-  const auto upward = division.remainder > complement || (isTie && isOdd);
-  const auto magnitude =
-      division.quotient.low + (upward ? std::uint64_t{1} : std::uint64_t{0});
-  if (magnitude > limitFor(negative)) {
+  const auto complement = spec.divisor - spec.division.remainder;
+  const auto isTie = spec.division.remainder == complement;
+  const auto isOdd = (spec.division.quotient.low & std::uint64_t{1}) != 0;
+  const auto upward = spec.division.remainder > complement || (isTie && isOdd);
+  const auto magnitude = spec.division.quotient.low +
+                         (upward ? std::uint64_t{1} : std::uint64_t{0});
+  if (magnitude > limitFor(spec.negative)) {
     return fail(money_errors::ARITHMETIC_OVERFLOW);
   }
-  return Money{.minor = signedFrom(magnitude, negative), .currency = currency};
+  return Money{.minor = signedFrom(magnitude, spec.negative),
+               .currency = spec.currency};
 }
 
-bool appendDigit(std::uint64_t& magnitude, char digit, bool negative)
+struct DigitAppendSpec
 {
-  const auto digitValue = static_cast<std::uint64_t>(digit - '0');
-  if (magnitude > (limitFor(negative) - digitValue) / DECIMAL_BASE) {
+  std::uint64_t& magnitude;
+  char digit;
+  bool negative;
+};
+
+bool appendDigit(DigitAppendSpec spec)
+{
+  const auto digitValue = static_cast<std::uint64_t>(spec.digit - '0');
+  if (spec.magnitude > (limitFor(spec.negative) - digitValue) / DECIMAL_BASE) {
     return false;
   }
-  magnitude = magnitude * DECIMAL_BASE + digitValue;
+  spec.magnitude = spec.magnitude * DECIMAL_BASE + digitValue;
   return true;
 }
 
@@ -125,8 +140,11 @@ Result<Money> multiply(Money value, Ratio ratio)
   const auto product =
       wide::multiply(magnitudeOf(value.minor), magnitudeOf(ratio.numerator));
   const auto divisor = static_cast<std::uint64_t>(ratio.denominator);
-  return roundHalfEven(wide::divide(product, divisor), divisor, negative,
-                       value.currency);
+  const auto division = wide::divide(product, divisor);
+  return roundHalfEven(RoundHalfEvenSpec{.division = division,
+                                         .divisor = divisor,
+                                         .negative = negative,
+                                         .currency = value.currency});
 }
 
 Result<std::vector<Money>> allocate(Money total,
@@ -211,7 +229,9 @@ Result<Money> parseMoney(std::string_view text, Currency currency)
   digits.append(scale - fraction.size(), '0');
   auto magnitude = std::uint64_t{0};
   for (const auto digit : digits) {
-    if (!appendDigit(magnitude, digit, negative)) {
+    if (!appendDigit(DigitAppendSpec{.magnitude = magnitude,
+                                     .digit = digit,
+                                     .negative = negative})) {
       return fail(money_errors::ARITHMETIC_OVERFLOW);
     }
   }
