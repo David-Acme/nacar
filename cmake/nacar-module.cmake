@@ -63,7 +63,7 @@ function(nacar_unit_test)
     set_target_properties(${TARGET_NAME} PROPERTIES CROSSCOMPILING_EMULATOR "${NO_DISPLAY_EMULATOR}")
     set(TEST_ENVIRONMENT ENVIRONMENT "SDL_VIDEODRIVER=nacar-missing-driver")
   endif()
-  catch_discover_tests(${TARGET_NAME} PROPERTIES ${TEST_ENVIRONMENT} ${ARG_TEST_PROPERTIES})
+  catch_discover_tests(${TARGET_NAME} DISCOVERY_MODE PRE_TEST PROPERTIES ${TEST_ENVIRONMENT} ${ARG_TEST_PROPERTIES})
 endfunction()
 
 function(nacar_fuzz_target)

@@ -1,4 +1,4 @@
-find_package(SDL3 REQUIRED)
+nacar_find_sdl3()
 find_program(NACAR_SLANGC NAMES slangc REQUIRED)
 find_program(NACAR_SPIRV_VAL NAMES spirv-val)
 
@@ -20,5 +20,5 @@ add_custom_command(
   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shaders/rect.slang
   VERBATIM)
 
-nacar_module(NAME gpu SOURCES device.cc DEPENDS nacar::base-error nacar::base-memory SDL3::SDL3)
+nacar_module(NAME gpu SOURCES device.cc DEPENDS nacar::base-error nacar::base-memory nacar-sdl3)
 nacar_embed_files(TARGET nacar_gpu NAME gpuShaders FILES ${NACAR_GPU_RECT_SPIRV})

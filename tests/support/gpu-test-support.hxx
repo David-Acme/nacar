@@ -32,12 +32,13 @@ inline gpu::Device requireDevice(gpu::DeviceParameters parameters = {
   if (device) {
     return std::move(*device);
   }
+  const auto* driverFiles = std::getenv("VK_DRIVER_FILES");
   const auto reason = std::string{device.error().definition->code} + ": " +
-                      device.error().detail;
+                      device.error().detail + " (VK_DRIVER_FILES=" +
+                      (driverFiles != nullptr ? driverFiles : "unset") + ")";
   if (gpuRequired()) {
     FAIL("NACAR_REQUIRE_GPU=1 but no GPU device exists, " << reason);
   }
   SKIP("no GPU device on this host, " << reason);
-  return std::move(*device);
 }
 }

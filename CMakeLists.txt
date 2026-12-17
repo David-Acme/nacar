@@ -58,6 +58,7 @@ include(cmake/nacar-module.cmake)
 include(cmake/nacar-embed.cmake)
 include(cmake/nacar-test-tz.cmake)
 include(cmake/nacar-benchmark.cmake)
+include(cmake/nacar-lavapipe.cmake)
 include(cmake/nacar-find-conan-package.cmake)
 
 nacar_find_conan_package(tl-expected)
