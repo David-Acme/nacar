@@ -72,7 +72,7 @@ gated by this job.
 
 | Section 22 row | Desktop budget | Status here |
 |---|---|---|
-| Idle with a visible window | 0 frames, 0 wakeups in 10 min | Measurement harness in place (`nacar-measure`, ADR 0038, `measure.md`). Pending: `idle-wakeups-hello-world` (`linux`, `macos`; target `nacar-hello`, metric `idle-wakeups`) and `idle-frames-hello-world` (`linux`, `windows`, `macos`; target `nacar-hello`, metric `idle-frames`). Windows wakeups are pending (ADR 0038 section 9). |
+| Idle with a visible window | 0 frames, 0 wakeups in 10 min | Measurement harness in place (`nacar-measure`, ADR 0038, `measure.md`). Pending: `idle-wakeups-hello-world` (`linux`, `windows`, `macos`; target `nacar-hello`, metric `idle-wakeups`) and `idle-frames-hello-world` (`linux`, `windows`, `macos`; target `nacar-hello`, metric `idle-frames`). Windows wakeups are presence only (ADR 0038 section 9). |
 | Cold start, hello world | <= 120 ms | Measured by `nacar-measure` on Linux, and on Windows under Wine only; macOS is compile-only (ADR 0038). Pending: `cold-start-hello-world` (target `nacar-hello`, metric `cold-start-ms`). |
 | RSS, hello world | <= 15 MB (10^6 B, see size.md) | Measured by `nacar-measure` on Linux, and on Windows under Wine only; macOS is compile-only (ADR 0038). Pending: `rss-hello-world` (target `nacar-hello`, metric `peak-rss`, 15 000 000 B). |
 | Binary, hello world (core, no plugins) | <= 4 MB | Pending: `size-hello-world` in `size.md`. |

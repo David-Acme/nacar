@@ -20,7 +20,7 @@ nacar-measure --idle-seconds N [--timeout-seconds T] -- <program> [args...]
 - Exit status 0: every metric line was printed to stdout. Exit status 2: usage
   error, or the measurement failed. A failed measurement prints no metric.
 - Stderr carries the error, or a note when a metric is pending on this
-  platform (the Windows idle wakeups).
+  platform (Windows idle wakeups where the run-time check fails, as under Wine).
 
 Output format is the perf gate's: `name value unit`, one line per metric.
 
@@ -62,7 +62,7 @@ tests: `--delay-ms`, `--allocate-bytes`, `--wake-every-ms`, `--never-first-frame
 |---|---|---|
 | `cold-start-ms` | ms | spawn to `first-frame` |
 | `peak-rss` | bytes (SI) | high-water mark read after the idle window and before the quit request, see below |
-| `idle-wakeups` | count | the idle window |
+| `idle-wakeups` | count (Windows: 0 or 1, presence only) | the idle window |
 | `idle-frames` | count | `first-frame` to exit |
 
 The idle window starts 100 ms after `first-frame`, to let the program settle.
@@ -74,7 +74,7 @@ The idle window starts 100 ms after `first-frame`, to let the program settle.
 |---|---|---|
 | Linux | `VmHWM` in `/proc/<pid>/status`, read live before the quit request, kB times 1024 | Sum of voluntary and nonvoluntary context switches of every task in `/proc/<pid>/task/<tid>/status`, as a delta |
 | macOS | `proc_pid_rusage` `RUSAGE_INFO_V4` `ri_lifetime_max_phys_footprint`, read on the zombie | `ri_pkg_idle_wkups + ri_interrupt_wkups`, as a delta. Compile-only here. |
-| Windows | `PeakWorkingSetSize` (`GetProcessMemoryInfo`), read live before the quit request | Pending: no documented counter without elevation (ADR 0038 section 9) |
+| Windows | `PeakWorkingSetSize` (`GetProcessMemoryInfo`), read live before the quit request | `QueryProcessCycleTime` on the child, as a delta; 0 or 1 (presence). Pending where the run-time check fails, as under Wine (ADR 0038 section 9) |
 
 Android is not supported. The harness and its tests are added to the build only
 for `linux`, `windows` and `macos`.

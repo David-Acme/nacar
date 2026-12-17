@@ -109,7 +109,10 @@ default, so the caller always says which.
 - macOS: `ri_pkg_idle_wkups + ri_interrupt_wkups` from
   `RUSAGE_INFO_V4`, delta over the window. These are the counters behind the
   "Idle Wake Ups" column of Activity Monitor. Not run on macOS (see section 8).
-- Windows: pending. Section 9 gives the reasons.
+- Windows: `QueryProcessCycleTime` on the child's handle, delta over the
+  window. A zero delta proves that no thread of the process ran. The value is
+  presence, not a count: the harness reports 1 for any non-zero delta. Section 9
+  gives the choice, its limits and the sources.
 
 Metric: `idle-wakeups`, unit `count`.
 
@@ -193,39 +196,72 @@ Decided:
   moved. The read is a high-water mark, so it covers everything up to the
   sample, including start-up. Memory allocated only during the quit path is not
   covered.
-- Idle wakeups: pending. Reasons:
-  - `NtQuerySystemInformation(SystemProcessInformation)` is the source of
-    per-thread data, and its page says: "The NtQuerySystemInformation function
-    and the structures that it returns are internal to the operating system and
-    subject to change from one release of Windows to another." The
-    `SYSTEM_THREAD_INFORMATION` structure it documents has no context-switch
-    member. The same page advises `SystemBasicProcessInformation` where
-    possible, "eliminating processor wakes". So a per-thread context-switch count
-    would have to come from an undocumented layout. Source:
-    https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntquerysysteminformation
-  - PDH `\Thread(*)\Context Switches/sec`: the counter is documented on
-    previous-versions WMI pages (`Win32_PerfRawData_PerfProc_Thread`), and the
-    current Thread performance object page returned 404 when fetched. The mapping
-    from PDH instance names (`<process>/<thread>`) to a PID and TID was not
-    confirmed in any page read here, and Wine's PDH support was not tested.
-    Source: https://learn.microsoft.com/en-us/previous-versions/aa394325(v=vs.85)
-  - ETW context-switch events (`CSwitch`) need a session. `StartTraceW` says
-    that only "users with administrative privileges, users in the Performance
-    Log Users group, and services running as LocalSystem, LocalService,
-    NetworkService can control event tracing sessions", and that "only users
-    with administrative privileges and services running as LocalSystem can
-    control an NT Kernel Logger session". The CI runner is not assumed to be
-    elevated, so ETW is rejected. Source:
-    https://learn.microsoft.com/en-us/windows/win32/api/evntrace/nf-evntrace-starttracew
-  The Windows CLI prints `idle-wakeups is pending on this platform` on stderr,
-  and the `idle-wakeups` line is absent. The budget row `idle-wakeups-hello-world`
-  lists only `linux` and `macos`. The idle frames row lists Windows, because
-  frames do not need a counter.
+- Idle wakeups: `QueryProcessCycleTime` on the child's process handle, delta
+  over the window. Microsoft says the function "Retrieves the sum of the cycle
+  time of all threads of the specified process", that the handle needs
+  "PROCESS_QUERY_INFORMATION or PROCESS_QUERY_LIMITED_INFORMATION", and that the
+  value is "the number of CPU clock cycles used by the threads of the process",
+  in user and kernel mode. A thread can only wake by running, so a zero delta
+  over the window proves that no thread of the process ran. That zero is exact.
+  A non-zero delta is presence, not a count: one wake that runs a few thousand
+  cycles adds only those cycles. The harness reports 1 for any non-zero delta
+  (`wakeupsExact()` is false on Windows, and `measure-run.cc` clamps the delta
+  to 1). The budget row needs only 0. The wake probe asserts a non-zero value,
+  not a count.
+  - Limits: a thread still running at the end sample is counted in the next
+    sample only. A thread that exits during the window can lower the sum; the
+    harness then fails with `COUNTER_DECREASED` instead of reporting a number.
+  - Run-time support: `wakeupsSupported()` runs a 1 000 000-iteration volatile
+    loop in the harness's own process and requires the cycle total to rise. A
+    stub that returns TRUE with 0 fails this check, and the row is reported as
+    pending. Under Wine 11.23 the check fails (below), so no false 0 is shown.
+  - Options considered, with the reason for each:
+    - (a) `QueryProcessCycleTime`, chosen. Documented, needs no elevation.
+      Gives presence only. Sources: the Microsoft page above.
+    - (b) Per-thread `ContextSwitches` from `NtQuerySystemInformation(SystemProcessInformation)`.
+      Gives exact counts. The MS-TSTS protocol document lists the
+      `SYSTEM_THREAD_INFORMATION` layout with `ULONG ContextSwitches`, "Total
+      context switches". The `NtQuerySystemInformation` page says the function
+      and its structures "are internal to the operating system and subject to
+      change". Not chosen as the primary source, because the layout is not part
+      of the API contract. It is the candidate if presence proves too coarse.
+      Under Wine 11.23 the field stayed 0 for the probe thread across 20
+      `Sleep(1)` calls.
+    - (c) PDH `\Thread(*)\Context Switches/sec` with `ID Process`, read with
+      `PdhGetRawCounterValue`. Not chosen. Under Wine 11.23 `PdhEnumObjectItemsW`
+      returned `PDH_NOT_IMPLEMENTED`. Mapping instances to the child's PID needs
+      an enumeration and one counter per thread instance. The current Thread
+      object page returned 404 when fetched; the WMI previous-versions page is
+      the only Microsoft page read for these counters.
+    - (d) ETW `CSwitch` events: `StartTraceW` needs administrative rights or the
+      Performance Log Users group. Rejected for CI.
+    - `QueryThreadCycleTime` per thread: needs a thread list. The process total
+      answers the question. Under Wine 11.23 it fails with
+      `ERROR_CALL_NOT_IMPLEMENTED` (120).
+  - Wine 11.23 results (`build/scratch-measure/wake-exp/wine-results.txt`, a
+    llvm-mingw probe run under the private prefix): `QueryProcessCycleTime`
+    returned TRUE with 0 before and after a 50 000 000-iteration loop, so it
+    is a false zero; `QueryThreadCycleTime` returned FALSE with 120; the
+    `NtQuerySystemInformation` status was 0 and the thread's `ContextSwitches`
+    stayed 0; `PdhEnumObjectItemsW` returned `PDH_NOT_IMPLEMENTED`. The Wine
+    source for `QueryThreadCycleTime` is a FIXME stub that returns FALSE with
+    `ERROR_CALL_NOT_IMPLEMENTED` (the mirror file was read through a web fetch,
+    not checked line by line). The Wine 8.1 release notes mention a
+    `ProcessCycleTime` class in ntdll.
+  - Where the native result comes from: the `windows-msvc-debug`,
+    `windows-msvc-release`, `windows-clang-cl-debug` and the arm64 MSVC jobs in
+    `.github/workflows/platforms.yml` run `ctest` over every test. On a native
+    runner, the idle test proves 0 and the wake test proves non-zero. The local
+    Wine run proves only the unsupported path. No native Windows run exists
+    outside CI.
+  The Windows CLI prints `idle-wakeups is pending on this platform` on stderr
+  under Wine, and the `idle-wakeups` line is absent. The idle frames row lists
+  Windows, because frames do not need a counter.
 
 ### 10. Budget rows
 
 `budgets/budgets.toml` gets two rows, budget 0 each: `idle-wakeups-hello-world`
-(`metric = "idle-wakeups"`, unit `count`, platforms `linux`, `macos`) and
+(`metric = "idle-wakeups"`, unit `count`, platforms `linux`, `windows`, `macos`) and
 `idle-frames-hello-world` (`metric = "idle-frames"`, unit `count`, platforms
 `linux`, `windows`, `macos`). Both target `nacar-hello`, which does not exist yet,
 so the perf gate prints them as `pending`. `rss-hello-world` and
@@ -240,8 +276,9 @@ so the perf gate prints them as `pending`. `rss-hello-world` and
   measured on this host, which is shared with other sessions (load average about
   20 at the time of the last runs, higher earlier). A CI runner will have its own spread, and the
   tolerances must be measured there before the rows are enforced.
-- Windows idle wakeups are not measured. The row is `linux`, `macos` only, so
-  the gate cannot see a Windows idle regression until a counter is found.
+- Windows idle wakeups are measured as presence (0 or 1) by cycle time, and only
+  where the run-time check passes. Under Wine the row is pending. The native
+  proof is the CI run of the measure tests on the Windows jobs.
 - Tidy: `tools/measure/.clang-tidy` and `tests/measure/.clang-tidy` set
   `misc-include-cleaner.IgnoreHeaders` for three POSIX headers, in two places. `stdlib.h` is
   ignored in `tools/measure` because glibc declares `WIFEXITED` there; the gate
@@ -265,6 +302,8 @@ All numbers are from the probe (`tests/measure/measure-probe`), through
 | `WAKE_TOLERANCE` | 1 | Linux | Wakeups from a probe that wakes every 100 ms for 2 s. The lower bound is `expected - 1`. |
 | `WAKE_EXCESS_MAX` | 2 | Linux | Wakeups: 19 (25 runs), 20 (4), 21 (1) in 30 CLI runs. One test run under load counted 22. The excess comes from nonvoluntary switches (preemption), which the sum includes by design. |
 | `FRAME_EXCESS_MAX` | 2 | Linux and Wine | Idle frames over a 2 s window with a 100 ms probe: 20 (29 runs) and 21 (1) in 30 CLI runs. The span from first-frame to exit is longer than the window. |
+| `WAKE_PRESENCE` | 1 | Windows | The wake test asserts at least one presence on Windows, where the count is not exact. Native figures are not known; CI is the first run. |
+| Windows self-check | 1 000 000 iterations | Windows | `QueryProcessCycleTime` must rise over the loop. Wine 11.23 stays at 0, so the check reports unsupported there. Native figures are not known. |
 | Never-wake allowance | 0 | Linux | 0 idle wakeups and 0 idle frames in 30 CLI runs, and in 80 earlier runs after the settle was added (1 s and 2 s windows). No wakeup forced by the OS was seen. |
 
 Wine 11.23 was the only Windows runtime available. Native Windows figures are
@@ -272,8 +311,9 @@ not known.
 
 ## Open
 
-- Windows idle wakeups are pending (section 9). A candidate would need a
-  documented per-thread counter that works without elevation.
+- Windows idle wakeups are presence only (section 9). An exact count needs
+  candidate (b), which depends on an undocumented layout. The native Windows
+  result is unknown until the CI jobs run.
 - The 100 ms settle is a judgment call, based on two Linux experiments.
 - The byte unit of `ri_lifetime_max_phys_footprint` is not verified, and the
   macOS code has not run.
@@ -297,6 +337,11 @@ not known.
 - Quit by `TerminateProcess` on Windows: kills the app without a chance to write
   `frames`, so the idle frames cannot be counted. Rejected.
 - ETW for idle wakeups on Windows: needs elevation. Rejected for CI.
+- Per-thread `QueryThreadCycleTime` for idle wakeups on Windows: needs a thread
+  list, and the process total answers the question. Rejected.
+- Per-thread `ContextSwitches` from `NtQuerySystemInformation` on Windows: exact
+  counts, but an undocumented layout. Rejected for now; section 9 keeps it as the
+  candidate for exact counts.
 - Sampling the Windows peak in a thread during the run: adds a second thread
   to the harness, and a single read before the quit already gives the
   high-water mark. Rejected.
@@ -316,3 +361,9 @@ not known.
 - Windows, PDH Thread counters (WMI previous-versions page): https://learn.microsoft.com/en-us/previous-versions/aa394325(v=vs.85)
 - Windows, `StartTraceW`: https://learn.microsoft.com/en-us/windows/win32/api/evntrace/nf-evntrace-starttracew
 - Windows, ETW overview: https://learn.microsoft.com/en-us/windows/win32/etw/about-event-tracing
+- Windows, `QueryProcessCycleTime`: https://learn.microsoft.com/en-us/windows/win32/api/realtimeapiset/nf-realtimeapiset-queryprocesscycletime (fetched for this revision)
+- Windows, `QueryThreadCycleTime`: https://learn.microsoft.com/en-us/windows/win32/api/realtimeapiset/nf-realtimeapiset-querythreadcycletime (fetched for this revision)
+- Windows, MS-TSTS `SYSTEM_THREAD_INFORMATION` (`ContextSwitches`): https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-tsts/e82d73e4-cedb-4077-9099-d58f3459722f
+- Windows, `PdhGetRawCounterValue`: https://learn.microsoft.com/en-us/windows/win32/api/pdh/nf-pdh-pdhgetrawcountervalue
+- Wine, `dlls/kernelbase/thread.c` (`QueryThreadCycleTime` stub), mirror: https://github.com/wine-mirror/wine/blob/master/dlls/kernelbase/thread.c (web fetch, not checked line by line)
+- Wine 8.1 release notes (ProcessCycleTime): https://www.linuxcompatible.org/story/wine-81-released/
