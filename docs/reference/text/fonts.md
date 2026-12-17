@@ -429,11 +429,42 @@ candidates each query returned.
 `open` does not read a font file in either build, and it did not change within
 the noise of the two runs. The first `systemUiFont` or `findFont` after the change
 is slower, because `ensureFamilies` reads the family of every face of every listed
-file once, about 45 to 120 ms more on this emulator. Cached lookups stay in
-microseconds. The first `fallbackFonts` is slower too, because each uncovered code
-point opens the faces in ranking order until one maps it. The lists are shorter,
-one face for each probe here, against 8 faces that did not map the probe before.
-The runs differ by up to 2.1 times, so these figures are a range, not a benchmark.
+file once, about 35 to 51 ms more on this emulator (see the same-run table below).
+Cached lookups stay in microseconds. The first `fallbackFonts` is slower too,
+because each uncovered code point opens the faces in ranking order until one maps
+it. The lists are shorter, one face for each probe here, against the first 8
+ranked faces, which were not checked for coverage. The runs differ by up to 2.1
+times, so these figures are a range, not a benchmark.
+
+### Android backend cost, same conditions
+
+Twelve process runs per build on emulator-5580 (API 35, x86_64, debug), with the
+before and after binaries alternated, so both see the same device conditions. The
+runs took place between 13:17:58 and 13:18:29 UTC on 2026-12-17. Each process calls
+the backend directly, without `FontDiscovery`. "Before" is the backend at c69b3ac,
+whose `fonts-android.cc` is the same as at 2d1a807. Each cell is the median over the
+twelve runs, with the maximum in brackets. Measured with a temporary test case,
+since removed.
+
+| Metric | before | after |
+|---|---|---|
+| `open()` | 8.70 ms (10.20) | 8.44 ms (10.32) |
+| `findFont("Roboto")`, first, includes the family read | 0.038 ms (0.041) | 39.3 ms (50.9) |
+| `findFont("Roboto")`, second | 0.033 ms (0.036) | 0.035 ms (0.234) |
+| `systemUiFont`, first, on a new backend | 0.038 ms (0.041) | 35.0 ms (43.3) |
+| `fallbackFonts` CJK+Hebrew+Arabic, first, on a new backend | 0.27 ms (0.35) | 57.4 ms (70.3) |
+| `fallbackFonts` CJK+Hebrew+Arabic, first, after `findFont` | 0.27 ms (0.36) | 21.5 ms (34.5) |
+| `fallbackFonts` CJK+Hebrew+Arabic, repeated (mean of 100) | 212 us (376) | 2104 us (2303) |
+| Faces in the `fallbackFonts` result | 418 | 3 |
+| Faces opened with FreeType by the family read | 0 | 420 (418 listed, 2 unlisted collection faces) |
+| Peak RSS growth at the first `findFont` | 0.83 MB (0.90) | 3.07 MB (3.22) |
+
+The base `fallbackFonts` returns every ranked face (418 here), and `FontDiscovery`
+keeps the first `MAX_FALLBACK_CANDIDATES` (8) of them, which is why the table above
+shows 8 faces for the base. The 0.83 MB base peak is allocation noise, because the
+base reads no font file. The after figures for the repeated `fallbackFonts` are
+higher than the cached `FontDiscovery` figures above, because the backend repeats
+the ranked walk each call and `FontDiscovery` answers from its slot cache.
 
 ### Performance: allocations per lookup
 
