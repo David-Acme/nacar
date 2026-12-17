@@ -1,3 +1,5 @@
+#include "common.slang"
+
 struct RectInstance
 {
     float4 box;
@@ -7,98 +9,113 @@ struct RectInstance
     float4 clip;
     float4 clipRadii;
     float4 params;
+    float4 gradient;
+    uint4 gradientRange;
 };
 
-struct View
+struct GradientStop
 {
-    float4 viewport;
-};
-
-struct Varyings
-{
-    float4 position : SV_Position;
-    nointerpolation uint index : INDEX;
+    float4 color;
+    float4 offset;
 };
 
 #if defined(NACAR_TARGET_D3D12)
-#define NACAR_VERTEX_ID SV_VertexID
-#define NACAR_INSTANCE_ID SV_InstanceID
 #if !defined(NACAR_STAGE_FRAGMENT)
 [[vk::binding(0, 0)]] StructuredBuffer<RectInstance> vertexInstances : register(t0, space0);
 [[vk::binding(0, 1)]] ConstantBuffer<View> view : register(b0, space1);
 #endif
 #if !defined(NACAR_STAGE_VERTEX)
 [[vk::binding(0, 2)]] StructuredBuffer<RectInstance> fragmentInstances : register(t0, space2);
+[[vk::binding(1, 2)]] StructuredBuffer<GradientStop> gradientStops : register(t1, space2);
 #endif
 #elif defined(NACAR_TARGET_METAL)
-#define NACAR_VERTEX_ID SV_VertexID
-#define NACAR_INSTANCE_ID SV_InstanceID
 #if !defined(NACAR_STAGE_FRAGMENT)
 [[vk::binding(1, 0)]] StructuredBuffer<RectInstance> vertexInstances : register(t1);
 [[vk::binding(0, 1)]] ConstantBuffer<View> view : register(b0);
 #endif
 #if !defined(NACAR_STAGE_VERTEX)
 [[vk::binding(0, 2)]] StructuredBuffer<RectInstance> fragmentInstances : register(t0);
+[[vk::binding(1, 2)]] StructuredBuffer<GradientStop> gradientStops : register(t1);
 #endif
 #else
-#define NACAR_VERTEX_ID SV_VulkanVertexID
-#define NACAR_INSTANCE_ID SV_VulkanInstanceID
+#if !defined(NACAR_STAGE_FRAGMENT)
 [[vk::binding(0, 0)]] StructuredBuffer<RectInstance> vertexInstances;
 [[vk::binding(0, 1)]] ConstantBuffer<View> view;
+#endif
+#if !defined(NACAR_STAGE_VERTEX)
 [[vk::binding(0, 2)]] StructuredBuffer<RectInstance> fragmentInstances;
+[[vk::binding(1, 2)]] StructuredBuffer<GradientStop> gradientStops;
+#endif
 #endif
 
-float ratio(float length, float sum)
+float gradientParameter(RectInstance rect, float2 point)
 {
-    return sum > 0.0 ? length / sum : 3.0e38;
-}
-
-float4 fitRadii(float4 box, float4 radii)
-{
-    const float fraction = min(min(ratio(box.z, radii.x + radii.y), ratio(box.z, radii.w + radii.z)),
-                               min(ratio(box.w, radii.x + radii.w), ratio(box.w, radii.y + radii.z)));
-    return fraction >= 1.0 ? radii : radii * fraction;
-}
-
-float cornerDistance(float distance, float2 offset, float2 halfSize, float2 direction, float radius)
-{
-    const float2 delta = direction * offset - (halfSize - radius);
-    if (radius > 0.0 && delta.x > 0.0 && delta.y > 0.0)
+    const float2 start = rect.gradient.xy;
+    const float2 offset = point - start;
+    const uint kind = rect.gradientRange.x;
+    if (kind == 1u)
     {
-        return max(distance, length(delta) - radius);
+        const float2 direction = rect.gradient.zw - start;
+        return saturate(dot(offset, direction) / dot(direction, direction));
     }
-    return distance;
+    if (kind == 2u)
+    {
+        return saturate(length(offset) / rect.params.y);
+    }
+    const float turns = atan2(offset.y, offset.x) / 6.28318530717958647692 - rect.params.z;
+    return turns - floor(turns);
 }
 
-float coverage(float2 point, float4 box, float4 radii)
+float channelBetween(float from, float to, float fraction)
 {
-    if (box.z <= 0.0 || box.w <= 0.0)
-    {
-        return 0.0;
-    }
-    const float2 halfSize = 0.5 * box.zw;
-    const float2 offset = point - (box.xy + halfSize);
-    const float2 boxSide = abs(offset) - halfSize;
-    const float2 outside = max(boxSide, 0.0);
-    float distance = length(outside) + min(max(boxSide.x, boxSide.y), 0.0);
-    distance = cornerDistance(distance, offset, halfSize, float2(-1.0, -1.0), radii.x);
-    distance = cornerDistance(distance, offset, halfSize, float2(1.0, -1.0), radii.y);
-    distance = cornerDistance(distance, offset, halfSize, float2(1.0, 1.0), radii.z);
-    distance = cornerDistance(distance, offset, halfSize, float2(-1.0, 1.0), radii.w);
-    return saturate(0.5 - distance);
+    const float level = from + (to - from) * fraction;
+    return level > 0.0 ? floor(min(level, 255.0) + 0.5) : 0.0;
 }
+
+float4 mixStops(float4 from, float4 to, float fraction)
+{
+    const float alpha = channelBetween(from.a, to.a, fraction);
+    return float4(min(channelBetween(from.r, to.r, fraction), alpha),
+                  min(channelBetween(from.g, to.g, fraction), alpha),
+                  min(channelBetween(from.b, to.b, fraction), alpha),
+                  alpha);
+}
+
+#if !defined(NACAR_STAGE_VERTEX)
+float4 gradientColour(RectInstance rect, float2 point)
+{
+    const uint first = rect.gradientRange.y;
+    const uint count = rect.gradientRange.z;
+    const float position = gradientParameter(rect, point);
+    if (position <= gradientStops[first].offset.x)
+    {
+        return premultiplied(gradientStops[first].color);
+    }
+    for (uint index = 0u; index + 1u < count; index++)
+    {
+        const float low = gradientStops[first + index].offset.x;
+        const float high = gradientStops[first + index + 1u].offset.x;
+        if (position < high)
+        {
+            return mixStops(premultiplied(gradientStops[first + index].color),
+                            premultiplied(gradientStops[first + index + 1u].color),
+                            (position - low) / (high - low));
+        }
+    }
+    return premultiplied(gradientStops[first + count - 1u].color);
+}
+#endif
 
 #if !defined(NACAR_STAGE_FRAGMENT)
 [shader("vertex")]
-Varyings vertexMain(uint corner : NACAR_VERTEX_ID, uint index : NACAR_INSTANCE_ID)
+Varyings vertexMain(uint corner : NACAR_VERTEX_ID, uint instanceId : NACAR_INSTANCE_ID)
 {
+    const uint index = view.batch.x + instanceId;
     const RectInstance rect = vertexInstances[index];
-    const bool right = corner == 1 || corner == 3 || corner == 4;
-    const bool bottom = corner == 2 || corner == 4 || corner == 5;
-    const float2 pixel = float2(right ? rect.box.x + rect.box.z + 1.0 : rect.box.x - 1.0,
-                                bottom ? rect.box.y + rect.box.w + 1.0 : rect.box.y - 1.0);
+    const float4 bounds = float4(rect.box.x - 1.0, rect.box.y - 1.0,
+                                 rect.box.x + rect.box.z + 1.0, rect.box.y + rect.box.w + 1.0);
     Varyings result;
-    result.position = float4(pixel.x / view.viewport.x * 2.0 - 1.0, 1.0 - pixel.y / view.viewport.y * 2.0, 0.0, 1.0);
+    result.position = viewportPosition(quadCorner(corner, bounds), view.viewport);
     result.index = index;
     return result;
 }
@@ -110,15 +127,23 @@ float4 fragmentMain(Varyings input) : SV_Target0
 {
     const RectInstance rect = fragmentInstances[input.index];
     const float2 point = input.position.xy;
+    const float4 clipRadii = fitRadii(rect.clip, rect.clipRadii);
+    const float clipByte = levelOf(coverage(point, rect.clip, clipRadii));
     const float4 radii = fitRadii(rect.box, rect.radii);
-    const float clipCoverage = coverage(point, rect.clip, fitRadii(rect.clip, rect.clipRadii));
     const float outer = coverage(point, rect.box, radii);
     const float borderWidth = rect.params.x;
     const float4 insetBox = float4(rect.box.xy + borderWidth, rect.box.zw - 2.0 * borderWidth);
     const float inner = coverage(point, insetBox, max(radii - borderWidth, 0.0));
-    const float ring = max(outer - inner, 0.0);
-    const float4 fillLayer = float4(rect.fill.rgb * rect.fill.a, rect.fill.a) * (outer * clipCoverage);
-    const float4 borderLayer = float4(rect.border.rgb * rect.border.a, rect.border.a) * (ring * clipCoverage);
-    return borderLayer + fillLayer * (1.0 - borderLayer.a);
+    const float shapeByte = mul255(levelOf(outer), clipByte);
+    float4 fill = premultiplied(rect.fill);
+    if (rect.gradientRange.x != 0u)
+    {
+        fill = gradientColour(rect, point);
+    }
+    const float4 fillLayer = scaleBytes(fill, shapeByte);
+    const float ringByte = mul255(levelOf(max(outer - inner, 0.0)), clipByte);
+    const float4 borderLayer = scaleBytes(premultiplied(rect.border), ringByte);
+    const float4 source = borderLayer + fillLayer * (1.0 - borderLayer.a / 255.0);
+    return source / 255.0;
 }
 #endif

@@ -1,0 +1,186 @@
+#include "bench-metrics.hxx"
+#include "gpu/device.hxx"
+#include "gpu/rect-instance.hxx"
+#include "render/display-list.hxx"
+#include "render/gpu/gpu-renderer.hxx"
+
+#include <algorithm>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <ratio>
+#include <sstream>
+#include <vector>
+
+namespace
+{
+namespace gpu = nacar::gpu;
+namespace render = nacar::render;
+namespace render_gpu = nacar::render_gpu;
+using nacar::test_support::BenchMetric;
+using nacar::test_support::peakResidentBytes;
+using nacar::test_support::writeBenchMetrics;
+
+constexpr std::uint32_t RECTS = 10000;
+constexpr std::uint32_t COLUMNS = 100;
+constexpr std::uint32_t WIDTH = 1280;
+constexpr std::uint32_t HEIGHT = 720;
+constexpr std::size_t WARM_UP_FRAMES = 10;
+constexpr std::size_t MEASURED_FRAMES = 300;
+constexpr std::size_t PERCENT = 100;
+constexpr std::size_t P50 = 50;
+constexpr std::size_t P95 = 95;
+constexpr float CELL_WIDTH = 12.8F;
+constexpr float CELL_HEIGHT = 7.2F;
+
+render::DisplayList sceneOf()
+{
+  auto list = render::DisplayList{};
+  list.order.reserve(RECTS);
+  list.rects.reserve(RECTS);
+  const auto clip = render::RoundedRect{
+      .box = render::Box{.x = 0, .y = 0, .width = WIDTH, .height = HEIGHT},
+      .radii = render::Radii{},
+  };
+  for (auto index = std::uint32_t{0}; index < RECTS; ++index) {
+    const auto column = static_cast<float>(index % COLUMNS) * CELL_WIDTH;
+    const auto rowIndex = index / COLUMNS;
+    const auto row = static_cast<float>(rowIndex) * CELL_HEIGHT;
+    const auto bordered = index % 2U == 0U;
+    list.order.push_back(render::PrimitiveRef{
+        .kind = render::PrimitiveKind::rect,
+        .index = index,
+    });
+    list.rects.push_back(render::RectRecord{
+        .shape =
+            render::RoundedRect{
+                .box = render::Box{.x = column,
+                                   .y = row,
+                                   .width = 11.0F,
+                                   .height = 6.0F},
+                .radii = render::Radii{.topLeft = 3,
+                                       .topRight = 3,
+                                       .bottomRight = 3,
+                                       .bottomLeft = 3},
+            },
+        .fill = render::Fill{.color = render::Color{.red = 51,
+                                                    .green = 153,
+                                                    .blue = 230,
+                                                    .alpha = 204},
+                             .gradient = {}},
+        .borderWidth = bordered ? 1.0F : 0.0F,
+        .borderColor =
+            render::Color{.red = 255, .green = 255, .blue = 255, .alpha = 255},
+        .clip = clip,
+    });
+  }
+  return list;
+}
+
+double percentile(std::vector<double>& samples, std::size_t percent)
+{
+  std::ranges::sort(samples);
+  const auto rank = samples.size() * percent / PERCENT;
+  return samples[std::min(rank, samples.size() - 1U)];
+}
+}
+
+int main()
+{
+  auto device = gpu::Device::create(gpu::DeviceParameters{.validation = false});
+  if (!device) {
+    static_cast<void>(
+        std::fputs("no GPU device for the render-gpu benchmark\n", stderr));
+    return 1;
+  }
+  auto renderer = render_gpu::Renderer::create(*device);
+  if (!renderer) {
+    return 1;
+  }
+  auto target = device->createRenderTarget(WIDTH, HEIGHT);
+  if (!target) {
+    return 1;
+  }
+  const auto list = sceneOf();
+  for (auto warm = std::size_t{0}; warm < WARM_UP_FRAMES; ++warm) {
+    if (!renderer->paint(list, *target)) {
+      return 1;
+    }
+  }
+  auto buffer = device->createBuffer(RECTS * sizeof(gpu::RectInstance));
+  if (!buffer) {
+    return 1;
+  }
+  const auto bytes = std::vector<std::byte>(RECTS * sizeof(gpu::RectInstance));
+  auto buildMs = std::vector<double>{};
+  auto uploadMs = std::vector<double>{};
+  auto cpuMs = std::vector<double>{};
+  buildMs.reserve(MEASURED_FRAMES);
+  uploadMs.reserve(MEASURED_FRAMES);
+  cpuMs.reserve(MEASURED_FRAMES);
+  for (auto frame = std::size_t{0}; frame < MEASURED_FRAMES; ++frame) {
+    const auto buildStart = std::chrono::steady_clock::now();
+    if (!renderer->build(list)) {
+      return 1;
+    }
+    const auto built = std::chrono::steady_clock::now() - buildStart;
+    if (!device->beginFrame()) {
+      return 1;
+    }
+    const auto uploadStart = std::chrono::steady_clock::now();
+    if (!device->upload(*buffer, bytes)) {
+      return 1;
+    }
+    const auto uploaded = std::chrono::steady_clock::now() - uploadStart;
+    if (!device->endFrame()) {
+      return 1;
+    }
+    const auto buildValue =
+        std::chrono::duration<double, std::milli>(built).count();
+    const auto uploadValue =
+        std::chrono::duration<double, std::milli>(uploaded).count();
+    buildMs.push_back(buildValue);
+    uploadMs.push_back(uploadValue);
+    cpuMs.push_back(buildValue + uploadValue);
+  }
+  auto paintMs = std::vector<double>{};
+  paintMs.reserve(MEASURED_FRAMES);
+  for (auto frame = std::size_t{0}; frame < MEASURED_FRAMES; ++frame) {
+    const auto start = std::chrono::steady_clock::now();
+    if (!renderer->paint(list, *target)) {
+      return 1;
+    }
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    paintMs.push_back(
+        std::chrono::duration<double, std::milli>(elapsed).count());
+  }
+  auto metrics = std::vector<BenchMetric>{
+      BenchMetric{.name = "render-gpu-10k-build-p95-ms",
+                  .value = percentile(buildMs, P95),
+                  .unit = "ms"},
+      BenchMetric{.name = "render-gpu-10k-upload-p95-ms",
+                  .value = percentile(uploadMs, P95),
+                  .unit = "ms"},
+      BenchMetric{.name = "render-gpu-10k-cpu-build-upload-p50-ms",
+                  .value = percentile(cpuMs, P50),
+                  .unit = "ms"},
+      BenchMetric{.name = "render-gpu-10k-cpu-build-upload-p95-ms",
+                  .value = percentile(cpuMs, P95),
+                  .unit = "ms"},
+      BenchMetric{.name = "render-gpu-10k-paint-wall-p95-ms-lavapipe",
+                  .value = percentile(paintMs, P95),
+                  .unit = "ms"},
+  };
+  if (const auto peak = peakResidentBytes(); peak > 0) {
+    metrics.push_back(BenchMetric{.name = "peak-rss",
+                                  .value = static_cast<double>(peak),
+                                  .unit = "bytes"});
+  }
+  auto out = std::ostringstream{};
+  for (const auto& metric : metrics) {
+    out << metric.name << " " << metric.value << "\n";
+  }
+  static_cast<void>(std::fputs(out.str().c_str(), stdout));
+  return writeBenchMetrics(metrics) ? 0 : 1;
+}

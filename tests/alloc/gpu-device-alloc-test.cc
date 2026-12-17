@@ -67,6 +67,8 @@ gpu::RectInstance rectAt(std::uint32_t index)
       .clip = gpu::Float4{.x = 0.0F, .y = 0.0F, .z = 1280.0F, .w = 720.0F},
       .clipRadii = gpu::Float4{},
       .params = gpu::Float4{.x = 1.0F, .y = 0.0F, .z = 0.0F, .w = 0.0F},
+      .gradient = gpu::Float4{},
+      .gradientRange = gpu::Uint4{},
   };
 }
 
