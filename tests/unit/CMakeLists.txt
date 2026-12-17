@@ -97,7 +97,7 @@ endif()
 if(NACAR_PLATFORM STREQUAL "android")
   nacar_unit_test(NAME base-time-tz-android SOURCES base-time-tz-source-android-test.cc DEPENDS nacar::base-time)
 endif()
-nacar_unit_test(NAME tools-cli SOURCES tools-cli-manifest-test.cc tools-cli-manifest-shape-test.cc tools-cli-command-test.cc ../support/scratch-directory.cc DEPENDS nacar::tools-cli)
+nacar_unit_test(NAME tools-cli SOURCES tools-cli-manifest-test.cc tools-cli-manifest-shape-test.cc tools-cli-command-test.cc tools-cli-project-test.cc tools-cli-compile-test.cc ../support/scratch-directory.cc DEPENDS nacar::tools-cli nacar::base-json nacar::runtime-vm)
 target_include_directories(nacar-test-tools-cli PRIVATE ${PROJECT_SOURCE_DIR}/tools ${PROJECT_SOURCE_DIR}/tests/support)
 target_compile_definitions(nacar-test-tools-cli PRIVATE
   NACAR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
