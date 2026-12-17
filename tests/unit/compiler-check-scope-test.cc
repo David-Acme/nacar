@@ -78,6 +78,7 @@ TEST_CASE("without an id of the same name, the element's property is read",
   const auto source = std::string_view{R"(export component Plain {
     Rect {
         height: width
+        width: 10dp
     }
 }
 )"};

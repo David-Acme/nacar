@@ -120,6 +120,12 @@ inline constexpr ErrorDefinition
                                      "have the same type"};
 
 inline constexpr ErrorDefinition
+    UNSET_GEOMETRY_READ{.code = "check.unset-geometry-read",
+                        .message = "Binding reads x, y, width, height or "
+                                   "inset of an element that the program "
+                                   "does not set"};
+
+inline constexpr ErrorDefinition
     TOO_MANY_COMPONENTS{.code = "check.too-many-components",
                         .message = "File declares more components than the "
                                    "checker limit"};

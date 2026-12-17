@@ -51,6 +51,7 @@ void Checker::finishGraph()
     model_.storage[slot] = findSlot(slot);
   }
   reportDuplicates();
+  reportUnsetGeometry();
   findCycles();
 }
 
@@ -86,6 +87,49 @@ void Checker::reportDuplicates()
     else {
       report(check_errors::DUPLICATE_BINDING, event.span,
              slotLabel(event.slot));
+    }
+  }
+}
+
+void Checker::reportUnsetGeometry()
+{
+  auto explicitSlot = std::vector<bool>(model_.storage.size(), false);
+  for (const auto& binding : model_.bindings) {
+    if (binding.kind != BindingKind::handler &&
+        binding.target != OPAQUE_PROPERTY) {
+      explicitSlot[slotOf(binding.element, binding.target)] = true;
+    }
+  }
+  for (const auto& alias : model_.aliases) {
+    if (alias.property != OPAQUE_PROPERTY) {
+      explicitSlot[slotOf(alias.element, alias.property)] = true;
+    }
+    if (alias.pathElement != NO_INDEX &&
+        alias.pathProperty != OPAQUE_PROPERTY) {
+      explicitSlot[slotOf(alias.pathElement, alias.pathProperty)] = true;
+    }
+  }
+  for (auto index = std::uint32_t{0}; index < model_.bindings.size(); ++index) {
+    const auto& binding = model_.bindings[index];
+    if (binding.kind == BindingKind::handler) {
+      continue;
+    }
+    auto unset = std::string{};
+    for (const auto& dependency : model_.dependenciesOf(index)) {
+      if (dependency.property == OPAQUE_PROPERTY ||
+          dependency.property >= catalog::ITEM_PROPERTY_COUNT ||
+          explicitSlot[slotOf(dependency.element, dependency.property)]) {
+        continue;
+      }
+      if (!unset.empty()) {
+        unset += ", ";
+      }
+      unset +=
+          elementLabel(dependency.element) + "." +
+          std::string{propertyName(dependency.element, dependency.property)};
+    }
+    if (!unset.empty()) {
+      report(check_errors::UNSET_GEOMETRY_READ, binding.span, unset);
     }
   }
 }

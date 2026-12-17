@@ -223,6 +223,7 @@ private:
   void unionSlots(std::uint32_t left, std::uint32_t right);
   std::uint32_t findSlot(std::uint32_t slot);
   void reportDuplicates();
+  void reportUnsetGeometry();
   void findCycles();
   void reportCycle(std::uint32_t binding, std::span<const std::uint32_t> cycle);
   CheckOutput finish();

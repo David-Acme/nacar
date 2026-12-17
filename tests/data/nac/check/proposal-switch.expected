@@ -1,13 +1,15 @@
-diagnostics 16
+diagnostics 18
 check.unknown-name 9:12 [217,222)
 check.unknown-name 10:13 [248,253)
 check.unknown-name 23:17 [498,503)
 check.unknown-name 24:31 [546,551)
 check.unknown-name 24:53 [568,573)
 check.unknown-name 25:28 [612,617)
+check.unset-geometry-read 29:13 [679,723) track.height
 check.missing-unit 29:35 [701,702)
 check.unknown-name 29:39 [705,710)
 check.unknown-name 31:16 [770,775)
+check.unset-geometry-read 32:13 [801,885) track.width
 check.unknown-name 32:58 [846,851)
 check.unknown-name 32:79 [867,872)
 check.unknown-name 33:21 [906,911)
