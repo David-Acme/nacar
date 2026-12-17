@@ -42,7 +42,7 @@ void appendInteger(std::vector<std::uint8_t>& bytes, const Integer& integer)
 struct HeaderSpec
 {
   std::vector<std::uint8_t>& bytes;
-  std::uint8_t version;
+  std::uint8_t version = 0;
   HeaderCounts counts;
 };
 
