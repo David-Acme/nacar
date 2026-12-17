@@ -41,9 +41,21 @@ that the device accepts one of those formats; if it does not, `Device::create` r
 and destroys the device.
 
 SDL video must be initialised for SDL_GPU to work. `Device::create` starts the video subsystem when it is
-not already running, forcing the `offscreen` driver through `SDL_HINT_OVERRIDE` so no window or dialog
-opens. The override matters because `SDL_VIDEODRIVER` may name real drivers in the environment. The
-subsystem is quit in the destructor only when the device started it.
+not already running, choosing the driver through `SDL_HINT_OVERRIDE` so no window or dialog opens. The
+override matters because `SDL_VIDEODRIVER` may name real drivers in the environment. The subsystem is quit
+in the destructor only when the device started it.
+
+The driver comes from a per-platform source file selected in CMake:
+
+- macOS (`headless-video-macos.cc`) starts the `cocoa` driver with `SDL_HINT_MAC_BACKGROUND_APP` set to `1`,
+  so the process gets no dock icon and no menu bar. SDL's Metal backend refuses to load without a video
+  driver that can create a Metal view (`METAL_PrepareDriver` in `SDL_gpu_metal.m` checks `Metal_CreateView`),
+  and the `offscreen` driver has none.
+- Every other platform (`headless-video.cc`) uses the `offscreen` driver. Headless Metal on iOS, outside a
+  running `UIApplication`, is not verified yet.
+
+Both hints are reset once `SDL_InitSubSystem` returns, so a window the application opens later uses the
+normal driver choice.
 
 The Vulkan backend uses SDL's default options: Vulkan API 1.0, with no feature chain and no
 `SDL_GPUVulkanOptions`. The shaders need no optional Vulkan feature. The vertex shader uses `SV_VulkanVertexID`

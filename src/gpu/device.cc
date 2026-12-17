@@ -2,13 +2,13 @@
 
 #include "base/memory/slot-map.hxx"
 #include "gpu/gpu-errors.hxx"
+#include "gpu/headless-video.hxx"
 #include "gpu/rect-instance.hxx"
 #include "gpu/shader-format.hxx"
 #include "gpuShaders.hxx"
 
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_gpu.h>
-#include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_properties.h>
 #include <SDL3/SDL_stdinc.h>
@@ -35,7 +35,6 @@ constexpr std::size_t UPLOAD_ALIGNMENT = 16;
 constexpr std::uint32_t VERTICES_PER_RECT = 6;
 constexpr const char* RECT_VERTEX_ENTRY = "vertexMain";
 constexpr const char* RECT_FRAGMENT_ENTRY = "fragmentMain";
-constexpr const char* HEADLESS_VIDEO_DRIVER = "offscreen";
 constexpr std::size_t MAX_SDL_BYTES = std::numeric_limits<Uint32>::max();
 
 struct BufferRecord
@@ -157,11 +156,10 @@ Result<Device> Device::create(DeviceParameters parameters)
                 "no shader format is embedded for this platform");
   }
   if (!SDL_WasInit(SDL_INIT_VIDEO)) {
-    SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, HEADLESS_VIDEO_DRIVER,
-                            SDL_HINT_OVERRIDE);
+    requestHeadlessVideo();
   }
   impl->videoStarted = SDL_InitSubSystem(SDL_INIT_VIDEO);
-  SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
+  releaseHeadlessVideoRequest();
   if (!impl->videoStarted) {
     return fail(gpu_errors::DEVICE_UNAVAILABLE, SDL_GetError());
   }

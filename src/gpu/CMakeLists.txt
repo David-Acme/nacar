@@ -77,5 +77,11 @@ if(NACAR_PLATFORM STREQUAL "macos")
   list(APPEND NACAR_GPU_SHADER_FILES ${NACAR_GPU_METALLIB_VERTEX} ${NACAR_GPU_METALLIB_FRAGMENT})
 endif()
 
-nacar_module(NAME gpu SOURCES device.cc shader-format.cc DEPENDS nacar::base-error nacar::base-memory nacar-sdl3)
+if(NACAR_PLATFORM STREQUAL "macos")
+  set(NACAR_GPU_HEADLESS_VIDEO_SOURCE headless-video-macos.cc)
+else()
+  set(NACAR_GPU_HEADLESS_VIDEO_SOURCE headless-video.cc)
+endif()
+
+nacar_module(NAME gpu SOURCES device.cc shader-format.cc ${NACAR_GPU_HEADLESS_VIDEO_SOURCE} DEPENDS nacar::base-error nacar::base-memory nacar-sdl3)
 nacar_embed_files(TARGET nacar_gpu NAME gpuShaders NAMESPACE nacar::gpu::shaders FILES ${NACAR_GPU_SHADER_FILES})
