@@ -20,7 +20,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <tl/expected.hpp>
 #include <utility>
 #include <vector>
@@ -75,11 +74,12 @@ parseArguments(std::span<const std::string_view> arguments)
 Result<std::filesystem::path> resolveManifest(std::string_view argument)
 {
   auto path = std::filesystem::path{argument};
-  auto error = std::error_code{};
-  if (std::filesystem::is_directory(path, error)) {
+  auto status = classifyPath(path);
+  if (status.kind == PathKind::directory) {
     path /= MANIFEST_NAME;
+    status = classifyPath(path);
   }
-  if (auto checked = checkRegularFile(path); !checked) {
+  if (auto checked = requireRegularFile(path, status); !checked) {
     return tl::unexpected(checked.error());
   }
   return path;

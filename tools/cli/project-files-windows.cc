@@ -1,4 +1,3 @@
-#include "cli/cli-errors.hxx"
 #include "cli/project-files.hxx"
 
 #include <windows.h>
@@ -8,7 +7,6 @@
 #include <filesystem>
 #include <handleapi.h>
 #include <minwindef.h>
-#include <nacar/base/error/result.hxx>
 #include <string>
 #include <system_error>
 #include <winbase.h>
@@ -46,7 +44,7 @@ std::string systemMessage(DWORD code)
 }
 }
 
-Result<void> checkRegularFile(const std::filesystem::path& path)
+PathStatus classifyPath(const std::filesystem::path& path)
 {
   const auto file = FileHandle{
       CreateFileW(path.c_str(), 0,
@@ -55,31 +53,30 @@ Result<void> checkRegularFile(const std::filesystem::path& path)
   if (file.get() == INVALID_HANDLE_VALUE) {
     const auto code = GetLastError();
     if (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND) {
-      return fail(cli_errors::MISSING_FILE, path.string());
+      return {.kind = PathKind::missing, .detail = {}};
     }
     if (code == ERROR_PIPE_BUSY) {
-      return fail(cli_errors::NOT_REGULAR_FILE, path.string());
+      return {.kind = PathKind::notRegular, .detail = {}};
     }
-    return fail(cli_errors::UNREADABLE_FILE,
-                path.string() + ": " + systemMessage(code));
+    return {.kind = PathKind::unreadable, .detail = systemMessage(code)};
   }
   SetLastError(ERROR_SUCCESS);
   const auto type = GetFileType(file.get());
   if (type == FILE_TYPE_UNKNOWN && GetLastError() != ERROR_SUCCESS) {
-    return fail(cli_errors::UNREADABLE_FILE,
-                path.string() + ": " + systemMessage(GetLastError()));
+    return {.kind = PathKind::unreadable,
+            .detail = systemMessage(GetLastError())};
   }
   if (type != FILE_TYPE_DISK) {
-    return fail(cli_errors::NOT_REGULAR_FILE, path.string());
+    return {.kind = PathKind::notRegular, .detail = {}};
   }
   auto information = BY_HANDLE_FILE_INFORMATION{};
   if (!GetFileInformationByHandle(file.get(), &information)) {
-    return fail(cli_errors::UNREADABLE_FILE,
-                path.string() + ": " + systemMessage(GetLastError()));
+    return {.kind = PathKind::unreadable,
+            .detail = systemMessage(GetLastError())};
   }
   if ((information.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
-    return fail(cli_errors::NOT_REGULAR_FILE, path.string());
+    return {.kind = PathKind::directory, .detail = {}};
   }
-  return {};
+  return {.kind = PathKind::regular, .detail = {}};
 }
 }
