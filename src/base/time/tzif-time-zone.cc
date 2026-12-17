@@ -146,8 +146,8 @@ Result<std::int64_t> offsetFor(const Resolution& resolution,
 }
 }
 
-TzifTimeZone::TzifTimeZone(Passkey, std::string name, TzifData data)
-    : name_{std::move(name)}, data_{std::move(data)}
+TzifTimeZone::TzifTimeZone(Passkey, TzifTimeZoneSpec spec)
+    : name_{std::move(spec.name)}, data_{std::move(spec.data)}
 {
 }
 
@@ -158,8 +158,11 @@ TzifTimeZone::create(std::string name, std::span<const std::uint8_t> tzif)
   if (!data) {
     return tl::unexpected<Error>{data.error()};
   }
-  return std::make_unique<TzifTimeZone>(Passkey{}, std::move(name),
-                                        std::move(*data));
+  return std::make_unique<TzifTimeZone>(Passkey{},
+                                        TzifTimeZoneSpec{.name =
+                                                             std::move(name),
+                                                         .data =
+                                                             std::move(*data)});
 }
 
 Result<std::unique_ptr<TzifTimeZone>>
@@ -174,8 +177,11 @@ TzifTimeZone::createFromRule(std::string name, std::string_view rule)
       TzifType{.utcOffsetSeconds = parsed->standardUtcOffsetSeconds,
                .isDst = false});
   data.footer = *parsed;
-  return std::make_unique<TzifTimeZone>(Passkey{}, std::move(name),
-                                        std::move(data));
+  return std::make_unique<TzifTimeZone>(Passkey{},
+                                        TzifTimeZoneSpec{.name =
+                                                             std::move(name),
+                                                         .data =
+                                                             std::move(data)});
 }
 
 std::string_view TzifTimeZone::name() const
