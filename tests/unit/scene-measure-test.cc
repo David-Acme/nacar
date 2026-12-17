@@ -1,9 +1,9 @@
 #include "scene/scene-errors.hxx"
 #include "scene/scene.hxx"
 
-#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <nacar/layout/layout-errors.hxx>
 #include <nacar/layout/layout-tree.hxx>

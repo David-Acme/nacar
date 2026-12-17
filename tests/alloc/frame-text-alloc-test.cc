@@ -3,16 +3,15 @@
 #include "frame/display-list-builder.hxx"
 #include "frame/frame-paint.hxx"
 #include "frame/repaint-rects.hxx"
-#include "frame/text-store.hxx"
 #include "frameTextAllocFonts.hxx"
-#include "render/atlas/atlas.hxx"
+#include "render-canvas.hxx"
+#include "render/paint.hxx"
 #include "scene/scene.hxx"
 
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <nacar/layout/layout-tree.hxx>
 #include <nacar/layout/style.hxx>
 #include <span>
 #include <string_view>

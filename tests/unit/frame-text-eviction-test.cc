@@ -1,6 +1,5 @@
 #include "frame-text-fixtures.hxx"
 #include "frame-text-unit-fonts.hxx"
-#include "frame/display-list-builder.hxx"
 #include "frame/text-store.hxx"
 #include "render/atlas/atlas.hxx"
 #include "scene/scene.hxx"
@@ -9,10 +8,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
-#include <nacar/layout/layout-tree.hxx>
 #include <nacar/layout/style.hxx>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 namespace

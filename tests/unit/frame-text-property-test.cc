@@ -3,11 +3,9 @@
 #include "frame/display-list-builder.hxx"
 #include "frame/text-store.hxx"
 #include "property.hxx"
-#include "render-canvas.hxx"
 #include "scene/scene.hxx"
 
 #include <array>
-#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
@@ -17,14 +15,11 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 namespace
 {
-using nacar::frame::DisplayListBuilder;
 using nacar::frame::TextStore;
-using nacar::render::AtlasConfig;
 using nacar::scene::Color;
 using nacar::scene::NodeHandle;
 using nacar::scene::NodeKind;
@@ -174,8 +169,8 @@ void setTextOfResource(Model& model, Random& random)
 {
   const auto resource =
       1U + static_cast<std::uint32_t>(random.below(RESOURCE_COUNT));
-  const auto word = WORDS[random.below(WORDS.size())];
-  const auto size = SIZE_CHOICES[random.below(SIZE_CHOICES.size())];
+  const auto word = WORDS.at(random.below(WORDS.size()));
+  const auto size = SIZE_CHOICES.at(random.below(SIZE_CHOICES.size()));
   setTextOf(*model.twin.store, resource, 0U, size, word);
   setTextOf(*model.twin.referenceStore, resource, 0U, size, word);
   for (auto index = std::size_t{0}; index < model.entries.size(); ++index) {
@@ -216,7 +211,7 @@ void applyOperation(Model& model, Random& random)
   }
   const auto entry = model.entries[*target];
   const auto colour = randomColour(random);
-  const auto opacity = OPACITIES[random.below(OPACITIES.size())];
+  const auto opacity = OPACITIES.at(random.below(OPACITIES.size()));
   switch (operation) {
     case 6:
       forEachSide(model, [&](Scene& scene, TextStore&, bool incremental) {

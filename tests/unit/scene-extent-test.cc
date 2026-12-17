@@ -1,11 +1,10 @@
 #include "scene/scene-errors.hxx"
 #include "scene/scene.hxx"
 
-#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include <cmath>
 #include <cstddef>
 #include <limits>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <nacar/layout/layout-tree.hxx>
 #include <nacar/layout/style.hxx>
@@ -36,7 +35,7 @@ struct Ink
   bool fails = false;
 };
 
-nacar::Result<Frame> inkOf(void* context, const Frame& /*frame*/)
+nacar::Result<Frame> inkOf(void* context, const Frame&)
 {
   auto* ink = static_cast<Ink*>(context);
   ink->calls += 1;
@@ -89,7 +88,7 @@ std::vector<Frame> damageOf(Scene& scene)
 {
   const auto damage = scene.update(VIEWPORT);
   REQUIRE(damage.has_value());
-  return std::vector<Frame>(damage->begin(), damage->end());
+  return {damage->begin(), damage->end()};
 }
 
 void expectFrame(const Frame& actual, float x, float y, float width,

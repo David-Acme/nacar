@@ -496,7 +496,7 @@ TEST_CASE("the pixels of a plot hold the bytes written at each location",
     for (auto column = std::uint32_t{0}; column < 3; ++column) {
       const auto offset =
           static_cast<std::size_t>(placed->y + row) * PLOT + placed->x + column;
-      CHECK(pixels[offset] == bytes[row * 3U + column]);
+      CHECK(pixels[offset] == bytes.at(row * 3U + column));
     }
   }
   CHECK(atlas.plotPixels(placed->page + 1U, 0).empty());
@@ -525,7 +525,7 @@ TEST_CASE("the pixels at a location in a later plot are read from that plot",
   REQUIRE(pixels.size() >= 256U * 2U + 3U);
   for (auto row = std::size_t{0}; row < 2; ++row) {
     for (auto column = std::size_t{0}; column < 3; ++column) {
-      CHECK(pixels[row * 256U + column] == bytes[row * 3U + column]);
+      CHECK(pixels[row * 256U + column] == bytes.at(row * 3U + column));
     }
   }
   CHECK(atlas

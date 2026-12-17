@@ -3,11 +3,12 @@
 #include "frame/display-list-builder.hxx"
 #include "frame/text-store-errors.hxx"
 #include "frame/text-store.hxx"
+#include "render/atlas/atlas.hxx"
 #include "scene/scene.hxx"
 #include "text/font-face.hxx"
 #include "text/paragraph/paragraph-layout.hxx"
+#include "text/paragraph/paragraph-types.hxx"
 
-#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <cstddef>
@@ -24,7 +25,6 @@ namespace
 {
 using nacar::frame::DisplayListBuilder;
 using nacar::frame::TextSpec;
-using nacar::frame::TextStore;
 using nacar::scene::Color;
 using nacar::scene::NodeHandle;
 using nacar::scene::NodeKind;

@@ -5,7 +5,6 @@
 #include "frame/text-store.hxx"
 #include "frameTextGoldenFiles.hxx"
 #include "render-canvas.hxx"
-#include "render/paint.hxx"
 #include "scene/scene.hxx"
 
 #include <algorithm>
