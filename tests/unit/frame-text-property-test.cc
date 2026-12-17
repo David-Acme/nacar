@@ -1,6 +1,5 @@
 #include "frame-text-fixtures.hxx"
 #include "frame-text-unit-fonts.hxx"
-#include "frame/display-list-builder.hxx"
 #include "frame/text-store.hxx"
 #include "property.hxx"
 #include "scene/scene.hxx"
