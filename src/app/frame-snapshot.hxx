@@ -11,9 +11,15 @@
 
 namespace nacar::app
 {
-Result<FramePacket> snapshotInto(memory::Arena& arena,
-                                 const render::DisplayList& list,
-                                 std::span<const render::PixelRect> repaint,
-                                 std::uint32_t width, std::uint32_t height);
+struct SnapshotDesc
+{
+  memory::Arena& arena;
+  const render::DisplayList& list;
+  std::span<const render::PixelRect> repaint;
+  std::uint32_t width;
+  std::uint32_t height;
+};
+
+Result<FramePacket> snapshotInto(SnapshotDesc desc);
 void loadList(render::DisplayList& list, const FramePacket& packet);
 }

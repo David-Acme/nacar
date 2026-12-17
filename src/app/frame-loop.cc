@@ -58,12 +58,11 @@ bool requestsQuit(const platform::Event& event, platform::WindowId window)
 }
 }
 
-FrameLoop::FrameLoop(Token, FrameLoopDesc desc,
-                     std::unique_ptr<FrameShared> shared)
-    : platform_{desc.platform}, window_{desc.window}, scene_{desc.scene},
-      shared_{std::move(shared)}
+FrameLoop::FrameLoop(Token, Parts parts)
+    : platform_{parts.desc.platform}, window_{parts.desc.window},
+      scene_{parts.desc.scene}, shared_{std::move(parts.shared)}
 {
-  shared_->beforeRaster = std::move(desc.beforeRaster);
+  shared_->beforeRaster = std::move(parts.desc.beforeRaster);
 }
 
 Result<std::unique_ptr<FrameLoop>> FrameLoop::create(FrameLoopDesc desc)
@@ -78,7 +77,8 @@ Result<std::unique_ptr<FrameLoop>> FrameLoop::create(FrameLoopDesc desc)
   }
   auto shared = std::make_unique<FrameShared>(std::move(*arenas), *wakeHandle);
   auto loop =
-      std::make_unique<FrameLoop>(Token{}, std::move(desc), std::move(shared));
+      std::make_unique<FrameLoop>(Token{}, Parts{.desc = std::move(desc),
+                                                 .shared = std::move(shared)});
   auto* state = loop->shared_.get();
   loop->worker_ = std::jthread{[state] { runRenderWorker(*state); }};
   return loop;
@@ -244,8 +244,13 @@ Result<void> FrameLoop::produceIfIdle()
   if (!index) {
     return tl::unexpected<Error>{std::move(index.error())};
   }
-  auto packet = snapshotInto(shared_->arenas->arena(*index), builder_.list(),
-                             repaint_, width, height);
+  auto packet = snapshotInto(SnapshotDesc{
+      .arena = shared_->arenas->arena(*index),
+      .list = builder_.list(),
+      .repaint = repaint_,
+      .width = width,
+      .height = height,
+  });
   if (!packet) {
     return tl::unexpected<Error>{std::move(packet.error())};
   }
@@ -289,7 +294,11 @@ Result<void> FrameLoop::presentFlight()
       .height = static_cast<std::int32_t>(packet.height),
       .stride = packet.stride,
   };
-  if (auto presented = platform_.present(window_, view, presentRects_);
+  if (auto presented = platform_.present(platform::PresentDesc{
+          .window = window_,
+          .view = view,
+          .rects = presentRects_,
+      });
       !presented) {
     return tl::unexpected<Error>{std::move(presented.error())};
   }

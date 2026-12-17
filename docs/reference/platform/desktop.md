@@ -101,18 +101,18 @@ it. The event is reported as `WakeRequested`. A failed push fails with
 `platform.wake-failed`. If the event type could not be registered, `waker()`
 fails with `platform.wake-unavailable`.
 
-`Platform::present(window, view, rects)` takes a `PixelView`: premultiplied
-RGBA8 bytes, a width, a height and a row stride in bytes. For each rectangle in
-`rects` it converts the pixels into the window surface format with
-`SDL_ConvertPixels`, then calls `SDL_UpdateWindowSurfaceRects` once. Pixels
-outside the rectangles are not touched. Alpha is dropped, so the frame
-composites over black. The view must be well formed (`platform.invalid-pixel-view`),
-its size must equal the surface size (`platform.surface-mismatch`), and every
-rectangle must lie inside the surface (`platform.invalid-present-rect`). The
-surface is fetched with `SDL_GetWindowSurface` on every call, because SDL
-invalidates it on resize. `present` is main-thread only, as are the SDL window
-surface calls it makes. `Waker` is the only platform object the render thread
-may use.
+`Platform::present(PresentDesc)` takes a window, a `PixelView`: premultiplied
+RGBA8 bytes, a width, a height and a row stride in bytes, and the rectangles.
+For each rectangle in `rects` it converts the pixels into the window surface
+format with `SDL_ConvertPixels`, then calls `SDL_UpdateWindowSurfaceRects` once.
+Pixels outside the rectangles are not touched. Alpha is dropped, so the frame
+composites over black. The view must be well formed
+(`platform.invalid-pixel-view`), its size must equal the surface size
+(`platform.surface-mismatch`), and every rectangle must lie inside the surface
+(`platform.invalid-present-rect`). The surface is fetched with
+`SDL_GetWindowSurface` on every call, because SDL invalidates it on resize.
+`present` is main-thread only, as are the SDL window surface calls it makes.
+`Waker` is the only platform object the render thread may use.
 
 ## Clipboard
 

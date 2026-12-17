@@ -18,7 +18,6 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <nacar/layout/layout-tree.hxx>
 #include <nacar/layout/style.hxx>
@@ -59,11 +58,11 @@ Platform startOffscreen()
   return std::move(started.value());
 }
 
-WindowId openHidden(Platform& platform, double width, double height)
+WindowId openHidden(Platform& platform)
 {
   auto id = platform.createWindow(WindowDesc{.title = "frame loop",
-                                             .width = width,
-                                             .height = height,
+                                             .width = 32.0,
+                                             .height = 24.0,
                                              .resizable = true,
                                              .hidden = true});
   REQUIRE(id.has_value());
@@ -100,8 +99,16 @@ nacar::Length points(float value)
   return nacar::Length{.unit = nacar::LengthUnit::points, .value = value};
 }
 
-NodeHandle addRect(Scene& scene, nacar::Frame box, Color fill)
+struct RectDesc
 {
+  Scene& scene;
+  nacar::Frame box;
+  Color fill;
+};
+
+NodeHandle addRect(RectDesc desc)
+{
+  const auto& [scene, box, fill] = desc;
   auto style = nacar::Style{};
   style.positionType = nacar::PositionType::absolute;
   style.inset.left = points(box.x);
@@ -116,16 +123,9 @@ NodeHandle addRect(Scene& scene, nacar::Frame box, Color fill)
   return *node;
 }
 
-std::unique_ptr<FrameLoop>
-createLoop(Platform& platform, WindowId window, Scene& scene,
-           std::function<void(std::vector<std::byte>&)> beforeRaster = {})
+std::unique_ptr<FrameLoop> createLoop(FrameLoopDesc desc)
 {
-  auto loop = FrameLoop::create(FrameLoopDesc{
-      .platform = platform,
-      .window = window,
-      .scene = scene,
-      .beforeRaster = std::move(beforeRaster),
-  });
+  auto loop = FrameLoop::create(std::move(desc));
   REQUIRE(loop.has_value());
   return std::move(*loop);
 }
@@ -156,9 +156,16 @@ void pumpUntilPresented(FrameLoop& loop, std::uint64_t presented)
   }
 }
 
-support::Canvas goldenFor(Scene& scene, std::uint32_t width,
-                          std::uint32_t height)
+struct GoldenDesc
 {
+  Scene& scene;
+  std::uint32_t width;
+  std::uint32_t height;
+};
+
+support::Canvas goldenFor(GoldenDesc desc)
+{
+  const auto& [scene, width, height] = desc;
   auto builder = nacar::frame::DisplayListBuilder{};
   const auto viewport = Viewport{.width = static_cast<float>(width),
                                  .height = static_cast<float>(height)};
@@ -169,9 +176,16 @@ support::Canvas goldenFor(Scene& scene, std::uint32_t width,
   return canvas;
 }
 
-void expectPixelIs(SDL_Surface* surface, const support::Canvas& canvas,
-                   std::uint32_t x, std::uint32_t y)
+struct PixelAt
 {
+  SDL_Surface* surface;
+  std::uint32_t x;
+  std::uint32_t y;
+};
+
+void expectPixelIs(PixelAt at, const support::Canvas& canvas)
+{
+  const auto& [surface, x, y] = at;
   auto red = std::uint8_t{0};
   auto green = std::uint8_t{0};
   auto blue = std::uint8_t{0};
@@ -191,8 +205,9 @@ void fillWithSentinel(SDL_Surface* surface)
                               SDL_MapSurfaceRGB(surface, 9, 9, 9)));
 }
 
-void expectSentinel(SDL_Surface* surface, std::uint32_t x, std::uint32_t y)
+void expectSentinel(PixelAt at)
 {
+  const auto& [surface, x, y] = at;
   auto red = std::uint8_t{0};
   auto green = std::uint8_t{0};
   auto blue = std::uint8_t{0};
@@ -226,30 +241,35 @@ struct OpenOnExit
 TEST_CASE("frames present only the damage rect and match a CPU golden", "[app]")
 {
   auto platform = startOffscreen();
-  const auto window = openHidden(platform, 32, 24);
+  const auto window = openHidden(platform);
   auto scene = makeScene();
-  addRect(scene, nacar::Frame{.x = 0, .y = 0, .width = 32, .height = 24},
-          Color{.red = 200, .green = 30, .blue = 30, .alpha = 255});
-  auto loop = createLoop(platform, window, scene);
+  addRect({.scene = scene,
+           .box = nacar::Frame{.x = 0, .y = 0, .width = 32, .height = 24},
+           .fill = Color{.red = 200, .green = 30, .blue = 30, .alpha = 255}});
+  auto loop = createLoop({.platform = platform,
+                          .window = window,
+                          .scene = scene,
+                          .beforeRaster = {}});
   pumpUntilPresented(*loop, 1);
   settle(*loop);
   auto* surface = surfaceOfOnlyWindow();
   fillWithSentinel(surface);
   const auto base = loop->counters().framesPresented;
 
-  addRect(scene, nacar::Frame{.x = 4, .y = 3, .width = 6, .height = 5},
-          Color{.red = 30, .green = 220, .blue = 40, .alpha = 255});
+  addRect({.scene = scene,
+           .box = nacar::Frame{.x = 4, .y = 3, .width = 6, .height = 5},
+           .fill = Color{.red = 30, .green = 220, .blue = 40, .alpha = 255}});
   pumpUntilPresented(*loop, base + 1);
 
-  const auto golden = goldenFor(scene, 32, 24);
+  const auto golden = goldenFor({.scene = scene, .width = 32, .height = 24});
   for (auto y = 0U; y < 24U; ++y) {
     for (auto x = 0U; x < 32U; ++x) {
       const auto inside = x >= 4U && x < 10U && y >= 3U && y < 8U;
       if (inside) {
-        expectPixelIs(surface, golden, x, y);
+        expectPixelIs({.surface = surface, .x = x, .y = y}, golden);
       }
       else {
-        expectSentinel(surface, x, y);
+        expectSentinel({.surface = surface, .x = x, .y = y});
       }
     }
   }
@@ -259,11 +279,15 @@ TEST_CASE("frames present only the damage rect and match a CPU golden", "[app]")
 TEST_CASE("a resize repaints the whole surface", "[app]")
 {
   auto platform = startOffscreen();
-  const auto window = openHidden(platform, 32, 24);
+  const auto window = openHidden(platform);
   auto scene = makeScene();
-  addRect(scene, nacar::Frame{.x = 0, .y = 0, .width = 32, .height = 24},
-          Color{.red = 200, .green = 30, .blue = 30, .alpha = 255});
-  auto loop = createLoop(platform, window, scene);
+  addRect({.scene = scene,
+           .box = nacar::Frame{.x = 0, .y = 0, .width = 32, .height = 24},
+           .fill = Color{.red = 200, .green = 30, .blue = 30, .alpha = 255}});
+  auto loop = createLoop({.platform = platform,
+                          .window = window,
+                          .scene = scene,
+                          .beforeRaster = {}});
   pumpUntilPresented(*loop, 1);
   settle(*loop);
   const auto base = loop->counters().framesPresented;
@@ -274,10 +298,10 @@ TEST_CASE("a resize repaints the whole surface", "[app]")
   auto* surface = surfaceOfOnlyWindow();
   REQUIRE(surface->w == 40);
   REQUIRE(surface->h == 30);
-  const auto golden = goldenFor(scene, 40, 30);
+  const auto golden = goldenFor({.scene = scene, .width = 40, .height = 30});
   for (auto y = 0U; y < 30U; ++y) {
     for (auto x = 0U; x < 40U; ++x) {
-      expectPixelIs(surface, golden, x, y);
+      expectPixelIs({.surface = surface, .x = x, .y = y}, golden);
     }
   }
 }
@@ -285,11 +309,15 @@ TEST_CASE("a resize repaints the whole surface", "[app]")
 TEST_CASE("idle for 300 ms gives no frames and no wakeups", "[app]")
 {
   auto platform = startOffscreen();
-  const auto window = openHidden(platform, 32, 24);
+  const auto window = openHidden(platform);
   auto scene = makeScene();
-  addRect(scene, nacar::Frame{.x = 0, .y = 0, .width = 32, .height = 24},
-          Color{.red = 200, .green = 30, .blue = 30, .alpha = 255});
-  auto loop = createLoop(platform, window, scene);
+  addRect({.scene = scene,
+           .box = nacar::Frame{.x = 0, .y = 0, .width = 32, .height = 24},
+           .fill = Color{.red = 200, .green = 30, .blue = 30, .alpha = 255}});
+  auto loop = createLoop({.platform = platform,
+                          .window = window,
+                          .scene = scene,
+                          .beforeRaster = {}});
   pumpUntilPresented(*loop, 1);
   settle(*loop);
   const auto before = loop->counters();
@@ -306,21 +334,25 @@ TEST_CASE("a burst of changes while the render thread is busy coalesces",
           "[app]")
 {
   auto platform = startOffscreen();
-  const auto window = openHidden(platform, 32, 24);
+  const auto window = openHidden(platform);
   auto scene = makeScene();
-  const auto node =
-      addRect(scene, nacar::Frame{.x = 0, .y = 0, .width = 32, .height = 24},
-              Color{.red = 200, .green = 30, .blue = 30, .alpha = 255});
+  const auto node = addRect(
+      {.scene = scene,
+       .box = nacar::Frame{.x = 0, .y = 0, .width = 32, .height = 24},
+       .fill = Color{.red = 200, .green = 30, .blue = 30, .alpha = 255}});
   auto entered = std::binary_semaphore{0};
   auto proceed = std::atomic<bool>{false};
   auto armed = std::atomic<bool>{false};
-  auto loop = createLoop(platform, window, scene,
-                         [&entered, &proceed, &armed](std::vector<std::byte>&) {
-                           if (armed.exchange(false)) {
-                             entered.release();
-                             proceed.wait(false);
-                           }
-                         });
+  auto loop = createLoop(
+      {.platform = platform,
+       .window = window,
+       .scene = scene,
+       .beforeRaster = [&entered, &proceed, &armed](std::vector<std::byte>&) {
+         if (armed.exchange(false)) {
+           entered.release();
+           proceed.wait(false);
+         }
+       }});
   const auto openOnExit = OpenOnExit{proceed};
   pumpUntilPresented(*loop, 1);
   settle(*loop);
@@ -352,26 +384,30 @@ TEST_CASE("a burst of changes while the render thread is busy coalesces",
   pumpUntilPresented(*loop, presented + 2);
   CHECK(loop->counters().framesProduced == produced + 2U);
   CHECK(loop->counters().framesPresented == presented + 2U);
-  const auto golden = goldenFor(scene, 32, 24);
-  expectPixelIs(surfaceOfOnlyWindow(), golden, 0, 0);
-  expectPixelIs(surfaceOfOnlyWindow(), golden, 31, 23);
+  const auto golden = goldenFor({.scene = scene, .width = 32, .height = 24});
+  expectPixelIs({.surface = surfaceOfOnlyWindow(), .x = 0, .y = 0}, golden);
+  expectPixelIs({.surface = surfaceOfOnlyWindow(), .x = 31, .y = 23}, golden);
 }
 
 TEST_CASE("destroying the loop joins a render thread with a frame in flight",
           "[app]")
 {
   auto platform = startOffscreen();
-  const auto window = openHidden(platform, 32, 24);
+  const auto window = openHidden(platform);
   auto scene = makeScene();
-  addRect(scene, nacar::Frame{.x = 0, .y = 0, .width = 32, .height = 24},
-          Color{.red = 200, .green = 30, .blue = 30, .alpha = 255});
+  addRect({.scene = scene,
+           .box = nacar::Frame{.x = 0, .y = 0, .width = 32, .height = 24},
+           .fill = Color{.red = 200, .green = 30, .blue = 30, .alpha = 255}});
   auto entered = std::binary_semaphore{0};
   auto proceed = std::atomic<bool>{false};
-  auto loop = createLoop(platform, window, scene,
-                         [&entered, &proceed](std::vector<std::byte>&) {
-                           entered.release();
-                           proceed.wait(false);
-                         });
+  auto loop = createLoop(
+      {.platform = platform,
+       .window = window,
+       .scene = scene,
+       .beforeRaster = [&entered, &proceed](std::vector<std::byte>&) {
+         entered.release();
+         proceed.wait(false);
+       }});
   const auto openOnExit = OpenOnExit{proceed};
   REQUIRE(loop->pumpFor(std::chrono::milliseconds{0}).has_value());
   REQUIRE(entered.try_acquire_for(WAIT_LIMIT));
@@ -389,9 +425,12 @@ TEST_CASE("destroying the loop joins a render thread with a frame in flight",
 TEST_CASE("destroying an idle loop joins the render thread", "[app]")
 {
   auto platform = startOffscreen();
-  const auto window = openHidden(platform, 32, 24);
+  const auto window = openHidden(platform);
   auto scene = makeScene();
-  auto loop = createLoop(platform, window, scene);
+  auto loop = createLoop({.platform = platform,
+                          .window = window,
+                          .scene = scene,
+                          .beforeRaster = {}});
 
   loop.reset();
 
@@ -401,9 +440,12 @@ TEST_CASE("destroying an idle loop joins the render thread", "[app]")
 TEST_CASE("a quit request is reported by pump", "[app]")
 {
   auto platform = startOffscreen();
-  const auto window = openHidden(platform, 32, 24);
+  const auto window = openHidden(platform);
   auto scene = makeScene();
-  auto loop = createLoop(platform, window, scene);
+  auto loop = createLoop({.platform = platform,
+                          .window = window,
+                          .scene = scene,
+                          .beforeRaster = {}});
   auto quit = SDL_Event{};
   quit.type = SDL_EVENT_QUIT;
   REQUIRE(SDL_PushEvent(&quit));
@@ -419,12 +461,16 @@ TEST_CASE("a finished frame wakes the UI thread without waiting for the "
           "[app]")
 {
   auto platform = startOffscreen();
-  const auto window = openHidden(platform, 32, 24);
+  const auto window = openHidden(platform);
   auto scene = makeScene();
-  const auto node =
-      addRect(scene, nacar::Frame{.x = 0, .y = 0, .width = 32, .height = 24},
-              Color{.red = 200, .green = 30, .blue = 30, .alpha = 255});
-  auto loop = createLoop(platform, window, scene);
+  const auto node = addRect(
+      {.scene = scene,
+       .box = nacar::Frame{.x = 0, .y = 0, .width = 32, .height = 24},
+       .fill = Color{.red = 200, .green = 30, .blue = 30, .alpha = 255}});
+  auto loop = createLoop({.platform = platform,
+                          .window = window,
+                          .scene = scene,
+                          .beforeRaster = {}});
   pumpUntilPresented(*loop, 1);
   settle(*loop);
   const auto base = loop->counters().framesPresented;
@@ -444,11 +490,15 @@ TEST_CASE("idle for 1500 ms gives no frames, no wakeups and no presents",
           "[app]")
 {
   auto platform = startOffscreen();
-  const auto window = openHidden(platform, 32, 24);
+  const auto window = openHidden(platform);
   auto scene = makeScene();
-  addRect(scene, nacar::Frame{.x = 0, .y = 0, .width = 32, .height = 24},
-          Color{.red = 200, .green = 30, .blue = 30, .alpha = 255});
-  auto loop = createLoop(platform, window, scene);
+  addRect({.scene = scene,
+           .box = nacar::Frame{.x = 0, .y = 0, .width = 32, .height = 24},
+           .fill = Color{.red = 200, .green = 30, .blue = 30, .alpha = 255}});
+  auto loop = createLoop({.platform = platform,
+                          .window = window,
+                          .scene = scene,
+                          .beforeRaster = {}});
   pumpUntilPresented(*loop, 1);
   settle(*loop);
   const auto before = loop->counters();
@@ -465,19 +515,23 @@ TEST_CASE(
     "[app]")
 {
   auto platform = startOffscreen();
-  const auto window = openHidden(platform, 32, 24);
+  const auto window = openHidden(platform);
   auto scene = makeScene();
-  const auto node =
-      addRect(scene, nacar::Frame{.x = 0, .y = 0, .width = 32, .height = 24},
-              Color{.red = 200, .green = 30, .blue = 30, .alpha = 255});
+  const auto node = addRect(
+      {.scene = scene,
+       .box = nacar::Frame{.x = 0, .y = 0, .width = 32, .height = 24},
+       .fill = Color{.red = 200, .green = 30, .blue = 30, .alpha = 255}});
   auto gate = std::atomic<bool>{false};
   auto armed = std::atomic<bool>{false};
-  auto loop = createLoop(platform, window, scene,
-                         [&gate, &armed](std::vector<std::byte>&) {
-                           if (armed.exchange(false)) {
-                             gate.wait(false);
-                           }
-                         });
+  auto loop =
+      createLoop({.platform = platform,
+                  .window = window,
+                  .scene = scene,
+                  .beforeRaster = [&gate, &armed](std::vector<std::byte>&) {
+                    if (armed.exchange(false)) {
+                      gate.wait(false);
+                    }
+                  }});
   const auto openOnExit = OpenOnExit{gate};
   pumpUntilPresented(*loop, 1);
   settle(*loop);
@@ -515,18 +569,22 @@ TEST_CASE("a raster error is returned once and the next frame presents",
           "[app]")
 {
   auto platform = startOffscreen();
-  const auto window = openHidden(platform, 32, 24);
+  const auto window = openHidden(platform);
   auto scene = makeScene();
-  const auto node =
-      addRect(scene, nacar::Frame{.x = 0, .y = 0, .width = 32, .height = 24},
-              Color{.red = 200, .green = 30, .blue = 30, .alpha = 255});
+  const auto node = addRect(
+      {.scene = scene,
+       .box = nacar::Frame{.x = 0, .y = 0, .width = 32, .height = 24},
+       .fill = Color{.red = 200, .green = 30, .blue = 30, .alpha = 255}});
   auto armed = std::atomic<bool>{false};
-  auto loop = createLoop(platform, window, scene,
-                         [&armed](std::vector<std::byte>& pixels) {
-                           if (armed.exchange(false)) {
-                             pixels.clear();
-                           }
-                         });
+  auto loop =
+      createLoop({.platform = platform,
+                  .window = window,
+                  .scene = scene,
+                  .beforeRaster = [&armed](std::vector<std::byte>& pixels) {
+                    if (armed.exchange(false)) {
+                      pixels.clear();
+                    }
+                  }});
   pumpUntilPresented(*loop, 1);
   settle(*loop);
   const auto base = loop->counters().framesPresented;
@@ -547,6 +605,6 @@ TEST_CASE("a raster error is returned once and the next frame presents",
                        Color{.red = 30, .green = 220, .blue = 40, .alpha = 255})
               .has_value());
   pumpUntilPresented(*loop, base + 1);
-  const auto golden = goldenFor(scene, 32, 24);
-  expectPixelIs(surfaceOfOnlyWindow(), golden, 16, 12);
+  const auto golden = goldenFor({.scene = scene, .width = 32, .height = 24});
+  expectPixelIs({.surface = surfaceOfOnlyWindow(), .x = 16, .y = 12}, golden);
 }

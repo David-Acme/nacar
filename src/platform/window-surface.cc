@@ -37,12 +37,12 @@ bool isWellFormed(const PixelView& view)
              view.pixels.size() / static_cast<std::size_t>(view.height);
 }
 
-bool isInside(const PixelRect& rect, std::int32_t width, std::int32_t height)
+bool isInside(const PixelRect& rect, const SDL_Surface& surface)
 {
   const auto right = static_cast<std::int64_t>(rect.x) + rect.width;
   const auto bottom = static_cast<std::int64_t>(rect.y) + rect.height;
   return rect.x >= 0 && rect.y >= 0 && rect.width >= 0 && rect.height >= 0 &&
-         right <= width && bottom <= height;
+         right <= surface.w && bottom <= surface.h;
 }
 
 bool isEmpty(const PixelRect& rect)
@@ -50,9 +50,16 @@ bool isEmpty(const PixelRect& rect)
   return rect.width == 0 || rect.height == 0;
 }
 
-bool convertRect(const PixelView& view, const PixelRect& rect,
-                 const SDL_Surface& surface)
+struct RectCopy
 {
+  const PixelView& view;
+  const PixelRect& rect;
+  const SDL_Surface& surface;
+};
+
+bool convertRect(RectCopy copy)
+{
+  const auto& [view, rect, surface] = copy;
   const auto bytesPerPixel =
       static_cast<std::size_t>(SDL_BYTESPERPIXEL(surface.format));
   const auto* source = view.pixels.data() +
@@ -68,9 +75,10 @@ bool convertRect(const PixelView& view, const PixelRect& rect,
 }
 }
 
-Result<void> Platform::present(WindowId id, const PixelView& view,
-                               std::span<const PixelRect> rects)
+Result<void> Platform::present(PresentDesc desc)
 {
+  const auto& view = desc.view;
+  const auto rects = desc.rects;
   const auto active = detail::activeState(state_);
   if (!active) {
     return tl::unexpected{active.error()};
@@ -79,7 +87,7 @@ Result<void> Platform::present(WindowId id, const PixelView& view,
   if (!isWellFormed(view)) {
     return fail(platform_errors::INVALID_PIXEL_VIEW);
   }
-  const auto slot = detail::findWindow(state, id);
+  const auto slot = detail::findWindow(state, desc.window);
   if (!slot) {
     return tl::unexpected{slot.error()};
   }
@@ -92,7 +100,7 @@ Result<void> Platform::present(WindowId id, const PixelView& view,
     return fail(platform_errors::SURFACE_MISMATCH);
   }
   for (const auto& rect : rects) {
-    if (!isInside(rect, surface->w, surface->h)) {
+    if (!isInside(rect, *surface)) {
       return fail(platform_errors::INVALID_PRESENT_RECT);
     }
   }
@@ -105,7 +113,11 @@ Result<void> Platform::present(WindowId id, const PixelView& view,
     if (isEmpty(rect)) {
       continue;
     }
-    if (!convertRect(view, rect, *surface)) {
+    if (!convertRect(RectCopy{
+            .view = view,
+            .rect = rect,
+            .surface = *surface,
+        })) {
       const auto message = std::string{SDL_GetError()};
       if (mustLock) {
         SDL_UnlockSurface(surface);

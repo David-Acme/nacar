@@ -62,11 +62,9 @@ copyMasks(memory::Arena& arena, std::span<const render::MaskRecord> masks)
 }
 }
 
-Result<FramePacket> snapshotInto(memory::Arena& arena,
-                                 const render::DisplayList& list,
-                                 std::span<const render::PixelRect> repaint,
-                                 std::uint32_t width, std::uint32_t height)
+Result<FramePacket> snapshotInto(SnapshotDesc desc)
 {
+  const auto& [arena, list, repaint, width, height] = desc;
   auto packet = FramePacket{};
   packet.width = width;
   packet.height = height;

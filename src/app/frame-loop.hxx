@@ -64,8 +64,14 @@ private:
     explicit Token() = default;
   };
 
+  struct Parts
+  {
+    FrameLoopDesc desc;
+    std::unique_ptr<FrameShared> shared;
+  };
+
 public:
-  FrameLoop(Token, FrameLoopDesc desc, std::unique_ptr<FrameShared> shared);
+  FrameLoop(Token, Parts parts);
 
 private:
   Result<LoopStatus> tick(std::optional<std::chrono::milliseconds> timeout);

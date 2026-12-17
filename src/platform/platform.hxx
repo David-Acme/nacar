@@ -40,6 +40,13 @@ struct PixelRect
   friend bool operator==(const PixelRect&, const PixelRect&) = default;
 };
 
+struct PresentDesc
+{
+  WindowId window;
+  PixelView view;
+  std::span<const PixelRect> rects;
+};
+
 class Waker
 {
 public:
@@ -74,8 +81,7 @@ public:
                           std::chrono::milliseconds timeout);
   Result<std::uint64_t> skippedEventCount() const;
   Result<Waker> waker() const;
-  Result<void> present(WindowId id, const PixelView& view,
-                       std::span<const PixelRect> rects);
+  Result<void> present(PresentDesc desc);
 
   Result<std::string> clipboardText() const;
   Result<void> setClipboardText(std::string_view text);

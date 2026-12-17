@@ -52,7 +52,7 @@ presents only the damaged rectangles, through `Platform::present`.
 - A raster or arena error is kept with the frame. The pump that observes the
   completion returns it, and the error is cleared after it is reported. The frame
   is not presented.
-- `Platform::present(window, view, rects)` converts each rectangle from
+- `Platform::present(PresentDesc)` converts each rectangle from
   premultiplied RGBA8 into the window surface format with `SDL_ConvertPixels`,
   then calls `SDL_UpdateWindowSurfaceRects` once. Nothing outside the rectangles
   is copied.

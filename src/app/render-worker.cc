@@ -18,9 +18,16 @@ namespace nacar::app
 {
 namespace
 {
-void rasterFrame(FrameShared& shared, render::DisplayList& list,
-                 std::size_t index)
+struct RasterDesc
 {
+  FrameShared& shared;
+  render::DisplayList& list;
+  std::size_t index;
+};
+
+void rasterFrame(RasterDesc desc)
+{
+  const auto& [shared, list, index] = desc;
   const auto& packet = shared.packets.at(index);
   loadList(list, packet);
   if (shared.beforeRaster) {
@@ -65,7 +72,7 @@ void runRenderWorker(FrameShared& shared)
     seen = bell;
     for (auto index = shared.arenas->takeFrame(); index.has_value();
          index = shared.arenas->takeFrame()) {
-      rasterFrame(shared, list, *index);
+      rasterFrame(RasterDesc{.shared = shared, .list = list, .index = *index});
     }
   }
 }

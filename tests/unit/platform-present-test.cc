@@ -92,11 +92,28 @@ void fillSurface(SDL_Surface* surface)
                                                 SENTINEL)));
 }
 
-void readPixel(SDL_Surface* surface, int x, int y, std::uint8_t& red,
-               std::uint8_t& green, std::uint8_t& blue)
+struct PixelAt
 {
+  SDL_Surface* surface;
+  int x;
+  int y;
+};
+
+struct Rgb
+{
+  std::uint8_t red = 0;
+  std::uint8_t green = 0;
+  std::uint8_t blue = 0;
+};
+
+Rgb readPixel(PixelAt at)
+{
+  const auto& [surface, x, y] = at;
+  auto color = Rgb{};
   auto alpha = std::uint8_t{0};
-  REQUIRE(SDL_ReadSurfacePixel(surface, x, y, &red, &green, &blue, &alpha));
+  REQUIRE(SDL_ReadSurfacePixel(surface, x, y, &color.red, &color.green,
+                               &color.blue, &alpha));
+  return color;
 }
 }
 
@@ -110,25 +127,23 @@ TEST_CASE("present copies only the given rect and converts RGBA to the surface")
   const auto rects =
       std::vector<PixelRect>{{.x = 2, .y = 1, .width = 3, .height = 2}};
 
-  const auto presented = platform.present(id, viewOf(pixels), rects);
+  const auto presented =
+      platform.present({.window = id, .view = viewOf(pixels), .rects = rects});
 
   REQUIRE(presented.has_value());
   for (auto y = 0; y < HEIGHT; ++y) {
     for (auto x = 0; x < WIDTH; ++x) {
-      auto red = std::uint8_t{0};
-      auto green = std::uint8_t{0};
-      auto blue = std::uint8_t{0};
-      readPixel(surface, x, y, red, green, blue);
+      const auto pixel = readPixel({.surface = surface, .x = x, .y = y});
       const auto inside = x >= 2 && x < 5 && y >= 1 && y < 3;
       if (inside) {
-        CHECK(red == x * 10);
-        CHECK(green == y * 20);
-        CHECK(blue == 77);
+        CHECK(pixel.red == x * 10);
+        CHECK(pixel.green == y * 20);
+        CHECK(pixel.blue == 77);
       }
       else {
-        CHECK(red == SENTINEL);
-        CHECK(green == SENTINEL);
-        CHECK(blue == SENTINEL);
+        CHECK(pixel.red == SENTINEL);
+        CHECK(pixel.green == SENTINEL);
+        CHECK(pixel.blue == SENTINEL);
       }
     }
   }
@@ -142,14 +157,14 @@ TEST_CASE("present with no rects leaves the surface unchanged")
   fillSurface(surface);
   const auto pixels = gradientPixels();
 
-  REQUIRE(platform.present(id, viewOf(pixels), std::vector<PixelRect>{})
+  REQUIRE(platform
+              .present({.window = id,
+                        .view = viewOf(pixels),
+                        .rects = std::vector<PixelRect>{}})
               .has_value());
 
-  auto red = std::uint8_t{0};
-  auto green = std::uint8_t{0};
-  auto blue = std::uint8_t{0};
-  readPixel(surface, 0, 0, red, green, blue);
-  CHECK(red == SENTINEL);
+  const auto pixel = readPixel({.surface = surface, .x = 0, .y = 0});
+  CHECK(pixel.red == SENTINEL);
 }
 
 TEST_CASE("present rejects a view whose size is not the surface size")
@@ -164,7 +179,8 @@ TEST_CASE("present rejects a view whose size is not the surface size")
       .stride = 16,
   };
 
-  const auto presented = platform.present(id, view, std::vector<PixelRect>{});
+  const auto presented = platform.present(
+      {.window = id, .view = view, .rects = std::vector<PixelRect>{}});
 
   REQUIRE_FALSE(presented.has_value());
   CHECK(nacar::is(presented.error(), platform_errors::SURFACE_MISMATCH));
@@ -180,10 +196,10 @@ TEST_CASE("present rejects a stride too small or a buffer too short")
   auto shortBuffer = viewOf(pixels);
   shortBuffer.pixels = shortBuffer.pixels.first(STRIDE * HEIGHT - 1U);
 
-  const auto narrowResult =
-      platform.present(id, narrow, std::vector<PixelRect>{});
-  const auto shortResult =
-      platform.present(id, shortBuffer, std::vector<PixelRect>{});
+  const auto narrowResult = platform.present(
+      {.window = id, .view = narrow, .rects = std::vector<PixelRect>{}});
+  const auto shortResult = platform.present(
+      {.window = id, .view = shortBuffer, .rects = std::vector<PixelRect>{}});
 
   REQUIRE_FALSE(narrowResult.has_value());
   CHECK(nacar::is(narrowResult.error(), platform_errors::INVALID_PIXEL_VIEW));
@@ -201,8 +217,10 @@ TEST_CASE("present rejects a rect that is negative or outside the surface")
   const auto negative =
       std::vector<PixelRect>{{.x = -1, .y = 0, .width = 2, .height = 2}};
 
-  const auto beyond = platform.present(id, viewOf(pixels), outside);
-  const auto below = platform.present(id, viewOf(pixels), negative);
+  const auto beyond = platform.present(
+      {.window = id, .view = viewOf(pixels), .rects = outside});
+  const auto below = platform.present(
+      {.window = id, .view = viewOf(pixels), .rects = negative});
 
   REQUIRE_FALSE(beyond.has_value());
   CHECK(nacar::is(beyond.error(), platform_errors::INVALID_PRESENT_RECT));
