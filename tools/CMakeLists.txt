@@ -1,4 +1,7 @@
 add_subdirectory(cli)
+if(NACAR_PLATFORM MATCHES "^(linux|windows|macos)$")
+  add_subdirectory(measure)
+endif()
 add_subdirectory(gates)
 add_subdirectory(plurals)
 add_subdirectory(tzpack)
