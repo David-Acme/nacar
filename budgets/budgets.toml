@@ -62,7 +62,7 @@ metric = "peak-rss"
 unit = "bytes"
 budget = 15000000
 margin_percent = 0
-platforms = ["linux"]
+platforms = ["linux", "windows", "macos"]
 
 [[budget]]
 name = "cold-start-hello-world"
@@ -73,7 +73,29 @@ metric = "cold-start-ms"
 unit = "ms"
 budget = 120
 margin_percent = 0
-platforms = ["linux"]
+platforms = ["linux", "windows", "macos"]
+
+[[budget]]
+name = "idle-wakeups-hello-world"
+spec = "section 22: idle with a visible window, 0 wakeups in 10 min, desktop"
+kind = "metric"
+target = "nacar-hello"
+metric = "idle-wakeups"
+unit = "count"
+budget = 0
+margin_percent = 0
+platforms = ["linux", "windows", "macos"]
+
+[[budget]]
+name = "idle-frames-hello-world"
+spec = "section 22: idle with a visible window, 0 frames in 10 min, desktop"
+kind = "metric"
+target = "nacar-hello"
+metric = "idle-frames"
+unit = "count"
+budget = 0
+margin_percent = 0
+platforms = ["linux", "windows", "macos"]
 
 [[budget]]
 name = "frame-ui-p95"
