@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string_view>
@@ -66,6 +67,13 @@ constexpr auto CATALOG = std::to_array<CatalogElement>({
      .signals = TOGGLE_SIGNALS},
     {.name = "Text", .properties = TEXT_PROPERTIES, .signals = {}},
 });
+
+static_assert(std::ranges::all_of(CATALOG,
+                                  [](const CatalogElement& element) {
+                                    return element.properties.size() <=
+                                           MAX_CATALOG_PROPERTIES;
+                                  }),
+              "every catalog element fits in the 32-bit explicit mask");
 }
 
 std::span<const CatalogElement> catalogElements()

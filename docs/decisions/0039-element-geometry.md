@@ -40,6 +40,7 @@ The spec's Switch example (§8) reads `track.height` and `track.width`, which ar
 
 - A program that compiles today may stop compiling if it reads an unset geometry property. The spec's Switch example does, through `track.height` and `track.width`. The fix is to bind the property, which is what the author meant. The rule is tested by a fixture.
 - The mask changes the blob format, so a version 2 blob is rejected. No blob is stored outside the build, and the fuzz corpus is regenerated.
+- Each element grows from 12 to 16 bytes. A program at every count limit then needs 16 MiB plus 100 bytes, so `MAX_BLOB_BYTES` rises from 16 MiB to 17 MiB. No count limit changes. This is a judgment call of the implementer, listed for the owner.
 - The `inset` default of `0` no longer decides placement, so `inset: 0` and no `inset` at all behave differently. That is the point of the record.
 
 ## Open

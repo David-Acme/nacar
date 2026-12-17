@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <span>
@@ -12,6 +13,7 @@ inline constexpr std::uint32_t ITEM_PROPERTY_COUNT = 5;
 inline constexpr std::uint32_t NOT_FOUND =
     std::numeric_limits<std::uint32_t>::max();
 inline constexpr std::string_view NO_TEXT{};
+inline constexpr std::size_t MAX_CATALOG_PROPERTIES = 8;
 
 enum class PropertyType : std::uint8_t
 {

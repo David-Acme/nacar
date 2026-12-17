@@ -218,9 +218,14 @@ Result<void> decodeElements(DecodeElementsParams params)
     }
     auto element = Element{.catalogIndex = std::nullopt,
                            .parent = getU32(bytes, at + 4),
-                           .firstSlot = getU32(bytes, at + 8)};
+                           .firstSlot = getU32(bytes, at + 8),
+                           .explicitMask = getU32(bytes, at + 12)};
     if (kind != 0) {
       element.catalogIndex = static_cast<std::uint32_t>(kind - 1);
+    }
+    if (!explicitMaskFits(element)) {
+      return fail(vm_errors::BAD_ELEMENT_MASK,
+                  "element " + std::to_string(index));
     }
     program.elements.push_back(element);
   }
@@ -422,11 +427,16 @@ Result<std::vector<std::uint8_t>> encodeBlob(const Program& program)
       }
       kind = static_cast<std::uint8_t>(*element.catalogIndex + 1);
     }
+    if (!explicitMaskFits(element)) {
+      return fail(vm_errors::BAD_ELEMENT_MASK,
+                  std::to_string(element.explicitMask));
+    }
     putU8(elements, kind);
     putU8(elements, 0);
     putU16(elements, 0);
     putU32(elements, element.parent);
     putU32(elements, element.firstSlot);
+    putU32(elements, element.explicitMask);
   }
   const std::array<const std::vector<std::uint8_t>*, BLOB_SECTION_COUNT>
       payloads{&slots,    &constants,    &strings, &code,

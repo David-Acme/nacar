@@ -101,7 +101,7 @@ byte limits, and the blob decoder and the verifier check every limit again.
 | `MAX_BINDINGS` | 65536 |
 | `MAX_DEPENDENCIES` | 1048576 |
 | `MAX_STACK_DEPTH` | 64 |
-| `MAX_BLOB_BYTES` | 16 MiB |
+| `MAX_BLOB_BYTES` | 17 MiB |
 
 The parser counts one nesting level for each body, expression, binary or unary operator, and
 parenthesis, up to 96. A source expression reaches at most 95 levels below its root, so the
