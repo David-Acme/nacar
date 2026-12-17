@@ -258,7 +258,7 @@ Status: Proposed (the auditor decides).
   exited 0 with no output. The same for `shadow.slang`. `spirv-val --target-env vulkan1.1` exited 0 for both.
 - The embedded `rect.spv` and `shadow.spv` have `; Version: 1.3` in `spirv-dis --raw-id`. With
   `--target-env vulkan1.0` the validator exits 1, so the floor is enforced.
-- The build logs contain no warning (see the Evidence section of ADR 0040 for the counts).
+- The debug, ASan, clang-debug and MinGW build logs have no warning (`grep -ci warning` is 0). The release log has one ninja notice about its dependency log, not a compiler warning (ADR 0040, Measurements).
 
 ## Sources
 

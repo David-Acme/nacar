@@ -114,7 +114,7 @@ which carry the coverage errors.
   bound` draws eight rows of a 256-pixel black-to-white opaque gradient at fractional top, bottom and left
   edges (partial coverage at several levels). Its measured worst channel difference is 0, against the derived
   bound 4 for each gradient record.
-- Mutants, each applied in place and restored by sha256 check, each killed by the named test:
+- Mutants, each applied in place and restored by sha256 check. M1 to M7 are each killed by the named test; M8 survives and is equivalent (see its row):
 
 | Mutant | File | Killed by (test name pattern) |
 | --- | --- | --- |
@@ -125,52 +125,73 @@ which carry the coverage errors.
 | M5 shadow sample count changed (4 to 3) | `src/gpu/shaders/shadow.slang` | `shadows with zero*` |
 | M6 missing premultiply in gradient interpolation | `src/gpu/shaders/rect.slang` | `gradient stops with translucent*` |
 | M7 gradient interpolation scaled by 0.98 | `src/gpu/shaders/rect.slang` (`channelBetween`) | `a gradient across every colour level*` |
-| M8 vertex semantic `SV_VertexID` in place of `SV_VulkanVertexID` | `src/gpu/shaders/common.slang` | see the device doc, mutant row M8 |
+| M8 vertex semantic `SV_VertexID` in place of `SV_VulkanVertexID` | `src/gpu/shaders/common.slang` | survives: it builds (spirv-val at `vulkan1.1` accepts it) and all 378 assertions pass. Equivalent, because the device draws with first vertex 0 (`src/gpu/device.cc`) |
 
 - Steady-state allocation: `nacar-test-render-gpu-alloc`, 100 frames of 1000 rects, 50 shadows and an
   8-stop gradient, after 3 warm-up frames: 0 `operator new` calls and 0 SDL allocations.
-- Full debug ctest on the final tree, lavapipe, `NACAR_REQUIRE_GPU=1`: 3072 of 3072 pass. Skipped:
-  `display-platform-window-smoke` (no display, by design) and `rust-bindings-drift`.
-- MinGW under Wine (own prefix, `NACAR_REQUIRE_GPU=1`, lavapipe): all five GPU test binaries pass.
+- Full ctest on the final tree (commit b1e9a68), lavapipe, `NACAR_REQUIRE_GPU=1`, `-j 2`: debug 3197 of 3197 pass,
+  release 3175 of 3175, clang-debug 3197 of 3197, ASan 3174 of 3174. Debug and release skip
+  `display-platform-window-smoke` and `display-app-loop-window` (no display, by design) and `rust-bindings-drift`
+  (bindgen-cli 0.73.2 is not installed here).
+- MinGW under Wine (own prefix, `NACAR_REQUIRE_GPU=1`, lavapipe): all five GPU test binaries pass (27, 6172, 378, 7
+  and 6 assertions). The MinGW build has no warning; `spirv-val` from the Conan spirv-tools package validates
+  `rect.spv` and `shadow.spv` at `vulkan1.1` (exit 0).
 - Android (`android-x86_64-debug`): the build has no warnings. On `emulator-5580`, `nacar-test-render` passes
   (10670 assertions, 127 test cases). The GPU targets are not built on Android.
 
 ## Performance
 
-The bench is `nacar-bench-render-gpu`. Its `build-upload` argument, which the perf gate passes, runs
-300 frames of `Renderer::build` and `Device::upload` on 10 000 rects, with no paint. It pins lavapipe to a
-single thread (`LP_NUM_THREADS=0`), disables the Mesa shader disk cache (`MESA_SHADER_CACHE_DISABLE=true`), and,
-when `VK_DRIVER_FILES` is not set, points it at the first `lvp_icd*` file in `/usr/share/vulkan/icd.d`.
+The bench is `nacar-bench-render-gpu`, with two modes.
 
-### Instructions (ADR 0033 gate, Valgrind 3.25.1 cachegrind, cache simulation off, release build)
+- `instructions` (target `nacar-bench-render-gpu-build`) runs `buildInstances` (validation and the instance build) over
+  the 10 000-rect scene for 300 frames. It creates no device and no lavapipe. Its whole-process cachegrind count is
+  the budget `render-gpu-instructions`, margin 0.1 %.
+- `build-upload` (target `nacar-bench-render-gpu`) runs the same build and the device upload. Its CPU wall clock is the
+  budget `render-gpu-build-upload-wall` (metric `render-gpu-10k-cpu-build-upload-p50-ns`). It refuses to run without
+  `VK_DRIVER_FILES`, and its instruction count is not gated.
+
+### Instructions (ADR 0033 gate, Valgrind cachegrind, cache simulation off, release build)
 
 | Run | Instructions |
 | --- | --- |
-| 1 | 1 432 972 150 |
-| 2 | 1 433 145 908 |
-| 3 | 1 432 817 014 |
+| 1 | 951 144 475 |
+| 2 | 951 144 475 |
+| 3 | 951 144 475 |
 
-The spread is 328 894, which is 0.023 % of the total. The budget `render-gpu-instructions` has a margin of
-0.1 %.
+Three identical runs, spread 0. Under the gate's environment (`PATH`, `LC_ALL=C`, `VK_DRIVER_FILES` forwarded) the
+same three runs give 951 144 518 each, and the head-against-head gate run passes with that count.
 
-The Mesa shader disk cache changed the count by about 9 % when it was warm (1 173 157 136 on a warm cache,
-against 1 432 972 150 cold). That is why the bench disables it. The first measurement with the cache enabled
-varied between runs, and the variance came from that cache.
+Per rect, over 300 frames of 10 000 rects (3 000 000 rect builds): `buildInstances` self is 507 388 688, which is
+169.1 per rect. `validateRoundedRect` is 438 000 000 for 6 000 000 calls, which is 73 per call and 146 per rect (two
+rounded shapes per rect). The total is 315.1 per rect, and the rest is process start-up.
 
-Per rect: `Renderer::build` is 507 410 265 self instructions and `validateRoundedRect` is 438 000 000, which
-is 945 410 265 over 300 frames of 10 000 rects, or 315 instructions per rect. Of that, 169 are `build` and 146
-are the validation of the two rounded shapes each rect carries. The rest of the total is lavapipe pipeline
-compilation and device setup (416 087 967 instructions in unnamed code).
+### Validation and build: attempts (before 438 000 000 validation, 507 388 688 build)
 
-Candidate wins not kept: validation is the contract that rejects NaN and negative sizes, and it cannot be
-skipped or merged without changing its error reporting. Reserving or in-place construction of the instance
-vectors changes no steady-state count, because the vectors keep their capacity. No variant was measured
-beyond the profile above.
+| Attempt | Validation | Build | Kept |
+| --- | --- | --- | --- |
+| Branch-only validity predicate, original body as the error path | 432 000 000 (-0.6 %, -6 M) | unchanged | no: it adds a second predicate and an error path for 0.6 % |
+| Error string built in a helper (`failAt`) | 438 000 000 | unchanged | no: the compiler inlined the helper back |
+| Rect instance filled in place by `emplace_back` | unchanged | 546 388 420 (+39 M) | no: zeroing and assignment cost more than the copy saved |
+
+No attempt is kept. The 14 float predicates of `validateRoundedRect` cost about 70 instructions per call and are
+already near their floor. The remaining cost is the stack canary and frame that the error path's `std::string`
+forces on the valid path, about 9 instructions per call. Removing it needs an out-of-line error path, and the repo
+has no portable no-inline mechanism. Skipping validation for records that did not change is not exact-safe: the
+`DisplayList` has no revision counter, and comparing contents costs as much as validating. It is not implemented.
+
+### Device mode (not gated: lavapipe and device work vary between runs)
+
+Three runs of `build-upload` under cachegrind, on a shared host: 1 314 238 675, 1 313 241 077 and 1 314 752 504
+(spread 0.115 %). Earlier runs on the same host gave 1 315 173 020, 1 313 653 419 and 1 313 711 391 (0.116 %), and on
+a quieter run 1 314 064 270, 1 314 042 007 and 1 314 070 258 (0.002 %). The spread is above the 0.1 % margin, so the
+device mode cannot be gated on instructions. Lavapipe's thread count does not remove it: with `LP_NUM_THREADS=0`
+three runs spread 0.136 % and unset spread 0.081 % on the same load. The residual outside `buildInstances` is about
+368 million instructions of device and lavapipe work.
 
 ### Wall clock (release build, `render-gpu-build-upload-wall`)
 
-- Build plus upload p50 over 300 frames, three runs: 0.766, 0.765 and 0.812 ms, on a host with load average
-  11 to 14.
+- Build plus upload p50 over 300 frames: 774 179 ns in the final run (`render-gpu-10k-cpu-build-upload-p50-ns`). Earlier
+  runs, in milliseconds: 0.766, 0.765 and 0.812, on a host with load average 11 to 14.
 - Debug build, lavapipe, earlier measurement: build P95 9.17 ms, upload P95 0.27 ms, build plus upload P95 9.78 ms.
 
 Section 22 of the specification allows at most 1 ms P95 on desktop for the UI thread, with zero allocations per
@@ -196,5 +217,5 @@ fragment stage only.
 4. DXIL and Metal shaders are compiled but not run here. Windows and macOS were not run.
 5. Repo-wide `tidy` is not clean at this tree (252 unique findings, mostly `nacar-parameter-struct` in files this
    change does not touch). The files this change adds or edits have no new findings.
-6. The release, ASan and clang-debug full ctests were rerun on the final tree; see the commit message of the
-   final commit for the counts.
+6. The final-tree counts are in Measurements and Performance above: all full ctests pass with the counts given,
+   and the MinGW build and the five Wine GPU tests pass.
