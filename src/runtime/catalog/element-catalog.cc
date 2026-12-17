@@ -18,7 +18,6 @@ constexpr auto ITEM_PROPERTIES = std::to_array<CatalogProperty>({
     {.name = "inset", .type = PropertyType::length},
 });
 
-constexpr auto MICRO_PER_DP = std::int64_t{1000000};
 constexpr auto OPAQUE_BLACK = std::int64_t{0x000000FF};
 
 constexpr auto RECT_PROPERTIES = std::to_array<CatalogProperty>({
@@ -66,6 +65,13 @@ constexpr auto CATALOG = std::to_array<CatalogElement>({
      .signals = TOGGLE_SIGNALS},
     {.name = "Text", .properties = TEXT_PROPERTIES, .signals = {}},
 });
+
+static_assert(std::ranges::all_of(CATALOG,
+                                  [](const CatalogElement& element) {
+                                    return element.properties.size() <=
+                                           MAX_CATALOG_PROPERTIES;
+                                  }),
+              "every catalog element fits in the 32-bit explicit mask");
 }
 
 std::span<const CatalogElement> catalogElements()

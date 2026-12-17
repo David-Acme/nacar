@@ -62,6 +62,7 @@ Result<vm::Program> Emitter::run()
   if (auto emitted = emitBindings(); !emitted) {
     return tl::unexpected(emitted.error());
   }
+  buildMasks();
   if (!deferred_) {
     return tl::unexpected(deferred_.error());
   }
@@ -431,6 +432,7 @@ std::uint32_t Emitter::progSlot(ProgSlotParams params) const
 void Emitter::buildGroups()
 {
   const auto slots = slotTypes_.size();
+  explicit_.assign(slots, false);
   auto parent = std::vector<std::uint32_t>(slots);
   for (auto slot = std::uint32_t{0}; slot < slots; ++slot) {
     parent[slot] = slot;
@@ -473,12 +475,15 @@ void Emitter::buildGroups()
           alias.pathProperty == check::OPAQUE_PROPERTY) {
         continue;
       }
-      const auto left = find(progSlot(ProgSlotParams{.frame = frame,
-                                                     .element = alias.element,
-                                                     .local = alias.property}));
-      chosen[left] = progSlot(ProgSlotParams{.frame = frame,
-                                             .element = alias.pathElement,
-                                             .local = alias.pathProperty});
+      const auto leftSlot = progSlot(ProgSlotParams{.frame = frame,
+                                                    .element = alias.element,
+                                                    .local = alias.property});
+      const auto path = progSlot(ProgSlotParams{.frame = frame,
+                                                .element = alias.pathElement,
+                                                .local = alias.pathProperty});
+      explicit_[leftSlot] = true;
+      explicit_[path] = true;
+      chosen[find(leftSlot)] = path;
     }
   }
   programGroup_.assign(slots, 0);
@@ -557,8 +562,49 @@ Result<void> Emitter::emitBindings()
     if (auto emitted = emitBinding(unit); !emitted) {
       return emitted;
     }
+    explicit_[slot] = true;
   }
   return {};
+}
+
+void Emitter::buildMasks()
+{
+  for (auto frame = std::uint32_t{0}; frame < frames_.size(); ++frame) {
+    const auto copy = frame >= model_.components.size();
+    const auto component = frames_[frame].component;
+    const auto root = model_.components[component].root;
+    for (const auto element : componentElements_[component]) {
+      if (copy && element == root) {
+        continue;
+      }
+      auto mask = std::uint32_t{0};
+      for (auto local = std::uint32_t{0}; local < explicitBits(element);
+           ++local) {
+        if (explicit_[progSlot(ProgSlotParams{.frame = frame,
+                                              .element = element,
+                                              .local = local})]) {
+          mask |= std::uint32_t{1} << local;
+        }
+      }
+      program_.elements[frames_[frame].element[localIndex_[element]]]
+          .explicitMask = mask;
+    }
+  }
+}
+
+std::uint32_t Emitter::explicitBits(std::uint32_t element) const
+{
+  const auto& info = model_.elements[element];
+  switch (info.type.kind) {
+    case check::ElementKind::catalog:
+      return static_cast<std::uint32_t>(
+          catalog::catalogElements()[info.type.index].properties.size());
+    case check::ElementKind::component:
+      return check::itemBase(model_.components[info.type.index].kind ==
+                             check::ComponentKind::state);
+    default:
+      return 0U;
+  }
 }
 
 Result<void> Emitter::emitBinding(const Unit& unit)

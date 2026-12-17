@@ -126,6 +126,9 @@ Result<void> verifyElements(const Program& program)
     if (end < element.firstSlot || end > slots) {
       return fail(vm_errors::BAD_ELEMENT_SLOTS, where);
     }
+    if (!explicitMaskFits(element)) {
+      return fail(vm_errors::BAD_ELEMENT_MASK, where);
+    }
     if (element.parent == NO_PARENT) {
       chain.clear();
     }

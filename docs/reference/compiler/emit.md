@@ -84,6 +84,8 @@ them after the target is known, through `patch`.
 
 `buildLayout` emits one `vm::Element` for each model element, in pre-order. Each entry holds `catalogIndex`, which is empty for a component root or a component instance; `parent`, which is the parent's index or `NO_PARENT` for a root; and `firstSlot`. An element's slots run to the next element's `firstSlot`, or to the end of the slot table for the last element.
 
+Each entry also holds `explicitMask`, which `buildMasks` sets after the bindings are lowered. Bit `i` is set when the program writes local property `i`: a lowered binding targets its slot, or the slot is a side of a two-way alias. A catalog element has a bit for each catalog property. A non-state component has bits for its five `Item` properties only, and a state component has none. The mask is the blob's field of [vm.md](../runtime/vm.md), and [ADR 0039](../../decisions/0039-element-geometry.md) gives its meaning. A superseded initializer and a binding that instance expansion does not lower set no bit, so the mask says what the program writes.
+
 The tree is a forest with one root per component declaration. A nested component instance is expanded under its instance element. The instance element takes the component's root (empty `catalogIndex`), the component's own slots follow it, and the component's subtree is copied beneath it with its slots after those. The copied bindings are lowered like the original's, and the host's bindings to the instance's own properties (for example `label: "new"`) bind the instance's slots. A component that instantiates itself, directly or through other components, is refused with `emit.recursive-instance`, because its expansion never ends. An opaque (imported) element is refused with `emit.opaque-element`. An element kind the emitter does not know is `emit.malformed-tree`. More than `MAX_ELEMENTS` elements is `emit.too-large`.
 
 ## Limits
@@ -101,7 +103,7 @@ byte limits, and the blob decoder and the verifier check every limit again.
 | `MAX_BINDINGS` | 65536 |
 | `MAX_DEPENDENCIES` | 1048576 |
 | `MAX_STACK_DEPTH` | 64 |
-| `MAX_BLOB_BYTES` | 16 MiB |
+| `MAX_BLOB_BYTES` | 17 MiB |
 
 The parser counts one nesting level for each body, expression, binary or unary operator, and
 parenthesis, up to 96. A source expression reaches at most 95 levels below its root, so the
@@ -167,7 +169,7 @@ source expression stays under `MAX_STACK_DEPTH`. Both `emit.too-deep` and
   against an independent oracle after load and commit, and checks that each binding's
   `load` operands equal its dependency groups.
 - `tests/unit/compiler-emit-hello-test.cc` compiles the Hello example, verifies, loads and runs it, and checks the element tree and slot values after `start()`.
-- `tests/unit/compiler-emit-lowering-test.cc` checks the element table in pre-order, the instance refusal and the default conflict cases.
+- `tests/unit/compiler-emit-lowering-test.cc` checks the element table in pre-order, the instance refusal and the default conflict cases. The `[mask]` cases check the explicit mask of a catalog element, a root, a two-way alias and an instance, where a declared property has no bit.
 
 ## Not built yet
 

@@ -142,6 +142,11 @@ inline constexpr ErrorDefinition
                                 "not exist"};
 
 inline constexpr ErrorDefinition
+    BAD_ELEMENT_MASK{.code = "vm.bad-element-mask",
+                     .message = "An element's explicit mask names a property "
+                                "that the element does not have"};
+
+inline constexpr ErrorDefinition
     BAD_ELEMENT_TREE{.code = "vm.bad-element-tree",
                      .message = "The elements are not a pre-order forest of "
                                 "components with catalog elements below them"};

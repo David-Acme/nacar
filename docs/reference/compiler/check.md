@@ -145,6 +145,14 @@ Handlers are bindings too, with kind `handler`, so their reads are recorded. The
 
 The tests check the sets in two ways. The golden dumps list every set for each valid input, and a seeded property test recomputes each set from the source text and compares. The same test checks each cycle verdict against an independent cycle check.
 
+## Geometry reads
+
+An element's geometry is explicit when a binding in the source writes it, or when it is one side of a two-way binding. The writing binding is an assignment or an initializer, and both sides of `<=>` count as written. Only the five `Item` properties (`x`, `y`, `width`, `height` and `inset`) have this rule, because they are the locals `0` to `4` of every element. Declared properties are not geometry.
+
+A binding that reads one of these properties of an element where it is not explicit gets `check.unset-geometry-read` at the binding's span. The detail names each unset read, as `element.property`, in dependency order. One binding gets one diagnostic. The reason is in [ADR 0039](../../decisions/0039-element-geometry.md): an unset geometry property has a layout result, not a value, and reading a layout result is not designed. The spec's Switch example reads `track.height` and `track.width`, so it has this diagnostic (the golden input `proposal-switch.nac`).
+
+The rule runs after the duplicate and alias passes, so it sees every writer in the file, whatever its order.
+
 ## Cycles
 
 A binding cycle is a path of storage groups where each assignment or initializer reads the next group, and the last reads the first. Two-way aliases join storage groups, so a cycle through an alias is found too.
@@ -188,6 +196,7 @@ Codes, with their messages as defined in `check-errors.hxx`:
 | `check.too-many-elements` | File has more elements than the checker limit |
 | `check.too-many-slots` | Element properties exceed the checker limit |
 | `check.too-many-bindings` | File has more bindings than the checker limit |
+| `check.unset-geometry-read` | Binding reads x, y, width, height or inset of an element that the program does not set |
 | `check.too-many-dependencies` | Dependency sets exceed the checker limit |
 
 The golden inputs under `tests/data/nac/check/` pin the position and detail of the diagnostics for each group of codes.

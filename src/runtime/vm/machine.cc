@@ -152,6 +152,11 @@ Result<std::span<const std::uint32_t>> Machine::commit()
   return std::span<const std::uint32_t>{changed_};
 }
 
+const Program& Machine::program() const noexcept
+{
+  return program_;
+}
+
 Result<std::int64_t> Machine::number(std::uint32_t slot) const
 {
   if (slot >= slots_.size()) {

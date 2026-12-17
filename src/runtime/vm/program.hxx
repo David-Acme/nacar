@@ -11,7 +11,7 @@
 
 namespace nacar::vm
 {
-inline constexpr std::uint32_t MAX_BLOB_BYTES = 1U << 24U;
+inline constexpr std::uint32_t MAX_BLOB_BYTES = (1U << 24U) + (1U << 20U);
 inline constexpr std::uint32_t MAX_SLOTS = 1U << 16U;
 inline constexpr std::uint32_t MAX_CONSTANTS = 1U << 16U;
 inline constexpr std::uint32_t MAX_STRING_BYTES = 1U << 20U;
@@ -89,6 +89,7 @@ struct Element
   std::optional<std::uint32_t> catalogIndex;
   std::uint32_t parent = NO_PARENT;
   std::uint32_t firstSlot = 0;
+  std::uint32_t explicitMask = 0;
 
   friend bool operator==(const Element&, const Element&) = default;
 };
@@ -107,4 +108,5 @@ struct Program
 std::string_view mnemonicOf(Opcode opcode);
 ValueType catalogValueType(catalog::PropertyType type);
 std::string_view nameOf(ValueType type);
+bool explicitMaskFits(const Element& element);
 }

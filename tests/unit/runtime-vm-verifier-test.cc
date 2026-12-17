@@ -688,6 +688,22 @@ TEST_CASE("the element tree must be pre-order with component roots",
   requireRejected(verifyProgram(empty), vm_errors::BAD_ELEMENT_TREE);
 }
 
+TEST_CASE("an explicit mask names only the properties its element has",
+          "[runtime-vm][verifier]")
+{
+  auto component = elementTree();
+  component.elements[0].explicitMask = 0x1F;
+  CHECK(verifyProgram(component).has_value());
+  component.elements[0].explicitMask = 0x20;
+  requireRejected(verifyProgram(component), vm_errors::BAD_ELEMENT_MASK);
+
+  auto rect = elementTree();
+  rect.elements[1].explicitMask = 0x7F;
+  CHECK(verifyProgram(rect).has_value());
+  rect.elements[1].explicitMask = 0x80;
+  requireRejected(verifyProgram(rect), vm_errors::BAD_ELEMENT_MASK);
+}
+
 TEST_CASE("element slot ranges cover the slots in order and match their kind",
           "[runtime-vm][verifier]")
 {
