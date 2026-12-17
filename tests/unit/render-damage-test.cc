@@ -74,8 +74,16 @@ std::array<std::uint8_t, 16> maskAlpha()
   return alpha;
 }
 
-bool insideRect(const render::PixelRect& rect, std::uint32_t x, std::uint32_t y)
+struct InsideRectSpec
 {
+  const render::PixelRect& rect;
+  std::uint32_t x = 0;
+  std::uint32_t y = 0;
+};
+
+bool insideRect(InsideRectSpec spec)
+{
+  const auto [rect, x, y] = spec;
   const auto column = static_cast<std::int64_t>(x);
   const auto row = static_cast<std::int64_t>(y);
   const auto left = static_cast<std::int64_t>(rect.x);
@@ -84,18 +92,32 @@ bool insideRect(const render::PixelRect& rect, std::uint32_t x, std::uint32_t y)
          row < top + rect.height;
 }
 
-bool insideAny(const std::vector<render::PixelRect>& rects, std::uint32_t x,
-               std::uint32_t y)
+struct InsideAnySpec
 {
-  return std::ranges::any_of(rects, [x, y](const render::PixelRect& rect) {
-    return insideRect(rect, x, y);
+  const std::vector<render::PixelRect>& rects;
+  std::uint32_t x = 0;
+  std::uint32_t y = 0;
+};
+
+bool insideAny(InsideAnySpec spec)
+{
+  const auto x = spec.x;
+  const auto y = spec.y;
+  return std::ranges::any_of(spec.rects, [x, y](const render::PixelRect& rect) {
+    return insideRect(InsideRectSpec{.rect = rect, .x = x, .y = y});
   });
 }
 
-nacar::Result<void> paintDamage(const render::DisplayList& list,
-                                support::Canvas& canvas,
-                                const std::vector<render::PixelRect>& damage)
+struct PaintDamageSpec
 {
+  const render::DisplayList& list;
+  support::Canvas& canvas;
+  const std::vector<render::PixelRect>& damage;
+};
+
+nacar::Result<void> paintDamage(PaintDamageSpec spec)
+{
+  const auto [list, canvas, damage] = spec;
   return render::paint(render::PaintRequest{
       .list = list,
       .target = support::targetOf(canvas),
@@ -109,7 +131,10 @@ TEST_CASE("an empty damage list paints nothing")
   auto canvas = support::makeCanvas(SIZE, SIZE);
   const auto before = canvas.pixels;
   const auto alpha = maskAlpha();
-  REQUIRE(paintDamage(mixedList(alpha), canvas, {}).has_value());
+  REQUIRE(paintDamage(PaintDamageSpec{.list = mixedList(alpha),
+                                      .canvas = canvas,
+                                      .damage = {}})
+              .has_value());
   CHECK(canvas.pixels == before);
 }
 
@@ -122,7 +147,10 @@ TEST_CASE("a zero-sized damage rectangle paints nothing")
       render::PixelRect{.x = 5, .y = 5, .width = 0, .height = 9},
       render::PixelRect{.x = 5, .y = 5, .width = 9, .height = 0},
   };
-  REQUIRE(paintDamage(mixedList(alpha), canvas, damage).has_value());
+  REQUIRE(paintDamage(PaintDamageSpec{.list = mixedList(alpha),
+                                      .canvas = canvas,
+                                      .damage = damage})
+              .has_value());
   CHECK(canvas.pixels == before);
 }
 
@@ -137,7 +165,10 @@ TEST_CASE("pixels outside the damage rectangle stay byte-identical")
   const auto before = partial.pixels;
   const auto damage = std::vector<render::PixelRect>{
       render::PixelRect{.x = 4, .y = 4, .width = 8, .height = 8}};
-  REQUIRE(paintDamage(list, partial, damage).has_value());
+  REQUIRE(
+      paintDamage(
+          PaintDamageSpec{.list = list, .canvas = partial, .damage = damage})
+          .has_value());
 
   for (auto y = std::uint32_t{0}; y < SIZE; ++y) {
     for (auto x = std::uint32_t{0}; x < SIZE; ++x) {
@@ -148,7 +179,7 @@ TEST_CASE("pixels outside the damage rectangle stay byte-identical")
                      partial.pixels.begin() +
                          static_cast<std::ptrdiff_t>(offset + 4),
                      full.pixels.begin() + static_cast<std::ptrdiff_t>(offset));
-      if (insideAny(damage, x, y)) {
+      if (insideAny(InsideAnySpec{.rects = damage, .x = x, .y = y})) {
         CHECK(same);
       }
       else {
@@ -171,18 +202,27 @@ TEST_CASE(
   const auto before = partial.pixels;
   const auto damage = std::vector<render::PixelRect>{
       render::PixelRect{.x = 4, .y = 4, .width = 8, .height = 8}};
-  REQUIRE(paintDamage(list, partial, damage).has_value());
+  REQUIRE(
+      paintDamage(
+          PaintDamageSpec{.list = list, .canvas = partial, .damage = damage})
+          .has_value());
   for (auto index = std::uint32_t{4}; index < 12; ++index) {
-    CHECK(support::pixelAt(partial, 12, index) ==
-          support::pixelAt(support::Canvas{.width = SIZE,
-                                           .height = SIZE,
-                                           .pixels = before},
-                           12, index));
-    CHECK(support::pixelAt(partial, index, 12) ==
-          support::pixelAt(support::Canvas{.width = SIZE,
-                                           .height = SIZE,
-                                           .pixels = before},
-                           index, 12));
+    CHECK(support::pixelAt(
+              support::PixelAtSpec{.canvas = partial, .x = 12, .y = index}) ==
+          support::pixelAt(
+              support::PixelAtSpec{.canvas = support::Canvas{.width = SIZE,
+                                                             .height = SIZE,
+                                                             .pixels = before},
+                                   .x = 12,
+                                   .y = index}));
+    CHECK(support::pixelAt(
+              support::PixelAtSpec{.canvas = partial, .x = index, .y = 12}) ==
+          support::pixelAt(
+              support::PixelAtSpec{.canvas = support::Canvas{.width = SIZE,
+                                                             .height = SIZE,
+                                                             .pixels = before},
+                                   .x = index,
+                                   .y = 12}));
   }
 }
 
@@ -199,19 +239,29 @@ TEST_CASE("overlapping damage rectangles blend each pixel exactly once")
       render::PixelRect{.x = 2, .y = 2, .width = 16, .height = 16},
       render::PixelRect{.x = 10, .y = 10, .width = 16, .height = 16},
   };
-  REQUIRE(paintDamage(list, partial, damage).has_value());
+  REQUIRE(
+      paintDamage(
+          PaintDamageSpec{.list = list, .canvas = partial, .damage = damage})
+          .has_value());
 
   for (auto y = std::uint32_t{0}; y < SIZE; ++y) {
     for (auto x = std::uint32_t{0}; x < SIZE; ++x) {
-      const auto actual = support::pixelAt(partial, x, y);
-      if (insideAny(damage, x, y)) {
-        CHECK(actual == support::pixelAt(full, x, y));
+      const auto actual = support::pixelAt(
+          support::PixelAtSpec{.canvas = partial, .x = x, .y = y});
+      if (insideAny(InsideAnySpec{.rects = damage, .x = x, .y = y})) {
+        CHECK(actual ==
+              support::pixelAt(
+                  support::PixelAtSpec{.canvas = full, .x = x, .y = y}));
       }
       else {
-        CHECK(actual == support::pixelAt(support::Canvas{.width = SIZE,
-                                                         .height = SIZE,
-                                                         .pixels = before},
-                                         x, y));
+        CHECK(actual ==
+              support::pixelAt(
+                  support::PixelAtSpec{.canvas =
+                                           support::Canvas{.width = SIZE,
+                                                           .height = SIZE,
+                                                           .pixels = before},
+                                       .x = x,
+                                       .y = y}));
       }
     }
   }
@@ -226,7 +276,10 @@ TEST_CASE("a damage rectangle that reaches past the buffer is clipped to it")
   auto partial = support::makeCanvas(SIZE, SIZE);
   const auto damage = std::vector<render::PixelRect>{
       render::PixelRect{.x = -5, .y = -5, .width = 50, .height = 50}};
-  REQUIRE(paintDamage(list, partial, damage).has_value());
+  REQUIRE(
+      paintDamage(
+          PaintDamageSpec{.list = list, .canvas = partial, .damage = damage})
+          .has_value());
   CHECK(partial.pixels == full.pixels);
 }
 
@@ -239,7 +292,10 @@ TEST_CASE("a damage rectangle that lies outside the buffer changes nothing")
       render::PixelRect{.x = 40, .y = 40, .width = 8, .height = 8},
       render::PixelRect{.x = -20, .y = 3, .width = 8, .height = 8},
   };
-  REQUIRE(paintDamage(mixedList(alpha), canvas, damage).has_value());
+  REQUIRE(paintDamage(PaintDamageSpec{.list = mixedList(alpha),
+                                      .canvas = canvas,
+                                      .damage = damage})
+              .has_value());
   CHECK(canvas.pixels == before);
 }
 
@@ -257,10 +313,13 @@ TEST_CASE("a damage union larger than the rect covers every pixel once")
       render::PixelRect{.x = 0, .y = 0, .width = 32, .height = 16},
       render::PixelRect{.x = 0, .y = 8, .width = 32, .height = 24},
   };
-  REQUIRE(paintDamage(list, canvas, damage).has_value());
+  REQUIRE(paintDamage(
+              PaintDamageSpec{.list = list, .canvas = canvas, .damage = damage})
+              .has_value());
   for (auto y = std::uint32_t{0}; y < SIZE; ++y) {
     for (auto x = std::uint32_t{0}; x < SIZE; ++x) {
-      CHECK(support::pixelAt(canvas, x, y) ==
+      CHECK(support::pixelAt(
+                support::PixelAtSpec{.canvas = canvas, .x = x, .y = y}) ==
             std::array<std::uint8_t, 4>{128, 128, 128, 128});
     }
   }
@@ -281,10 +340,22 @@ TEST_CASE(
       render::PixelRect{.x = 8, .y = 8, .width = 8, .height = 8},
       render::PixelRect{.x = 0, .y = 0, .width = SIZE, .height = SIZE},
   };
-  REQUIRE(paintDamage(list, canvas, damage).has_value());
-  CHECK(support::pixelAt(canvas, 2, 12) == support::pixelAt(canvas, 0, 0));
-  CHECK(support::pixelAt(canvas, 12, 2) == support::pixelAt(canvas, 0, 0));
-  CHECK(support::pixelAt(canvas, 10, 10) == support::pixelAt(canvas, 0, 0));
-  CHECK(support::pixelAt(canvas, 0, 0) ==
+  REQUIRE(paintDamage(
+              PaintDamageSpec{.list = list, .canvas = canvas, .damage = damage})
+              .has_value());
+  CHECK(
+      support::pixelAt(
+          support::PixelAtSpec{.canvas = canvas, .x = 2, .y = 12}) ==
+      support::pixelAt(support::PixelAtSpec{.canvas = canvas, .x = 0, .y = 0}));
+  CHECK(
+      support::pixelAt(
+          support::PixelAtSpec{.canvas = canvas, .x = 12, .y = 2}) ==
+      support::pixelAt(support::PixelAtSpec{.canvas = canvas, .x = 0, .y = 0}));
+  CHECK(
+      support::pixelAt(
+          support::PixelAtSpec{.canvas = canvas, .x = 10, .y = 10}) ==
+      support::pixelAt(support::PixelAtSpec{.canvas = canvas, .x = 0, .y = 0}));
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 0, .y = 0}) ==
         std::array<std::uint8_t, 4>{128, 128, 128, 128});
 }

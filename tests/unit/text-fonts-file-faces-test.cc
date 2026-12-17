@@ -48,9 +48,16 @@ constexpr auto NAME_ID_FAMILY = std::uint16_t{1};
 constexpr auto NAME_ID_POSTSCRIPT = std::uint16_t{6};
 constexpr auto SHORT_PREFIX_BYTES = std::size_t{64};
 
-std::uint32_t readBigEndian(const Bytes& bytes, std::size_t at,
-                            std::size_t width)
+struct ReadBigEndianSpec
 {
+  const Bytes& bytes;
+  std::size_t at = 0;
+  std::size_t width = 0;
+};
+
+std::uint32_t readBigEndian(ReadBigEndianSpec spec)
+{
+  const auto [bytes, at, width] = spec;
   auto value = std::uint32_t{0};
   for (auto index = std::size_t{0}; index < width; ++index) {
     value =
@@ -59,9 +66,17 @@ std::uint32_t readBigEndian(const Bytes& bytes, std::size_t at,
   return value;
 }
 
-void writeBigEndian(Bytes& bytes, std::size_t at, std::size_t width,
-                    std::uint32_t value)
+struct WriteBigEndianSpec
 {
+  Bytes& bytes;
+  std::size_t at = 0;
+  std::size_t width = 0;
+  std::uint32_t value = 0;
+};
+
+void writeBigEndian(WriteBigEndianSpec spec)
+{
+  const auto [bytes, at, width, value] = spec;
   for (auto index = std::size_t{0}; index < width; ++index) {
     const auto shift = static_cast<unsigned int>(8U * (width - 1U - index));
     bytes.at(at + index) = static_cast<std::byte>((value >> shift) & 0xFFU);
@@ -94,8 +109,16 @@ inline constexpr auto HHEA_FIELD_BYTES = std::size_t{30};
 inline constexpr auto SBIT_ADVANCE = std::uint32_t{8};
 inline constexpr auto HMETRICS = std::uint32_t{2};
 
-void appendBigEndian(Bytes& bytes, std::size_t width, std::uint32_t value)
+struct AppendBigEndianSpec
 {
+  Bytes& bytes;
+  std::size_t width = 0;
+  std::uint32_t value = 0;
+};
+
+void appendBigEndian(AppendBigEndianSpec spec)
+{
+  const auto [bytes, width, value] = spec;
   for (auto index = std::size_t{0}; index < width; ++index) {
     const auto shift = static_cast<unsigned int>(8U * (width - 1U - index));
     bytes.push_back(static_cast<std::byte>((value >> shift) & 0xFFU));
@@ -105,23 +128,36 @@ void appendBigEndian(Bytes& bytes, std::size_t width, std::uint32_t value)
 Bytes sfntOf(const std::vector<TableData>& tables)
 {
   auto sfnt = Bytes{};
-  appendBigEndian(sfnt, 4, 0x00010000U);
+  appendBigEndian(
+      AppendBigEndianSpec{.bytes = sfnt, .width = 4, .value = 0x00010000U});
   const auto count = static_cast<std::uint32_t>(tables.size());
-  appendBigEndian(sfnt, 2, count);
-  appendBigEndian(sfnt, 2, SFNT_SEARCH_RANGE);
-  appendBigEndian(sfnt, 2, 2);
-  appendBigEndian(sfnt, 2,
-                  static_cast<std::uint32_t>(TABLE_RECORD_BYTES) * count -
-                      SFNT_SEARCH_RANGE);
+  appendBigEndian(
+      AppendBigEndianSpec{.bytes = sfnt, .width = 2, .value = count});
+  appendBigEndian(AppendBigEndianSpec{.bytes = sfnt,
+                                      .width = 2,
+                                      .value = SFNT_SEARCH_RANGE});
+  appendBigEndian(AppendBigEndianSpec{.bytes = sfnt, .width = 2, .value = 2});
+  appendBigEndian(AppendBigEndianSpec{.bytes = sfnt,
+                                      .width = 2,
+                                      .value = static_cast<std::uint32_t>(
+                                                   TABLE_RECORD_BYTES) *
+                                                   count -
+                                               SFNT_SEARCH_RANGE});
   const auto start = SFNT_HEADER_BYTES + TABLE_RECORD_BYTES * tables.size();
   auto body = Bytes{};
   for (const auto& table : tables) {
     for (const auto character : table.tag) {
       sfnt.push_back(static_cast<std::byte>(character));
     }
-    appendBigEndian(sfnt, 4, 0);
-    appendBigEndian(sfnt, 4, static_cast<std::uint32_t>(start + body.size()));
-    appendBigEndian(sfnt, 4, static_cast<std::uint32_t>(table.bytes.size()));
+    appendBigEndian(AppendBigEndianSpec{.bytes = sfnt, .width = 4, .value = 0});
+    appendBigEndian(AppendBigEndianSpec{.bytes = sfnt,
+                                        .width = 4,
+                                        .value = static_cast<std::uint32_t>(
+                                            start + body.size())});
+    appendBigEndian(AppendBigEndianSpec{.bytes = sfnt,
+                                        .width = 4,
+                                        .value = static_cast<std::uint32_t>(
+                                            table.bytes.size())});
     body.insert(body.end(), table.bytes.begin(), table.bytes.end());
     while (body.size() % FACE_ALIGNMENT != 0) {
       body.push_back(std::byte{0});
@@ -134,60 +170,87 @@ Bytes sfntOf(const std::vector<TableData>& tables)
 Bytes bitmapOnlyFont()
 {
   auto ebdt = Bytes{};
-  appendBigEndian(ebdt, 4, EBDT_VERSION);
+  appendBigEndian(
+      AppendBigEndianSpec{.bytes = ebdt, .width = 4, .value = EBDT_VERSION});
   for (auto glyph = std::uint32_t{0}; glyph < SBIT_GLYPHS; ++glyph) {
     ebdt.insert(ebdt.end(), {std::byte{8}, std::byte{8}, std::byte{0},
                              std::byte{8}, std::byte{8}});
     ebdt.insert(ebdt.end(), SBIT_ROWS, std::byte{0xFF});
   }
   auto eblc = Bytes{};
-  appendBigEndian(eblc, 4, EBLC_VERSION);
-  appendBigEndian(eblc, 4, 1);
-  appendBigEndian(eblc, 4, EBLC_HEADER_BYTES + BITMAP_SIZE_BYTES);
-  appendBigEndian(eblc, 4, INDEX_ARRAY_BYTES + INDEX_SUBTABLE_BYTES);
-  appendBigEndian(eblc, 4, 1);
-  appendBigEndian(eblc, 4, 0);
+  appendBigEndian(
+      AppendBigEndianSpec{.bytes = eblc, .width = 4, .value = EBLC_VERSION});
+  appendBigEndian(AppendBigEndianSpec{.bytes = eblc, .width = 4, .value = 1});
+  appendBigEndian(
+      AppendBigEndianSpec{.bytes = eblc,
+                          .width = 4,
+                          .value = EBLC_HEADER_BYTES + BITMAP_SIZE_BYTES});
+  appendBigEndian(
+      AppendBigEndianSpec{.bytes = eblc,
+                          .width = 4,
+                          .value = INDEX_ARRAY_BYTES + INDEX_SUBTABLE_BYTES});
+  appendBigEndian(AppendBigEndianSpec{.bytes = eblc, .width = 4, .value = 1});
+  appendBigEndian(AppendBigEndianSpec{.bytes = eblc, .width = 4, .value = 0});
   eblc.insert(eblc.end(), 2 * SBIT_LINE_METRICS_BYTES, std::byte{0});
-  appendBigEndian(eblc, 2, 0);
-  appendBigEndian(eblc, 2, SBIT_GLYPHS - 1);
-  appendBigEndian(eblc, 1, SBIT_PPEM);
-  appendBigEndian(eblc, 1, SBIT_PPEM);
-  appendBigEndian(eblc, 1, 1);
-  appendBigEndian(eblc, 1, 1);
-  appendBigEndian(eblc, 2, 0);
-  appendBigEndian(eblc, 2, SBIT_GLYPHS - 1);
-  appendBigEndian(eblc, 4, INDEX_ARRAY_BYTES);
-  appendBigEndian(eblc, 2, 1);
-  appendBigEndian(eblc, 2, 1);
-  appendBigEndian(eblc, 4, EBDT_VERSION_BYTES);
+  appendBigEndian(AppendBigEndianSpec{.bytes = eblc, .width = 2, .value = 0});
+  appendBigEndian(
+      AppendBigEndianSpec{.bytes = eblc, .width = 2, .value = SBIT_GLYPHS - 1});
+  appendBigEndian(
+      AppendBigEndianSpec{.bytes = eblc, .width = 1, .value = SBIT_PPEM});
+  appendBigEndian(
+      AppendBigEndianSpec{.bytes = eblc, .width = 1, .value = SBIT_PPEM});
+  appendBigEndian(AppendBigEndianSpec{.bytes = eblc, .width = 1, .value = 1});
+  appendBigEndian(AppendBigEndianSpec{.bytes = eblc, .width = 1, .value = 1});
+  appendBigEndian(AppendBigEndianSpec{.bytes = eblc, .width = 2, .value = 0});
+  appendBigEndian(
+      AppendBigEndianSpec{.bytes = eblc, .width = 2, .value = SBIT_GLYPHS - 1});
+  appendBigEndian(AppendBigEndianSpec{.bytes = eblc,
+                                      .width = 4,
+                                      .value = INDEX_ARRAY_BYTES});
+  appendBigEndian(AppendBigEndianSpec{.bytes = eblc, .width = 2, .value = 1});
+  appendBigEndian(AppendBigEndianSpec{.bytes = eblc, .width = 2, .value = 1});
+  appendBigEndian(AppendBigEndianSpec{.bytes = eblc,
+                                      .width = 4,
+                                      .value = EBDT_VERSION_BYTES});
   for (auto glyph = std::uint32_t{0}; glyph <= SBIT_GLYPHS; ++glyph) {
-    appendBigEndian(eblc, 4, glyph * SBIT_GLYPH_BYTES);
+    appendBigEndian(AppendBigEndianSpec{.bytes = eblc,
+                                        .width = 4,
+                                        .value = glyph * SBIT_GLYPH_BYTES});
   }
   auto head = Bytes{};
-  appendBigEndian(head, 4, 0x00010000U);
-  appendBigEndian(head, 4, 0x00010000U);
-  appendBigEndian(head, 4, 0);
-  appendBigEndian(head, 4, 0x5F0F3CF5U);
-  appendBigEndian(head, 2, 0);
-  appendBigEndian(head, 2, 1000);
+  appendBigEndian(
+      AppendBigEndianSpec{.bytes = head, .width = 4, .value = 0x00010000U});
+  appendBigEndian(
+      AppendBigEndianSpec{.bytes = head, .width = 4, .value = 0x00010000U});
+  appendBigEndian(AppendBigEndianSpec{.bytes = head, .width = 4, .value = 0});
+  appendBigEndian(
+      AppendBigEndianSpec{.bytes = head, .width = 4, .value = 0x5F0F3CF5U});
+  appendBigEndian(AppendBigEndianSpec{.bytes = head, .width = 2, .value = 0});
+  appendBigEndian(
+      AppendBigEndianSpec{.bytes = head, .width = 2, .value = 1000});
   head.insert(head.end(), 24, std::byte{0});
-  appendBigEndian(head, 2, 0);
-  appendBigEndian(head, 2, 0);
-  appendBigEndian(head, 2, 0);
-  appendBigEndian(head, 2, 0);
-  appendBigEndian(head, 2, 0);
+  appendBigEndian(AppendBigEndianSpec{.bytes = head, .width = 2, .value = 0});
+  appendBigEndian(AppendBigEndianSpec{.bytes = head, .width = 2, .value = 0});
+  appendBigEndian(AppendBigEndianSpec{.bytes = head, .width = 2, .value = 0});
+  appendBigEndian(AppendBigEndianSpec{.bytes = head, .width = 2, .value = 0});
+  appendBigEndian(AppendBigEndianSpec{.bytes = head, .width = 2, .value = 0});
   auto hhea = Bytes{};
-  appendBigEndian(hhea, 4, 0x00010000U);
+  appendBigEndian(
+      AppendBigEndianSpec{.bytes = hhea, .width = 4, .value = 0x00010000U});
   hhea.insert(hhea.end(), HHEA_FIELD_BYTES, std::byte{0});
-  appendBigEndian(hhea, 2, HMETRICS);
+  appendBigEndian(
+      AppendBigEndianSpec{.bytes = hhea, .width = 2, .value = HMETRICS});
   auto hmtx = Bytes{};
   for (auto metric = std::uint32_t{0}; metric < HMETRICS; ++metric) {
-    appendBigEndian(hmtx, 2, SBIT_ADVANCE);
-    appendBigEndian(hmtx, 2, 0);
+    appendBigEndian(
+        AppendBigEndianSpec{.bytes = hmtx, .width = 2, .value = SBIT_ADVANCE});
+    appendBigEndian(AppendBigEndianSpec{.bytes = hmtx, .width = 2, .value = 0});
   }
   auto maxp = Bytes{};
-  appendBigEndian(maxp, 4, 0x00005000U);
-  appendBigEndian(maxp, 2, SBIT_GLYPHS);
+  appendBigEndian(
+      AppendBigEndianSpec{.bytes = maxp, .width = 4, .value = 0x00005000U});
+  appendBigEndian(
+      AppendBigEndianSpec{.bytes = maxp, .width = 2, .value = SBIT_GLYPHS});
   return sfntOf({TableData{.tag = "EBDT", .bytes = std::move(ebdt)},
                  TableData{.tag = "EBLC", .bytes = std::move(eblc)},
                  TableData{.tag = "head", .bytes = std::move(head)},
@@ -219,7 +282,8 @@ Bytes testFontBytes()
 
 std::size_t recordOf(const Bytes& sfnt, std::string_view tag)
 {
-  const auto tables = readBigEndian(sfnt, TABLE_COUNT_OFFSET, 2);
+  const auto tables = readBigEndian(
+      ReadBigEndianSpec{.bytes = sfnt, .at = TABLE_COUNT_OFFSET, .width = 2});
   for (auto table = std::size_t{0}; table < tables; ++table) {
     const auto at = SFNT_HEADER_BYTES + table * TABLE_RECORD_BYTES;
     if (textOf(Bytes{sfnt.begin() + static_cast<std::ptrdiff_t>(at),
@@ -231,8 +295,16 @@ std::size_t recordOf(const Bytes& sfnt, std::string_view tag)
   return std::string::npos;
 }
 
-Bytes withRenamedTable(Bytes sfnt, std::string_view from, std::string_view to)
+struct WithRenamedTableSpec
 {
+  Bytes sfnt;
+  std::string_view from;
+  std::string_view to;
+};
+
+Bytes withRenamedTable(const WithRenamedTableSpec& spec)
+{
+  auto [sfnt, from, to] = spec;
   const auto at = recordOf(sfnt, from);
   REQUIRE(at != std::string::npos);
   for (auto index = std::size_t{0}; index < 4; ++index) {
@@ -241,9 +313,18 @@ Bytes withRenamedTable(Bytes sfnt, std::string_view from, std::string_view to)
   return sfnt;
 }
 
-Bytes withRenamedPostScriptName(Bytes sfnt, const std::string& from,
-                                const std::string& to)
+struct WithRenamedPostScriptNameSpec
 {
+  Bytes sfnt;
+  const std::string& from;
+  const std::string& to;
+};
+
+Bytes withRenamedPostScriptName(const WithRenamedPostScriptNameSpec& spec)
+{
+  auto sfnt = spec.sfnt;
+  const auto& from = spec.from;
+  const auto& to = spec.to;
   REQUIRE(from.size() == to.size());
   auto replaced = std::size_t{0};
   const auto replaceAll = [&sfnt, &replaced](const Bytes& pattern,
@@ -283,20 +364,38 @@ Bytes collectionOf(const std::vector<Bytes>& faces)
   const auto tag = std::array<std::byte, 4>{std::byte{'t'}, std::byte{'t'},
                                             std::byte{'c'}, std::byte{'f'}};
   std::ranges::copy(tag, collection.begin());
-  writeBigEndian(collection, 4, 4, 0x00010000U);
-  writeBigEndian(collection, 8, 4, static_cast<std::uint32_t>(faces.size()));
+  writeBigEndian(WriteBigEndianSpec{.bytes = collection,
+                                    .at = 4,
+                                    .width = 4,
+                                    .value = 0x00010000U});
+  writeBigEndian(
+      WriteBigEndianSpec{.bytes = collection,
+                         .at = 8,
+                         .width = 4,
+                         .value = static_cast<std::uint32_t>(faces.size())});
   for (auto index = std::size_t{0}; index < faces.size(); ++index) {
     const auto base = collection.size();
-    writeBigEndian(collection,
-                   COLLECTION_HEADER_BYTES + COLLECTION_OFFSET_BYTES * index, 4,
-                   static_cast<std::uint32_t>(base));
+    writeBigEndian(
+        WriteBigEndianSpec{.bytes = collection,
+                           .at = COLLECTION_HEADER_BYTES +
+                                 COLLECTION_OFFSET_BYTES * index,
+                           .width = 4,
+                           .value = static_cast<std::uint32_t>(base)});
     auto copy = faces[index];
-    const auto tables = readBigEndian(copy, TABLE_COUNT_OFFSET, 2);
+    const auto tables = readBigEndian(
+        ReadBigEndianSpec{.bytes = copy, .at = TABLE_COUNT_OFFSET, .width = 2});
     for (auto table = std::size_t{0}; table < tables; ++table) {
       const auto at = SFNT_HEADER_BYTES + table * TABLE_RECORD_BYTES;
-      const auto offset = readBigEndian(copy, at + RECORD_OFFSET_FIELD, 4);
-      writeBigEndian(copy, at + RECORD_OFFSET_FIELD, 4,
-                     offset + static_cast<std::uint32_t>(base));
+      const auto offset =
+          readBigEndian(ReadBigEndianSpec{.bytes = copy,
+                                          .at = at + RECORD_OFFSET_FIELD,
+                                          .width = 4});
+      writeBigEndian(
+          WriteBigEndianSpec{.bytes = copy,
+                             .at = at + RECORD_OFFSET_FIELD,
+                             .width = 4,
+                             .value =
+                                 offset + static_cast<std::uint32_t>(base)});
     }
     collection.insert(collection.end(), copy.begin(), copy.end());
     while (collection.size() % FACE_ALIGNMENT != 0) {
@@ -339,9 +438,16 @@ std::vector<FontFileFace> facesOfFile(const std::filesystem::path& file)
   return *faces;
 }
 
-void requireNamesExactly(const std::vector<FontFileFace>& faces,
-                         std::size_t index, const std::string& name)
+struct RequireNamesExactlySpec
 {
+  const std::vector<FontFileFace>& faces;
+  std::size_t index = 0;
+  const std::string& name;
+};
+
+void requireNamesExactly(RequireNamesExactlySpec spec)
+{
+  const auto [faces, index, name] = spec;
   REQUIRE(index < faces.size());
   CHECK(faces[index].postScriptNames == std::vector<std::string>{name});
 }
@@ -354,7 +460,11 @@ TEST_CASE("the name ID 6 that the reader lists matches FreeType's name")
   writeFile(file, textOf(testFontBytes()));
   const auto faces = facesOfFile(file);
   REQUIRE(faces.size() == 1);
-  requireNamesExactly(faces, 0, freeTypeNameOf(file, NAME_ID_POSTSCRIPT));
+  requireNamesExactly(
+      RequireNamesExactlySpec{.faces = faces,
+                              .index = 0,
+                              .name =
+                                  freeTypeNameOf(file, NAME_ID_POSTSCRIPT)});
 }
 
 TEST_CASE("the test font file is drawable and a face past its last is not")
@@ -396,14 +506,20 @@ TEST_CASE("each face of a collection lists its own name and index")
   const auto file = scratch.path() / "collection.ttc";
   writeFile(file, textOf(collectionOf({
                       font,
-                      withRenamedPostScriptName(font, psName, renamed),
+                      withRenamedPostScriptName(
+                          WithRenamedPostScriptNameSpec{.sfnt = font,
+                                                        .from = psName,
+                                                        .to = renamed}),
                       font,
                   })));
   const auto faces = facesOfFile(file);
   REQUIRE(faces.size() == 3);
-  requireNamesExactly(faces, 0, psName);
-  requireNamesExactly(faces, 1, renamed);
-  requireNamesExactly(faces, 2, psName);
+  requireNamesExactly(
+      RequireNamesExactlySpec{.faces = faces, .index = 0, .name = psName});
+  requireNamesExactly(
+      RequireNamesExactlySpec{.faces = faces, .index = 1, .name = renamed});
+  requireNamesExactly(
+      RequireNamesExactlySpec{.faces = faces, .index = 2, .name = psName});
 }
 
 TEST_CASE("a face whose glyf table is renamed is not drawable")
@@ -413,7 +529,9 @@ TEST_CASE("a face whose glyf table is renamed is not drawable")
   const auto file = scratch.path() / "collection.ttc";
   writeFile(file, textOf(collectionOf({
                       font,
-                      withRenamedTable(font, "glyf", "gxyf"),
+                      withRenamedTable(WithRenamedTableSpec{.sfnt = font,
+                                                            .from = "glyf",
+                                                            .to = "gxyf"}),
                   })));
   auto drawability = FaceDrawability{};
   const auto intact = drawability.drawable(file.string(), 0);
@@ -472,18 +590,30 @@ TEST_CASE("a font cut inside its last table is drawable only if FontFace "
   const auto font = testFontBytes();
   auto lastEnd = std::size_t{0};
   auto lastAt = std::size_t{0};
-  const auto tables = readBigEndian(font, TABLE_COUNT_OFFSET, 2);
+  const auto tables = readBigEndian(
+      ReadBigEndianSpec{.bytes = font, .at = TABLE_COUNT_OFFSET, .width = 2});
   for (auto table = std::size_t{0}; table < tables; ++table) {
     const auto at = SFNT_HEADER_BYTES + table * TABLE_RECORD_BYTES;
-    const auto end = readBigEndian(font, at + RECORD_OFFSET_FIELD, 4) +
-                     readBigEndian(font, at + RECORD_LENGTH_FIELD, 4);
+    const auto end =
+        readBigEndian(ReadBigEndianSpec{.bytes = font,
+                                        .at = at + RECORD_OFFSET_FIELD,
+                                        .width = 4}) +
+        readBigEndian(ReadBigEndianSpec{.bytes = font,
+                                        .at = at + RECORD_LENGTH_FIELD,
+                                        .width = 4});
     if (end > lastEnd) {
       lastEnd = end;
       lastAt = at;
     }
   }
-  const auto cut = readBigEndian(font, lastAt + RECORD_OFFSET_FIELD, 4) +
-                   readBigEndian(font, lastAt + RECORD_LENGTH_FIELD, 4) / 2;
+  const auto cut =
+      readBigEndian(ReadBigEndianSpec{.bytes = font,
+                                      .at = lastAt + RECORD_OFFSET_FIELD,
+                                      .width = 4}) +
+      readBigEndian(ReadBigEndianSpec{.bytes = font,
+                                      .at = lastAt + RECORD_LENGTH_FIELD,
+                                      .width = 4}) /
+          2;
   auto truncated = font;
   truncated.resize(cut);
   auto scratch = ScratchDirectory{};

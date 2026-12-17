@@ -77,9 +77,17 @@ GlyphCache makeCache(const AtlasConfig& config)
   return std::move(cache).value();
 }
 
-GlyphKey keyOf(std::uint32_t glyphId, std::uint32_t sizeRaw,
-               std::uint32_t subpixel = 0, std::uint32_t faceKey = FACE_KEY)
+struct KeyOfSpec
 {
+  std::uint32_t glyphId = 0;
+  std::uint32_t sizeRaw = 0;
+  std::uint32_t subpixel = 0;
+  std::uint32_t faceKey = FACE_KEY;
+};
+
+GlyphKey keyOf(KeyOfSpec spec)
+{
+  const auto [glyphId, sizeRaw, subpixel, faceKey] = spec;
   return GlyphKey{.faceKey = faceKey,
                   .glyphId = glyphId,
                   .sizeRaw = sizeRaw,
@@ -91,7 +99,10 @@ GlyphKey crowdKey(std::uint32_t index)
   const auto letter = FIRST_LETTER + index % LETTER_COUNT;
   const auto subpixel = (index / LETTER_COUNT) % SUBPIXELS;
   const auto size = SIZE_12_PX + (index / (LETTER_COUNT * SUBPIXELS)) * 64;
-  return keyOf(letter, size, subpixel);
+  return keyOf(KeyOfSpec{.glyphId = letter,
+                         .sizeRaw = size,
+                         .subpixel = subpixel,
+                         .faceKey = FACE_KEY});
 }
 
 GlyphKey churnKey(std::uint32_t index)
@@ -99,11 +110,22 @@ GlyphKey churnKey(std::uint32_t index)
   const auto letter = CHURN_LETTERS.at(index % CHURN_LETTERS.size());
   const auto sizeRaw =
       index < CHURN_LETTERS.size() ? CHURN_FIRST_SIZE : CHURN_SECOND_SIZE;
-  return keyOf(letter, sizeRaw);
+  return keyOf(KeyOfSpec{.glyphId = letter,
+                         .sizeRaw = sizeRaw,
+                         .subpixel = 0,
+                         .faceKey = FACE_KEY});
 }
 
-CachedGlyph rasterized(GlyphCache& cache, FontFace& face, const GlyphKey& key)
+struct RasterizedSpec
 {
+  GlyphCache& cache;
+  FontFace& face;
+  const GlyphKey& key;
+};
+
+CachedGlyph rasterized(RasterizedSpec spec)
+{
+  const auto [cache, face, key] = spec;
   auto glyph = cache.lookupOrRasterize(face, key);
   REQUIRE(glyph.has_value());
   return glyph.value();
@@ -120,9 +142,13 @@ TEST_CASE("a glyph is rasterized once and then served from the table")
 {
   auto cache = makeCache(DESKTOP_ATLAS_CONFIG);
   auto face = loadTestFace();
-  const auto key = keyOf(GLYPH_A, SIZE_16_PX);
+  const auto key = keyOf(KeyOfSpec{.glyphId = GLYPH_A,
+                                   .sizeRaw = SIZE_16_PX,
+                                   .subpixel = 0,
+                                   .faceKey = FACE_KEY});
   CHECK(!cache.lookup(key).has_value());
-  const auto first = rasterized(cache, face, key);
+  const auto first =
+      rasterized(RasterizedSpec{.cache = cache, .face = face, .key = key});
   const auto second = hitAt(cache.lookup(key));
   CHECK(second.location.page == first.location.page);
   CHECK(second.location.plot == first.location.plot);
@@ -137,7 +163,13 @@ TEST_CASE("the first glyph that has ink activates one plot")
   auto cache = makeCache(DESKTOP_ATLAS_CONFIG);
   auto face = loadTestFace();
   CHECK(cache.atlas().activePlotCount() == 0);
-  const auto glyph = rasterized(cache, face, keyOf(GLYPH_A, SIZE_16_PX));
+  const auto glyph =
+      rasterized(RasterizedSpec{.cache = cache,
+                                .face = face,
+                                .key = keyOf(KeyOfSpec{.glyphId = GLYPH_A,
+                                                       .sizeRaw = SIZE_16_PX,
+                                                       .subpixel = 0,
+                                                       .faceKey = FACE_KEY})});
   CHECK(glyph.location.page == 0);
   CHECK(glyph.location.plot == 0);
   CHECK(cache.atlas().activePlotCount() == 1);
@@ -147,8 +179,12 @@ TEST_CASE("a space is cached without a plot")
 {
   auto cache = makeCache(DESKTOP_ATLAS_CONFIG);
   auto face = loadTestFace();
-  const auto key = keyOf(GLYPH_SPACE, SIZE_16_PX);
-  const auto space = rasterized(cache, face, key);
+  const auto key = keyOf(KeyOfSpec{.glyphId = GLYPH_SPACE,
+                                   .sizeRaw = SIZE_16_PX,
+                                   .subpixel = 0,
+                                   .faceKey = FACE_KEY});
+  const auto space =
+      rasterized(RasterizedSpec{.cache = cache, .face = face, .key = key});
   CHECK(space.location.page == NO_PAGE);
   CHECK(cache.atlas().activePlotCount() == 0);
   CHECK(hitAt(cache.lookup(key)).location.page == NO_PAGE);
@@ -160,7 +196,12 @@ TEST_CASE("the four subpixel offsets of a glyph are cached apart")
   auto cache = makeCache(DESKTOP_ATLAS_CONFIG);
   auto face = loadTestFace();
   for (auto subpixel = std::uint32_t{0}; subpixel < SUBPIXELS; ++subpixel) {
-    rasterized(cache, face, keyOf(GLYPH_A, SIZE_16_PX, subpixel));
+    rasterized(RasterizedSpec{.cache = cache,
+                              .face = face,
+                              .key = keyOf(KeyOfSpec{.glyphId = GLYPH_A,
+                                                     .sizeRaw = SIZE_16_PX,
+                                                     .subpixel = subpixel,
+                                                     .faceKey = FACE_KEY})});
   }
   CHECK(cache.entryCount() == SUBPIXELS);
   CHECK(cache.rasterizations() == SUBPIXELS);
@@ -172,7 +213,8 @@ TEST_CASE("the table grows past its load limit and keeps every entry reachable")
   auto face = loadTestFace();
   auto stored = std::vector<CachedGlyph>{};
   for (auto index = std::uint32_t{0}; index < CROWD_COUNT; ++index) {
-    stored.push_back(rasterized(cache, face, crowdKey(index)));
+    stored.push_back(rasterized(
+        RasterizedSpec{.cache = cache, .face = face, .key = crowdKey(index)}));
   }
   CHECK(cache.entryCount() == CROWD_COUNT);
   CHECK(cache.slotCount() >= 4096);
@@ -189,8 +231,12 @@ TEST_CASE("zero-size glyphs never fail the table, which grows on demand")
   auto cache = makeCache(DESKTOP_ATLAS_CONFIG);
   auto face = loadTestFace();
   for (auto index = std::uint32_t{0}; index < CROWD_COUNT; ++index) {
-    const auto key = keyOf(GLYPH_SPACE, 64 + index, index % SUBPIXELS);
-    const auto space = rasterized(cache, face, key);
+    const auto key = keyOf(KeyOfSpec{.glyphId = GLYPH_SPACE,
+                                     .sizeRaw = 64 + index,
+                                     .subpixel = index % SUBPIXELS,
+                                     .faceKey = FACE_KEY});
+    const auto space =
+        rasterized(RasterizedSpec{.cache = cache, .face = face, .key = key});
     CHECK(space.location.page == NO_PAGE);
   }
   CHECK(cache.entryCount() == CROWD_COUNT);
@@ -204,12 +250,15 @@ TEST_CASE(
   auto cache = makeCache(DESKTOP_ATLAS_CONFIG);
   auto face = loadTestFace();
   for (auto index = std::uint32_t{0}; index < CROWD_FILL; ++index) {
-    rasterized(cache, face, crowdKey(index));
+    rasterized(
+        RasterizedSpec{.cache = cache, .face = face, .key = crowdKey(index)});
   }
   REQUIRE(cache.entryCount() == CROWD_FILL);
   REQUIRE(cache.atlas().activePlotCount() == 1);
   cache.beginFrame();
-  rasterized(cache, face, crowdKey(CROWD_FILL));
+  rasterized(RasterizedSpec{.cache = cache,
+                            .face = face,
+                            .key = crowdKey(CROWD_FILL)});
   CHECK(cache.plotEvictions() == 1);
   CHECK(cache.entryCount() == 1);
   CHECK(!cache.lookup(crowdKey(0)).has_value());
@@ -226,7 +275,8 @@ TEST_CASE("evicting a plot keeps the other plot reachable across the erased "
   auto keptGlyphs = std::vector<CachedGlyph>{};
   for (auto index = std::uint32_t{0};
        index < DENSE_LIMIT && kept.size() < SURVIVORS; ++index) {
-    const auto glyph = rasterized(cache, face, crowdKey(index));
+    const auto glyph = rasterized(
+        RasterizedSpec{.cache = cache, .face = face, .key = crowdKey(index)});
     if (glyph.location.page == 0) {
       evicted.push_back(index);
     }
@@ -243,7 +293,13 @@ TEST_CASE("evicting a plot keeps the other plot reachable across the erased "
     CHECK(cache.lookup(crowdKey(kept[position])).has_value());
   }
   const auto rasterizedBefore = cache.rasterizations();
-  const auto fresh = rasterized(cache, face, keyOf(FIRST_LETTER, SIZE_600_PX));
+  const auto fresh =
+      rasterized(RasterizedSpec{.cache = cache,
+                                .face = face,
+                                .key = keyOf(KeyOfSpec{.glyphId = FIRST_LETTER,
+                                                       .sizeRaw = SIZE_600_PX,
+                                                       .subpixel = 0,
+                                                       .faceKey = FACE_KEY})});
   CHECK(fresh.location.page == 0);
   CHECK(cache.plotEvictions() == 1);
   CHECK(cache.entryCount() == kept.size() + 1);
@@ -251,7 +307,10 @@ TEST_CASE("evicting a plot keeps the other plot reachable across the erased "
     CHECK(!cache.lookup(crowdKey(index)).has_value());
   }
   for (auto position = std::size_t{0}; position < kept.size(); ++position) {
-    const auto glyph = rasterized(cache, face, crowdKey(kept[position]));
+    const auto glyph =
+        rasterized(RasterizedSpec{.cache = cache,
+                                  .face = face,
+                                  .key = crowdKey(kept[position])});
     CHECK(glyph.location.page == keptGlyphs[position].location.page);
     CHECK(glyph.location.x == keptGlyphs[position].location.x);
     CHECK(glyph.location.y == keptGlyphs[position].location.y);
@@ -264,13 +323,30 @@ TEST_CASE("a glyph that does not fit evicts the plot when that plot is stale")
 {
   auto cache = makeCache(ONE_PLOT);
   auto face = loadTestFace();
-  const auto first = rasterized(cache, face, keyOf(GLYPH_A, SIZE_600_PX));
+  const auto first =
+      rasterized(RasterizedSpec{.cache = cache,
+                                .face = face,
+                                .key = keyOf(KeyOfSpec{.glyphId = GLYPH_A,
+                                                       .sizeRaw = SIZE_600_PX,
+                                                       .subpixel = 0,
+                                                       .faceKey = FACE_KEY})});
   CHECK(first.location.plot == 0);
   cache.beginFrame();
-  const auto second = rasterized(cache, face, keyOf(GLYPH_V, SIZE_600_PX));
+  const auto second =
+      rasterized(RasterizedSpec{.cache = cache,
+                                .face = face,
+                                .key = keyOf(KeyOfSpec{.glyphId = GLYPH_V,
+                                                       .sizeRaw = SIZE_600_PX,
+                                                       .subpixel = 0,
+                                                       .faceKey = FACE_KEY})});
   CHECK(second.location.plot == 0);
   CHECK(cache.plotEvictions() == 1);
-  CHECK(!cache.lookup(keyOf(GLYPH_A, SIZE_600_PX)).has_value());
+  CHECK(!cache
+             .lookup(keyOf(KeyOfSpec{.glyphId = GLYPH_A,
+                                     .sizeRaw = SIZE_600_PX,
+                                     .subpixel = 0,
+                                     .faceKey = FACE_KEY}))
+             .has_value());
   CHECK(cache.entryCount() == 1);
 }
 
@@ -279,22 +355,50 @@ TEST_CASE("a glyph used in the current frame is not evicted, the request "
 {
   auto cache = makeCache(ONE_PLOT);
   auto face = loadTestFace();
-  rasterized(cache, face, keyOf(GLYPH_A, SIZE_600_PX));
-  const auto full = cache.lookupOrRasterize(face, keyOf(GLYPH_V, SIZE_600_PX));
+  rasterized(RasterizedSpec{.cache = cache,
+                            .face = face,
+                            .key = keyOf(KeyOfSpec{.glyphId = GLYPH_A,
+                                                   .sizeRaw = SIZE_600_PX,
+                                                   .subpixel = 0,
+                                                   .faceKey = FACE_KEY})});
+  const auto full =
+      cache.lookupOrRasterize(face, keyOf(KeyOfSpec{.glyphId = GLYPH_V,
+                                                    .sizeRaw = SIZE_600_PX,
+                                                    .subpixel = 0,
+                                                    .faceKey = FACE_KEY}));
   REQUIRE(!full.has_value());
   CHECK(nacar::is(full.error(), nacar::text_errors::GLYPH_CACHE_FULL));
   CHECK(cache.plotEvictions() == 0);
-  CHECK(cache.lookup(keyOf(GLYPH_A, SIZE_600_PX)).has_value());
+  CHECK(cache
+            .lookup(keyOf(KeyOfSpec{.glyphId = GLYPH_A,
+                                    .sizeRaw = SIZE_600_PX,
+                                    .subpixel = 0,
+                                    .faceKey = FACE_KEY}))
+            .has_value());
 }
 
 TEST_CASE("a hit in the current frame protects its plot from eviction")
 {
   auto cache = makeCache(ONE_PLOT);
   auto face = loadTestFace();
-  rasterized(cache, face, keyOf(GLYPH_A, SIZE_600_PX));
+  rasterized(RasterizedSpec{.cache = cache,
+                            .face = face,
+                            .key = keyOf(KeyOfSpec{.glyphId = GLYPH_A,
+                                                   .sizeRaw = SIZE_600_PX,
+                                                   .subpixel = 0,
+                                                   .faceKey = FACE_KEY})});
   cache.beginFrame();
-  CHECK(cache.lookup(keyOf(GLYPH_A, SIZE_600_PX)).has_value());
-  const auto full = cache.lookupOrRasterize(face, keyOf(GLYPH_V, SIZE_600_PX));
+  CHECK(cache
+            .lookup(keyOf(KeyOfSpec{.glyphId = GLYPH_A,
+                                    .sizeRaw = SIZE_600_PX,
+                                    .subpixel = 0,
+                                    .faceKey = FACE_KEY}))
+            .has_value());
+  const auto full =
+      cache.lookupOrRasterize(face, keyOf(KeyOfSpec{.glyphId = GLYPH_V,
+                                                    .sizeRaw = SIZE_600_PX,
+                                                    .subpixel = 0,
+                                                    .faceKey = FACE_KEY}));
   REQUIRE(!full.has_value());
   CHECK(nacar::is(full.error(), nacar::text_errors::GLYPH_CACHE_FULL));
   CHECK(cache.plotEvictions() == 0);
@@ -306,22 +410,62 @@ TEST_CASE(
   auto cache = makeCache(FOUR_PLOTS);
   auto face = loadTestFace();
   for (auto letter = std::uint32_t{0}; letter < 4; ++letter) {
-    const auto glyph =
-        rasterized(cache, face, keyOf(FIRST_LETTER + letter, SIZE_600_PX));
+    const auto glyph = rasterized(
+        RasterizedSpec{.cache = cache,
+                       .face = face,
+                       .key = keyOf(KeyOfSpec{.glyphId = FIRST_LETTER + letter,
+                                              .sizeRaw = SIZE_600_PX,
+                                              .subpixel = 0,
+                                              .faceKey = FACE_KEY})});
     CHECK(glyph.location.plot == letter);
   }
   REQUIRE(cache.atlas().activePlotCount() == 4);
   cache.beginFrame();
-  CHECK(cache.lookup(keyOf(FIRST_LETTER + 1, SIZE_600_PX)).has_value());
-  CHECK(cache.lookup(keyOf(FIRST_LETTER + 2, SIZE_600_PX)).has_value());
-  CHECK(cache.lookup(keyOf(FIRST_LETTER + 3, SIZE_600_PX)).has_value());
-  const auto fresh =
-      rasterized(cache, face, keyOf(FIRST_LETTER + 4, SIZE_600_PX));
+  CHECK(cache
+            .lookup(keyOf(KeyOfSpec{.glyphId = FIRST_LETTER + 1,
+                                    .sizeRaw = SIZE_600_PX,
+                                    .subpixel = 0,
+                                    .faceKey = FACE_KEY}))
+            .has_value());
+  CHECK(cache
+            .lookup(keyOf(KeyOfSpec{.glyphId = FIRST_LETTER + 2,
+                                    .sizeRaw = SIZE_600_PX,
+                                    .subpixel = 0,
+                                    .faceKey = FACE_KEY}))
+            .has_value());
+  CHECK(cache
+            .lookup(keyOf(KeyOfSpec{.glyphId = FIRST_LETTER + 3,
+                                    .sizeRaw = SIZE_600_PX,
+                                    .subpixel = 0,
+                                    .faceKey = FACE_KEY}))
+            .has_value());
+  const auto fresh = rasterized(
+      RasterizedSpec{.cache = cache,
+                     .face = face,
+                     .key = keyOf(KeyOfSpec{.glyphId = FIRST_LETTER + 4,
+                                            .sizeRaw = SIZE_600_PX,
+                                            .subpixel = 0,
+                                            .faceKey = FACE_KEY})});
   CHECK(fresh.location.plot == 0);
   CHECK(cache.plotEvictions() == 1);
-  CHECK(!cache.lookup(keyOf(FIRST_LETTER, SIZE_600_PX)).has_value());
-  CHECK(cache.lookup(keyOf(FIRST_LETTER + 1, SIZE_600_PX)).has_value());
-  CHECK(cache.lookup(keyOf(FIRST_LETTER + 3, SIZE_600_PX)).has_value());
+  CHECK(!cache
+             .lookup(keyOf(KeyOfSpec{.glyphId = FIRST_LETTER,
+                                     .sizeRaw = SIZE_600_PX,
+                                     .subpixel = 0,
+                                     .faceKey = FACE_KEY}))
+             .has_value());
+  CHECK(cache
+            .lookup(keyOf(KeyOfSpec{.glyphId = FIRST_LETTER + 1,
+                                    .sizeRaw = SIZE_600_PX,
+                                    .subpixel = 0,
+                                    .faceKey = FACE_KEY}))
+            .has_value());
+  CHECK(cache
+            .lookup(keyOf(KeyOfSpec{.glyphId = FIRST_LETTER + 3,
+                                    .sizeRaw = SIZE_600_PX,
+                                    .subpixel = 0,
+                                    .faceKey = FACE_KEY}))
+            .has_value());
 }
 
 TEST_CASE("a miss lands in the hot plot with room, and the cold plot below it "
@@ -330,11 +474,21 @@ TEST_CASE("a miss lands in the hot plot with room, and the cold plot below it "
   auto cache = makeCache(MOBILE_ATLAS_CONFIG);
   auto face = loadTestFace();
   cache.beginFrame();
-  CHECK(rasterized(cache, face, churnKey(0)).location.plot == 0);
-  CHECK(rasterized(cache, face, churnKey(1)).location.plot == 1);
+  CHECK(rasterized(
+            RasterizedSpec{.cache = cache, .face = face, .key = churnKey(0)})
+            .location.plot == 0);
+  CHECK(rasterized(
+            RasterizedSpec{.cache = cache, .face = face, .key = churnKey(1)})
+            .location.plot == 1);
   cache.beginFrame();
   CHECK(cache.lookup(churnKey(1)).has_value());
-  const auto miss = rasterized(cache, face, keyOf(GLYPH_A, SIZE_16_PX));
+  const auto miss =
+      rasterized(RasterizedSpec{.cache = cache,
+                                .face = face,
+                                .key = keyOf(KeyOfSpec{.glyphId = GLYPH_A,
+                                                       .sizeRaw = SIZE_16_PX,
+                                                       .subpixel = 0,
+                                                       .faceKey = FACE_KEY})});
   CHECK(miss.location.plot == 1);
   CHECK(cache.plotEvictions() == 0);
 }
@@ -348,7 +502,9 @@ TEST_CASE(
     for (auto set = std::uint32_t{0}; set < 2; ++set) {
       cache.beginFrame();
       for (auto index = std::uint32_t{0}; index < CHURN_SET; ++index) {
-        rasterized(cache, face, churnKey(set * CHURN_SET + index));
+        rasterized(RasterizedSpec{.cache = cache,
+                                  .face = face,
+                                  .key = churnKey(set * CHURN_SET + index)});
       }
     }
   }
@@ -364,7 +520,8 @@ TEST_CASE(
   auto face = loadTestFace();
   cache.beginFrame();
   for (auto index = std::uint32_t{0}; index < MOBILE_PLOTS; ++index) {
-    rasterized(cache, face, churnKey(index));
+    rasterized(
+        RasterizedSpec{.cache = cache, .face = face, .key = churnKey(index)});
   }
   REQUIRE(cache.atlas().activePlotCount() == MOBILE_PLOTS);
   const auto overflow = cache.lookupOrRasterize(face, churnKey(MOBILE_PLOTS));
@@ -377,7 +534,12 @@ TEST_CASE("takeUploads reports the plot a glyph was written into")
 {
   auto cache = makeCache(DESKTOP_ATLAS_CONFIG);
   auto face = loadTestFace();
-  rasterized(cache, face, keyOf(GLYPH_A, SIZE_16_PX));
+  rasterized(RasterizedSpec{.cache = cache,
+                            .face = face,
+                            .key = keyOf(KeyOfSpec{.glyphId = GLYPH_A,
+                                                   .sizeRaw = SIZE_16_PX,
+                                                   .subpixel = 0,
+                                                   .faceKey = FACE_KEY})});
   const auto uploads = cache.takeUploads();
   REQUIRE(uploads.size() == 1);
   CHECK(uploads[0].page == 0);

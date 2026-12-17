@@ -49,8 +49,17 @@ PixelBox intersect(const PixelBox& first, const PixelBox& second)
   };
 }
 
-PixelBox boundsOf(double left, double top, double right, double bottom)
+struct BoundsSpec
 {
+  double left = 0.0;
+  double top = 0.0;
+  double right = 0.0;
+  double bottom = 0.0;
+};
+
+PixelBox boundsOf(BoundsSpec spec)
+{
+  const auto [left, top, right, bottom] = spec;
   const auto clamp = [](double value) {
     return std::min(std::max(value, -BOUNDS_LIMIT), BOUNDS_LIMIT);
   };
@@ -81,7 +90,8 @@ PixelBox rectBounds(const RectRecord& rect)
       static_cast<double>(box.x) + static_cast<double>(box.width) + 1.0;
   const auto bottom =
       static_cast<double>(box.y) + static_cast<double>(box.height) + 1.0;
-  return boundsOf(left, top, right, bottom);
+  return boundsOf(
+      BoundsSpec{.left = left, .top = top, .right = right, .bottom = bottom});
 }
 
 PixelBox shadowBounds(const ShadowRecord& shadow)
@@ -90,8 +100,10 @@ PixelBox shadowBounds(const ShadowRecord& shadow)
   if (reach.left > reach.right) {
     return PixelBox{};
   }
-  return boundsOf(reach.left - 1.0, reach.top - 1.0, reach.right + 1.0,
-                  reach.bottom + 1.0);
+  return boundsOf(BoundsSpec{.left = reach.left - 1.0,
+                             .top = reach.top - 1.0,
+                             .right = reach.right + 1.0,
+                             .bottom = reach.bottom + 1.0});
 }
 
 PixelBox maskBounds(const MaskRecord& mask)
@@ -135,12 +147,13 @@ RoundedRect clipOf(const DisplayList& list, const PrimitiveRef& ref)
 PixelBox clipBoundsOf(const RoundedRect& clip)
 {
   const auto& box = clip.box;
-  return boundsOf(static_cast<double>(box.x) - CLIP_MARGIN,
-                  static_cast<double>(box.y) - CLIP_MARGIN,
-                  static_cast<double>(box.x) + static_cast<double>(box.width) +
-                      CLIP_MARGIN,
-                  static_cast<double>(box.y) + static_cast<double>(box.height) +
-                      CLIP_MARGIN);
+  return boundsOf(
+      BoundsSpec{.left = static_cast<double>(box.x) - CLIP_MARGIN,
+                 .top = static_cast<double>(box.y) - CLIP_MARGIN,
+                 .right = static_cast<double>(box.x) +
+                          static_cast<double>(box.width) + CLIP_MARGIN,
+                 .bottom = static_cast<double>(box.y) +
+                           static_cast<double>(box.height) + CLIP_MARGIN});
 }
 
 struct Span
@@ -159,8 +172,16 @@ Span intersectSpan(const Span& first, const Span& second)
   };
 }
 
-double sideExtent(const PreparedRect& shape, double towardCorner, double radius)
+struct SideExtentSpec
 {
+  const PreparedRect& shape;
+  double towardCorner = 0.0;
+  double radius = 0.0;
+};
+
+double sideExtent(SideExtentSpec spec)
+{
+  const auto [shape, towardCorner, radius] = spec;
   const auto corner = towardCorner - (shape.halfHeight - radius);
   if (corner <= 0.0) {
     return shape.halfWidth - SPAN_MARGIN;
@@ -177,10 +198,20 @@ Span deepSpan(const PreparedRect& shape, std::int64_t y)
   if (shape.degenerate || magnitudeY > shape.halfHeight - SPAN_MARGIN) {
     return Span{};
   }
-  const auto left = std::min(sideExtent(shape, -offsetY, shape.topLeft),
-                             sideExtent(shape, offsetY, shape.bottomLeft));
-  const auto right = std::min(sideExtent(shape, -offsetY, shape.topRight),
-                              sideExtent(shape, offsetY, shape.bottomRight));
+  const auto left =
+      std::min(sideExtent(SideExtentSpec{.shape = shape,
+                                         .towardCorner = -offsetY,
+                                         .radius = shape.topLeft}),
+               sideExtent(SideExtentSpec{.shape = shape,
+                                         .towardCorner = offsetY,
+                                         .radius = shape.bottomLeft}));
+  const auto right =
+      std::min(sideExtent(SideExtentSpec{.shape = shape,
+                                         .towardCorner = -offsetY,
+                                         .radius = shape.topRight}),
+               sideExtent(SideExtentSpec{.shape = shape,
+                                         .towardCorner = offsetY,
+                                         .radius = shape.bottomRight}));
   return Span{
       .first =
           static_cast<std::int64_t>(std::ceil(shape.centerX - left - HALF)),
@@ -220,8 +251,16 @@ struct Painter
   }
 };
 
-void paintRect(const Painter& painter, const RectRecord& rect, PixelBox area)
+struct PaintRectSpec
 {
+  const Painter& painter;
+  const RectRecord& rect;
+  PixelBox area;
+};
+
+void paintRect(PaintRectSpec spec)
+{
+  const auto [painter, rect, area] = spec;
   const auto fitted = fitRadii(rect.shape);
   const auto shape = prepare(fitted);
   const auto clip = prepare(fitRadii(rect.clip));
@@ -274,9 +313,16 @@ void paintRect(const Painter& painter, const RectRecord& rect, PixelBox area)
   }
 }
 
-void paintShadow(const Painter& painter, const ShadowRecord& shadow,
-                 PixelBox area)
+struct PaintShadowSpec
 {
+  const Painter& painter;
+  const ShadowRecord& shadow;
+  PixelBox area;
+};
+
+void paintShadow(PaintShadowSpec spec)
+{
+  const auto [painter, shadow, area] = spec;
   const auto clip = prepare(fitRadii(shadow.clip));
   const auto colour = premultiply(shadow.color);
   const auto strip = static_cast<std::int64_t>(SHADOW_STRIP_COLUMNS);
@@ -316,8 +362,16 @@ void paintShadow(const Painter& painter, const ShadowRecord& shadow,
   }
 }
 
-void paintMask(const Painter& painter, const MaskRecord& mask, PixelBox area)
+struct PaintMaskSpec
 {
+  const Painter& painter;
+  const MaskRecord& mask;
+  PixelBox area;
+};
+
+void paintMask(PaintMaskSpec spec)
+{
+  const auto [painter, mask, area] = spec;
   const auto clip = prepare(fitRadii(mask.clip));
   const auto colour = premultiply(mask.color);
   for (auto y = area.top; y < area.bottom; ++y) {
@@ -373,13 +427,19 @@ Result<void> paint(const PaintRequest& request)
                     clipBoundsOf(clipOf(request.list, ref)));
       switch (ref.kind) {
         case PrimitiveKind::rect:
-          paintRect(painter, request.list.rects[ref.index], bounds);
+          paintRect(PaintRectSpec{.painter = painter,
+                                  .rect = request.list.rects[ref.index],
+                                  .area = bounds});
           break;
         case PrimitiveKind::shadow:
-          paintShadow(painter, request.list.shadows[ref.index], bounds);
+          paintShadow(PaintShadowSpec{.painter = painter,
+                                      .shadow = request.list.shadows[ref.index],
+                                      .area = bounds});
           break;
         case PrimitiveKind::mask:
-          paintMask(painter, request.list.masks[ref.index], bounds);
+          paintMask(PaintMaskSpec{.painter = painter,
+                                  .mask = request.list.masks[ref.index],
+                                  .area = bounds});
           break;
       }
     }

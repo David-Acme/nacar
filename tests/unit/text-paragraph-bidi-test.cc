@@ -38,11 +38,18 @@ FontFace loadFace()
   return std::move(face).value();
 }
 
-ParagraphLayout
-layoutOf(FontFace& face, std::string_view text, double widthPx,
-         ParagraphDirection direction = ParagraphDirection::automatic,
-         ParagraphAlignment alignment = ParagraphAlignment::start)
+struct LayoutOfSpec
 {
+  FontFace& face;
+  std::string_view text;
+  double widthPx = 0.0;
+  ParagraphDirection direction = ParagraphDirection::automatic;
+  ParagraphAlignment alignment = ParagraphAlignment::start;
+};
+
+ParagraphLayout layoutOf(LayoutOfSpec spec)
+{
+  const auto [face, text, widthPx, direction, alignment] = spec;
   auto layout = ParagraphLayout{};
   const auto result =
       nacar::text::layoutParagraph(ParagraphParams{.face = face,
@@ -77,21 +84,36 @@ TEST_CASE(
     "an ltr paragraph shows a hebrew run reversed between its latin letters")
 {
   auto face = loadFace();
-  const auto layout = layoutOf(face, MIXED, WIDE_PX, ParagraphDirection::ltr);
+  const auto layout =
+      layoutOf(LayoutOfSpec{.face = face,
+                            .text = MIXED,
+                            .widthPx = WIDE_PX,
+                            .direction = ParagraphDirection::ltr,
+                            .alignment = ParagraphAlignment::start});
   CHECK(clustersOf(layout) == std::vector<std::uint32_t>{0, 3, 1, 5});
 }
 
 TEST_CASE("an rtl paragraph reverses the whole line")
 {
   auto face = loadFace();
-  const auto layout = layoutOf(face, MIXED, WIDE_PX, ParagraphDirection::rtl);
+  const auto layout =
+      layoutOf(LayoutOfSpec{.face = face,
+                            .text = MIXED,
+                            .widthPx = WIDE_PX,
+                            .direction = ParagraphDirection::rtl,
+                            .alignment = ParagraphAlignment::start});
   CHECK(clustersOf(layout) == std::vector<std::uint32_t>{5, 3, 1, 0});
 }
 
 TEST_CASE("glyphs on a line are placed back to back in visual order")
 {
   auto face = loadFace();
-  const auto layout = layoutOf(face, MIXED, WIDE_PX, ParagraphDirection::rtl);
+  const auto layout =
+      layoutOf(LayoutOfSpec{.face = face,
+                            .text = MIXED,
+                            .widthPx = WIDE_PX,
+                            .direction = ParagraphDirection::rtl,
+                            .alignment = ParagraphAlignment::start});
   const auto glyphs = layout.glyphs();
   REQUIRE(glyphs.size() == 4);
   for (auto index = std::size_t{1}; index < glyphs.size(); ++index) {
@@ -105,7 +127,11 @@ TEST_CASE("an rtl caret sits at the leading edge of each grapheme")
 {
   auto face = loadFace();
   const auto layout =
-      layoutOf(face, ALEF_BET, WIDE_PX, ParagraphDirection::rtl);
+      layoutOf(LayoutOfSpec{.face = face,
+                            .text = ALEF_BET,
+                            .widthPx = WIDE_PX,
+                            .direction = ParagraphDirection::rtl,
+                            .alignment = ParagraphAlignment::start});
   const auto cells = layout.cells();
   REQUIRE(cells.size() == 2);
   CHECK(caretAt(layout, 0).x == cells[0].right);
@@ -118,7 +144,12 @@ TEST_CASE("an rtl caret sits at the leading edge of each grapheme")
 TEST_CASE("an ltr caret sits at the leading edge of each grapheme")
 {
   auto face = loadFace();
-  const auto layout = layoutOf(face, "ab", WIDE_PX, ParagraphDirection::ltr);
+  const auto layout =
+      layoutOf(LayoutOfSpec{.face = face,
+                            .text = "ab",
+                            .widthPx = WIDE_PX,
+                            .direction = ParagraphDirection::ltr,
+                            .alignment = ParagraphAlignment::start});
   const auto cells = layout.cells();
   REQUIRE(cells.size() == 2);
   CHECK(caretAt(layout, 0).x == 0);
@@ -129,7 +160,12 @@ TEST_CASE("an ltr caret sits at the leading edge of each grapheme")
 TEST_CASE("a caret past the end of the text is out of range")
 {
   auto face = loadFace();
-  const auto layout = layoutOf(face, "ab", WIDE_PX);
+  const auto layout =
+      layoutOf(LayoutOfSpec{.face = face,
+                            .text = "ab",
+                            .widthPx = WIDE_PX,
+                            .direction = ParagraphDirection::automatic,
+                            .alignment = ParagraphAlignment::start});
   const auto caret = nacar::text::caretPosition(layout, 3);
   REQUIRE_FALSE(caret.has_value());
   CHECK(nacar::is(caret.error(), nacar::paragraph_errors::OFFSET_OUT_OF_RANGE));
@@ -138,7 +174,12 @@ TEST_CASE("a caret past the end of the text is out of range")
 TEST_CASE("a caret inside a combining sequence is not a boundary")
 {
   auto face = loadFace();
-  const auto layout = layoutOf(face, "éx", WIDE_PX);
+  const auto layout =
+      layoutOf(LayoutOfSpec{.face = face,
+                            .text = "éx",
+                            .widthPx = WIDE_PX,
+                            .direction = ParagraphDirection::automatic,
+                            .alignment = ParagraphAlignment::start});
   for (const auto offset : {std::size_t{1}, std::size_t{2}}) {
     const auto caret = nacar::text::caretPosition(layout, offset);
     REQUIRE_FALSE(caret.has_value());
@@ -152,7 +193,12 @@ TEST_CASE("a caret inside a combining sequence is not a boundary")
 TEST_CASE("the caret of an empty paragraph is at the origin of the first line")
 {
   auto face = loadFace();
-  const auto layout = layoutOf(face, "", WIDE_PX);
+  const auto layout =
+      layoutOf(LayoutOfSpec{.face = face,
+                            .text = "",
+                            .widthPx = WIDE_PX,
+                            .direction = ParagraphDirection::automatic,
+                            .alignment = ParagraphAlignment::start});
   const auto caret = caretAt(layout, 0);
   CHECK(caret.x == 0);
   CHECK(caret.top == 0);
@@ -163,7 +209,12 @@ TEST_CASE("the caret of an empty paragraph is at the origin of the first line")
 TEST_CASE("hit testing returns the nearest grapheme boundary")
 {
   auto face = loadFace();
-  const auto layout = layoutOf(face, "ab", WIDE_PX, ParagraphDirection::ltr);
+  const auto layout =
+      layoutOf(LayoutOfSpec{.face = face,
+                            .text = "ab",
+                            .widthPx = WIDE_PX,
+                            .direction = ParagraphDirection::ltr,
+                            .alignment = ParagraphAlignment::start});
   CHECK(nacar::text::hitTest(layout, LayoutPoint{.x = caretAt(layout, 1).x,
                                                  .y = 0}) == 1);
   CHECK(nacar::text::hitTest(layout, LayoutPoint{.x = -1000, .y = 0}) == 0);
@@ -174,7 +225,11 @@ TEST_CASE("hit testing on an rtl line returns logical offsets")
 {
   auto face = loadFace();
   const auto layout =
-      layoutOf(face, ALEF_BET, WIDE_PX, ParagraphDirection::rtl);
+      layoutOf(LayoutOfSpec{.face = face,
+                            .text = ALEF_BET,
+                            .widthPx = WIDE_PX,
+                            .direction = ParagraphDirection::rtl,
+                            .alignment = ParagraphAlignment::start});
   CHECK(nacar::text::hitTest(layout, LayoutPoint{.x = caretAt(layout, 2).x,
                                                  .y = 0}) == 2);
   CHECK(nacar::text::hitTest(layout, LayoutPoint{.x = caretAt(layout, 0).x,
@@ -188,7 +243,12 @@ TEST_CASE("hit testing on an rtl line returns logical offsets")
 TEST_CASE("hit testing picks the line by the y coordinate")
 {
   auto face = loadFace();
-  const auto layout = layoutOf(face, "alpha beta gamma delta", 60.0);
+  const auto layout =
+      layoutOf(LayoutOfSpec{.face = face,
+                            .text = "alpha beta gamma delta",
+                            .widthPx = 60.0,
+                            .direction = ParagraphDirection::automatic,
+                            .alignment = ParagraphAlignment::start});
   REQUIRE(layout.lines().size() >= 2);
   const auto second = layout.lines()[1];
   CHECK(
@@ -199,14 +259,24 @@ TEST_CASE("hit testing picks the line by the y coordinate")
 TEST_CASE("hit testing an empty paragraph returns zero")
 {
   auto face = loadFace();
-  const auto layout = layoutOf(face, "", WIDE_PX);
+  const auto layout =
+      layoutOf(LayoutOfSpec{.face = face,
+                            .text = "",
+                            .widthPx = WIDE_PX,
+                            .direction = ParagraphDirection::automatic,
+                            .alignment = ParagraphAlignment::start});
   CHECK(nacar::text::hitTest(layout, LayoutPoint{.x = 500, .y = 500}) == 0);
 }
 
 TEST_CASE("a selection across a direction change keeps its visual pieces apart")
 {
   auto face = loadFace();
-  const auto layout = layoutOf(face, MIXED, WIDE_PX, ParagraphDirection::ltr);
+  const auto layout =
+      layoutOf(LayoutOfSpec{.face = face,
+                            .text = MIXED,
+                            .widthPx = WIDE_PX,
+                            .direction = ParagraphDirection::ltr,
+                            .alignment = ParagraphAlignment::start});
   const auto rects =
       nacar::text::selectionRects(layout, SelectionRange{.begin = 0, .end = 3});
   REQUIRE(rects.has_value());
@@ -219,7 +289,12 @@ TEST_CASE("a selection across a direction change keeps its visual pieces apart")
 TEST_CASE("a selection within one direction is one rectangle")
 {
   auto face = loadFace();
-  const auto layout = layoutOf(face, "abc", WIDE_PX, ParagraphDirection::ltr);
+  const auto layout =
+      layoutOf(LayoutOfSpec{.face = face,
+                            .text = "abc",
+                            .widthPx = WIDE_PX,
+                            .direction = ParagraphDirection::ltr,
+                            .alignment = ParagraphAlignment::start});
   const auto rects =
       nacar::text::selectionRects(layout, SelectionRange{.begin = 0, .end = 3});
   REQUIRE(rects.has_value());
@@ -234,7 +309,11 @@ TEST_CASE("a selection of a whole rtl run is one rectangle")
 {
   auto face = loadFace();
   const auto layout =
-      layoutOf(face, ALEF_BET, WIDE_PX, ParagraphDirection::rtl);
+      layoutOf(LayoutOfSpec{.face = face,
+                            .text = ALEF_BET,
+                            .widthPx = WIDE_PX,
+                            .direction = ParagraphDirection::rtl,
+                            .alignment = ParagraphAlignment::start});
   const auto rects =
       nacar::text::selectionRects(layout, SelectionRange{.begin = 0, .end = 4});
   REQUIRE(rects.has_value());
@@ -246,7 +325,12 @@ TEST_CASE("a selection of a whole rtl run is one rectangle")
 TEST_CASE("a selection with an empty range has no rectangles")
 {
   auto face = loadFace();
-  const auto layout = layoutOf(face, "abc", WIDE_PX);
+  const auto layout =
+      layoutOf(LayoutOfSpec{.face = face,
+                            .text = "abc",
+                            .widthPx = WIDE_PX,
+                            .direction = ParagraphDirection::automatic,
+                            .alignment = ParagraphAlignment::start});
   const auto rects =
       nacar::text::selectionRects(layout, SelectionRange{.begin = 1, .end = 1});
   REQUIRE(rects.has_value());
@@ -256,7 +340,12 @@ TEST_CASE("a selection with an empty range has no rectangles")
 TEST_CASE("a selection that starts inside a grapheme is rejected")
 {
   auto face = loadFace();
-  const auto layout = layoutOf(face, "éx", WIDE_PX);
+  const auto layout =
+      layoutOf(LayoutOfSpec{.face = face,
+                            .text = "éx",
+                            .widthPx = WIDE_PX,
+                            .direction = ParagraphDirection::automatic,
+                            .alignment = ParagraphAlignment::start});
   const auto rects =
       nacar::text::selectionRects(layout, SelectionRange{.begin = 1, .end = 3});
   REQUIRE_FALSE(rects.has_value());
@@ -271,7 +360,12 @@ TEST_CASE("a selection that starts inside a grapheme is rejected")
 TEST_CASE("a selection across two lines has one rectangle per line")
 {
   auto face = loadFace();
-  const auto layout = layoutOf(face, "alpha beta", 60.0);
+  const auto layout =
+      layoutOf(LayoutOfSpec{.face = face,
+                            .text = "alpha beta",
+                            .widthPx = 60.0,
+                            .direction = ParagraphDirection::automatic,
+                            .alignment = ParagraphAlignment::start});
   REQUIRE(layout.lines().size() == 2);
   const auto rects =
       nacar::text::selectionRects(layout,
@@ -287,6 +381,10 @@ TEST_CASE("items of one rtl run are laid out in reverse logical order")
 {
   auto face = loadFace();
   const auto layout =
-      layoutOf(face, "\u05D0\u0627", WIDE_PX, ParagraphDirection::rtl);
+      layoutOf(LayoutOfSpec{.face = face,
+                            .text = "\u05D0\u0627",
+                            .widthPx = WIDE_PX,
+                            .direction = ParagraphDirection::rtl,
+                            .alignment = ParagraphAlignment::start});
   CHECK(clustersOf(layout) == std::vector<std::uint32_t>{2, 0});
 }

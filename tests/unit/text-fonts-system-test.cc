@@ -150,10 +150,16 @@ std::uint32_t bigEndianAt(std::span<const std::byte> bytes, std::size_t offset)
   return value;
 }
 
-std::string describeLoad(const std::string& path,
-                         std::span<const std::byte> bytes,
-                         const Result<FontFace>& face)
+struct DescribeLoadSpec
 {
+  const std::string& path;
+  std::span<const std::byte> bytes;
+  const Result<FontFace>& face;
+};
+
+std::string describeLoad(DescribeLoadSpec spec)
+{
+  const auto [path, bytes, face] = spec;
   constexpr auto TABLE_COUNT_OFFSET = std::size_t{4};
   constexpr auto TABLE_DIRECTORY_OFFSET = std::size_t{12};
   constexpr auto TABLE_RECORD_BYTES = std::size_t{16};
@@ -201,7 +207,8 @@ TEST_CASE("the system UI font is a file that the font loader accepts")
   REQUIRE(std::filesystem::exists(file.path));
   const auto bytes = readFontFile(file.path);
   const auto face = FontFace::load(bytes, file);
-  INFO(describeLoad(file.path, bytes, face));
+  INFO(describeLoad(
+      DescribeLoadSpec{.path = file.path, .bytes = bytes, .face = face}));
   CHECK(face.has_value());
 }
 
@@ -216,7 +223,9 @@ TEST_CASE(
   }
   const auto systemBytes = readFontFile(systemFile.path);
   const auto systemFace = FontFace::load(systemBytes, systemFile);
-  INFO(describeLoad(systemFile.path, systemBytes, systemFace));
+  INFO(describeLoad(DescribeLoadSpec{.path = systemFile.path,
+                                     .bytes = systemBytes,
+                                     .face = systemFace}));
   REQUIRE(systemFace.has_value());
   const auto family = familyNameOf(*systemFace);
   REQUIRE(!family.empty());
@@ -303,7 +312,10 @@ TEST_CASE("a fallback font covers Hebrew, Arabic, CJK and emoji code points")
       const auto bytes = readFontFile(candidate.path);
       const auto face = FontFace::load(bytes, candidate);
       if (!face.has_value()) {
-        failedLoads += describeLoad(candidate.path, bytes, face) + "; ";
+        failedLoads += describeLoad(DescribeLoadSpec{.path = candidate.path,
+                                                     .bytes = bytes,
+                                                     .face = face}) +
+                       "; ";
       }
       if (face.has_value() && covers(*face, script.codePoint)) {
         covered = true;
@@ -435,7 +447,9 @@ TEST_CASE(
 
   const auto& bytes = cachedFontFile(files, collection->path);
   const auto first = FontFace::load(bytes, FontFile{});
-  INFO(describeLoad(collection->path, bytes, first));
+  INFO(describeLoad(DescribeLoadSpec{.path = collection->path,
+                                     .bytes = bytes,
+                                     .face = first}));
   REQUIRE(first.has_value());
   const auto faces =
       static_cast<std::uint32_t>(first->freeTypeFace()->num_faces);

@@ -120,9 +120,16 @@ private:
   explicit Atlas(const AtlasConfig& config);
 
   void activatePlot(std::uint32_t page, std::uint32_t plot);
-  std::optional<AtlasLocation> tryPlot(std::uint32_t page, std::uint32_t plot,
-                                       std::uint32_t width,
-                                       std::uint32_t height);
+
+  struct TryPlotSpec
+  {
+    std::uint32_t page = 0;
+    std::uint32_t plot = 0;
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+  };
+
+  std::optional<AtlasLocation> tryPlot(TryPlotSpec spec);
 
   AtlasConfig config_;
   std::uint32_t plotsPerRow_;

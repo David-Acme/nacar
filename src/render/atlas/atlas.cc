@@ -71,11 +71,9 @@ void Atlas::activatePlot(std::uint32_t page, std::uint32_t plot)
   ++activePlots_;
 }
 
-std::optional<AtlasLocation> Atlas::tryPlot(std::uint32_t page,
-                                            std::uint32_t plot,
-                                            std::uint32_t width,
-                                            std::uint32_t height)
+std::optional<AtlasLocation> Atlas::tryPlot(TryPlotSpec spec)
 {
+  const auto [page, plot, width, height] = spec;
   const auto placed = pages_[page].plots[plot].packer.allocate(width, height);
   if (!placed) {
     return std::nullopt;
@@ -118,7 +116,10 @@ Result<AtlasLocation> Atlas::allocate(std::uint32_t width, std::uint32_t height)
     const auto ordered = std::span{ranks}.first(count);
     std::ranges::sort(ordered, std::ranges::greater{}, &PlotRank::sequence);
     for (const auto& rank : ordered) {
-      if (const auto placed = tryPlot(page, rank.plot, width, height)) {
+      if (const auto placed = tryPlot(TryPlotSpec{.page = page,
+                                                  .plot = rank.plot,
+                                                  .width = width,
+                                                  .height = height})) {
         return *placed;
       }
     }
@@ -129,7 +130,10 @@ Result<AtlasLocation> Atlas::allocate(std::uint32_t width, std::uint32_t height)
         continue;
       }
       activatePlot(page, plot);
-      if (const auto placed = tryPlot(page, plot, width, height)) {
+      if (const auto placed = tryPlot(TryPlotSpec{.page = page,
+                                                  .plot = plot,
+                                                  .width = width,
+                                                  .height = height})) {
         return *placed;
       }
     }
@@ -151,7 +155,10 @@ Result<AtlasLocation> Atlas::allocate(std::uint32_t width, std::uint32_t height)
     pages_.push_back(Page{.plots = std::move(plots)});
     const auto page = static_cast<std::uint32_t>(pages_.size() - 1);
     activatePlot(page, 0);
-    if (const auto placed = tryPlot(page, 0, width, height)) {
+    if (const auto placed = tryPlot(TryPlotSpec{.page = page,
+                                                .plot = 0,
+                                                .width = width,
+                                                .height = height})) {
       return *placed;
     }
   }

@@ -283,7 +283,9 @@ TEST_CASE("a clipped text node paints only inside its clip and matches its "
                           static_cast<float>(x) < CLIP_BOX.x + CLIP_BOX.width &&
                           static_cast<float>(y) >= CLIP_BOX.y &&
                           static_cast<float>(y) < CLIP_BOX.y + CLIP_BOX.height;
-      if (!inside && support::pixelAt(canvas, x, y)[3] != 0U) {
+      if (!inside && support::pixelAt(support::PixelAtSpec{.canvas = canvas,
+                                                           .x = x,
+                                                           .y = y})[3] != 0U) {
         leaked += 1U;
       }
     }

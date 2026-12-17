@@ -193,7 +193,8 @@ void expectPixelIs(PixelAt at, const support::Canvas& canvas)
   REQUIRE(SDL_ReadSurfacePixel(surface, static_cast<int>(x),
                                static_cast<int>(y), &red, &green, &blue,
                                &alpha));
-  const auto expected = support::pixelAt(canvas, x, y);
+  const auto expected =
+      support::pixelAt(support::PixelAtSpec{.canvas = canvas, .x = x, .y = y});
   CHECK(red == expected[0]);
   CHECK(green == expected[1]);
   CHECK(blue == expected[2]);

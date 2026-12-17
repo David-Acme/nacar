@@ -16,8 +16,16 @@ constexpr double HALF = 0.5;
 constexpr double SIGMA_CUTOFF = 3.0;
 constexpr double MIN_SIGMA = 0.001;
 
-double curvedAt(double halfWidth, double corner, double delta)
+struct CurvedAtSpec
 {
+  double halfWidth = 0.0;
+  double corner = 0.0;
+  double delta = 0.0;
+};
+
+double curvedAt(CurvedAtSpec spec)
+{
+  const auto [halfWidth, corner, delta] = spec;
   return halfWidth - corner +
          std::sqrt(std::max(0.0, corner * corner - delta * delta));
 }
@@ -71,7 +79,8 @@ ShadowStrip::ShadowStrip(const ShadowRecord& shadow, ShadowColumns columns)
   corner_ = std::clamp(static_cast<double>(shadow.radius) + spread, 0.0,
                        std::min(halfWidth_, halfHeight_));
   scale_ = std::sqrt(0.5) / sigma_;
-  const auto straightCurved = curvedAt(halfWidth_, corner_, 0.0);
+  const auto straightCurved = curvedAt(
+      CurvedAtSpec{.halfWidth = halfWidth_, .corner = corner_, .delta = 0.0});
   for (auto index = std::size_t{0}; index < columns.count; ++index) {
     const auto x =
         static_cast<double>(
@@ -110,7 +119,9 @@ ShadowRow ShadowStrip::rowAt(std::int64_t row) const
     }
     else {
       entry.regime = ShadowRegime::band;
-      entry.curved = curvedAt(halfWidth_, corner_, delta);
+      entry.curved = curvedAt(CurvedAtSpec{.halfWidth = halfWidth_,
+                                           .corner = corner_,
+                                           .delta = delta});
     }
     sample += result.step;
   }

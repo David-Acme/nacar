@@ -20,8 +20,14 @@ struct Canvas
 
 Canvas makeCanvas(std::uint32_t width, std::uint32_t height);
 render::Target targetOf(Canvas& canvas);
-std::array<std::uint8_t, 4> pixelAt(const Canvas& canvas, std::uint32_t x,
-                                    std::uint32_t y);
+struct PixelAtSpec
+{
+  const Canvas& canvas;
+  std::uint32_t x = 0;
+  std::uint32_t y = 0;
+};
+
+std::array<std::uint8_t, 4> pixelAt(PixelAtSpec spec);
 render::RoundedRect wholeCanvas(std::uint32_t width, std::uint32_t height);
 render::RoundedRect everything();
 render::RectRecord solidRect(render::Box box, render::Color fill,
