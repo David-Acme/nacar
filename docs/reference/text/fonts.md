@@ -164,14 +164,43 @@ and https://learn.microsoft.com/windows/win32/api/dwrite_2/nn-dwrite_2-idwritefa
 `AFont_getLocale`, then calls `AFont_close`. The library links `android`
 (API 29). Ranking is shared with Linux (`font-ranking.cc`).
 
-The NDK gives no family name for a font. The family is therefore the file name
-before the first `-`, `.` or `_`, lowercased, with spaces removed. Roboto is
-`Roboto-Regular.ttf` and so `roboto`. This is a heuristic and is documented as
-such. Faces inside a collection cannot be selected by family name, so the
-collection test is compiled out on Android (`NACAR_FONT_FACE_NAMES`).
+The NDK gives no family name for a font: `AFont` has no name accessor (the
+function list of `android/font.h`, API 29). The family is read from the face's
+file instead, with `FaceDrawability::familyName` (FreeType's `family_name`, the
+field the tests read too). FreeType 2.15 sets it from name ID 16 (typographic
+family) when the `name` table has it and from name ID 1 otherwise
+(`src/sfnt/sfobjs.c`). A CFF-only face can take its name from the CFF table
+instead (`src/cff/cffobjs.c`); the tests read the same FreeType field, so the two
+agree by construction. OpenType defines name ID 16 as the typographic family and
+name ID 1 as its fallback (https://learn.microsoft.com/typography/opentype/spec/name).
+The key is `familyKeyOfName` of that name, so `Roboto` is `roboto` and
+`Noto Sans CJK JP` is `notosanscjkjp`. `fonts.xml` names its families with
+generic names (`sans-serif`, `serif`, `monospace`) and a few product names
+(`roboto-flex`, `source-sans-pro`), and its `<font>` entries carry PostScript
+names, not family names. The file-name heuristic is removed.
+
+`open()` reads no font file. The first `systemUiFont`, `findFont` or
+`fallbackFonts` call reads every listed file once (`ensureFamilies`), and each
+face is read once per (path, faceIndex). `fonts.xml` lists only some faces of a
+collection: on emulator-5580, `NotoSansCJK-Regular.ttc` is listed as indexes 0 to 3,
+and index 4 (`Noto Sans CJK HK`) is in the file but not in the list. Every face
+of a listed file is therefore added. A face that is not listed takes its family,
+its OS/2 weight and its italic flag from FreeType, and has no locale. A file
+FreeType cannot open is dropped, since nothing can draw it.
 
 System UI font: a face whose family is `roboto`, best by locale, then italic,
 then weight. If none, the best face of any family.
+
+`fallbackFonts` follows the Apple rule. Faces are ranked by `fallbackOrder`. For
+each code point, in order, a code point that a listed face maps is skipped.
+Otherwise the first ranked face whose Unicode charmap maps it is listed, and the
+list stops at 8. The charmap is read with `FT_Select_Charmap` (`FT_ENCODING_UNICODE`)
+and `FT_Get_First_Char` and `FT_Get_Next_Char`, and kept per (path, faceIndex) by
+`FaceDrawability::covers`. A face that FreeType cannot open maps nothing.
+
+The family and collection tests run on Android with `NACAR_FONT_FACE_NAMES`, and
+the coverage-listing test with `NACAR_FONT_COVERAGE_LISTING` (macOS, iOS and
+Android, `tests/unit/CMakeLists.txt`).
 
 `AFontMatcher` is not used. In a process started outside the Android framework,
 `AFontMatcher_match` crashed inside libminikin (`FontCollection::getFamilyForChar`
@@ -333,9 +362,10 @@ locale match, then the rest, stable within each group. Discovery keeps the first
 8 candidates.
 
 Fallback candidates on Apple are kept only when `CTFontCopyCharacterSet` covers
-the code point. On Android nothing checks coverage: the ordering is the only
-signal. The Android real-backend test checks that a returned candidate covers each
-probe code point and skips only when none does.
+the code point. On Android the same rule holds with FreeType's Unicode charmap
+(`FaceDrawability::covers`, see "Android: ASystemFontIterator"). The Android
+test `a fallback query over CJK, Hebrew and Arabic lists only faces that add
+coverage` checks it on emulator-5580.
 
 ## Caching
 
@@ -372,6 +402,38 @@ so it excludes the open. Measured with a temporary test case, since removed.
 The two runs differ by up to 3.5 times, so the figures are a range, not a
 benchmark. Android is a debug build, because no release conan folder exists for
 it. Windows under Wine was not timed.
+
+Android before and after the family and coverage change, on emulator-5580 (API
+35, x86_64), debug build, same harness for both. "Before" is the backend at 2d1a807,
+"after" is this change. Each figure is the median of five rounds, two runs each.
+`open` is `FontBackend::open()` alone. `findFont` is `findFont("Roboto")` on a new
+instance, so its first figure includes the open. The fallback probes are one code
+point per query, after a `systemUiFont` call: U+4E00 with `zh-Hans`, U+05D0 with
+`he-Hebr` and U+1F600 with `und-Zsye`. The fallback column "faces" is the number of
+candidates each query returned.
+
+| Build, run | open | systemUi first | systemUi cached | findFont first | findFont cached |
+|---|---|---|---|---|---|
+| before, run 1 | 29.3 ms | 24.6 ms | 3.25 us | 24.4 ms | 1.74 us |
+| before, run 2 | 30.3 ms | 32.7 ms | 6.66 us | 31.0 ms | 1.78 us |
+| after, run 1 | 36.2 ms | 76.0 ms | 1.16 us | 70.4 ms | 2.29 us |
+| after, run 2 | 21.4 ms | 113.3 ms | 1.79 us | 147.9 ms | 1.87 us |
+
+| Build, run | CJK first | CJK cached | Hebrew first | Hebrew cached | emoji first | emoji cached | faces |
+|---|---|---|---|---|---|---|---|
+| before, run 1 | 4.07 ms | 3.33 us | 3.77 ms | 2.68 us | 3.53 ms | 2.47 us | 8, 8, 8 |
+| before, run 2 | 2.50 ms | 9.51 us | 6.62 ms | 9.48 us | 5.15 ms | 6.01 us | 8, 8, 8 |
+| after, run 1 | 21.6 ms | 6.25 us | 5.57 ms | 2.62 us | 4.13 ms | 13.8 us | 1, 1, 1 |
+| after, run 2 | 17.7 ms | 4.29 us | 11.7 ms | 3.09 us | 12.9 ms | 7.00 us | 1, 1, 1 |
+
+`open` does not read a font file in either build, and it did not change within
+the noise of the two runs. The first `systemUiFont` or `findFont` after the change
+is slower, because `ensureFamilies` reads the family of every face of every listed
+file once, about 45 to 120 ms more on this emulator. Cached lookups stay in
+microseconds. The first `fallbackFonts` is slower too, because each uncovered code
+point opens the faces in ranking order until one maps it. The lists are shorter,
+one face for each probe here, against 8 faces that did not map the probe before.
+The runs differ by up to 2.1 times, so these figures are a range, not a benchmark.
 
 ### Performance: allocations per lookup
 
