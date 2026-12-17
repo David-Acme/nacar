@@ -733,12 +733,13 @@ Program textTree()
 }
 }
 
-TEST_CASE("catalog defaults that disagree on a shared value are rejected",
+TEST_CASE("catalog defaults that disagree on a shared value are accepted, the "
+          "representative's default wins",
           "[runtime-vm][verifier]")
 {
   auto shared = textTree();
   shared.groups[18] = 11;
-  requireRejected(verifyProgram(shared), vm_errors::DEFAULT_CONFLICT);
+  CHECK(verifyProgram(shared).has_value());
 }
 
 TEST_CASE("catalog defaults that agree on a shared value are accepted",

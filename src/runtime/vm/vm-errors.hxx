@@ -150,9 +150,4 @@ inline constexpr ErrorDefinition
     BAD_ELEMENT_SLOTS{.code = "vm.bad-element-slots",
                       .message = "An element's slots do not match its kind, "
                                  "or the slot ranges are not in order"};
-
-inline constexpr ErrorDefinition
-    DEFAULT_CONFLICT{.code = "vm.default-conflict",
-                     .message = "Catalog properties that share a value have "
-                                "different defaults"};
 }

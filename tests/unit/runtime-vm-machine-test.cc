@@ -507,3 +507,26 @@ TEST_CASE("a host write replaces a catalog default", "[runtime-vm][machine]")
   REQUIRE(color.has_value());
   CHECK(*color == 0x1D1D1FFF);
 }
+
+TEST_CASE("a shared colour group starts with the default of its representative",
+          "[runtime-vm][machine]")
+{
+  SECTION("the Rect default when Rect is the representative")
+  {
+    auto program = textProgram();
+    program.groups[18] = 11;
+    auto machine = loadOrFail(program);
+    const auto color = machine->color(18);
+    REQUIRE(color.has_value());
+    CHECK(*color == 0);
+  }
+  SECTION("the Text default when Text is the representative")
+  {
+    auto program = textProgram();
+    program.groups[11] = 18;
+    auto machine = loadOrFail(program);
+    const auto color = machine->color(11);
+    REQUIRE(color.has_value());
+    CHECK(*color == 0x000000FF);
+  }
+}

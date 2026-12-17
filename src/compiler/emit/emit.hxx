@@ -47,6 +47,19 @@ private:
     check::Type type{};
   };
 
+  struct Frame
+  {
+    std::uint32_t component = check::NO_INDEX;
+    std::vector<std::uint32_t> slotBase;
+    std::vector<std::uint32_t> element;
+  };
+
+  struct Unit
+  {
+    std::uint32_t frame = 0;
+    std::uint32_t binding = 0;
+  };
+
   using ConstantKey = std::tuple<std::uint8_t, std::int64_t, std::string>;
   using OwnerKey = std::pair<std::uint32_t, std::string_view>;
 
@@ -55,11 +68,17 @@ private:
   Result<void> checkNesting(const check::Cursor& root) const;
   void buildTables();
   void indexMembers(const check::Cursor& root);
-  Result<void> buildSlotTypes();
+  Result<void> buildLayout();
+  Result<void> layoutFrame(std::uint32_t frame);
+  Result<void> expandInstance(std::uint32_t element, std::uint32_t index,
+                              std::uint32_t base);
+  void buildGroups();
+  void buildUnits();
+  std::uint32_t progSlot(std::uint32_t frame, std::uint32_t element,
+                         std::uint32_t local) const;
   Result<void> markWriters();
   Result<void> emitBindings();
-  Result<void> buildElements();
-  Result<void> emitBinding(std::uint32_t binding);
+  Result<void> emitBinding(const Unit& unit);
   void emitDefault(vm::ValueType type);
   Result<void> checkLimits() const;
 
@@ -114,6 +133,16 @@ private:
   std::vector<std::vector<check::Cursor>> conditions_;
   std::vector<check::Cursor> conditionStack_;
   std::vector<vm::ValueType> slotTypes_;
+  std::vector<std::vector<std::uint32_t>> componentElements_;
+  std::vector<std::vector<std::uint32_t>> bindingsOf_;
+  std::vector<std::uint32_t> localIndex_;
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> slotOwner_;
+  std::vector<Frame> frames_;
+  std::vector<std::uint32_t> expanding_;
+  std::vector<Unit> units_;
+  std::vector<std::uint32_t> programGroup_;
+  std::uint32_t activeFrame_ = 0;
+  Result<void> deferred_;
   std::vector<bool> hasAssignment_;
   vm::Program program_;
   std::map<ConstantKey, std::uint32_t> constantIndex_;

@@ -132,6 +132,8 @@ target_include_directories(nacar-test-compiler-emit-property PRIVATE ${PROJECT_S
 nacar_unit_test(NAME compiler-check SOURCES compiler-check-golden-test.cc compiler-check-color-test.cc compiler-check-color-property-test.cc ../support/property.cc compiler-check-literal-test.cc compiler-check-limits-test.cc compiler-check-property-test.cc compiler-check-model-test.cc compiler-check-scope-test.cc compiler-check-access-test.cc compiler-check-duplicate-id-test.cc compiler-check-recovery-test.cc compiler-check-cycle-test.cc ../support/property.cc DEPENDS nacar::compiler-check nacar::compiler-syntax)
 target_include_directories(nacar-test-compiler-check PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_embed_files(TARGET nacar-test-compiler-check NAME compilerCheckGoldenFiles FILES
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-alias-initializer.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-alias-initializer.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-argument-count.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-argument-count.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-argument-type.expected
@@ -226,6 +228,10 @@ nacar_embed_files(TARGET nacar-test-compiler-check NAME compilerCheckGoldenFiles
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/invalid-write-private.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/proposal-switch.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/proposal-switch.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-alias-rect-default.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-alias-rect-default.nac
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-alias-text-default.expected
+  ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-alias-text-default.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-color.expected
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-color.nac
   ${PROJECT_SOURCE_DIR}/tests/data/nac/check/valid-comparisons.expected

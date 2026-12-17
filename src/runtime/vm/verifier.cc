@@ -516,9 +516,6 @@ Result<VerifiedGraph> verifyProgram(const Program& program)
   if (auto tables = verifyBindingTables(program, writers); !tables) {
     return tl::unexpected(tables.error());
   }
-  if (findDefaultConflict(program)) {
-    return fail(vm_errors::DEFAULT_CONFLICT);
-  }
   for (const auto& binding : program.bindings) {
     auto code = CodeVerifier{program, binding};
     if (auto verified = code.run(); !verified) {

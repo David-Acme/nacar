@@ -77,19 +77,15 @@ inline constexpr ErrorDefinition
                               "emitter expects"};
 
 inline constexpr ErrorDefinition
-    COMPONENT_INSTANCE{.code = "emit.component-instance",
-                       .message = "Component instances are not lowered yet, "
-                                  "only root components are"};
+    RECURSIVE_INSTANCE{.code = "emit.recursive-instance",
+                       .message = "A component instantiates itself, directly "
+                                  "or through other components, so its "
+                                  "expansion never ends"};
 
 inline constexpr ErrorDefinition
     OPAQUE_ELEMENT{.code = "emit.opaque-element",
                    .message = "Imported elements have no catalog kind, so "
                               "they cannot be lowered yet"};
-
-inline constexpr ErrorDefinition
-    CONFLICTING_DEFAULTS{.code = "emit.conflicting-defaults",
-                         .message = "Catalog properties that share a value "
-                                    "have different defaults"};
 
 inline constexpr ErrorDefinition
     TOO_DEEP{.code = "emit.too-deep",

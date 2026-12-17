@@ -478,8 +478,8 @@ Result<vm::ValueType> Emitter::emitName(std::uint32_t element,
   if (!type) {
     return tl::unexpected(type.error());
   }
-  const auto slot = model_.elements[name->element].firstSlot + name->local;
-  push(vm::Opcode::load, *type, model_.storage[slot], 1);
+  const auto slot = progSlot(activeFrame_, name->element, name->local);
+  push(vm::Opcode::load, *type, programGroup_[slot], 1);
   return *type;
 }
 

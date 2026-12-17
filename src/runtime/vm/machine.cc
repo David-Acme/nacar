@@ -43,7 +43,7 @@ Machine::Machine(Program program, VerifiedGraph verified)
     const auto& properties = catalogs[*element.catalogIndex].properties;
     for (auto local = std::size_t{0}; local < properties.size(); ++local) {
       const auto slot = element.firstSlot + local;
-      if (!writable_[slot]) {
+      if (!writable_[slot] || representative_[slot] != slot) {
         continue;
       }
       const auto& property = properties[local];

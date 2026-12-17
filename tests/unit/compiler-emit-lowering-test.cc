@@ -607,29 +607,127 @@ TEST_CASE(
   CHECK(emitted->elements[2].firstSlot == 13);
 }
 
-TEST_CASE("a nested component instance is refused until instances are lowered",
-          "[compiler-emit][lowering]")
+TEST_CASE(
+    "a nested component instance expands its component under the instance",
+    "[compiler-emit][lowering]")
 {
   const auto emitted = emitText(R"(export component Badge {
     in property label: string
+    out property count: length = 0
+    Rect {
+        id: tag
+        width: 4dp
+    }
 }
 
 export component Host {
     Badge {
+        id: badge
         label: "new"
+    }
+    width: badge.count
+}
+)");
+  REQUIRE(emitted.has_value());
+  REQUIRE(emitted->elements.size() == 5);
+  CHECK(emitted->elements[0].parent == nacar::vm::NO_PARENT);
+  CHECK(emitted->elements[0].firstSlot == 0);
+  CHECK(emitted->elements[1].catalogIndex == std::optional<std::uint32_t>{1});
+  CHECK(emitted->elements[1].parent == 0);
+  CHECK(emitted->elements[1].firstSlot == 7);
+  CHECK(emitted->elements[2].catalogIndex == std::nullopt);
+  CHECK(emitted->elements[2].parent == nacar::vm::NO_PARENT);
+  CHECK(emitted->elements[2].firstSlot == 14);
+  CHECK(emitted->elements[3].catalogIndex == std::nullopt);
+  CHECK(emitted->elements[3].parent == 2);
+  CHECK(emitted->elements[3].firstSlot == 19);
+  CHECK(emitted->elements[4].catalogIndex == std::optional<std::uint32_t>{1});
+  CHECK(emitted->elements[4].parent == 3);
+  CHECK(emitted->elements[4].firstSlot == 26);
+  CHECK(emitted->slotTypes.size() == 33);
+  CHECK(emitted->bindings.size() == 5);
+}
+
+TEST_CASE("an expanded child reads the instance's own property, not its slot "
+          "neighbour",
+          "[compiler-emit][lowering]")
+{
+  const auto emitted = emitText(R"(export component Badge {
+    in property label: length = 3dp
+    Rect {
+        width: label
+    }
+}
+
+export component Host {
+    Badge {
+        label: 9dp
     }
 }
 )");
-  CHECK(errorCode(emitted) == "emit.component-instance");
+  REQUIRE(emitted.has_value());
+  CHECK(listing(*emitted) == "b0 s5: [push length 3000000]\n"
+                             "b1 s8: [load s5]\n"
+                             "b2 s23: [push length 9000000]\n"
+                             "b3 s26: [load s23]\n");
 }
 
-TEST_CASE(
-    "catalog colours that share a two-way binding must agree on a default",
-    "[compiler-emit][lowering]")
+TEST_CASE("a recursive component instance is refused before it expands",
+          "[compiler-emit][lowering]")
 {
-  const auto emitted = emitText(R"(export component Paint {
+  const auto emitted = emitText(R"(export component Loop {
+    Loop {
+    }
+}
+)");
+  CHECK(errorCode(emitted) == "emit.recursive-instance");
+}
+
+TEST_CASE("a two-way colour alias is represented by its right-hand side",
+          "[compiler-emit][lowering]")
+{
+  SECTION("a Rect on the right takes the Rect default")
+  {
+    const auto emitted = emitText(R"(export component Paint {
+    Text {
+        id: label
+        color <=> box.color
+    }
     Rect {
         id: box
+    }
+}
+)");
+    REQUIRE(emitted.has_value());
+    CHECK(emitted->groups[11] == 19);
+    CHECK(emitted->groups[19] == 19);
+  }
+  SECTION("a Text on the right takes the Text default")
+  {
+    const auto emitted = emitText(R"(export component Paint {
+    Rect {
+        id: box
+        color <=> label.color
+    }
+    Text {
+        id: label
+    }
+}
+)");
+    REQUIRE(emitted.has_value());
+    CHECK(emitted->groups[11] == 18);
+    CHECK(emitted->groups[18] == 18);
+  }
+}
+
+TEST_CASE("an initializer on the right of a two-way colour alias is a checker "
+          "duplicate",
+          "[compiler-emit][lowering]")
+{
+  const auto parsed = nacar::syntax::parse(R"(export component Tint {
+    Rect {
+        id: box
+        color: #112233FF
     }
     Text {
         id: label
@@ -637,7 +735,12 @@ TEST_CASE(
     }
 }
 )");
-  CHECK(errorCode(emitted) == "emit.conflicting-defaults");
+  REQUIRE(parsed.has_value());
+  const auto verdict = nacar::check::check(*parsed);
+  REQUIRE(verdict.has_value());
+  REQUIRE(verdict->diagnostics.size() == 1);
+  CHECK(std::string{verdict->diagnostics[0].code->code} ==
+        "check.duplicate-binding");
 }
 
 TEST_CASE(
