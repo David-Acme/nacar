@@ -67,6 +67,7 @@ jobs:
         if: matrix.build-mode == 'manual'
         run: |
           conan profile detect --force
+          printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
           conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
           conan install . --output-folder=build/conan-debug --build=missing -s build_type=Debug -s compiler.cppstd=20
       - name: Build the debug preset for CodeQL (no tests)
