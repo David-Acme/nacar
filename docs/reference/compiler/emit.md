@@ -24,7 +24,8 @@ has parse or checker diagnostics, so every program it returns was accepted by th
    representation gives `emit.unsupported-type`.
 4. `markWriters`: decides which binding writes each slot group. See "Writers" below.
 5. `emitBindings`: lowers each binding to a stack program.
-6. `checkLimits`: refuses output that exceeds the limits in the table below.
+6. `buildElements`: builds the element tree and checks the default conflicts. See [Element tree](#element-tree).
+7. `checkLimits`: refuses output that exceeds the limits in the table below.
 
 ## Slots and groups
 
@@ -79,6 +80,12 @@ type.
 Jump operands are absolute: the target instruction index multiplied by 8. The emitter writes
 them after the target is known, through `patch`.
 
+## Element tree
+
+`buildElements` emits one `vm::Element` for each model element, in the model's order, which is pre-order. Each entry holds `catalogIndex`, which is empty for a component root; `parent`, which is the parent's index or `NO_PARENT` for a root; and `firstSlot`. An element's slots run to the next element's `firstSlot`, or to the end of the slot table for the last element.
+
+The tree is a forest with one root per component declaration. A nested component instance is refused with `emit.component-instance`, and an opaque (imported) element with `emit.opaque-element`. An element kind the emitter does not know is `emit.malformed-tree`. More than `MAX_ELEMENTS` elements is `emit.too-large`. After the tree is built, `findDefaultConflict` runs: two source slots in one group whose catalog defaults differ give `emit.conflicting-defaults`.
+
 ## Limits
 
 The limits are named constants in `src/runtime/vm/program.hxx`. The emitter refuses output
@@ -123,6 +130,9 @@ source expression stays under `MAX_STACK_DEPTH`. Both `emit.too-deep` and
 | `emit.too-deep` | An expression tree nests more than 96 levels below its root. Not reachable from source. |
 | `emit.inconsistent-input` | The model names a span, index or count that the source or its own tables do not hold. Reached only by a hand-built or mutated pair. |
 | `emit.malformed-tree` | A tree node has a shape the emitter does not accept: a missing or extra child, a token that is not valid for the node, or a non-expression operand. Reached only by a hand-built tree. |
+| `emit.component-instance` | A nested component instance is in the tree. Refused until instances are lowered; see Not built yet. |
+| `emit.opaque-element` | An opaque (imported) element is in the tree. Refused until opaque elements are lowered. |
+| `emit.conflicting-defaults` | Two source slots share a group and their catalog defaults differ. |
 | `emit.too-large` | A limit above was exceeded. |
 
 ## Judgment calls
@@ -138,6 +148,11 @@ source expression stays under `MAX_STACK_DEPTH`. Both `emit.too-deep` and
   present, and their values are not computed.
 - Division by zero yields 0 at run time. Overflow saturates. Both are runtime rules, and
   the [VM reference](../runtime/vm.md) records them.
+- The element tree is a forest with one root per component declaration. The brief asked for exactly one root, but a file can declare several components, and each needs its own root.
+- Catalog defaults are not in the blob. The machine applies the default of each writable slot when it is constructed. A per-slot default field in the blob would not fit the `MAX_BLOB_BYTES` budget (see the [VM reference](../runtime/vm.md)).
+- `Text.fontSize` defaults to 14dp, which the proposal does not give. Material Design 3 body text is 14sp, taken from third-party copies of the spec, since the canonical page was not fetched. CSS `font-size` starts at the keyword `medium`, which CSS Fonts 4 does not fix to a pixel value. 14dp is kept. Whether `fontSize` should be sp, which follows the user's text scale, is open.
+- `Toggle.enabled` keeps its zero default, as it did before this change.
+- Two elements in one source group with different defaults are refused with `emit.conflicting-defaults`, so a two-way binding such as `Rect.color <=> Text.color` cannot hide a disagreement.
 
 ## Tests
 
@@ -145,11 +160,13 @@ source expression stays under `MAX_STACK_DEPTH`. Both `emit.too-deep` and
   rule above, the error codes, and the superseded and duplicate writer cases.
 - `tests/unit/compiler-emit-golden-test.cc` runs every `tests/data/nac/check/valid-*.nac`
   through parse, check, emit, blob, load and commit. The expected values are in
-  `tests/data/nac/emit/*.values`. Four inputs whose bindings are not lowered yet are pinned
+  `tests/data/nac/emit/*.values`. Five inputs whose bindings are not lowered yet are pinned
   to their emit error.
 - `tests/unit/compiler-emit-property-test.cc` generates typed expressions, checks them
   against an independent oracle after load and commit, and checks that each binding's
   `load` operands equal its dependency groups.
+- `tests/unit/compiler-emit-hello-test.cc` compiles the Hello example, verifies, loads and runs it, and checks the element tree and slot values after `start()`.
+- `tests/unit/compiler-emit-lowering-test.cc` checks the element table in pre-order, the instance refusal and the default conflict cases.
 
 ## Not built yet
 
@@ -157,8 +174,10 @@ source expression stays under `MAX_STACK_DEPTH`. Both `emit.too-deep` and
   are declarations only and emit nothing.
 - Models and repeaters, keyed row diffing and move counts.
 - `animate`, transitions and the clock.
-- Reads and writes of opaque elements, and the element catalog beyond `Item`, `Rect` and
-  `Toggle`.
+- Reads and writes of opaque elements, and the element catalog beyond `Item`, `Rect`, `Toggle` and
+  `Text`.
+- Nested component instances. They are refused with `emit.component-instance`, so lowering a property through an instance is open.
+- Opaque elements in the element tree. They are refused with `emit.opaque-element`.
 - `if`, `enter`, `exit`, `slot`, `preview`, `test` and `tr()`.
 - A names section in the blob. Slots are addressed by index.
 
