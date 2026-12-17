@@ -192,7 +192,7 @@ platforms = ["linux"]
 
 [[budget]]
 name = "render-gpu-build-upload-wall"
-spec = "relative: wall clock of render-gpu-10k-cpu-build-upload-p50-ms (CPU build plus upload, build-upload mode), interleaved runs, Mann-Whitney U (ADR 0033, ADR 0040)"
+spec = "relative: wall clock of render-gpu-10k-cpu-build-upload-p50-ns (CPU build plus upload, build-upload mode), interleaved runs, Mann-Whitney U (ADR 0033, ADR 0040)"
 kind = "wall-clock"
 target = "nacar-bench-render-gpu"
 metric = "render-gpu-10k-cpu-build-upload-p50-ns"

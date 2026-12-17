@@ -262,8 +262,10 @@ that file.
   `tools/gates/banned-gate.cc`, and the gate applies it to `tests/` too.
 - `nacar-bench-render-gpu` refuses to run when `VK_DRIVER_FILES` is unset, so a
   measurement is never taken from an unpinned loader.
-- The perf workflow sets `VK_DRIVER_FILES` to the first `lvp_icd*.json` on the
-  runner, in both gate jobs, before any gate runs.
+- The wall-clock job of the perf workflow sets `VK_DRIVER_FILES` to the first
+  `lvp_icd*.json` on the runner before its gate runs, because it runs the device
+  benchmark. The instructions job runs only device-free benchmarks and does not
+  set it.
 - Lavapipe threads are not pinned (`LP_NUM_THREADS` is not set). Measured on the
   same bench (build and upload only): unset 1 314 052 853, `LP_NUM_THREADS=0`
   1 313 814 502, `LP_NUM_THREADS=4` 1 313 998 090 instructions, a spread of
