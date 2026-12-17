@@ -1,5 +1,6 @@
 #include "frame/display-list-builder.hxx"
 
+#include "frame/text-store.hxx"
 #include "render/display-list.hxx"
 #include "scene/geometry.hxx"
 #include "scene/scene.hxx"
@@ -11,6 +12,7 @@
 #include <optional>
 #include <tl/expected.hpp>
 #include <utility>
+#include <vector>
 
 namespace nacar::frame
 {
@@ -46,6 +48,14 @@ render::Box boxOf(const Frame& frame)
   };
 }
 
+render::RoundedRect clipOf(const Frame& clip)
+{
+  return render::RoundedRect{
+      .box = boxOf(clip),
+      .radii = render::Radii{},
+  };
+}
+
 render::Radii radiiOf(const std::optional<scene::Corners>& corners)
 {
   if (!corners.has_value()) {
@@ -75,10 +85,7 @@ render::RectRecord recordOf(const scene::NodeInfo& info, float opacity,
     rect.borderWidth = info.border->width;
     rect.borderColor = colorOf(info.border->colour, opacity);
   }
-  rect.clip = render::RoundedRect{
-      .box = boxOf(clip),
-      .radii = render::Radii{},
-  };
+  rect.clip = clipOf(clip);
   return rect;
 }
 
@@ -103,24 +110,34 @@ Frame surfaceOf(const scene::Viewport& viewport)
 }
 }
 
+DisplayListBuilder::DisplayListBuilder(TextStore* text) : text_{text} {}
+
 Result<void> DisplayListBuilder::build(scene::Scene& scene,
                                        const scene::Viewport& viewport)
 {
   epoch_ += 1U;
+  if (text_ != nullptr) {
+    text_->beginFrame();
+  }
   scene.takeDisplayChanges(this, changes_);
   const auto warm =
       built_ && tracked_ == &scene && !changes_.resync &&
       viewport.width == viewport_.width &&
       viewport.height == viewport_.height &&
-      changes_.nodes.size() * WARM_JOURNAL_DIVISOR <= scene.nodeCount();
+      changes_.nodes.size() * WARM_JOURNAL_DIVISOR <= scene.nodeCount() &&
+      evictionCount() == evictions_;
   built_ = false;
   auto done = warm ? refresh(scene, viewport) : rebuild(scene, viewport);
+  if (done && warm && evictionCount() != evictions_) {
+    done = rebuild(scene, viewport);
+  }
   if (!done) {
     return done;
   }
   built_ = true;
   tracked_ = &scene;
   viewport_ = viewport;
+  evictions_ = evictionCount();
   return {};
 }
 
@@ -158,12 +175,19 @@ Result<void> DisplayListBuilder::rebuild(const scene::Scene& scene,
     const auto inherited =
         ancestors_.empty() ? Inherited{.opacity = FULL_OPACITY, .clip = surface}
                            : ancestors_.back();
-    const auto judgement = judge(*info, inherited);
+    const auto judged = judge(*info, inherited, list_.masks);
+    if (!judged) {
+      return tl::unexpected(judged.error());
+    }
+    const auto& judgement = *judged;
     auto& slot = slotAt(current.slot.index);
     slot.owner = current;
     setOutcome(slot, judgement.outcome);
     if (judgement.outcome == Outcome::rect) {
       appendRect(list_, judgement.record, slot);
+    }
+    if (judgement.outcome == Outcome::text) {
+      attachMasks(list_, judgement.maskBegin, judgement.maskCount, slot);
     }
     if (judgement.traversed && info->firstChild.has_value()) {
       ancestors_.push_back(childInherited(inherited, *info, judgement.opacity));
@@ -190,6 +214,7 @@ Result<void> DisplayListBuilder::refresh(const scene::Scene& scene,
                                          const scene::Viewport& viewport)
 {
   updates_.clear();
+  pending_.clear();
   for (const auto handle : changes_.nodes) {
     auto update = Update{.handle = handle,
                          .alive = scene.hasNode(handle),
@@ -215,10 +240,13 @@ Result<void> DisplayListBuilder::refresh(const scene::Scene& scene,
       continue;
     }
     const auto& slot = slotAt(update.handle.slot.index);
-    const auto wasRect = slot.owner.has_value() &&
-                         *slot.owner == update.handle &&
-                         slot.outcome == Outcome::rect;
-    if (wasRect != (update.judgement.outcome == Outcome::rect)) {
+    const auto owned = slot.owner.has_value() && *slot.owner == update.handle;
+    const auto wasRect = owned && slot.outcome == Outcome::rect;
+    const auto wasText = owned && slot.outcome == Outcome::text;
+    const auto isRect = update.judgement.outcome == Outcome::rect;
+    const auto isText = update.judgement.outcome == Outcome::text;
+    if (wasRect != isRect || wasText != isText ||
+        (isText && slot.maskCount != update.judgement.maskCount)) {
       shape = true;
     }
   }
@@ -231,6 +259,12 @@ Result<void> DisplayListBuilder::refresh(const scene::Scene& scene,
     slot.owner = update.handle;
     if (update.judgement.outcome == Outcome::rect) {
       list_.rects[slot.rect] = update.judgement.record;
+    }
+    if (update.judgement.outcome == Outcome::text) {
+      for (auto offset = std::uint32_t{0}; offset < slot.maskCount; ++offset) {
+        list_.masks[slot.mask + offset] =
+            pending_[update.judgement.maskBegin + offset];
+      }
     }
     setOutcome(slot, update.judgement.outcome);
   }
@@ -268,9 +302,16 @@ Result<void> DisplayListBuilder::merge(const scene::Scene& scene)
       if (judgement.outcome == Outcome::rect) {
         appendRect(next_, judgement.record, slot);
       }
+      else if (judgement.outcome == Outcome::text) {
+        appendMasks(next_, pending_, judgement.maskBegin, judgement.maskCount,
+                    slot);
+      }
     }
     else if (slot.outcome == Outcome::rect) {
       appendRect(next_, list_.rects[slot.rect], slot);
+    }
+    else if (slot.outcome == Outcome::text) {
+      appendMasks(next_, list_.masks, slot.mask, slot.maskCount, slot);
     }
   });
   std::swap(list_, next_);
@@ -308,12 +349,13 @@ Result<DisplayListBuilder::Judgement> DisplayListBuilder::judgeNode(
     }
     inherited = childInherited(inherited, ancestor, opacity);
   }
-  return judge(info, inherited);
+  return judge(info, inherited, pending_);
 }
 
-DisplayListBuilder::Judgement
+Result<DisplayListBuilder::Judgement>
 DisplayListBuilder::judge(const scene::NodeInfo& info,
-                          const Inherited& inherited)
+                          const Inherited& inherited,
+                          std::vector<render::MaskRecord>& masks)
 {
   const auto opacity = inherited.opacity * info.opacity.value_or(FULL_OPACITY);
   auto judgement = Judgement{
@@ -330,7 +372,27 @@ DisplayListBuilder::judge(const scene::NodeInfo& info,
     return judgement;
   }
   if (info.kind == scene::NodeKind::text) {
-    judgement.outcome = Outcome::textSkipped;
+    if (text_ == nullptr) {
+      judgement.outcome = Outcome::textSkipped;
+      return judgement;
+    }
+    judgement.outcome = Outcome::text;
+    judgement.maskBegin = static_cast<std::uint32_t>(masks.size());
+    if (info.resource.has_value()) {
+      const auto emitted = text_->emitGlyphs(
+          GlyphRequest{
+              .resource = *info.resource,
+              .bounds = info.bounds,
+              .colour = colorOf(info.fill.value_or(scene::Color{}), opacity),
+              .clip = clipOf(inherited.clip),
+          },
+          masks);
+      if (!emitted) {
+        return tl::unexpected(emitted.error());
+      }
+    }
+    judgement.maskCount =
+        static_cast<std::uint32_t>(masks.size()) - judgement.maskBegin;
     return judgement;
   }
   if (info.kind == scene::NodeKind::image) {
@@ -344,6 +406,11 @@ DisplayListBuilder::judge(const scene::NodeInfo& info,
   judgement.record = recordOf(info, opacity, inherited.clip);
   judgement.outcome = Outcome::rect;
   return judgement;
+}
+
+std::uint64_t DisplayListBuilder::evictionCount() const
+{
+  return text_ == nullptr ? 0U : text_->plotEvictions();
 }
 
 DisplayListBuilder::Slot& DisplayListBuilder::slotAt(std::uint32_t index)
@@ -367,6 +434,8 @@ void DisplayListBuilder::retire(Slot& slot)
   slot.outcome = Outcome::absent;
   slot.owner.reset();
   slot.rect = NO_RECT;
+  slot.mask = NO_RECT;
+  slot.maskCount = 0;
 }
 
 void DisplayListBuilder::tally(Outcome outcome, bool added)
@@ -390,6 +459,9 @@ void DisplayListBuilder::tally(Outcome outcome, bool added)
     case Outcome::culled:
       step(counters_.culled);
       break;
+    case Outcome::text:
+      step(counters_.text);
+      break;
     case Outcome::textSkipped:
       step(counters_.textSkipped);
       break;
@@ -411,5 +483,34 @@ void DisplayListBuilder::appendRect(render::DisplayList& target,
       .index = static_cast<std::uint32_t>(target.rects.size() - 1U),
   });
   slot.rect = static_cast<std::uint32_t>(target.rects.size() - 1U);
+}
+
+void DisplayListBuilder::attachMasks(render::DisplayList& target,
+                                     std::uint32_t begin, std::uint32_t count,
+                                     Slot& slot)
+{
+  slot.mask = begin;
+  slot.maskCount = count;
+  for (auto offset = std::uint32_t{0}; offset < count; ++offset) {
+    target.order.push_back(render::PrimitiveRef{
+        .kind = render::PrimitiveKind::mask,
+        .index = begin + offset,
+    });
+  }
+}
+
+void DisplayListBuilder::appendMasks(
+    render::DisplayList& target, const std::vector<render::MaskRecord>& source,
+    std::uint32_t begin, std::uint32_t count, Slot& slot)
+{
+  slot.mask = static_cast<std::uint32_t>(target.masks.size());
+  slot.maskCount = count;
+  for (auto offset = std::uint32_t{0}; offset < count; ++offset) {
+    target.masks.push_back(source[begin + offset]);
+    target.order.push_back(render::PrimitiveRef{
+        .kind = render::PrimitiveKind::mask,
+        .index = slot.mask + offset,
+    });
+  }
 }
 }
