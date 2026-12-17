@@ -79,4 +79,11 @@ PathStatus classifyPath(const std::filesystem::path& path)
   }
   return {.kind = PathKind::regular, .detail = {}};
 }
+
+bool isReparsePoint(const std::filesystem::path& path)
+{
+  const auto attributes = GetFileAttributesW(path.c_str());
+  return attributes != INVALID_FILE_ATTRIBUTES &&
+         (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+}
 }

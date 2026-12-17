@@ -37,6 +37,7 @@ struct PathStatus
 };
 
 PathStatus classifyPath(const std::filesystem::path& path);
+bool isReparsePoint(const std::filesystem::path& path);
 Result<void> requireRegularFile(const std::filesystem::path& path,
                                 const PathStatus& status);
 Result<void> checkRegularFile(const std::filesystem::path& path);

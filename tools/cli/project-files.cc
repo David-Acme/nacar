@@ -64,6 +64,9 @@ findSources(const std::filesystem::path& projectRoot)
   auto sources = std::vector<SourceFile>{};
   while (entries != end) {
     const auto path = entries->path();
+    if (isReparsePoint(path)) {
+      entries.disable_recursion_pending();
+    }
     if (path.extension() == SOURCE_EXTENSION) {
       error.clear();
       if (!entries->is_regular_file(error) && !error) {
