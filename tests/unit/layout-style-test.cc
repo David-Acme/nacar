@@ -81,6 +81,16 @@ nacar::Error rejectedOptions(ComputeOptions options)
   return result.has_value() ? nacar::Error{} : result.error();
 }
 
+Style storedStyle(const Style& style)
+{
+  LayoutTree tree;
+  const auto node = tree.createNode();
+  REQUIRE(tree.setStyle(node, style).has_value());
+  const auto read = tree.style(node);
+  REQUIRE(read.has_value());
+  return *read;
+}
+
 bool hasDefaultMargins(YGNodeRef root)
 {
   constexpr auto EDGES =
@@ -488,4 +498,55 @@ TEST_CASE("style names minHeight when minHeight is negative",
 
   CHECK(reports(error, FieldRule{.field = "minHeight",
                                  .rule = &nacar::layout_errors::NEGATIVE}));
+}
+
+TEST_CASE("every enumerator of each style field reads back after setStyle",
+          "[layout][style]")
+{
+  for (const auto value : std::array{Display::flex, Display::none}) {
+    CHECK(storedStyle(Style{.display = value}).display == value);
+  }
+  for (const auto value :
+       std::array{PositionType::relative, PositionType::absolute}) {
+    CHECK(storedStyle(Style{.positionType = value}).positionType == value);
+  }
+  for (const auto value :
+       std::array{FlexDirection::column, FlexDirection::columnReverse,
+                  FlexDirection::row, FlexDirection::rowReverse}) {
+    CHECK(storedStyle(Style{.flexDirection = value}).flexDirection == value);
+  }
+  for (const auto value :
+       std::array{Wrap::noWrap, Wrap::wrap, Wrap::wrapReverse}) {
+    CHECK(storedStyle(Style{.wrap = value}).wrap == value);
+  }
+  for (const auto value :
+       std::array{Justify::flexStart, Justify::center, Justify::flexEnd,
+                  Justify::spaceBetween, Justify::spaceAround,
+                  Justify::spaceEvenly}) {
+    CHECK(storedStyle(Style{.justifyContent = value}).justifyContent == value);
+  }
+  for (const auto value :
+       std::array{Align::flexStart, Align::center, Align::flexEnd,
+                  Align::stretch, Align::baseline}) {
+    CHECK(storedStyle(Style{.alignItems = value}).alignItems == value);
+  }
+  for (const auto value :
+       std::array{Align::automatic, Align::flexStart, Align::center,
+                  Align::flexEnd, Align::stretch, Align::baseline}) {
+    CHECK(storedStyle(Style{.alignSelf = value}).alignSelf == value);
+  }
+  for (const auto value :
+       std::array{Align::flexStart, Align::center, Align::flexEnd,
+                  Align::stretch, Align::spaceBetween, Align::spaceAround,
+                  Align::spaceEvenly}) {
+    CHECK(storedStyle(Style{.alignContent = value}).alignContent == value);
+  }
+  for (const auto value :
+       std::array{Overflow::visible, Overflow::hidden, Overflow::scroll}) {
+    CHECK(storedStyle(Style{.overflow = value}).overflow == value);
+  }
+  for (const auto value :
+       std::array{Direction::inherit, Direction::ltr, Direction::rtl}) {
+    CHECK(storedStyle(Style{.direction = value}).direction == value);
+  }
 }

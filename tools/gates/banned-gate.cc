@@ -119,6 +119,30 @@ constexpr auto FORBIDDEN_GMTIME = std::string_view{"gmtime"};
 constexpr auto NACAR_PREFIX = std::string_view{"NACAR_"};
 constexpr auto SYSTEM_CLOCK_FILE =
     std::string_view{"src/base/time/system-clock.cc"};
+constexpr auto COMPILER_BUILTIN_PREFIX = std::string_view{"__builtin_"};
+constexpr auto OVERFLOW_ALTERNATIVE =
+    std::string_view{"std::numeric_limits checks before the operation"};
+constexpr auto DEFAULT_BUILTIN_ALTERNATIVE =
+    std::string_view{"a standard C++ alternative"};
+
+struct BuiltinAlternative
+{
+  std::string_view prefix;
+  std::string_view replacement;
+};
+
+constexpr auto COMPILER_BUILTIN_ALTERNATIVES = std::to_array<
+    BuiltinAlternative>(
+    {{.prefix = "__builtin_bit_cast", .replacement = "std::bit_cast"},
+     {.prefix = "__builtin_popcount",
+      .replacement = "std::popcount from <bit>"},
+     {.prefix = "__builtin_clz", .replacement = "std::countl_zero from <bit>"},
+     {.prefix = "__builtin_ctz", .replacement = "std::countr_zero from <bit>"},
+     {.prefix = "__builtin_add_overflow", .replacement = OVERFLOW_ALTERNATIVE},
+     {.prefix = "__builtin_sub_overflow", .replacement = OVERFLOW_ALTERNATIVE},
+     {.prefix = "__builtin_mul_overflow", .replacement = OVERFLOW_ALTERNATIVE},
+     {.prefix = "__builtin_expect",
+      .replacement = "[[likely]] or [[unlikely]]"}});
 
 bool contains(const auto& names, std::string_view text)
 {
@@ -128,6 +152,35 @@ bool contains(const auto& names, std::string_view text)
 bool isBuiltinType(std::string_view text)
 {
   return contains(BUILTIN_TYPES, text);
+}
+
+std::string builtinMessage(std::string_view identifier)
+{
+  auto replacement = DEFAULT_BUILTIN_ALTERNATIVE;
+  for (const auto& entry : COMPILER_BUILTIN_ALTERNATIVES) {
+    if (startsWith(identifier, entry.prefix)) {
+      replacement = entry.replacement;
+      break;
+    }
+  }
+  return std::string{identifier} +
+         " is a compiler builtin that does not exist in MSVC; use " +
+         std::string{replacement};
+}
+
+std::vector<Violation> builtinViolations(std::string_view path,
+                                         const std::vector<Token>& tokens)
+{
+  auto violations = std::vector<Violation>{};
+  for (const auto& token : tokens) {
+    if (token.kind == TokenKind::identifier &&
+        startsWith(token.text, COMPILER_BUILTIN_PREFIX)) {
+      violations.push_back(Violation{.path = std::string{path},
+                                     .line = token.line,
+                                     .message = builtinMessage(token.text)});
+    }
+  }
+  return violations;
 }
 
 class BannedChecker
@@ -242,6 +295,9 @@ private:
     const auto text = std::string_view{token.text};
     if (contains(BANNED_IDENTIFIERS, text)) {
       report(index, std::string{text} + " is not allowed");
+    }
+    if (startsWith(text, COMPILER_BUILTIN_PREFIX)) {
+      report(index, builtinMessage(text));
     }
     if (contains(PLATFORM_MACRO_NAMES, text) &&
         !(contains(QUALIFIED_MACRO_NAMES, text) && isScopeQualified(index))) {
@@ -572,7 +628,7 @@ private:
 
 std::vector<Violation> checkBanned(std::string_view path, std::string_view text)
 {
-  if (!isCppPath(path) || endsWith(path, ".in")) {
+  if (!isCppPath(path)) {
     return {};
   }
   auto scanned = scanSource(text);
@@ -582,6 +638,10 @@ std::vector<Violation> checkBanned(std::string_view path, std::string_view text)
                   .line = errorLine(scanned.error()),
                   .message = std::string{scanned.error().definition->message}}};
   }
-  return BannedChecker{path, tokenize(scanned->code)}.run();
+  auto tokens = tokenize(scanned->code);
+  if (endsWith(path, ".in")) {
+    return builtinViolations(path, tokens);
+  }
+  return BannedChecker{path, std::move(tokens)}.run();
 }
 }

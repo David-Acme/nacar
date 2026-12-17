@@ -65,7 +65,7 @@ the unit of each gap (a few bits). Each node costs one Yoga node and one 32-byte
   [PR #55665 "CSS Grid 1/8"](https://github.com/facebook/react-native/pull/55665), and react/yoga
   [PR #1923 "CSS Grid algorithm 1/N"](https://github.com/react/yoga/pull/1923), with parts 2/9 to 9/9 in the same
   series. The status of each part was not confirmed against the live pages, so it is not reported as merged or open.
-- Display `contents`, the static position type, box-sizing and `position: static` are not exposed.
+- Display `contents`, the static position type, box-sizing and `position: static` are not exposed. nacar never writes these Yoga values, so `style()` never reads them; a node that held one would abort instead of reading back as a default.
 - Baseline measure hook: not provided. Measured leaves report one size.
 - Text layout: the module does not shape or wrap text. A measure function supplies the size.
 
