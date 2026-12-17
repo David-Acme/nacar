@@ -82,8 +82,22 @@ scene that does, or to tighten the bound with an exhaustive per-byte check.
 - Steady-state allocation: `nacar-test-render-gpu-alloc`, 100 frames of 1000 rects, 50 shadows and an
   8-stop gradient, after 3 warm-up frames: 0 `operator new` calls and 0 SDL allocations.
 - Benchmark `nacar-bench-render-gpu`, 10 000 rects, debug build, 300 frames: build P95 9.17 ms, upload
-  P95 0.27 ms, build plus upload P95 9.78 ms. A debug build does not measure the budget; the release figure
-  is recorded in the next section.
+  P95 0.27 ms, build plus upload P95 9.78 ms. A debug build does not measure the budget; see Budget.
+- Full debug ctest on the final tree (`624e7d5`, lavapipe, `NACAR_REQUIRE_GPU=1`): 3072 of 3072 pass.
+  Skipped: `display-platform-window-smoke` (no display, by design) and `rust-bindings-drift`.
+- MinGW under Wine (own prefix, `NACAR_REQUIRE_GPU=1`, lavapipe): `nacar-test-gpu-shader-format` 27
+  assertions, `nacar-test-gpu-device` 6172, `nacar-test-gpu-render` 371, `nacar-test-gpu-device-alloc` 7,
+  `nacar-test-render-gpu-alloc` 6. All pass. `nacar-test-gpu-device-fault` is not built for MinGW because
+  it links with GNU ld `--wrap`.
+- Android (`android-x86_64-debug`): the build has no warnings. On `emulator-5580`, `nacar-test-render`
+  passes (10670 assertions, 127 test cases). The GPU targets are not built on Android (`src/gpu` is
+  built for linux, windows and macos only), so the GPU tests do not run there.
+
+## Shader note
+
+`gradientColour` lives in `rect.slang` inside `#if !defined(NACAR_STAGE_VERTEX)`. DXIL rejects a
+vertex-stage reference to the fragment-only `gradientStops` (E30015), so the helper is compiled into the
+fragment stage only.
 
 ## Budget
 
@@ -91,6 +105,11 @@ Section 22 of the specification allows at most 1 ms P95 on desktop for the UI th
 allocations per frame. The benchmark measures the CPU build and the upload separately and does not
 include the GPU fence wait in `beginFrame`. Lavapipe is a CPU rasteriser, so these numbers bound
 the CPU side only and do not predict a desktop GPU.
+
+Release build, lavapipe, four runs of 10 000 rects: build plus upload P95 1.35, 1.00, 4.16 and 1.67 ms
+(median about 1.5 ms). Build P95 ranges from 0.64 to 3.82 ms, and upload P95 is about 0.37 ms. The host
+was shared and noisy (load average above 20), so the 1 ms budget is not reliably met here. The code is not
+optimised yet. The auditor should rerun on a quiet host before deciding.
 
 ## Open
 
@@ -101,3 +120,8 @@ the CPU side only and do not predict a desktop GPU.
   including a trivial one. It is not suppressed. The output validates with `spirv-val --target-env
   vulkan1.0`.
 - DXIL and Metal shaders are compiled but not run here. Windows and macOS were not run.
+- Repo-wide `tidy` is not clean at this tree (252 unique findings, mostly `nacar-parameter-struct` in files
+  this change does not touch). The files this change adds or edits have no new findings after the
+  parameter-struct rewrite.
+- Release, ASan and clang-debug full ctests ran before the `rect.slang` guard and the render CMake gate.
+  The debug full ctest, the MinGW build and the Wine GPU tests were rerun on the final tree.
