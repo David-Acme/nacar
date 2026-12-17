@@ -283,6 +283,20 @@ void addGeneratedHeaders(std::string_view text,
   }
 }
 
+struct AngleIncludeSpec
+{
+  std::size_t index;
+  std::size_t open;
+  std::size_t end;
+};
+
+struct IncludeTargetSpec
+{
+  std::size_t index;
+  std::string_view target;
+  bool quoted;
+};
+
 class IncludeChecker
 {
 public:
@@ -362,12 +376,15 @@ private:
         report(index, "malformed #include");
         return;
       }
-      checkTarget(index,
-                  std::string_view{token.text}.substr(1, token.text.size() - 2),
-                  true);
+      checkTarget(
+          IncludeTargetSpec{.index = index,
+                            .target = std::string_view{token.text}
+                                          .substr(1, token.text.size() - 2),
+                            .quoted = true});
     }
     else if (isPunctuator(first, "<")) {
-      checkAngleInclude(index, first, end);
+      checkAngleInclude(
+          AngleIncludeSpec{.index = index, .open = first, .end = end});
     }
     else if (token.kind == TokenKind::identifier) {
       report(index,
@@ -378,33 +395,35 @@ private:
     }
   }
 
-  void checkAngleInclude(std::size_t index, std::size_t open, std::size_t end)
+  void checkAngleInclude(AngleIncludeSpec spec)
   {
-    auto close = open + 1;
-    while (close < end && !isPunctuator(close, ">")) {
+    auto close = spec.open + 1;
+    while (close < spec.end && !isPunctuator(close, ">")) {
       ++close;
     }
-    if (close >= end || close + 1 != end) {
-      report(index, "malformed #include");
+    if (close >= spec.end || close + 1 != spec.end) {
+      report(spec.index, "malformed #include");
       return;
     }
     auto target = std::string{};
-    for (auto cursor = open + 1; cursor < close; ++cursor) {
+    for (auto cursor = spec.open + 1; cursor < close; ++cursor) {
       target += tokens_[cursor].text;
     }
-    checkTarget(index, target, false);
+    checkTarget(IncludeTargetSpec{.index = spec.index,
+                                  .target = target,
+                                  .quoted = false});
   }
 
-  void checkTarget(std::size_t index, std::string_view target, bool quoted)
+  void checkTarget(IncludeTargetSpec spec)
   {
-    if (hasParentSegment(target)) {
-      report(index, "include path must not use .. segments");
+    if (hasParentSegment(spec.target)) {
+      report(spec.index, "include path must not use .. segments");
     }
-    else if (quoted) {
-      checkQuoted(index, target);
+    else if (spec.quoted) {
+      checkQuoted(spec.index, spec.target);
     }
     else {
-      checkAngle(index, target);
+      checkAngle(spec.index, spec.target);
     }
   }
 
