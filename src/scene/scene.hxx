@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <nacar/base/error/result.hxx>
 #include <nacar/layout/layout-tree.hxx>
@@ -88,6 +89,30 @@ struct NodeInfo
   std::optional<std::uint32_t> resource;
 };
 
+struct PaintExtentRequest
+{
+  std::uint32_t key = 0;
+  Frame bounds{};
+};
+
+using PaintExtentCallback =
+    Result<Frame> (*)(void* context, const PaintExtentRequest& request);
+
+struct PaintExtent
+{
+  PaintExtentCallback callback = nullptr;
+  void* context = nullptr;
+  std::uint32_t key = 0;
+};
+
+using ResourceReleaseCallback = void (*)(void* context, std::uint32_t resource);
+
+struct ResourceRelease
+{
+  ResourceReleaseCallback callback = nullptr;
+  void* context = nullptr;
+};
+
 struct UpdateCounters
 {
   std::size_t layoutPasses = 0;
@@ -149,6 +174,9 @@ public:
   Result<void> setBorder(NodeHandle node, Border border);
   Result<void> setCorners(NodeHandle node, Corners corners);
   Result<void> setResource(NodeHandle node, std::uint32_t resource);
+  Result<void> setMeasure(NodeHandle node, MeasureFunction measure);
+  Result<void> setPaintExtent(NodeHandle node, PaintExtent extent);
+  void setResourceRelease(ResourceRelease release) noexcept;
 
   Result<NodeInfo> info(NodeHandle node) const;
   Result<std::span<const Frame>> update(const Viewport& viewport);
@@ -187,6 +215,7 @@ private:
     bool hasClip : 1 = false;
     bool edgesDirty : 1 = false;
     bool displayDirty : 1 = false;
+    bool measured : 1 = false;
 
     std::optional<Frame> clipFrame() const
     {
@@ -200,13 +229,6 @@ private:
     {
       hasClip = value.has_value();
       clip = value.value_or(Frame{});
-    }
-
-    Presentation presentation() const
-    {
-      return Presentation{.shown = shown,
-                          .bounds = bounds,
-                          .clip = clipFrame()};
     }
   };
 
@@ -235,6 +257,9 @@ private:
   std::uint32_t following(std::uint32_t top, std::uint32_t index) const;
   std::uint32_t afterSubtree(std::uint32_t top, std::uint32_t index) const;
   static std::optional<Frame> childClipOf(const Node& node);
+
+  Presentation presentationOf(std::uint32_t index) const;
+  Result<void> refreshInk(std::uint32_t index, bool stale);
 
   void markLayout(std::uint32_t index);
   void markLayoutSubtree(std::uint32_t index);
@@ -265,7 +290,7 @@ private:
   Result<void> moveSubtree(std::uint32_t child, std::uint32_t parent);
 
   Result<void> refreshNode(std::uint32_t index);
-  void refreshPaintDirty();
+  Result<void> refreshPaintDirty();
 
   memory::SlotMap<Node> nodes_;
   std::vector<std::uint32_t> generations_;
@@ -275,7 +300,14 @@ private:
   ComponentTable<float> opacities_;
   ComponentTable<Border> borders_;
   ComponentTable<Corners> corners_;
+  void retainResource(std::uint32_t resource);
+  void releaseResource(std::uint32_t resource);
+  ResourceRelease resourceRelease_{};
+  std::map<std::uint32_t, std::uint32_t> resourceUsers_;
   ComponentTable<std::uint32_t> resources_;
+  ComponentTable<MeasureFunction> measures_;
+  ComponentTable<PaintExtent> extents_;
+  ComponentTable<Frame> inks_;
   std::vector<std::uint32_t> layoutDirty_;
   std::vector<std::uint32_t> paintDirty_;
   std::vector<Frame> pending_;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <nacar/layout/layout-tree.hxx>
 #include <optional>
@@ -89,12 +90,25 @@ struct Presentation
   bool shown = false;
   Frame bounds{};
   std::optional<Frame> clip = std::nullopt;
+  std::optional<Frame> ink = std::nullopt;
 };
 
 inline Frame paintedArea(const Presentation& presentation)
 {
-  return presentation.shown ? clipped(presentation.bounds, presentation.clip)
-                            : EMPTY_FRAME;
+  if (!presentation.shown) {
+    return EMPTY_FRAME;
+  }
+  if (!presentation.ink.has_value()) {
+    return clipped(presentation.bounds, presentation.clip);
+  }
+  const auto& local = *presentation.ink;
+  const auto painted = Frame{
+      .x = std::floor(presentation.bounds.x) + local.x,
+      .y = std::floor(presentation.bounds.y) + local.y,
+      .width = local.width,
+      .height = local.height,
+  };
+  return clipped(painted, presentation.clip);
 }
 
 inline bool contains(const Frame& frame, Point point)

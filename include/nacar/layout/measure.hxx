@@ -21,6 +21,7 @@ struct MeasureRequest
 {
   Constraint width{};
   Constraint height{};
+  std::uint32_t key = 0;
 };
 
 struct Size
@@ -35,5 +36,6 @@ struct MeasureFunction
 {
   MeasureCallback callback = nullptr;
   void* context = nullptr;
+  std::uint32_t key = 0;
 };
 }
