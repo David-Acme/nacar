@@ -20,6 +20,12 @@ const char* defaultLeakSuppressions()
          "leak:libvulkan_lvp.so\n";
 }
 
+const char* defaultThreadSuppressions()
+{
+  return "race:libvulkan_lvp.so\n"
+         "deadlock:libvulkan_lvp.so\n";
+}
+
 #if defined(NACAR_PIN_LOADED_MODULES)
 namespace
 {
