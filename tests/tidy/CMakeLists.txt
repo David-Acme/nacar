@@ -30,3 +30,7 @@ nacar_tidy_parameter_struct_case(NAME negative-external-address FIXTURE negative
 nacar_tidy_parameter_struct_case(NAME negative-external-lambda FIXTURE negative/external-lambda.cc COUNT 1 FUNCTION "operator()")
 nacar_tidy_parameter_struct_case(NAME negative-operator-new FIXTURE negative/operator-new.cc COUNT 1 FUNCTION "operator new")
 nacar_tidy_parameter_struct_case(NAME negative-redeclaration FIXTURE negative/redeclaration.cc COUNT 1 FUNCTION repeated)
+
+include(${PROJECT_SOURCE_DIR}/tests/cmake/tidy-configure-case.cmake)
+nacar_tidy_configure_case(NAME tidy-on-clang-package-missing CASE missing TIDY ON)
+nacar_tidy_configure_case(NAME tidy-on-major-mismatch CASE mismatch TIDY ON)

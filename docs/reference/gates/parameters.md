@@ -13,15 +13,37 @@ and `tools/tidy/parameter-struct-module.cc`; the build is `tools/tidy/CMakeLists
 - `ctest -R tidy-parameter-struct` runs the fixtures in `tests/tidy/parameter-struct/`.
   Each case fails when the count of findings, the exit code, or the function
   name in the finding differs from what the case expects.
+- `ctest -R configure-tidy-` runs three nested configures of the repository.
+  With `NACAR_TIDY=OFF` and the Clang package unreachable, configure must
+  succeed. With `NACAR_TIDY=ON`, a missing Clang package and a major mismatch
+  must each fail with their message.
 
-The plugin is built only when clang-tidy and its Clang CMake package are found,
-and the build is not cross-compiling. The configure step prints both versions:
+## Configuration
+
+The plugin and the tidy target exist only when `NACAR_TIDY` is ON
+(`option(NACAR_TIDY ... OFF)` in the root `CMakeLists.txt`). `CMakePresets.json`
+sets it ON in `clang-debug` only, the preset that the CI gates job and the local
+`tidy` workflow use. No other preset or workflow builds the tidy target, so
+`asan`, `tsan`, `coverage`, `fuzz`, the release presets and the platform presets
+configure without clang-tidy and without the Clang package.
+
+With `NACAR_TIDY=OFF`, configure does not search for run-clang-tidy, clang-tidy
+or the Clang package. With `NACAR_TIDY=ON`, configure stops with a message that
+names what is missing:
+
+- run-clang-tidy is not found;
+- clang-tidy is not found next to run-clang-tidy or on PATH;
+- the Clang CMake package is not at `<prefix>/lib/cmake/clang`. `<prefix>` is
+  derived from the real path of the clang-tidy binary (`/usr/bin/clang-tidy-23`
+  resolves to `/usr/lib/llvm-23/bin/clang-tidy`, so the prefix is `/usr/lib/llvm-23`);
+- the Clang major differs from the clang-tidy major, with `use one LLVM major for both`;
+- the configuration cross-compiles, because the plugin is a host tool.
+
+On success configure prints both versions:
 
 ```
 -- nacar parameter-struct plugin: Clang 23.1.5 (/usr/lib/cmake/clang), clang-tidy 23.1.5 (/usr/bin/clang-tidy)
 ```
-
-When the two majors differ, configure stops with `use one LLVM major for both`.
 
 ## What is reported
 

@@ -1,10 +1,14 @@
 include(${PROJECT_SOURCE_DIR}/cmake/nacar-tidy.cmake)
 
-nacar_tidy_version(NACAR_TIDY_VERSION "${NACAR_CLANG_TIDY}")
-get_filename_component(NACAR_TIDY_PREFIX "${NACAR_CLANG_TIDY}" DIRECTORY)
+get_filename_component(NACAR_CLANG_TIDY_REAL "${NACAR_CLANG_TIDY}" REALPATH)
+get_filename_component(NACAR_TIDY_PREFIX "${NACAR_CLANG_TIDY_REAL}" DIRECTORY)
 get_filename_component(NACAR_TIDY_PREFIX "${NACAR_TIDY_PREFIX}" DIRECTORY)
-find_package(Clang CONFIG REQUIRED PATHS "${NACAR_TIDY_PREFIX}/lib/cmake/clang" NO_DEFAULT_PATH)
+find_package(Clang CONFIG QUIET PATHS "${NACAR_TIDY_PREFIX}/lib/cmake/clang" NO_DEFAULT_PATH)
+if(NOT Clang_FOUND)
+  message(FATAL_ERROR "NACAR_TIDY is ON but the Clang CMake package is not at ${NACAR_TIDY_PREFIX}/lib/cmake/clang, found from clang-tidy ${NACAR_CLANG_TIDY} (real path ${NACAR_CLANG_TIDY_REAL}): install the Clang development package of the same LLVM major as clang-tidy")
+endif()
 
+nacar_tidy_version(NACAR_TIDY_VERSION "${NACAR_CLANG_TIDY}")
 string(REGEX MATCH "^[0-9]+" NACAR_CLANG_MAJOR "${Clang_VERSION}")
 string(REGEX MATCH "^[0-9]+" NACAR_TIDY_MAJOR "${NACAR_TIDY_VERSION}")
 message(STATUS "nacar parameter-struct plugin: Clang ${Clang_VERSION} (${Clang_DIR}), clang-tidy ${NACAR_TIDY_VERSION} (${NACAR_CLANG_TIDY})")

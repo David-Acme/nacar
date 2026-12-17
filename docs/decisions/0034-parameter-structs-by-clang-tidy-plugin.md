@@ -56,9 +56,14 @@ facts from the AST:
 headers are system headers. Repository headers are never system headers, so a
 repository declaration cannot use an exemption.
 
-The plugin is built with `find_package(Clang CONFIG)` from the directory of the
-clang-tidy binary that runs it (`<prefix>/lib/cmake/clang`). Configure fails when
-the Clang major and the clang-tidy major differ, and prints both versions:
+The plugin and the tidy target exist only when the option `NACAR_TIDY` is ON.
+It is OFF by default, and `CMakePresets.json` sets it ON in `clang-debug` only.
+With the option ON, the clang-tidy binary is resolved with
+`get_filename_component(... REALPATH)` before the LLVM prefix is derived, so
+`/usr/bin/clang-tidy-23` (a symlink into `/usr/lib/llvm-23/bin`) finds
+`/usr/lib/llvm-23/lib/cmake/clang`. `find_package(Clang CONFIG)` reads that
+package. Configure fails when the package is missing or when the Clang major and
+the clang-tidy major differ, and prints both versions:
 
 ```
 -- nacar parameter-struct plugin: Clang 23.1.5 (...), clang-tidy 23.1.5 (...)
@@ -87,13 +92,15 @@ converted (batch F); until then the tidy target lists them as warnings.
 
 ## Consequences
 
-- The tidy target needs the Clang CMake package of the same LLVM major as
-  clang-tidy. The CI gates job installs the LLVM 23.1.5 tarball, which contains
-  `lib/cmake/clang/ClangConfig.cmake` and `include/clang-tidy`, so the job
-  gets both from one source.
-- The plugin is a host tool. The tidy target is not created when cross-compiling
-  (Android, MinGW), because a plugin built for the target would not load into
-  the host clang-tidy. No CI job runs the tidy target outside the gates job.
+- Only configurations with `NACAR_TIDY=ON` need run-clang-tidy, clang-tidy and
+  the Clang CMake package of the same LLVM major. The CI gates job installs the
+  LLVM 23.1.5 tarball, which contains `lib/cmake/clang/ClangConfig.cmake` and
+  `include/clang-tidy`, so the job gets both from one source. Every other
+  configuration, including sanitizer, coverage, fuzz, release and platform
+  builds, configures and builds without the plugin.
+- With `NACAR_TIDY=ON`, a cross-compiling configuration is an error: the plugin
+  is a host tool, and a plugin built for the target would not load into the host
+  clang-tidy.
 - Exemptions follow the compiler's system-header rule. A fake library header
   that a test passes with `-isystem` is exempt; the same header included with
   quotes is not. The fakes in `tests/support/` are not vendored, so they include

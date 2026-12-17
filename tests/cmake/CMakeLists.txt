@@ -67,3 +67,6 @@ foreach(FIND_CASE IN ITEMS stray-control stray-blocked nested-system-search)
     -DWORK=${CMAKE_CURRENT_BINARY_DIR}/find-conan-package/${FIND_CASE}
     -P ${CMAKE_CURRENT_SOURCE_DIR}/find-conan-package-check.cmake)
 endforeach()
+
+include(${CMAKE_CURRENT_SOURCE_DIR}/tidy-configure-case.cmake)
+nacar_tidy_configure_case(NAME tidy-off-clang-unreachable CASE off TIDY OFF)
