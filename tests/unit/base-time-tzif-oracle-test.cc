@@ -124,7 +124,7 @@ struct ComparisonSpec
 class Comparison
 {
 public:
-  Comparison(ComparisonSpec spec)
+  explicit Comparison(ComparisonSpec spec)
       : expected_{spec.expected}, actual_{spec.actual},
         zone_{std::move(spec.zone)}
   {
