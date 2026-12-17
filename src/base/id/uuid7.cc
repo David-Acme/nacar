@@ -110,17 +110,23 @@ std::uint16_t seedCounter(const Randomness& randomness)
                                     COUNTER_SEED_MASK);
 }
 
-Uuid7::Bytes layout(std::uint64_t timestamp, std::uint16_t counter,
-                    const Randomness& randomness)
+struct UuidLayoutSpec
+{
+  std::uint64_t timestamp;
+  std::uint16_t counter;
+  const Randomness& randomness;
+};
+
+Uuid7::Bytes layout(UuidLayoutSpec spec)
 {
   auto octets = Uuid7::Bytes{};
   const auto target = std::span{octets};
-  const auto source = std::span{randomness};
+  const auto source = std::span{spec.randomness};
   for (auto index = std::size_t{0}; index < TIMESTAMP_BYTES; ++index) {
     const auto shift = (TIMESTAMP_BYTES - 1U - index) * BITS_PER_BYTE;
-    target[index] = static_cast<std::uint8_t>(timestamp >> shift);
+    target[index] = static_cast<std::uint8_t>(spec.timestamp >> shift);
   }
-  const auto counterBits = static_cast<unsigned>(counter);
+  const auto counterBits = static_cast<unsigned>(spec.counter);
   target[VERSION_BYTE] = static_cast<std::uint8_t>(
       (static_cast<unsigned>(VERSION_7) << HIGH_NIBBLE_SHIFT) |
       (counterBits >> BITS_PER_BYTE));
@@ -222,7 +228,9 @@ Uuid7::Bytes Uuid7Counter::next(const Dependencies& dependencies)
     lastMs_ = *lastMs_ + 1;
     counter_ = seedCounter(randomness);
   }
-  return layout(*lastMs_, counter_, randomness);
+  return layout(UuidLayoutSpec{.timestamp = *lastMs_,
+                               .counter = counter_,
+                               .randomness = randomness});
 }
 }
 }

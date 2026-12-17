@@ -1,5 +1,5 @@
 nacar_find_sdl3()
-nacar_module(NAME platform SOURCES platform.cc events.cc clipboard.cc DEPENDS nacar::base-error nacar::base-text nacar-sdl3)
+nacar_module(NAME platform SOURCES platform.cc events.cc clipboard.cc window-surface.cc DEPENDS nacar::base-error nacar::base-text nacar-sdl3)
 if(NACAR_PLATFORM STREQUAL "linux")
   target_link_options(nacar_platform INTERFACE "LINKER:--as-needed")
 endif()

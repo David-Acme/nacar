@@ -37,15 +37,22 @@ bool isSupported(Instant value)
          epochMs(value) <= MAX_SUPPORTED_MS;
 }
 
-std::optional<int> readDigits(std::string_view text, std::size_t offset,
-                              std::size_t width)
+struct DigitsRequest
+{
+  std::string_view text;
+  std::size_t offset = 0;
+  std::size_t width = 0;
+};
+
+std::optional<int> readDigits(const DigitsRequest& request)
 {
   auto value = 0;
-  for (auto index = offset; index < offset + width; ++index) {
-    if (!isDigit(text[index])) {
+  for (auto index = request.offset; index < request.offset + request.width;
+       ++index) {
+    if (!isDigit(request.text[index])) {
       return std::nullopt;
     }
-    value = value * DECIMAL_BASE + (text[index] - '0');
+    value = value * DECIMAL_BASE + (request.text[index] - '0');
   }
   return value;
 }
@@ -88,8 +95,10 @@ std::optional<int> readOffsetMinutes(std::string_view rest)
       rest[3] != ':') {
     return std::nullopt;
   }
-  const auto hours = readDigits(rest, 1, 2);
-  const auto minutes = readDigits(rest, 4, 2);
+  const auto hours =
+      readDigits(DigitsRequest{.text = rest, .offset = 1, .width = 2});
+  const auto minutes =
+      readDigits(DigitsRequest{.text = rest, .offset = 4, .width = 2});
   if (!hours || !minutes || *hours > MAX_HOUR || *minutes > MAX_MINUTE) {
     return std::nullopt;
   }
@@ -102,12 +111,18 @@ std::optional<Instant> readInstant(std::string_view text)
   if (text.size() < LOCAL_LENGTH || !hasLocalSeparators(text)) {
     return std::nullopt;
   }
-  const auto year = readDigits(text, 0, 4);
-  const auto month = readDigits(text, 5, 2);
-  const auto day = readDigits(text, 8, 2);
-  const auto hour = readDigits(text, 11, 2);
-  const auto minute = readDigits(text, 14, 2);
-  const auto second = readDigits(text, 17, 2);
+  const auto year =
+      readDigits(DigitsRequest{.text = text, .offset = 0, .width = 4});
+  const auto month =
+      readDigits(DigitsRequest{.text = text, .offset = 5, .width = 2});
+  const auto day =
+      readDigits(DigitsRequest{.text = text, .offset = 8, .width = 2});
+  const auto hour =
+      readDigits(DigitsRequest{.text = text, .offset = 11, .width = 2});
+  const auto minute =
+      readDigits(DigitsRequest{.text = text, .offset = 14, .width = 2});
+  const auto second =
+      readDigits(DigitsRequest{.text = text, .offset = 17, .width = 2});
   if (!year || !month || !day || !hour || !minute || !second) {
     return std::nullopt;
   }

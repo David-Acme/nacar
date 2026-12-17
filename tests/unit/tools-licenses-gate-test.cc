@@ -79,12 +79,18 @@ private:
   ScratchDirectory scratch_;
 };
 
-bool reports(const std::vector<nacar::gates::Violation>& violations,
-             std::string_view path, std::string_view text)
+struct ReportsSpec
 {
-  return std::ranges::any_of(violations, [&](const auto& violation) {
-    return violation.path == path &&
-           violation.message.find(text) != std::string::npos;
+  const std::vector<nacar::gates::Violation>& violations;
+  std::string_view path;
+  std::string_view text;
+};
+
+bool reports(ReportsSpec spec)
+{
+  return std::ranges::any_of(spec.violations, [&](const auto& violation) {
+    return violation.path == spec.path &&
+           violation.message.find(spec.text) != std::string::npos;
   });
 }
 
@@ -138,8 +144,11 @@ TEST_CASE("every term of an AND expression must be allowlisted")
   const auto violations = violationsOf(tree);
 
   REQUIRE(violations.size() == 1);
-  CHECK(reports(violations, "licenses/third-party.txt",
-                "catch2: license GPL-2.0-only is not in the allowlist"));
+  CHECK(reports(
+      ReportsSpec{.violations = violations,
+                  .path = "licenses/third-party.txt",
+                  .text =
+                      "catch2: license GPL-2.0-only is not in the allowlist"}));
 }
 
 TEST_CASE("an OR expression is not an allowlisted license")
@@ -153,8 +162,10 @@ TEST_CASE("an OR expression is not an allowlisted license")
              "GraphemeBreakTest | 18.0.0 | Unicode-3.0 | data | "
              "tests/data/unicode | https://www.unicode.org/license.txt\n");
 
-  CHECK(reports(violationsOf(tree), "licenses/third-party.txt",
-                "fmt: license Apache-2.0 OR MIT is not in the allowlist"));
+  CHECK(reports(ReportsSpec{
+      .violations = violationsOf(tree),
+      .path = "licenses/third-party.txt",
+      .text = "fmt: license Apache-2.0 OR MIT is not in the allowlist"}));
 }
 
 TEST_CASE("a Conan requirement without a record is reported")
@@ -164,8 +175,11 @@ TEST_CASE("a Conan requirement without a record is reported")
              "catch2 | 3.16.1 | BSL-1.0 | test | conan | "
              "https://example.org/catch2/LICENSE.txt\n");
 
-  CHECK(reports(violationsOf(tree), "licenses/conan-graph.txt",
-                "fmt/12.2.1 has no record in licenses/third-party.txt"));
+  CHECK(reports(
+      ReportsSpec{.violations = violationsOf(tree),
+                  .path = "licenses/conan-graph.txt",
+                  .text =
+                      "fmt/12.2.1 has no record in licenses/third-party.txt"}));
 }
 
 TEST_CASE(
@@ -178,8 +192,10 @@ TEST_CASE(
              "catch2 | 3.16.1 | BSL-1.0 | test | conan | "
              "https://example.org/catch2/LICENSE.txt\n");
 
-  CHECK(reports(violationsOf(tree), "licenses/conan-graph.txt",
-                "no record of fmt/12.2.1 (the records name another version)"));
+  CHECK(reports(ReportsSpec{
+      .violations = violationsOf(tree),
+      .path = "licenses/conan-graph.txt",
+      .text = "no record of fmt/12.2.1 (the records name another version)"}));
 }
 
 TEST_CASE("a conanfile.py requirement missing from the graph is reported")
@@ -195,8 +211,10 @@ class NacarConan(ConanFile):
         self.test_requires("catch2/3.16.1")
 )PY");
 
-  CHECK(reports(violationsOf(tree), "conanfile.py",
-                "requires yyjson/0.12.0, which conan-graph.txt does not list"));
+  CHECK(reports(ReportsSpec{
+      .violations = violationsOf(tree),
+      .path = "conanfile.py",
+      .text = "requires yyjson/0.12.0, which conan-graph.txt does not list"}));
 }
 
 TEST_CASE("a requirement with a version other than the graph is reported")
@@ -206,8 +224,10 @@ TEST_CASE("a requirement with a version other than the graph is reported")
              "linux Debug catch2/3.16.1 fmt/12.1.0\n"
              "linux Release catch2/3.16.1 fmt/12.1.0\n");
 
-  CHECK(reports(violationsOf(tree), "conanfile.py",
-                "requires fmt/12.2.1, which conan-graph.txt does not list"));
+  CHECK(reports(ReportsSpec{
+      .violations = violationsOf(tree),
+      .path = "conanfile.py",
+      .text = "requires fmt/12.2.1, which conan-graph.txt does not list"}));
 }
 
 TEST_CASE("a test requirement missing from the graph is reported")
@@ -222,8 +242,10 @@ class NacarConan(ConanFile):
         self.test_requires("yyjson/0.12.0")
 )PY");
 
-  CHECK(reports(violationsOf(tree), "conanfile.py",
-                "requires yyjson/0.12.0, which conan-graph.txt does not list"));
+  CHECK(reports(ReportsSpec{
+      .violations = violationsOf(tree),
+      .path = "conanfile.py",
+      .text = "requires yyjson/0.12.0, which conan-graph.txt does not list"}));
 }
 
 TEST_CASE("a self.requires argument that is not a plain literal is reported on "
@@ -270,8 +292,10 @@ class NacarConan(ConanFile):
   REQUIRE(violations.size() == 2);
   CHECK(violations[0].line == 6);
   CHECK(violations[1].line == 7);
-  CHECK(reports(violations, "conanfile.py",
-                "self.requires argument must be one plain string literal"));
+  CHECK(reports(ReportsSpec{
+      .violations = violations,
+      .path = "conanfile.py",
+      .text = "self.requires argument must be one plain string literal"}));
 }
 
 TEST_CASE(
@@ -324,8 +348,10 @@ class NacarConan(ConanFile):
              "windows Debug catch2/3.16.1 fmt/12.2.1\n"
              "windows Release catch2/3.16.1 fmt/12.2.1\n");
 
-  CHECK(reports(violationsOf(tree), "conanfile.py",
-                "requires sdl/3.4.16, which conan-graph.txt does not list"));
+  CHECK(reports(ReportsSpec{
+      .violations = violationsOf(tree),
+      .path = "conanfile.py",
+      .text = "requires sdl/3.4.16, which conan-graph.txt does not list"}));
 }
 
 TEST_CASE("commented and quoted self.requires text is not a requirement")
@@ -372,8 +398,9 @@ class NacarConan(ConanFile):
         self.requires("fmt/12.2.1"
 )PY");
 
-  CHECK(reports(violationsOf(tree), "conanfile.py",
-                "self.requires call is not closed"));
+  CHECK(reports(ReportsSpec{.violations = violationsOf(tree),
+                            .path = "conanfile.py",
+                            .text = "self.requires call is not closed"}));
 }
 
 TEST_CASE("an unterminated string at the top level of conanfile.py is reported")
@@ -384,8 +411,10 @@ TEST_CASE("an unterminated string at the top level of conanfile.py is reported")
 note = "unterminated
 )PY");
 
-  CHECK(reports(violationsOf(tree), "conanfile.py",
-                "unterminated string literal in conanfile.py"));
+  CHECK(reports(
+      ReportsSpec{.violations = violationsOf(tree),
+                  .path = "conanfile.py",
+                  .text = "unterminated string literal in conanfile.py"}));
 }
 
 TEST_CASE("a conanfile.txt is read only when it exists")
@@ -395,8 +424,10 @@ TEST_CASE("a conanfile.txt is read only when it exists")
              "[requires]\nfmt/12.2.1\nyyjson/0.12.0\n\n[test_requires]\n"
              "catch2/3.16.1\n");
 
-  CHECK(reports(violationsOf(tree), "conanfile.txt",
-                "requires yyjson/0.12.0, which conan-graph.txt does not list"));
+  CHECK(reports(ReportsSpec{
+      .violations = violationsOf(tree),
+      .path = "conanfile.txt",
+      .text = "requires yyjson/0.12.0, which conan-graph.txt does not list"}));
 }
 
 TEST_CASE("a tool package in the graph needs no record")
@@ -420,8 +451,10 @@ TEST_CASE("a record for a tool package is reported as not in the graph")
                  "cmake | 4.5.0 | BSD-3-Clause | build | conan | "
                  "https://example.org/cmake/LICENSE\n");
 
-  CHECK(reports(violationsOf(tree), "licenses/third-party.txt",
-                "cmake is not in licenses/conan-graph.txt"));
+  CHECK(
+      reports(ReportsSpec{.violations = violationsOf(tree),
+                          .path = "licenses/third-party.txt",
+                          .text = "cmake is not in licenses/conan-graph.txt"}));
 }
 
 TEST_CASE("a tool package with a malformed name is reported")
@@ -431,8 +464,9 @@ TEST_CASE("a tool package with a malformed name is reported")
              "linux Debug catch2/3.16.1 fmt/12.2.1 tool:cmake\n"
              "linux Release catch2/3.16.1 fmt/12.2.1\n");
 
-  CHECK(reports(violationsOf(tree), "licenses/conan-graph.txt",
-                "tool:cmake is not name/version"));
+  CHECK(reports(ReportsSpec{.violations = violationsOf(tree),
+                            .path = "licenses/conan-graph.txt",
+                            .text = "tool:cmake is not name/version"}));
 }
 
 TEST_CASE("a tool_requires listed as a tool in the graph needs no record")
@@ -451,9 +485,11 @@ TEST_CASE("a tool_requires missing from the graph as a tool is reported")
   const auto tree = LicenseTree{};
   tree.write("conanfile.py", TOOL_CONANFILE);
 
-  CHECK(reports(violationsOf(tree), "conanfile.py",
-                "tool_requires slang/2026.24.1, which conan-graph.txt does not "
-                "list as tool:slang/2026.24.1"));
+  CHECK(reports(ReportsSpec{
+      .violations = violationsOf(tree),
+      .path = "conanfile.py",
+      .text = "tool_requires slang/2026.24.1, which conan-graph.txt does not "
+              "list as tool:slang/2026.24.1"}));
 }
 
 TEST_CASE("a host line in the graph does not satisfy a tool_requires")
@@ -464,9 +500,11 @@ TEST_CASE("a host line in the graph does not satisfy a tool_requires")
              "linux Debug catch2/3.16.1 fmt/12.2.1 slang/2026.24.1\n"
              "linux Release catch2/3.16.1 fmt/12.2.1 slang/2026.24.1\n");
 
-  CHECK(reports(violationsOf(tree), "conanfile.py",
-                "tool_requires slang/2026.24.1, which conan-graph.txt does not "
-                "list as tool:slang/2026.24.1"));
+  CHECK(reports(ReportsSpec{
+      .violations = violationsOf(tree),
+      .path = "conanfile.py",
+      .text = "tool_requires slang/2026.24.1, which conan-graph.txt does not "
+              "list as tool:slang/2026.24.1"}));
 }
 
 TEST_CASE("a tool_requires argument that is not a plain literal names the call")
@@ -493,8 +531,9 @@ TEST_CASE("a profile without a Release graph is reported")
   const auto tree = LicenseTree{};
   tree.write("conan/profiles/mac", "[settings]\nos=Macos\n");
 
-  CHECK(reports(violationsOf(tree), "licenses/conan-graph.txt",
-                "no Release graph for profile mac"));
+  CHECK(reports(ReportsSpec{.violations = violationsOf(tree),
+                            .path = "licenses/conan-graph.txt",
+                            .text = "no Release graph for profile mac"}));
 }
 
 TEST_CASE("a record for a package that the graph does not lock is reported")
@@ -504,8 +543,10 @@ TEST_CASE("a record for a package that the graph does not lock is reported")
              std::string{GOOD_RECORDS} + "zlib | 1.3 | Zlib | link | conan | "
                                          "https://example.org/zlib/LICENSE\n");
 
-  CHECK(reports(violationsOf(tree), "licenses/third-party.txt",
-                "zlib is not in licenses/conan-graph.txt"));
+  CHECK(
+      reports(ReportsSpec{.violations = violationsOf(tree),
+                          .path = "licenses/third-party.txt",
+                          .text = "zlib is not in licenses/conan-graph.txt"}));
 }
 
 TEST_CASE("a record with five fields is reported as malformed")
@@ -516,8 +557,9 @@ TEST_CASE("a record with five fields is reported as malformed")
              "catch2 | 3.16.1 | BSL-1.0 | test | conan | "
              "https://example.org/catch2/LICENSE.txt\n");
 
-  CHECK(reports(violationsOf(tree), "licenses/third-party.txt",
-                "record needs six non-empty fields"));
+  CHECK(reports(ReportsSpec{.violations = violationsOf(tree),
+                            .path = "licenses/third-party.txt",
+                            .text = "record needs six non-empty fields"}));
 }
 
 TEST_CASE("a record with an unknown use is reported")
@@ -529,8 +571,10 @@ TEST_CASE("a record with an unknown use is reported")
              "catch2 | 3.16.1 | BSL-1.0 | test | conan | "
              "https://example.org/catch2/LICENSE.txt\n");
 
-  CHECK(reports(violationsOf(tree), "licenses/third-party.txt",
-                "fmt: use must be link, build, test or data"));
+  CHECK(reports(
+      ReportsSpec{.violations = violationsOf(tree),
+                  .path = "licenses/third-party.txt",
+                  .text = "fmt: use must be link, build, test or data"}));
 }
 
 TEST_CASE("a record whose source is not an https URL is reported")
@@ -542,8 +586,9 @@ TEST_CASE("a record whose source is not an https URL is reported")
              "catch2 | 3.16.1 | BSL-1.0 | test | conan | "
              "https://example.org/catch2/LICENSE.txt\n");
 
-  CHECK(reports(violationsOf(tree), "licenses/third-party.txt",
-                "fmt: source must be an https URL"));
+  CHECK(reports(ReportsSpec{.violations = violationsOf(tree),
+                            .path = "licenses/third-party.txt",
+                            .text = "fmt: source must be an https URL"}));
 }
 
 TEST_CASE("a record whose location does not exist is reported")
@@ -554,8 +599,11 @@ TEST_CASE("a record whose location does not exist is reported")
                  "Missing | 1.0 | MIT | data | src/missing.bin | "
                  "https://example.org/missing/LICENSE\n");
 
-  CHECK(reports(violationsOf(tree), "licenses/third-party.txt",
-                "Missing: location does not exist: src/missing.bin"));
+  CHECK(reports(
+      ReportsSpec{.violations = violationsOf(tree),
+                  .path = "licenses/third-party.txt",
+                  .text =
+                      "Missing: location does not exist: src/missing.bin"}));
 }
 
 TEST_CASE("a data file under tests/data without a record is reported")
@@ -563,8 +611,11 @@ TEST_CASE("a data file under tests/data without a record is reported")
   const auto tree = LicenseTree{};
   tree.write("tests/data/other/sample.json", "{}\n");
 
-  CHECK(reports(violationsOf(tree), "tests/data/other/sample.json",
-                "data file has no record in licenses/third-party.txt"));
+  CHECK(reports(
+      ReportsSpec{.violations = violationsOf(tree),
+                  .path = "tests/data/other/sample.json",
+                  .text =
+                      "data file has no record in licenses/third-party.txt"}));
 }
 
 TEST_CASE("a graph line with an unknown build type is reported")
@@ -574,8 +625,10 @@ TEST_CASE("a graph line with an unknown build type is reported")
              "linux Dbg catch2/3.16.1 fmt/12.2.1\n"
              "linux Release catch2/3.16.1 fmt/12.2.1\n");
 
-  CHECK(reports(violationsOf(tree), "licenses/conan-graph.txt",
-                "graph line needs a profile, Debug or Release"));
+  CHECK(reports(
+      ReportsSpec{.violations = violationsOf(tree),
+                  .path = "licenses/conan-graph.txt",
+                  .text = "graph line needs a profile, Debug or Release"}));
 }
 
 TEST_CASE("a license accepted only for tests is reported on a link record")
@@ -587,9 +640,11 @@ TEST_CASE("a license accepted only for tests is reported on a link record")
              "catch2 | 3.16.1 | BSL-1.0 | test | conan | "
              "https://example.org/catch2/LICENSE.txt\n");
 
-  CHECK(reports(violationsOf(tree), "licenses/third-party.txt",
-                "fmt: license Bitstream-Vera is accepted only in records with "
-                "use test or data"));
+  CHECK(reports(ReportsSpec{
+      .violations = violationsOf(tree),
+      .path = "licenses/third-party.txt",
+      .text = "fmt: license Bitstream-Vera is accepted only in records with "
+              "use test or data"}));
 }
 
 TEST_CASE(
@@ -620,8 +675,10 @@ TEST_CASE("a LicenseRef term needs its text under licenses")
              "GraphemeBreakTest | 18.0.0 | Unicode-3.0 | data | "
              "tests/data/unicode | https://www.unicode.org/license.txt\n");
 
-  CHECK(reports(violationsOf(tree), "licenses/third-party.txt",
-                "fmt: license text licenses/LicenseRef-Thing.txt is missing"));
+  CHECK(reports(ReportsSpec{
+      .violations = violationsOf(tree),
+      .path = "licenses/third-party.txt",
+      .text = "fmt: license text licenses/LicenseRef-Thing.txt is missing"}));
 
   tree.write("licenses/LicenseRef-Thing.txt", "Thing license text\n");
 
@@ -633,8 +690,11 @@ TEST_CASE("a data file under tests/data needs its record even in a sub folder")
   const auto tree = LicenseTree{};
   tree.write("tests/data/other/deep/sample.json", "{}\n");
 
-  CHECK(reports(violationsOf(tree), "tests/data/other/deep/sample.json",
-                "data file has no record in licenses/third-party.txt"));
+  CHECK(reports(
+      ReportsSpec{.violations = violationsOf(tree),
+                  .path = "tests/data/other/deep/sample.json",
+                  .text =
+                      "data file has no record in licenses/third-party.txt"}));
 }
 
 TEST_CASE("a locked Cargo package without a record is reported")
@@ -646,8 +706,11 @@ TEST_CASE("a locked Cargo package without a record is reported")
       "[[package]]\nname = \"nom\"\nversion = \"7.1.3\"\nsource = "
       "\"registry+https://github.com/rust-lang/crates.io-index\"\n");
 
-  CHECK(reports(violationsOf(tree), "bindings/rust/Cargo.lock",
-                "nom/7.1.3 has no record in licenses/third-party.txt"));
+  CHECK(reports(
+      ReportsSpec{.violations = violationsOf(tree),
+                  .path = "bindings/rust/Cargo.lock",
+                  .text =
+                      "nom/7.1.3 has no record in licenses/third-party.txt"}));
 }
 
 TEST_CASE("a missing allowlist is an unreadable file error")

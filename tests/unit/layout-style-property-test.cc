@@ -81,35 +81,74 @@ float randomScalar(Random& random, bool allowNegative)
   return allowNegative ? finite : std::fabs(finite);
 }
 
-Length randomLength(Random& random, bool allowAutomatic, bool allowNegative)
+struct RandomLengthSpec
 {
-  const auto kind = random.below(allowAutomatic ? 3 : 2);
+  Random& random;
+  bool allowAutomatic;
+  bool allowNegative;
+};
+
+Length randomLength(RandomLengthSpec spec)
+{
+  const auto kind = spec.random.below(spec.allowAutomatic ? 3 : 2);
   if (kind == 2) {
     return Length{.unit = LengthUnit::automatic, .value = 0.0F};
   }
   return Length{.unit = kind == 0 ? LengthUnit::points : LengthUnit::percent,
-                .value = randomScalar(random, allowNegative)};
+                .value = randomScalar(spec.random, spec.allowNegative)};
 }
 
-std::optional<Length> randomOptionalLength(Random& random, bool allowAutomatic,
-                                           bool allowNegative)
+struct RandomOptionalLengthSpec
 {
-  if (random.below(2) == 0) {
+  Random& random;
+  bool allowAutomatic;
+  bool allowNegative;
+};
+
+std::optional<Length> randomOptionalLength(RandomOptionalLengthSpec spec)
+{
+  if (spec.random.below(2) == 0) {
     return std::nullopt;
   }
-  return randomLength(random, allowAutomatic, allowNegative);
+  return randomLength(RandomLengthSpec{.random = spec.random,
+                                       .allowAutomatic = spec.allowAutomatic,
+                                       .allowNegative = spec.allowNegative});
 }
 
-Edges<Length> randomLengthEdges(Random& random, bool allowAutomatic,
-                                bool allowNegative)
+struct RandomLengthEdgesSpec
+{
+  Random& random;
+  bool allowAutomatic;
+  bool allowNegative;
+};
+
+Edges<Length> randomLengthEdges(RandomLengthEdgesSpec spec)
 {
   return Edges<Length>{
-      .left = randomLength(random, allowAutomatic, allowNegative),
-      .top = randomLength(random, allowAutomatic, allowNegative),
-      .right = randomLength(random, allowAutomatic, allowNegative),
-      .bottom = randomLength(random, allowAutomatic, allowNegative),
-      .start = randomOptionalLength(random, allowAutomatic, allowNegative),
-      .end = randomOptionalLength(random, allowAutomatic, allowNegative)};
+      .left =
+          randomLength(RandomLengthSpec{.random = spec.random,
+                                        .allowAutomatic = spec.allowAutomatic,
+                                        .allowNegative = spec.allowNegative}),
+      .top =
+          randomLength(RandomLengthSpec{.random = spec.random,
+                                        .allowAutomatic = spec.allowAutomatic,
+                                        .allowNegative = spec.allowNegative}),
+      .right =
+          randomLength(RandomLengthSpec{.random = spec.random,
+                                        .allowAutomatic = spec.allowAutomatic,
+                                        .allowNegative = spec.allowNegative}),
+      .bottom =
+          randomLength(RandomLengthSpec{.random = spec.random,
+                                        .allowAutomatic = spec.allowAutomatic,
+                                        .allowNegative = spec.allowNegative}),
+      .start = randomOptionalLength(
+          RandomOptionalLengthSpec{.random = spec.random,
+                                   .allowAutomatic = spec.allowAutomatic,
+                                   .allowNegative = spec.allowNegative}),
+      .end = randomOptionalLength(
+          RandomOptionalLengthSpec{.random = spec.random,
+                                   .allowAutomatic = spec.allowAutomatic,
+                                   .allowNegative = spec.allowNegative})};
 }
 
 Edges<float> randomBorder(Random& random)
@@ -139,31 +178,56 @@ std::optional<float> randomAspectRatio(Random& random)
 
 Style randomStyle(Random& random)
 {
-  return Style{.display = pick(random, DISPLAYS),
-               .positionType = pick(random, POSITION_TYPES),
-               .inset = randomLengthEdges(random, true, true),
-               .flexDirection = pick(random, FLEX_DIRECTIONS),
-               .wrap = pick(random, WRAPS),
-               .justifyContent = pick(random, JUSTIFIES),
-               .alignItems = pick(random, ITEM_ALIGNS),
-               .alignSelf = pick(random, SELF_ALIGNS),
-               .alignContent = pick(random, CONTENT_ALIGNS),
-               .flexGrow = randomScalar(random, false),
-               .flexShrink = randomScalar(random, false),
-               .flexBasis = randomLength(random, true, false),
-               .width = randomLength(random, true, false),
-               .height = randomLength(random, true, false),
-               .minWidth = randomLength(random, true, false),
-               .minHeight = randomLength(random, true, false),
-               .maxWidth = randomLength(random, true, false),
-               .maxHeight = randomLength(random, true, false),
-               .aspectRatio = randomAspectRatio(random),
-               .padding = randomLengthEdges(random, false, false),
-               .border = randomBorder(random),
-               .gap = Gap{.row = randomLength(random, false, false),
-                          .column = randomLength(random, false, false)},
-               .overflow = pick(random, OVERFLOWS),
-               .direction = pick(random, DIRECTIONS)};
+  return Style{
+      .display = pick(random, DISPLAYS),
+      .positionType = pick(random, POSITION_TYPES),
+      .inset = randomLengthEdges(RandomLengthEdgesSpec{.random = random,
+                                                       .allowAutomatic = true,
+                                                       .allowNegative = true}),
+      .flexDirection = pick(random, FLEX_DIRECTIONS),
+      .wrap = pick(random, WRAPS),
+      .justifyContent = pick(random, JUSTIFIES),
+      .alignItems = pick(random, ITEM_ALIGNS),
+      .alignSelf = pick(random, SELF_ALIGNS),
+      .alignContent = pick(random, CONTENT_ALIGNS),
+      .flexGrow = randomScalar(random, false),
+      .flexShrink = randomScalar(random, false),
+      .flexBasis = randomLength(RandomLengthSpec{.random = random,
+                                                 .allowAutomatic = true,
+                                                 .allowNegative = false}),
+      .width = randomLength(RandomLengthSpec{.random = random,
+                                             .allowAutomatic = true,
+                                             .allowNegative = false}),
+      .height = randomLength(RandomLengthSpec{.random = random,
+                                              .allowAutomatic = true,
+                                              .allowNegative = false}),
+      .minWidth = randomLength(RandomLengthSpec{.random = random,
+                                                .allowAutomatic = true,
+                                                .allowNegative = false}),
+      .minHeight = randomLength(RandomLengthSpec{.random = random,
+                                                 .allowAutomatic = true,
+                                                 .allowNegative = false}),
+      .maxWidth = randomLength(RandomLengthSpec{.random = random,
+                                                .allowAutomatic = true,
+                                                .allowNegative = false}),
+      .maxHeight = randomLength(RandomLengthSpec{.random = random,
+                                                 .allowAutomatic = true,
+                                                 .allowNegative = false}),
+      .aspectRatio = randomAspectRatio(random),
+      .padding =
+          randomLengthEdges(RandomLengthEdgesSpec{.random = random,
+                                                  .allowAutomatic = false,
+                                                  .allowNegative = false}),
+      .border = randomBorder(random),
+      .gap =
+          Gap{.row = randomLength(RandomLengthSpec{.random = random,
+                                                   .allowAutomatic = false,
+                                                   .allowNegative = false}),
+              .column = randomLength(RandomLengthSpec{.random = random,
+                                                      .allowAutomatic = false,
+                                                      .allowNegative = false})},
+      .overflow = pick(random, OVERFLOWS),
+      .direction = pick(random, DIRECTIONS)};
 }
 
 bool sameLength(const Length& expected, const Length& actual)

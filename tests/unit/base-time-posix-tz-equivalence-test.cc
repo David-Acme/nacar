@@ -116,11 +116,17 @@ std::int64_t transitionDay(const TransitionDate& date, std::int32_t year)
   return january1 + date.dayNumber - 1 + leapShift;
 }
 
-std::int64_t instantOf(const Transition& transition, std::int32_t year,
-                       std::int32_t utcOffsetSeconds)
+struct InstantOfSpec
 {
-  return transitionDay(transition.date, year) * SECONDS_PER_DAY +
-         transition.localSeconds - utcOffsetSeconds;
+  const Transition& transition;
+  std::int32_t year;
+  std::int32_t utcOffsetSeconds;
+};
+
+std::int64_t instantOf(InstantOfSpec spec)
+{
+  return transitionDay(spec.transition.date, spec.year) * SECONDS_PER_DAY +
+         spec.transition.localSeconds - spec.utcOffsetSeconds;
 }
 
 ZoneOffset stateAt(const PosixTzRule& rule, std::int64_t utcSeconds)
@@ -134,9 +140,14 @@ ZoneOffset stateAt(const PosixTzRule& rule, std::int64_t utcSeconds)
   auto lastEnd = std::numeric_limits<std::int64_t>::min();
   for (auto candidate = year - WINDOW_YEARS_BEFORE;
        candidate <= year + WINDOW_YEARS_AFTER; ++candidate) {
-    const auto start =
-        instantOf(dst.start, candidate, rule.standardUtcOffsetSeconds);
-    const auto end = instantOf(dst.end, candidate, dst.dstUtcOffsetSeconds);
+    const auto start = instantOf(
+        InstantOfSpec{.transition = dst.start,
+                      .year = candidate,
+                      .utcOffsetSeconds = rule.standardUtcOffsetSeconds});
+    const auto end =
+        instantOf(InstantOfSpec{.transition = dst.end,
+                                .year = candidate,
+                                .utcOffsetSeconds = dst.dstUtcOffsetSeconds});
     if (start <= utcSeconds) {
       lastStart = start;
     }
@@ -183,8 +194,14 @@ std::optional<std::int64_t> nextTransition(const PosixTzRule& rule,
     if (next && yearStart > *next) {
       break;
     }
-    consider(instantOf(dst.start, candidate, rule.standardUtcOffsetSeconds));
-    consider(instantOf(dst.end, candidate, dst.dstUtcOffsetSeconds));
+    consider(instantOf(
+        InstantOfSpec{.transition = dst.start,
+                      .year = candidate,
+                      .utcOffsetSeconds = rule.standardUtcOffsetSeconds}));
+    consider(
+        instantOf(InstantOfSpec{.transition = dst.end,
+                                .year = candidate,
+                                .utcOffsetSeconds = dst.dstUtcOffsetSeconds}));
   }
   if (!next) {
     return std::nullopt;
@@ -287,14 +304,20 @@ nacar::Result<std::int64_t> offsetFor(const Resolution& resolution,
   return resolution.first.offset;
 }
 
-Result<Instant> instantFor(const Resolution& resolution,
-                           std::int64_t localSeconds, Ambiguity ambiguity)
+struct InstantForSpec
 {
-  const auto offset = offsetFor(resolution, ambiguity);
+  const Resolution& resolution;
+  std::int64_t localSeconds;
+  Ambiguity ambiguity;
+};
+
+Result<Instant> instantFor(InstantForSpec spec)
+{
+  const auto offset = offsetFor(spec.resolution, spec.ambiguity);
   if (!offset) {
     return tl::unexpected<nacar::Error>{offset.error()};
   }
-  return nacar::zone_fields::instantOfSeconds(localSeconds - *offset);
+  return nacar::zone_fields::instantOfSeconds(spec.localSeconds - *offset);
 }
 
 Result<Instant> startOfDay(const PosixTzRule& rule, CivilDate date)
@@ -506,75 +529,103 @@ std::optional<std::string> compareInstant(const PosixTzRule& rule,
   return std::nullopt;
 }
 
-std::optional<std::string> compareZone(const PosixTzRule& rule,
-                                       const TzifTimeZone& zone,
-                                       std::int64_t seconds)
+struct CompareZoneSpec
 {
-  const auto instant = nacar::zone_fields::instantOfSeconds(seconds);
+  const PosixTzRule& rule;
+  const TzifTimeZone& zone;
+  std::int64_t seconds;
+};
+
+std::optional<std::string> compareZone(CompareZoneSpec spec)
+{
+  const auto instant = nacar::zone_fields::instantOfSeconds(spec.seconds);
   if (!instant) {
     return std::nullopt;
   }
-  if (legacy::dateOf(rule, *instant) != zone.dateOf(*instant)) {
-    return "dateOf differs at " + std::to_string(seconds);
+  if (legacy::dateOf(spec.rule, *instant) != spec.zone.dateOf(*instant)) {
+    return "dateOf differs at " + std::to_string(spec.seconds);
   }
-  const auto expectedTime = legacy::timeOf(rule, *instant);
-  const auto actualTime = zone.timeOf(*instant);
+  const auto expectedTime = legacy::timeOf(spec.rule, *instant);
+  const auto actualTime = spec.zone.timeOf(*instant);
   if (expectedTime.hours() != actualTime.hours() ||
       expectedTime.minutes() != actualTime.minutes()) {
-    return "timeOf differs at " + std::to_string(seconds);
+    return "timeOf differs at " + std::to_string(spec.seconds);
   }
   const auto expectedOffset =
       std::chrono::duration_cast<std::chrono::minutes>(std::chrono::seconds{
-          legacy::offsetSecondsAt(rule, nacar::zone_fields::wholeSecondsOf(
-                                            *instant))});
-  if (expectedOffset != zone.offsetAt(*instant)) {
-    return "offsetAt of the zone differs at " + std::to_string(seconds);
+          legacy::offsetSecondsAt(spec.rule, nacar::zone_fields::wholeSecondsOf(
+                                                 *instant))});
+  if (expectedOffset != spec.zone.offsetAt(*instant)) {
+    return "offsetAt of the spec.zone differs at " +
+           std::to_string(spec.seconds);
   }
   return std::nullopt;
 }
 
-std::optional<std::string> compareLocal(const PosixTzRule& rule,
-                                        const TzifTimeZone& zone,
-                                        std::int64_t localSeconds)
+struct CompareLocalSpec
+{
+  const PosixTzRule& rule;
+  const TzifTimeZone& zone;
+  std::int64_t localSeconds;
+};
+
+std::optional<std::string> compareLocal(CompareLocalSpec spec)
 {
   const auto minute =
-      floorDivide(localSeconds, MINUTE_SECONDS) * MINUTE_SECONDS;
-  const auto resolution = legacy::resolveLocal(rule, minute);
+      floorDivide(spec.localSeconds, MINUTE_SECONDS) * MINUTE_SECONDS;
+  const auto resolution = legacy::resolveLocal(spec.rule, minute);
   for (const auto ambiguity :
        {Ambiguity::earliest, Ambiguity::latest, Ambiguity::reject}) {
     const auto input = inputAt(minute, ambiguity);
-    if (legacy::instantFor(resolution, minute, ambiguity) !=
-        zone.toInstant(input)) {
+    if (legacy::instantFor(legacy::InstantForSpec{.resolution = resolution,
+                                                  .localSeconds = minute,
+                                                  .ambiguity = ambiguity}) !=
+        spec.zone.toInstant(input)) {
       return "toInstant differs at local " + std::to_string(minute);
     }
   }
   const auto day = inputAt(minute, Ambiguity::earliest).date;
-  if (legacy::startOfDay(rule, day) != zone.startOfDay(day)) {
+  if (legacy::startOfDay(spec.rule, day) != spec.zone.startOfDay(day)) {
     return "startOfDay differs at local " + std::to_string(minute);
   }
   return std::nullopt;
 }
 
-std::optional<std::string> compareTransition(const PosixTzRule& rule,
-                                             const TzifTimeZone& zone,
-                                             std::int64_t transition)
+struct CompareTransitionSpec
+{
+  const PosixTzRule& rule;
+  const TzifTimeZone& zone;
+  std::int64_t transition;
+};
+
+std::optional<std::string> compareTransition(CompareTransitionSpec spec)
 {
   for (const auto delta :
        {std::int64_t{-1}, std::int64_t{0}, std::int64_t{1}}) {
-    const auto seconds = transition + delta;
-    if (auto detail = compareInstant(rule, seconds)) {
+    const auto seconds = spec.transition + delta;
+    if (auto detail = compareInstant(spec.rule, seconds)) {
       return detail;
     }
-    if (auto detail = compareZone(rule, zone, seconds)) {
+    if (auto detail = compareZone(CompareZoneSpec{.rule = spec.rule,
+                                                  .zone = spec.zone,
+                                                  .seconds = seconds})) {
       return detail;
     }
   }
-  const auto before = legacy::offsetAt(rule, transition - 1).utcOffsetSeconds;
-  const auto after = legacy::offsetAt(rule, transition).utcOffsetSeconds;
-  if (auto detail = compareLocal(rule, zone, transition + before)) {
+  const auto before =
+      legacy::offsetAt(spec.rule, spec.transition - 1).utcOffsetSeconds;
+  const auto after =
+      legacy::offsetAt(spec.rule, spec.transition).utcOffsetSeconds;
+  if (auto detail = compareLocal(
+          CompareLocalSpec{.rule = spec.rule,
+                           .zone = spec.zone,
+                           .localSeconds = spec.transition + before})) {
     return detail;
   }
-  return compareLocal(rule, zone, transition + after);
+  return compareLocal(
+      CompareLocalSpec{.rule = spec.rule,
+                       .zone = spec.zone,
+                       .localSeconds = spec.transition + after});
 }
 
 std::optional<std::string> compareEveryTransition(std::string_view text)
@@ -597,7 +648,10 @@ std::optional<std::string> compareEveryTransition(std::string_view text)
         legacy::nextTransition(rule, from)) {
       return "nextTransition differs from " + std::string{text};
     }
-    if (auto detail = compareTransition(rule, tz, *next)) {
+    if (auto detail =
+            compareTransition(CompareTransitionSpec{.rule = rule,
+                                                    .zone = tz,
+                                                    .transition = *next})) {
       return *detail + " in " + std::string{text};
     }
     from = *next;
@@ -768,10 +822,14 @@ std::optional<std::string> checkRule(const RuleInput& input)
     const auto supported =
         random.between(nacar::zone_fields::FIRST_SUPPORTED_SECOND,
                        nacar::zone_fields::LAST_SUPPORTED_SECOND);
-    if (auto detail = compareZone(rule, tz, supported)) {
+    if (auto detail = compareZone(
+            CompareZoneSpec{.rule = rule, .zone = tz, .seconds = supported})) {
       return *detail + " in " + input.text;
     }
-    if (auto detail = compareLocal(rule, tz, supported)) {
+    if (auto detail =
+            compareLocal(CompareLocalSpec{.rule = rule,
+                                          .zone = tz,
+                                          .localSeconds = supported})) {
       return *detail + " in " + input.text;
     }
   }
@@ -781,7 +839,10 @@ std::optional<std::string> checkRule(const RuleInput& input)
     if (!next) {
       break;
     }
-    if (auto detail = compareTransition(rule, tz, *next)) {
+    if (auto detail =
+            compareTransition(CompareTransitionSpec{.rule = rule,
+                                                    .zone = tz,
+                                                    .transition = *next})) {
       return *detail + " in " + input.text;
     }
     from = *next;

@@ -66,4 +66,32 @@ inline constexpr ErrorDefinition
 inline constexpr ErrorDefinition
     CLIPBOARD_FAILED{.code = "platform.clipboard-failed",
                      .message = "SDL could not access the clipboard"};
+
+inline constexpr ErrorDefinition
+    WAKE_UNAVAILABLE{.code = "platform.wake-unavailable",
+                     .message = "SDL has no user event type left for wake-ups"};
+
+inline constexpr ErrorDefinition
+    WAKE_FAILED{.code = "platform.wake-failed",
+                .message = "SDL could not queue the wake-up event"};
+
+inline constexpr ErrorDefinition
+    WAIT_FAILED{.code = "platform.wait-failed",
+                .message = "SDL could not wait for the next event"};
+
+inline constexpr ErrorDefinition
+    INVALID_PIXEL_VIEW{.code = "platform.invalid-pixel-view",
+                       .message = "A pixel view needs non-negative size, a "
+                                  "stride of at least four bytes per pixel and "
+                                  "a buffer of stride times height bytes"};
+
+inline constexpr ErrorDefinition
+    SURFACE_MISMATCH{.code = "platform.surface-mismatch",
+                     .message = "The pixel view size is not the window surface "
+                                "size"};
+
+inline constexpr ErrorDefinition
+    INVALID_PRESENT_RECT{.code = "platform.invalid-present-rect",
+                         .message = "A presented rect must be non-negative and "
+                                    "lie inside the window surface"};
 }

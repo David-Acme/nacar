@@ -88,7 +88,10 @@ nacar::Result<Line> fromJson(const json::Value& value, std::type_identity<Line>)
   if (!sku) {
     return tl::unexpected<nacar::Error>{sku.error()};
   }
-  auto unitPrice = json::field<nacar::Money>(value, "unitPrice", readMoney);
+  auto unitPrice =
+      json::field<nacar::Money>(json::FieldRequest{.object = value,
+                                                   .name = "unitPrice",
+                                                   .reader = readMoney});
   if (!unitPrice) {
     return tl::unexpected<nacar::Error>{unitPrice.error()};
   }
@@ -133,11 +136,15 @@ nacar::Result<nacar::Instant> readInstant(const json::Value& value)
 nacar::Result<Order> fromJson(const json::Value& value,
                               std::type_identity<Order>)
 {
-  auto id = json::field<nacar::Uuid7>(value, "id", readUuid);
+  auto id = json::field<nacar::Uuid7>(
+      json::FieldRequest{.object = value, .name = "id", .reader = readUuid});
   if (!id) {
     return tl::unexpected<nacar::Error>{id.error()};
   }
-  auto createdAt = json::field<nacar::Instant>(value, "createdAt", readInstant);
+  auto createdAt =
+      json::field<nacar::Instant>(json::FieldRequest{.object = value,
+                                                     .name = "createdAt",
+                                                     .reader = readInstant});
   if (!createdAt) {
     return tl::unexpected<nacar::Error>{createdAt.error()};
   }

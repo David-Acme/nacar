@@ -56,8 +56,15 @@ private:
     std::size_t used = 0;
   };
 
+  struct CarveSpec
+  {
+    Chunk& chunk;
+    std::size_t size;
+    std::size_t alignment;
+  };
+
   Result<void*> allocateRaw(std::size_t size, std::size_t alignment);
-  static void* carve(Chunk& chunk, std::size_t size, std::size_t alignment);
+  static void* carve(CarveSpec spec);
 
   ArenaOptions options_;
   std::vector<Chunk> chunks_;

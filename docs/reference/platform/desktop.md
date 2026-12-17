@@ -56,6 +56,8 @@ accepted.
 `waitEvents(out, timeout)` blocks up to `timeout` with `SDL_WaitEventTimeout`,
 then drains the rest of the queue. A negative timeout fails with
 `platform.invalid-timeout`. A timeout above `INT_MAX` milliseconds is capped.
+`waitEvents(out)` has no timeout and blocks with `SDL_WaitEvent` until an event
+arrives. If SDL reports an error, it fails with `platform.wait-failed`.
 
 `Event` is a `std::variant` of these structs:
 
@@ -66,6 +68,8 @@ then drains the rest of the queue. A negative timeout fails with
 | `WindowShown` | `SDL_EVENT_WINDOW_SHOWN` | window |
 | `WindowResized` | `SDL_EVENT_WINDOW_RESIZED`, `SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED` | window, metrics |
 | `WindowScaleChanged` | `SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED` | window, metrics |
+| `WindowExposed` | `SDL_EVENT_WINDOW_EXPOSED` | window |
+| `WakeRequested` | the user event type that `Waker::wake()` pushes | none |
 | `PointerMoved` | `SDL_EVENT_MOUSE_MOTION` | window, x, y |
 | `PointerPressed`, `PointerReleased` | mouse button down and up | window, x, y, button |
 | `PointerWheel` | `SDL_EVENT_MOUSE_WHEEL` | window, x, y, deltaX, deltaY |
@@ -87,6 +91,28 @@ events, events for a window the platform does not own) is skipped.
 skipped and counted. A text-input event with a null text pointer, or with text
 that is not valid UTF-8, is skipped and counted too, so every `TextInput`
 holds valid UTF-8.
+
+## Waking and presenting
+
+`Platform::waker()` returns a `Waker`. It holds only the user event type that
+`start()` registers with `SDL_RegisterEvents`. `Waker::wake()` pushes that event
+with `SDL_PushEvent`, which SDL documents as thread-safe, so any thread may call
+it. The event is reported as `WakeRequested`. A failed push fails with
+`platform.wake-failed`. If the event type could not be registered, `waker()`
+fails with `platform.wake-unavailable`.
+
+`Platform::present(PresentDesc)` takes a window, a `PixelView`: premultiplied
+RGBA8 bytes, a width, a height and a row stride in bytes, and the rectangles.
+For each rectangle in `rects` it converts the pixels into the window surface
+format with `SDL_ConvertPixels`, then calls `SDL_UpdateWindowSurfaceRects` once.
+Pixels outside the rectangles are not touched. Alpha is dropped, so the frame
+composites over black. The view must be well formed
+(`platform.invalid-pixel-view`), its size must equal the surface size
+(`platform.surface-mismatch`), and every rectangle must lie inside the surface
+(`platform.invalid-present-rect`). The surface is fetched with
+`SDL_GetWindowSurface` on every call, because SDL invalidates it on resize.
+`present` is main-thread only, as are the SDL window surface calls it makes.
+`Waker` is the only platform object the render thread may use.
 
 ## Clipboard
 
@@ -168,7 +194,7 @@ commit), and for the release builds 13,892 KB for `nacar-test-platform` and
 
 ## Not in this module
 
-GPU and presentation, rendering, IME composition, tray, dialogs, drag and drop,
+GPU presentation, rendering, IME composition, tray, dialogs, drag and drop,
 cursors, multi-monitor enumeration, and Android or iOS hosts.
 
 ## Tests
@@ -200,3 +226,8 @@ CTest reports as skipped, unless `NACAR_DISPLAY_TESTS` is `1`. The `display-smok
 CI job runs it under Xvfb with `SDL_VIDEODRIVER=x11`. Local runs must not set
 `NACAR_DISPLAY_TESTS`. The test waits for the `WindowShown` event of its window
 and fails if none arrives within 5 seconds, then checks the window size.
+
+`tests/unit/platform-wake-test.cc` checks that a waker used from another thread
+unblocks an untimed `waitEvents`. `tests/unit/platform-present-test.cc` checks
+that `present` changes only the given rectangles and converts the pixels. Both
+use the offscreen driver and need no display.

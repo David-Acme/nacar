@@ -329,11 +329,20 @@ void readApp(const Section& root, AppSection& app)
   app.theme = section->optionalText("theme");
   section->rejectUnknown({"name", "id", "version", "edition", "theme"});
   const auto checked =
-      validate(app, field("app.name", &AppSection::name, notBlank()),
-               field("app.id", &AppSection::id, reverseDns()),
-               field("app.version", &AppSection::version, coreVersion()),
-               field("app.edition", &AppSection::edition, editionYear()),
-               field("app.theme", &AppSection::theme, notBlank()));
+      validate(app,
+               field(FieldSpec{.name = "app.name", .member = &AppSection::name},
+                     notBlank()),
+               field(FieldSpec{.name = "app.id", .member = &AppSection::id},
+                     reverseDns()),
+               field(FieldSpec{.name = "app.version",
+                               .member = &AppSection::version},
+                     coreVersion()),
+               field(FieldSpec{.name = "app.edition",
+                               .member = &AppSection::edition},
+                     editionYear()),
+               field(FieldSpec{.name = "app.theme",
+                               .member = &AppSection::theme},
+                     notBlank()));
   if (!checked) {
     section->reader.reportValidation(checked.error());
   }
@@ -367,7 +376,9 @@ void readImports(const Section& rules, std::vector<RuleImport>& imports)
     entry.rejectUnknown({"from", "allow"});
     const auto fromPath = entry.pathOf("from");
     const auto checked =
-        validate(item, field(fromPath, &RuleImport::from, notBlank()));
+        validate(item,
+                 field(FieldSpec{.name = fromPath, .member = &RuleImport::from},
+                       notBlank()));
     if (!checked) {
       entry.reader.reportValidation(checked.error());
     }
@@ -427,7 +438,8 @@ void readPlatforms(const Section& root, PlatformsSection& platforms)
     android->rejectUnknown({"min-sdk"});
     const auto checked =
         validate(platform,
-                 field("platforms.android.min-sdk", &AndroidSection::minSdk,
+                 field(FieldSpec{.name = "platforms.android.min-sdk",
+                                 .member = &AndroidSection::minSdk},
                        range(MIN_ANDROID_SDK,
                              std::numeric_limits<std::int64_t>::max())));
     if (!checked) {
@@ -440,8 +452,9 @@ void readPlatforms(const Section& root, PlatformsSection& platforms)
         IosSection{.minVersion = ios->optionalText("min-version")};
     ios->rejectUnknown({"min-version"});
     const auto checked =
-        validate(platform, field("platforms.ios.min-version",
-                                 &IosSection::minVersion, iosVersion()));
+        validate(platform, field(FieldSpec{.name = "platforms.ios.min-version",
+                                           .member = &IosSection::minVersion},
+                                 iosVersion()));
     if (!checked) {
       ios->reader.reportValidation(checked.error());
     }

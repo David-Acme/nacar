@@ -5,6 +5,7 @@
 #include "platform/window.hxx"
 
 #include <SDL3/SDL_error.h>
+#include <SDL3/SDL_events.h>
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_video.h>
@@ -174,9 +175,36 @@ Result<Platform> Platform::start(const PlatformDesc& desc)
                 "requested " + desc.videoDriver + ", started " +
                     (active == nullptr ? std::string{"none"} : active));
   }
+  const auto wakeType = SDL_RegisterEvents(1);
+  if (wakeType == 0) {
+    SDL_QuitSubSystem(SDL_SUBSYSTEMS);
+    return fail(platform_errors::WAKE_UNAVAILABLE, SDL_GetError());
+  }
   auto state = std::make_unique<PlatformState>();
   state->owner = std::this_thread::get_id();
+  state->wakeType = wakeType;
   return Platform{std::move(state)};
+}
+
+Waker::Waker(std::uint32_t eventType) : eventType_{eventType} {}
+
+Result<void> Waker::wake() const
+{
+  auto event = SDL_Event{};
+  event.type = eventType_;
+  if (!SDL_PushEvent(&event)) {
+    return fail(platform_errors::WAKE_FAILED, SDL_GetError());
+  }
+  return {};
+}
+
+Result<Waker> Platform::waker() const
+{
+  const auto active = detail::activeState(state_);
+  if (!active) {
+    return tl::unexpected{active.error()};
+  }
+  return Waker{(**active).wakeType};
 }
 
 Result<WindowId> Platform::createWindow(const WindowDesc& desc)

@@ -164,12 +164,21 @@ Result<void> validateShadow(const ShadowRecord& shadow, const Site& site)
   return validateRoundedRect(shadow.clip, site);
 }
 
+bool spanReachesLastRow(const MaskRecord& mask)
+{
+  if (mask.width == 0 || mask.height == 0) {
+    return true;
+  }
+  if (mask.alpha.size() < mask.width) {
+    return false;
+  }
+  return static_cast<std::size_t>(mask.height - 1U) <=
+         (mask.alpha.size() - mask.width) / mask.stride;
+}
+
 Result<void> validateMask(const MaskRecord& mask, const Site& site)
 {
-  if (mask.stride < mask.width) {
-    return fail(render_errors::INVALID_MASK, describe(site));
-  }
-  if (mask.height > 0 && mask.stride > mask.alpha.size() / mask.height) {
+  if (mask.stride < mask.width || !spanReachesLastRow(mask)) {
     return fail(render_errors::INVALID_MASK, describe(site));
   }
   return validateRoundedRect(mask.clip, site);

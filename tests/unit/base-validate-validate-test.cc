@@ -63,7 +63,9 @@ std::vector<nacar::FieldError> failedFields(const nacar::Result<T>& result)
 
 template <typename Owner, typename Member, typename... Rules>
 concept CanFieldWith = requires(Member Owner::* member, Rules... rules) {
-  nacar::field(std::string_view{"name"}, member, rules...);
+  nacar::field(nacar::FieldSpec{.name = std::string_view{"name"},
+                                .member = member},
+               rules...);
 };
 
 template <typename T, typename... Fields>
@@ -73,13 +75,14 @@ concept ValidatesWith =
 
 TEST_CASE("validate returns the value unchanged when every rule passes")
 {
-  const auto result =
-      nacar::validate(Form{.name = "Ana",
-                           .email = "ana@example.org",
-                           .age = 30},
-                      nacar::field("name", &Form::name, nacar::notEmpty()),
-                      nacar::field("email", &Form::email, nacar::email()),
-                      nacar::field("age", &Form::age, nacar::range(0, 120)));
+  const auto result = nacar::validate(
+      Form{.name = "Ana", .email = "ana@example.org", .age = 30},
+      nacar::field(nacar::FieldSpec{.name = "name", .member = &Form::name},
+                   nacar::notEmpty()),
+      nacar::field(nacar::FieldSpec{.name = "email", .member = &Form::email},
+                   nacar::email()),
+      nacar::field(nacar::FieldSpec{.name = "age", .member = &Form::age},
+                   nacar::range(0, 120)));
 
   REQUIRE(result.has_value());
   CHECK(result->name == "Ana");
@@ -94,7 +97,9 @@ TEST_CASE("validate moves the value into the result without copying it")
 
   auto result =
       nacar::validate(std::move(owned),
-                      nacar::field("name", &Owned::name, nacar::notEmpty()));
+                      nacar::field(nacar::FieldSpec{.name = "name",
+                                                    .member = &Owned::name},
+                                   nacar::notEmpty()));
 
   REQUIRE(result.has_value());
   CHECK(result->payload.get() == payload);
@@ -111,8 +116,10 @@ TEST_CASE("validate with no fields returns the value")
 
 TEST_CASE("a field without rules never fails")
 {
-  const auto result = nacar::validate(Form{.name = "", .email = "", .age = 0},
-                                      nacar::field("name", &Form::name));
+  const auto result =
+      nacar::validate(Form{.name = "", .email = "", .age = 0},
+                      nacar::field(nacar::FieldSpec{.name = "name",
+                                                    .member = &Form::name}));
 
   CHECK(result.has_value());
 }
@@ -121,9 +128,15 @@ TEST_CASE("validate reports each failing field in field order")
 {
   const auto result =
       nacar::validate(Form{.name = "", .email = "not an address", .age = 200},
-                      nacar::field("name", &Form::name, nacar::notEmpty()),
-                      nacar::field("email", &Form::email, nacar::email()),
-                      nacar::field("age", &Form::age, nacar::range(0, 120)));
+                      nacar::field(nacar::FieldSpec{.name = "name",
+                                                    .member = &Form::name},
+                                   nacar::notEmpty()),
+                      nacar::field(nacar::FieldSpec{.name = "email",
+                                                    .member = &Form::email},
+                                   nacar::email()),
+                      nacar::field(nacar::FieldSpec{.name = "age",
+                                                    .member = &Form::age},
+                                   nacar::range(0, 120)));
 
   REQUIRE_FALSE(result.has_value());
   CHECK(
@@ -143,9 +156,15 @@ TEST_CASE("validate checks later fields after an earlier field fails")
 {
   const auto result =
       nacar::validate(Form{.name = "", .email = "ok@example.org", .age = -1},
-                      nacar::field("name", &Form::name, nacar::notEmpty()),
-                      nacar::field("email", &Form::email, nacar::email()),
-                      nacar::field("age", &Form::age, nacar::range(0, 120)));
+                      nacar::field(nacar::FieldSpec{.name = "name",
+                                                    .member = &Form::name},
+                                   nacar::notEmpty()),
+                      nacar::field(nacar::FieldSpec{.name = "email",
+                                                    .member = &Form::email},
+                                   nacar::email()),
+                      nacar::field(nacar::FieldSpec{.name = "age",
+                                                    .member = &Form::age},
+                                   nacar::range(0, 120)));
 
   REQUIRE_FALSE(result.has_value());
   CHECK(result.error().fields ==
@@ -158,7 +177,9 @@ TEST_CASE("validate returns the INVALID_FIELDS definition with an empty detail")
 {
   const auto result =
       nacar::validate(Form{.name = "", .email = "", .age = 0},
-                      nacar::field("name", &Form::name, nacar::notEmpty()));
+                      nacar::field(nacar::FieldSpec{.name = "name",
+                                                    .member = &Form::name},
+                                   nacar::notEmpty()));
 
   REQUIRE_FALSE(result.has_value());
   CHECK(nacar::is(result.error(), errors::INVALID_FIELDS));
@@ -169,8 +190,9 @@ TEST_CASE("validate reports one error for each failing rule of a field")
 {
   const auto check = [](const std::string& name) {
     return nacar::validate(Form{.name = name, .email = "", .age = 0},
-                           nacar::field("name", &Form::name, nacar::notEmpty(),
-                                        nacar::notBlank(),
+                           nacar::field(nacar::FieldSpec{.name = "name",
+                                                         .member = &Form::name},
+                                        nacar::notEmpty(), nacar::notBlank(),
                                         nacar::maxLength(3)));
   };
 
@@ -201,10 +223,14 @@ TEST_CASE("validate checks a string_view member like a string")
 {
   const auto empty =
       nacar::validate(View{.text = {}},
-                      nacar::field("text", &View::text, nacar::notEmpty()));
+                      nacar::field(nacar::FieldSpec{.name = "text",
+                                                    .member = &View::text},
+                                   nacar::notEmpty()));
   const auto filled =
       nacar::validate(View{.text = "x"},
-                      nacar::field("text", &View::text, nacar::notEmpty()));
+                      nacar::field(nacar::FieldSpec{.name = "text",
+                                                    .member = &View::text},
+                                   nacar::notEmpty()));
 
   CHECK(failedFields(empty) ==
         std::vector<nacar::FieldError>{
@@ -216,9 +242,12 @@ TEST_CASE("an absent optional member passes every rule")
 {
   const auto result =
       nacar::validate(Profile{},
-                      nacar::field("nickname", &Profile::nickname,
+                      nacar::field(nacar::FieldSpec{.name = "nickname",
+                                                    .member =
+                                                        &Profile::nickname},
                                    nacar::notEmpty(), nacar::maxLength(3)),
-                      nacar::field("level", &Profile::level,
+                      nacar::field(nacar::FieldSpec{.name = "level",
+                                                    .member = &Profile::level},
                                    nacar::range(1, 10)));
 
   CHECK(result.has_value());
@@ -228,9 +257,12 @@ TEST_CASE("a present optional member is checked by every rule")
 {
   const auto result =
       nacar::validate(Profile{.nickname = std::string{}, .level = 11},
-                      nacar::field("nickname", &Profile::nickname,
+                      nacar::field(nacar::FieldSpec{.name = "nickname",
+                                                    .member =
+                                                        &Profile::nickname},
                                    nacar::notEmpty(), nacar::maxLength(3)),
-                      nacar::field("level", &Profile::level,
+                      nacar::field(nacar::FieldSpec{.name = "level",
+                                                    .member = &Profile::level},
                                    nacar::range(1, 10)));
 
   REQUIRE_FALSE(result.has_value());
@@ -245,15 +277,21 @@ TEST_CASE("a present optional member fails only when its value is invalid")
 {
   const auto longNickname =
       nacar::validate(Profile{.nickname = std::string{"abcd"}, .level = 5},
-                      nacar::field("nickname", &Profile::nickname,
+                      nacar::field(nacar::FieldSpec{.name = "nickname",
+                                                    .member =
+                                                        &Profile::nickname},
                                    nacar::maxLength(3)),
-                      nacar::field("level", &Profile::level,
+                      nacar::field(nacar::FieldSpec{.name = "level",
+                                                    .member = &Profile::level},
                                    nacar::range(1, 10)));
   const auto valid =
       nacar::validate(Profile{.nickname = std::string{"abc"}, .level = 1},
-                      nacar::field("nickname", &Profile::nickname,
+                      nacar::field(nacar::FieldSpec{.name = "nickname",
+                                                    .member =
+                                                        &Profile::nickname},
                                    nacar::maxLength(3)),
-                      nacar::field("level", &Profile::level,
+                      nacar::field(nacar::FieldSpec{.name = "level",
+                                                    .member = &Profile::level},
                                    nacar::range(1, 10)));
 
   CHECK(failedFields(longNickname) ==
@@ -267,7 +305,9 @@ TEST_CASE("the field name is copied into the error")
   const auto result = [] {
     const auto name = std::string{"lines[2].amount"};
     return nacar::validate(Line{.amount = 0},
-                           nacar::field(name, &Line::amount,
+                           nacar::field(nacar::FieldSpec{.name = name,
+                                                         .member =
+                                                             &Line::amount},
                                         nacar::range(1, 10)));
   }();
 
@@ -304,9 +344,13 @@ TEST_CASE("a field rejects an optional of an optional and a raw pointer")
 TEST_CASE("validate accepts only fields declared for its value type")
 {
   STATIC_REQUIRE(
-      ValidatesWith<Form, decltype(nacar::field("name", &Form::name,
-                                                nacar::notEmpty()))>);
+      ValidatesWith<
+          Form, decltype(nacar::field(nacar::FieldSpec{.name = "name",
+                                                       .member = &Form::name},
+                                      nacar::notEmpty()))>);
   STATIC_REQUIRE(
-      !ValidatesWith<Line, decltype(nacar::field("name", &Form::name,
-                                                 nacar::notEmpty()))>);
+      !ValidatesWith<
+          Line, decltype(nacar::field(nacar::FieldSpec{.name = "name",
+                                                       .member = &Form::name},
+                                      nacar::notEmpty()))>);
 }

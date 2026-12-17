@@ -85,26 +85,37 @@ struct RowNodes
   NodeId second;
 };
 
-RowNodes buildRow(LayoutTree& tree, SizedLeaf& first, SizedLeaf& second)
+struct BuildRowSpec
 {
-  const auto root = tree.createNode();
-  const auto firstNode = tree.createNode();
-  const auto secondNode = tree.createNode();
-  REQUIRE(tree.setStyle(root, Style{.flexDirection = FlexDirection::row})
+  LayoutTree& tree;
+  SizedLeaf& first;
+  SizedLeaf& second;
+};
+
+RowNodes buildRow(BuildRowSpec spec)
+{
+  const auto root = spec.tree.createNode();
+  const auto firstNode = spec.tree.createNode();
+  const auto secondNode = spec.tree.createNode();
+  REQUIRE(spec.tree.setStyle(root, Style{.flexDirection = FlexDirection::row})
               .has_value());
   REQUIRE(
-      tree.insertChild(
+      spec.tree
+          .insertChild(
               ChildPlacement{.parent = root, .child = firstNode, .index = 0})
           .has_value());
   REQUIRE(
-      tree.insertChild(
+      spec.tree
+          .insertChild(
               ChildPlacement{.parent = root, .child = secondNode, .index = 1})
           .has_value());
-  REQUIRE(tree.setMeasure(firstNode, MeasureFunction{.callback = sizedLeaf,
-                                                     .context = &first})
+  REQUIRE(spec.tree
+              .setMeasure(firstNode, MeasureFunction{.callback = sizedLeaf,
+                                                     .context = &spec.first})
               .has_value());
-  REQUIRE(tree.setMeasure(secondNode, MeasureFunction{.callback = sizedLeaf,
-                                                      .context = &second})
+  REQUIRE(spec.tree
+              .setMeasure(secondNode, MeasureFunction{.callback = sizedLeaf,
+                                                      .context = &spec.second})
               .has_value());
   return RowNodes{.root = root, .first = firstNode, .second = secondNode};
 }
@@ -379,7 +390,8 @@ TEST_CASE(
   auto first = SizedLeaf{.size = fixedSize(-1.0F, 1.0F)};
   auto second = SizedLeaf{.size = fixedSize(30.0F, 12.0F)};
   LayoutTree recovered;
-  const auto built = buildRow(recovered, first, second);
+  const auto built = buildRow(
+      BuildRowSpec{.tree = recovered, .first = first, .second = second});
   const auto options = ComputeOptions{.root = built.root,
                                       .availableWidth = 100.0F,
                                       .availableHeight = 50.0F};
@@ -394,7 +406,8 @@ TEST_CASE(
   auto freshFirst = SizedLeaf{.size = fixedSize(20.0F, 8.0F)};
   auto freshSecond = SizedLeaf{.size = fixedSize(30.0F, 12.0F)};
   LayoutTree fresh;
-  const auto expected = buildRow(fresh, freshFirst, freshSecond);
+  const auto expected = buildRow(
+      BuildRowSpec{.tree = fresh, .first = freshFirst, .second = freshSecond});
   REQUIRE(fresh
               .compute(ComputeOptions{.root = expected.root,
                                       .availableWidth = 100.0F,
@@ -476,7 +489,8 @@ TEST_CASE("destroying a tree frees every Yoga node it created",
   auto second = SizedLeaf{.size = fixedSize(20.0F, 5.0F)};
   {
     LayoutTree tree;
-    const auto built = buildRow(tree, first, second);
+    const auto built =
+        buildRow(BuildRowSpec{.tree = tree, .first = first, .second = second});
     REQUIRE(tree.compute(ComputeOptions{.root = built.root,
                                         .availableWidth = 100.0F,
                                         .availableHeight = 50.0F})

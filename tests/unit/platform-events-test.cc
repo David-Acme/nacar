@@ -174,27 +174,42 @@ void pushPointerMotion(PointerMotion motion)
   push(event);
 }
 
-void pushButton(SDL_WindowID window, SDL_EventType type, std::uint8_t button)
+struct PointerButton
+{
+  SDL_WindowID window;
+  SDL_EventType type;
+  std::uint8_t button;
+};
+
+void pushButton(PointerButton press)
 {
   auto event = SDL_Event{};
-  event.button.type = type;
-  event.button.windowID = window;
-  event.button.button = button;
+  event.button.type = press.type;
+  event.button.windowID = press.window;
+  event.button.button = press.button;
   event.button.x = 5.5F;
   event.button.y = 6.25F;
   push(event);
 }
 
-void pushKey(SDL_WindowID window, SDL_EventType type, SDL_Keycode key,
-             SDL_Keymod mod, bool repeat)
+struct KeyPress
+{
+  SDL_WindowID window;
+  SDL_EventType type;
+  SDL_Keycode key;
+  SDL_Keymod mod;
+  bool repeat;
+};
+
+void pushKey(KeyPress press)
 {
   auto event = SDL_Event{};
-  event.key.type = type;
-  event.key.windowID = window;
-  event.key.key = key;
-  event.key.mod = mod;
-  event.key.repeat = repeat;
-  event.key.down = type == SDL_EVENT_KEY_DOWN;
+  event.key.type = press.type;
+  event.key.windowID = press.window;
+  event.key.key = press.key;
+  event.key.mod = press.mod;
+  event.key.repeat = press.repeat;
+  event.key.down = press.type == SDL_EVENT_KEY_DOWN;
   push(event);
 }
 
@@ -203,7 +218,11 @@ Modifiers modifiersOfMask(SDL_Keymod mod)
   auto platform = startOffscreen();
   const auto window = openWindow(platform);
   drain(platform);
-  pushKey(sdlIdOf(onlyWindow()), SDL_EVENT_KEY_DOWN, SDLK_A, mod, false);
+  pushKey({.window = sdlIdOf(onlyWindow()),
+           .type = SDL_EVENT_KEY_DOWN,
+           .key = SDLK_A,
+           .mod = mod,
+           .repeat = false});
   const auto events = drain(platform);
   REQUIRE(events.size() == 1);
   const auto* pressed = std::get_if<KeyPressed>(&events[0]);
@@ -244,8 +263,12 @@ TEST_CASE(
   };
 
   for (const auto& [sdlButton, nacarButton] : buttons) {
-    pushButton(sdlWindow, SDL_EVENT_MOUSE_BUTTON_DOWN, sdlButton);
-    pushButton(sdlWindow, SDL_EVENT_MOUSE_BUTTON_UP, sdlButton);
+    pushButton({.window = sdlWindow,
+                .type = SDL_EVENT_MOUSE_BUTTON_DOWN,
+                .button = sdlButton});
+    pushButton({.window = sdlWindow,
+                .type = SDL_EVENT_MOUSE_BUTTON_UP,
+                .button = sdlButton});
     const auto events = drain(platform);
 
     REQUIRE(events.size() == 2);
@@ -294,9 +317,16 @@ TEST_CASE("every mapped key is translated on press and on release")
   drain(platform);
 
   for (const auto& keyCase : KEY_CASES) {
-    pushKey(sdlWindow, SDL_EVENT_KEY_DOWN, keyCase.sdlKey, SDL_KMOD_NONE,
-            false);
-    pushKey(sdlWindow, SDL_EVENT_KEY_UP, keyCase.sdlKey, SDL_KMOD_NONE, false);
+    pushKey({.window = sdlWindow,
+             .type = SDL_EVENT_KEY_DOWN,
+             .key = keyCase.sdlKey,
+             .mod = SDL_KMOD_NONE,
+             .repeat = false});
+    pushKey({.window = sdlWindow,
+             .type = SDL_EVENT_KEY_UP,
+             .key = keyCase.sdlKey,
+             .mod = SDL_KMOD_NONE,
+             .repeat = false});
     const auto events = drain(platform);
 
     REQUIRE(events.size() == 2);
@@ -313,7 +343,11 @@ TEST_CASE("a key without a nacar name is translated as the unknown key")
   const auto sdlWindow = sdlIdOf(onlyWindow());
   drain(platform);
 
-  pushKey(sdlWindow, SDL_EVENT_KEY_DOWN, SDLK_F1, SDL_KMOD_NONE, false);
+  pushKey({.window = sdlWindow,
+           .type = SDL_EVENT_KEY_DOWN,
+           .key = SDLK_F1,
+           .mod = SDL_KMOD_NONE,
+           .repeat = false});
   const auto events = drain(platform);
 
   REQUIRE(events.size() == 1);
@@ -347,7 +381,11 @@ TEST_CASE("a key repeat is reported as a repeat")
   const auto sdlWindow = sdlIdOf(onlyWindow());
   drain(platform);
 
-  pushKey(sdlWindow, SDL_EVENT_KEY_DOWN, SDLK_A, SDL_KMOD_NONE, true);
+  pushKey({.window = sdlWindow,
+           .type = SDL_EVENT_KEY_DOWN,
+           .key = SDLK_A,
+           .mod = SDL_KMOD_NONE,
+           .repeat = true});
   const auto events = drain(platform);
 
   REQUIRE(events.size() == 1);
@@ -509,7 +547,11 @@ TEST_CASE(
   const auto before = platform.skippedEventCount();
   REQUIRE(before.has_value());
 
-  pushKey(0, SDL_EVENT_KEY_DOWN, SDLK_A, SDL_KMOD_NONE, false);
+  pushKey({.window = 0,
+           .type = SDL_EVENT_KEY_DOWN,
+           .key = SDLK_A,
+           .mod = SDL_KMOD_NONE,
+           .repeat = false});
   const auto events = drain(platform);
 
   CHECK(events.empty());
@@ -523,9 +565,17 @@ TEST_CASE("every input kind for a window the platform does not own is skipped")
   drain(platform);
   const auto before = platform.skippedEventCount().value();
 
-  pushButton(0, SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_LEFT);
-  pushButton(0, SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_LEFT);
-  pushKey(0, SDL_EVENT_KEY_UP, SDLK_A, SDL_KMOD_NONE, false);
+  pushButton({.window = 0,
+              .type = SDL_EVENT_MOUSE_BUTTON_DOWN,
+              .button = SDL_BUTTON_LEFT});
+  pushButton({.window = 0,
+              .type = SDL_EVENT_MOUSE_BUTTON_UP,
+              .button = SDL_BUTTON_LEFT});
+  pushKey({.window = 0,
+           .type = SDL_EVENT_KEY_UP,
+           .key = SDLK_A,
+           .mod = SDL_KMOD_NONE,
+           .repeat = false});
   auto wheel = SDL_Event{};
   wheel.wheel.type = SDL_EVENT_MOUSE_WHEEL;
   wheel.wheel.windowID = 0;
@@ -572,7 +622,7 @@ TEST_CASE("unknown SDL event types are skipped and counted without a crash")
   clipboard.type = SDL_EVENT_CLIPBOARD_UPDATE;
   push(clipboard);
   auto user = SDL_Event{};
-  user.type = SDL_EVENT_USER;
+  user.type = SDL_EVENT_USER + 0x100;
   push(user);
   const auto events = drain(platform);
 

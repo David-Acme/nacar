@@ -107,8 +107,7 @@ Result<void> Scene::removeSubtree(NodeHandle handle)
   auto order = std::vector<std::uint32_t>{};
   collectSubtree(*index, order);
   for (const auto node : order) {
-    const auto* removed = nodeAt(node);
-    addDamage(pending_, paintedArea(removed->presentation()));
+    addDamage(pending_, paintedArea(presentationOf(node)));
     markDisplay(node);
   }
   displayShape_ = true;
@@ -140,7 +139,13 @@ Result<void> Scene::removeSubtree(NodeHandle handle)
     opacities_.erase(node);
     borders_.erase(node);
     corners_.erase(node);
+    if (const auto* resource = resources_.find(node); resource != nullptr) {
+      releaseResource(*resource);
+    }
     resources_.erase(node);
+    measures_.erase(node);
+    extents_.erase(node);
+    inks_.erase(node);
     nodes_.erase(handleOf(node).slot);
   }
   return {};
@@ -187,9 +192,8 @@ Result<void> Scene::moveSubtree(std::uint32_t child, std::uint32_t parent)
   }
   if (!isAttached(parent)) {
     for (const auto node : order) {
-      auto* moved = nodeAt(node);
-      addDamage(pending_, paintedArea(moved->presentation()));
-      moved->shown = false;
+      addDamage(pending_, paintedArea(presentationOf(node)));
+      nodeAt(node)->shown = false;
     }
   }
 
@@ -213,6 +217,13 @@ Result<void> Scene::moveSubtree(std::uint32_t child, std::uint32_t parent)
     const auto styled = layout_->setStyle(layout, styles[cursor]);
     if (!styled) {
       return tl::unexpected(styled.error());
+    }
+    if (const auto* measure = measures_.find(order[cursor]);
+        measure != nullptr) {
+      const auto measuring = layout_->setMeasure(layout, *measure);
+      if (!measuring) {
+        return tl::unexpected(measuring.error());
+      }
     }
   }
 

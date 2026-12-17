@@ -30,35 +30,55 @@ std::size_t bracketLevel(std::string_view text, std::size_t open)
   return NOT_BRACKET;
 }
 
-std::size_t bracketEnd(std::string_view text, std::size_t open,
-                       std::size_t level)
+struct BracketEndSpec
 {
-  const auto closer = "]" + std::string(level, '=') + "]";
-  const auto close = text.find(closer, open + level + 2);
-  return close == std::string_view::npos ? text.size() : close + closer.size();
+  std::string_view text;
+  std::size_t open;
+  std::size_t level;
+};
+
+struct NewlineCountSpec
+{
+  std::string_view text;
+  std::size_t from;
+  std::size_t to;
+};
+
+struct QuotedSpec
+{
+  std::string_view text;
+  std::size_t cursor;
+  std::size_t& line;
+};
+
+std::size_t bracketEnd(BracketEndSpec spec)
+{
+  const auto closer = "]" + std::string(spec.level, '=') + "]";
+  const auto close = spec.text.find(closer, spec.open + spec.level + 2);
+  return close == std::string_view::npos ? spec.text.size()
+                                         : close + closer.size();
 }
 
-std::size_t newlinesIn(std::string_view text, std::size_t from, std::size_t to)
+std::size_t newlinesIn(NewlineCountSpec spec)
 {
   auto count = std::size_t{0};
-  for (auto index = from; index < to; ++index) {
-    if (text[index] == '\n') {
+  for (auto index = spec.from; index < spec.to; ++index) {
+    if (spec.text[index] == '\n') {
       ++count;
     }
   }
   return count;
 }
 
-std::size_t skipQuoted(std::string_view text, std::size_t cursor,
-                       std::size_t& line)
+std::size_t skipQuoted(QuotedSpec spec)
 {
-  auto position = cursor + 1;
-  while (position < text.size() && text[position] != '"') {
-    if (text[position] == '\\' && position + 1 < text.size()) {
+  auto position = spec.cursor + 1;
+  while (position < spec.text.size() && spec.text[position] != '"') {
+    if (spec.text[position] == '\\' && position + 1 < spec.text.size()) {
       ++position;
     }
-    if (text[position] == '\n') {
-      ++line;
+    if (spec.text[position] == '\n') {
+      ++spec.line;
     }
     ++position;
   }
@@ -80,8 +100,11 @@ std::vector<Comment> cmakeComments(std::string_view text)
     else if (current == '#' && bracketLevel(text, cursor + 1) != NOT_BRACKET) {
       const auto start = line;
       const auto end =
-          bracketEnd(text, cursor + 1, bracketLevel(text, cursor + 1));
-      line += newlinesIn(text, cursor, end);
+          bracketEnd(BracketEndSpec{.text = text,
+                                    .open = cursor + 1,
+                                    .level = bracketLevel(text, cursor + 1)});
+      line +=
+          newlinesIn(NewlineCountSpec{.text = text, .from = cursor, .to = end});
       comments.push_back(Comment{.line = start, .endLine = line});
       cursor = end;
     }
@@ -92,12 +115,17 @@ std::vector<Comment> cmakeComments(std::string_view text)
       cursor = stop;
     }
     else if (bracketLevel(text, cursor) != NOT_BRACKET) {
-      const auto end = bracketEnd(text, cursor, bracketLevel(text, cursor));
-      line += newlinesIn(text, cursor, end);
+      const auto end =
+          bracketEnd(BracketEndSpec{.text = text,
+                                    .open = cursor,
+                                    .level = bracketLevel(text, cursor)});
+      line +=
+          newlinesIn(NewlineCountSpec{.text = text, .from = cursor, .to = end});
       cursor = end;
     }
     else if (current == '"') {
-      cursor = skipQuoted(text, cursor, line);
+      cursor =
+          skipQuoted(QuotedSpec{.text = text, .cursor = cursor, .line = line});
     }
     else if (current == '\\' && cursor + 1 < text.size()) {
       if (text[cursor + 1] == '\n') {

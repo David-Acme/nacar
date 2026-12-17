@@ -3,6 +3,7 @@
 #include "base/memory/slot-map.hxx"
 #include "scene/component-table.hxx"
 #include "scene/damage.hxx"
+#include "scene/geometry.hxx"
 #include "scene/scene-errors.hxx"
 
 #include <cmath>
@@ -11,6 +12,7 @@
 #include <memory>
 #include <nacar/base/error/result.hxx>
 #include <nacar/layout/layout-tree.hxx>
+#include <nacar/layout/measure.hxx>
 #include <nacar/layout/style.hxx>
 #include <optional>
 #include <tl/expected.hpp>
@@ -205,9 +207,92 @@ Result<void> Scene::setResource(NodeHandle node, std::uint32_t resource)
   if (kind != NodeKind::text && kind != NodeKind::image) {
     return fail(scene_errors::WRONG_KIND);
   }
+  const auto previous = valueOf(resources_, *index);
+  retainResource(resource);
   resources_.assign(*index, resource);
+  if (previous) {
+    releaseResource(*previous);
+  }
+  if (nodeAt(*index)->measured) {
+    const auto dirty = layout_->markDirty(nodeAt(*index)->layout);
+    if (!dirty) {
+      return tl::unexpected(dirty.error());
+    }
+    markLayout(*index);
+  }
   markPaint(*index);
   return {};
+}
+
+void Scene::setResourceRelease(ResourceRelease release) noexcept
+{
+  resourceRelease_ = release;
+}
+
+void Scene::retainResource(std::uint32_t resource)
+{
+  ++resourceUsers_[resource];
+}
+
+void Scene::releaseResource(std::uint32_t resource)
+{
+  const auto users = resourceUsers_.find(resource);
+  if (users == resourceUsers_.end() || --users->second != 0) {
+    return;
+  }
+  resourceUsers_.erase(users);
+  if (resourceRelease_.callback != nullptr) {
+    resourceRelease_.callback(resourceRelease_.context, resource);
+  }
+}
+
+Result<void> Scene::setMeasure(NodeHandle node, MeasureFunction measure)
+{
+  const auto index = indexOf(node);
+  if (!index) {
+    return tl::unexpected(index.error());
+  }
+  const auto kind = nodeAt(*index)->kind;
+  if (kind != NodeKind::text && kind != NodeKind::image) {
+    return fail(scene_errors::WRONG_KIND);
+  }
+  const auto measuring = layout_->setMeasure(nodeAt(*index)->layout, measure);
+  if (!measuring) {
+    return tl::unexpected(measuring.error());
+  }
+  measures_.assign(*index, measure);
+  nodeAt(*index)->measured = true;
+  markLayout(*index);
+  return {};
+}
+
+Result<void> Scene::setPaintExtent(NodeHandle node, PaintExtent extent)
+{
+  const auto index = indexOf(node);
+  if (!index) {
+    return tl::unexpected(index.error());
+  }
+  if (nodeAt(*index)->kind != NodeKind::text) {
+    return fail(scene_errors::WRONG_KIND);
+  }
+  if (extent.callback == nullptr) {
+    return fail(scene_errors::INVALID_EXTENT);
+  }
+  extents_.assign(*index, extent);
+  markPaint(*index);
+  return {};
+}
+
+Presentation Scene::presentationOf(std::uint32_t index) const
+{
+  const auto* node = nodeAt(index);
+  auto presentation = Presentation{.shown = node->shown,
+                                   .bounds = node->bounds,
+                                   .clip = node->clipFrame()};
+  if (const auto* ink = inks_.find(index); ink != nullptr) {
+    presentation.ink = *ink;
+  }
+  return presentation;
 }
 
 Result<NodeInfo> Scene::info(NodeHandle node) const

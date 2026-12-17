@@ -322,6 +322,14 @@ struct Requirement
   bool tool = false;
 };
 
+struct RequiresCallSpec
+{
+  std::string_view text;
+  std::size_t start;
+  std::size_t afterName;
+  std::string_view call;
+};
+
 class LicenseChecker
 {
 public:
@@ -588,7 +596,10 @@ private:
         const auto attribute = readIdentifier(text, index);
         if (attribute == REQUIRES_NAME || attribute == TEST_REQUIRES_NAME ||
             attribute == TOOL_REQUIRES_NAME) {
-          index = readRequiresCall(text, start, index, attribute);
+          index = readRequiresCall(RequiresCallSpec{.text = text,
+                                                    .start = start,
+                                                    .afterName = index,
+                                                    .call = attribute});
         }
       }
       else {
@@ -597,25 +608,26 @@ private:
     }
   }
 
-  std::size_t readRequiresCall(std::string_view text, std::size_t start,
-                               std::size_t afterName, std::string_view call)
+  std::size_t readRequiresCall(RequiresCallSpec spec)
   {
-    const auto line = lineAt(text, start);
-    const auto callName = std::string{SELF_NAME} + "." + std::string{call};
-    auto open = afterName;
-    while (open < text.size() && (text[open] == ' ' || text[open] == '\t')) {
+    const auto line = lineAt(spec.text, spec.start);
+    const auto callName = std::string{SELF_NAME} + "." + std::string{spec.call};
+    auto open = spec.afterName;
+    while (open < spec.text.size() &&
+           (spec.text[open] == ' ' || spec.text[open] == '\t')) {
       ++open;
     }
-    if (open >= text.size() || text[open] != '(') {
+    if (open >= spec.text.size() || spec.text[open] != '(') {
       addConanfilePy(line, callName + std::string{CALL_PARENTHESES_SUFFIX});
-      return afterName;
+      return spec.afterName;
     }
-    const auto close = findClosingParenthesis(text, open + 1);
+    const auto close = findClosingParenthesis(spec.text, open + 1);
     if (close == std::string_view::npos) {
       addConanfilePy(line, callName + std::string{CALL_CLOSE_SUFFIX});
-      return text.size();
+      return spec.text.size();
     }
-    const auto literal = plainLiteral(text.substr(open + 1, close - open - 1));
+    const auto literal =
+        plainLiteral(spec.text.substr(open + 1, close - open - 1));
     if (!literal) {
       addConanfilePy(line, callName + std::string{CALL_LITERAL_SUFFIX});
       return close + 1;
@@ -628,7 +640,7 @@ private:
     pin->line = line;
     direct_.push_back(Requirement{.path = std::string{CONANFILE_PY_PATH},
                                   .pin = *pin,
-                                  .tool = call == TOOL_REQUIRES_NAME});
+                                  .tool = spec.call == TOOL_REQUIRES_NAME});
     return close + 1;
   }
 

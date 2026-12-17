@@ -1,6 +1,7 @@
 #include "text-test-font.hxx"
 #include "text/font-errors.hxx"
 #include "text/font-face.hxx"
+#include "text/fonts/font-query.hxx"
 #include "text/shape-run.hxx"
 
 #include <array>
@@ -40,7 +41,8 @@ constexpr auto NO_FEATURES = std::span<const OpenTypeFeature>{};
 
 FontFace loadTestFace()
 {
-  auto face = FontFace::load(nacar::test::textTestFontBytes(), 0);
+  auto face = FontFace::load(nacar::test::textTestFontBytes(),
+                             nacar::text::fonts::FontFile{});
   REQUIRE(face.has_value());
   return std::move(face).value();
 }

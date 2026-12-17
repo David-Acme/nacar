@@ -91,7 +91,8 @@ struct LayoutTree::Impl
     auto* slot = slotOf(node);
     const auto request =
         MeasureRequest{.width = constraintOf(widthMode, width),
-                       .height = constraintOf(heightMode, height)};
+                       .height = constraintOf(heightMode, height),
+                       .key = slot->measure.key};
     const auto size = slot->measure.callback(slot->measure.context, request);
     if (!isValidSize(size)) {
       slot->invalidMeasure = true;

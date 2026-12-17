@@ -47,6 +47,13 @@ an empty variable to nothing in that position. The production table is `nacar::g
   `pass-through compiler not found`. `src/gpu/CMakeLists.txt` therefore finds `libdxcompiler.so` (or
   `dxcompiler.dll`) on `CMAKE_PROGRAM_PATH`, which the Conan toolchain fills with the tool packages' `bin`
   directories, stops with a fatal error when it is missing, and passes its directory to both DXIL compiles.
+- C++ standard: DXC's root `CMakeLists.txt` sets `CMAKE_CXX_STANDARD 17`, and its bundled SPIRV-Tools stops at
+  configure below 17. The recipe removes the toolchain's `cppstd` block, so the build profile's
+  `compiler.cppstd` does not override that value, and drops `compiler.cppstd` from the package id, since the
+  package is an executable tool. The Conan toolchain file runs inside `project()`, after DXC's `set`, so its
+  value would win. A Windows runner's detected default profile has `compiler.cppstd=14`, and the MSVC job of the
+  rust workflow failed with "SPIRV-Tools requires C++17 or later, but is configured for C++14". With the block
+  removed, a Linux configure with `-s:b compiler.cppstd=14` completes.
 - Source: the tag `v1.10.2611`, commit `b6a4228f970e6900a4caaf54e8ba95bf0d22f939`, archive sha256
   `ae787e1c69d5ce416567a0168fed1fa4d60e6bb8a20af8606ca5acd81809bfa5`. Submodules pinned by commit and sha256:
   `external/DirectX-Headers` (`980971e835876dc0cde415e8f9bc646e64667bf7`, sha256

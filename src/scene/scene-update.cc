@@ -74,9 +74,12 @@ Result<std::span<const Frame>> Scene::update(const Viewport& viewport)
     layoutDirty_.clear();
   }
   else if (!paintDirty_.empty()) {
-    refreshPaintDirty();
+    const auto refreshed = refreshPaintDirty();
     if (edgesPending_) {
       refreshMarkedEdges();
+    }
+    if (!refreshed) {
+      return tl::unexpected(refreshed.error());
     }
   }
   for (const auto index : paintDirty_) {
@@ -106,7 +109,7 @@ Result<void> Scene::refreshNode(std::uint32_t index)
     ownerShown = owner->shown;
     inheritedClip = childClipOf(*owner);
   }
-  const auto previous = paintedArea(node->presentation());
+  const auto previous = paintedArea(presentationOf(index));
   const auto priorBounds = node->bounds;
   const auto priorClip = node->clipFrame();
   const auto priorShown = node->shown;
@@ -127,7 +130,14 @@ Result<void> Scene::refreshNode(std::uint32_t index)
     markEdgesDirty(index);
   }
   node->shown = ownerShown && node->visible;
-  const auto painted = paintedArea(node->presentation());
+  const auto resized = priorBounds.width != node->bounds.width ||
+                       priorBounds.height != node->bounds.height;
+  const auto stale =
+      node->paintDirty || resized || inks_.find(index) == nullptr;
+  if (const auto inked = refreshInk(index, stale); !inked) {
+    return tl::unexpected(inked.error());
+  }
+  const auto painted = paintedArea(presentationOf(index));
   const auto moved = !sameFrame(priorBounds, node->bounds) ||
                      !sameClip(priorClip, node->clipFrame()) ||
                      priorShown != node->shown;
@@ -138,7 +148,28 @@ Result<void> Scene::refreshNode(std::uint32_t index)
   return {};
 }
 
-void Scene::refreshPaintDirty()
+Result<void> Scene::refreshInk(std::uint32_t index, bool stale)
+{
+  const auto* extent = extents_.find(index);
+  if (extent == nullptr || !stale) {
+    return {};
+  }
+  const auto ink =
+      extent->callback(extent->context,
+                       PaintExtentRequest{.key = extent->key,
+                                          .bounds = nodeAt(index)->bounds});
+  if (!ink) {
+    return tl::unexpected(ink.error());
+  }
+  if (!std::isfinite(ink->x) || !std::isfinite(ink->y) ||
+      !std::isfinite(ink->width) || !std::isfinite(ink->height)) {
+    return fail(scene_errors::INVALID_EXTENT);
+  }
+  inks_.assign(index, *ink);
+  return {};
+}
+
+Result<void> Scene::refreshPaintDirty()
 {
   for (const auto index : paintDirty_) {
     auto* node = nodeAt(index);
@@ -159,17 +190,19 @@ void Scene::refreshPaintDirty()
       }
     }
     shown = shown && top == rootIndex();
-    const auto previous = paintedArea(node->presentation());
+    const auto previous = paintedArea(presentationOf(index));
     if (top == rootIndex() && !sameClip(node->clipFrame(), clip)) {
       markEdgesDirty(index);
     }
     node->paintDirty = false;
     node->shown = shown;
     node->setClipFrame(clip);
+    if (const auto inked = refreshInk(index, true); !inked) {
+      return tl::unexpected(inked.error());
+    }
     addDamage(damage_, previous);
-    addDamage(damage_, paintedArea(Presentation{.shown = shown,
-                                                .bounds = node->bounds,
-                                                .clip = clip}));
+    addDamage(damage_, paintedArea(presentationOf(index)));
   }
+  return {};
 }
 }
