@@ -19,6 +19,7 @@ namespace
 {
 using nacar::vm::BindingSpec;
 using nacar::vm::Constant;
+using nacar::vm::Element;
 using nacar::vm::encodeBlob;
 using nacar::vm::Instruction;
 using nacar::vm::loadBlob;
@@ -32,6 +33,7 @@ namespace runtime_errors = nacar::runtime_errors;
 constexpr auto LENGTH = ValueType::length;
 constexpr auto BOOLEAN = ValueType::boolean;
 constexpr auto STRING = ValueType::string;
+constexpr auto COLOR = ValueType::color;
 constexpr auto LARGEST = std::numeric_limits<std::int64_t>::max();
 constexpr auto SMALLEST = std::numeric_limits<std::int64_t>::min();
 
@@ -63,6 +65,7 @@ Program oneBinding(ValueType resultType, std::vector<Constant> constants,
                    std::vector<Instruction> code)
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.slotTypes = {resultType};
   program.groups = {0};
   const auto count = static_cast<std::uint32_t>(code.size());
@@ -109,6 +112,7 @@ std::int64_t negateLength(std::int64_t value)
 Program sumProgram()
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.slotTypes = {LENGTH, LENGTH, LENGTH};
   program.groups = {0, 1, 2};
   program.constants = {number(LENGTH, 4), number(LENGTH, 2)};
@@ -277,6 +281,7 @@ TEST_CASE("an alias reads and writes through its group",
           "[runtime-vm][machine]")
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.slotTypes = {LENGTH, LENGTH};
   program.groups = {0, 0};
   auto machine = loadOrFail(program);
@@ -295,6 +300,7 @@ TEST_CASE("string bindings concatenate and report text",
           "[runtime-vm][machine]")
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.slotTypes = {STRING, STRING};
   program.groups = {0, 1};
   program.constants = {text("!")};
@@ -320,6 +326,7 @@ TEST_CASE("conditional bindings take the branch chosen at evaluation",
           "[runtime-vm][machine]")
 {
   auto program = Program{};
+  program.elements = {Element{}};
   program.slotTypes = {BOOLEAN, LENGTH, LENGTH};
   program.groups = {0, 1, 2};
   program.constants = {number(LENGTH, 0)};
@@ -381,6 +388,8 @@ TEST_CASE("typed getters refuse unknown slots and the wrong type",
   CHECK(nacar::is(machine->text(1).error(), vm_errors::TYPE_MISMATCH));
 
   auto strings = Program{};
+
+  strings.elements = {Element{}};
   strings.slotTypes = {ValueType::string};
   strings.groups = {0};
   auto words = loadOrFail(strings);
@@ -390,4 +399,134 @@ TEST_CASE("typed getters refuse unknown slots and the wrong type",
   CHECK(nacar::is(words->writeString(0, "x").error(),
                   runtime_errors::NO_TRANSACTION));
   CHECK(nacar::is(words->commit().error(), runtime_errors::NO_TRANSACTION));
+}
+
+namespace
+{
+Program colorProgram()
+{
+  auto program = Program{};
+  program.elements = {Element{}};
+  program.slotTypes = {COLOR, COLOR, BOOLEAN};
+  program.groups = {0, 1, 2};
+  program.code = {op(Opcode::load, COLOR, 0), op(Opcode::load, COLOR, 1),
+                  op(Opcode::equal, COLOR)};
+  program.bindings = {BindingSpec{.target = 2,
+                                  .codeBegin = 0,
+                                  .codeCount = 3,
+                                  .dependencyBegin = 0,
+                                  .dependencyCount = 2}};
+  program.dependencies = {0, 1};
+  return program;
+}
+}
+
+TEST_CASE("colour slots hold colours and refuse other types",
+          "[runtime-vm][machine]")
+{
+  auto machine = loadOrFail(colorProgram());
+  REQUIRE(machine->begin().has_value());
+  CHECK(
+      nacar::is(machine->writeLength(0, 1).error(), vm_errors::TYPE_MISMATCH));
+  CHECK(
+      nacar::is(machine->writeBool(0, true).error(), vm_errors::TYPE_MISMATCH));
+  CHECK(nacar::is(machine->writeString(0, "x").error(),
+                  vm_errors::TYPE_MISMATCH));
+  CHECK(nacar::is(machine->number(0).error(), vm_errors::TYPE_MISMATCH));
+  CHECK(nacar::is(machine->color(2).error(), vm_errors::TYPE_MISMATCH));
+  REQUIRE(machine->writeColor(0, 0xF5F5F7FF).has_value());
+  REQUIRE(machine->writeColor(1, 0x1D1D1FFF).has_value());
+  REQUIRE(machine->commit().has_value());
+  const auto first = machine->color(0);
+  REQUIRE(first.has_value());
+  CHECK(*first == 0xF5F5F7FF);
+}
+
+TEST_CASE("colour equality compares the packed values after a commit",
+          "[runtime-vm][interpreter]")
+{
+  auto machine = loadOrFail(colorProgram());
+  REQUIRE(machine->begin().has_value());
+  REQUIRE(machine->writeColor(0, 0x1D1D1FFF).has_value());
+  REQUIRE(machine->writeColor(1, 0x1D1D1FFF).has_value());
+  REQUIRE(machine->commit().has_value());
+  const auto same = machine->number(2);
+  REQUIRE(same.has_value());
+  CHECK(*same == 1);
+  REQUIRE(machine->begin().has_value());
+  REQUIRE(machine->writeColor(1, 0x1D1D1FFE).has_value());
+  REQUIRE(machine->commit().has_value());
+  const auto differ = machine->number(2);
+  REQUIRE(differ.has_value());
+  CHECK(*differ == 0);
+}
+
+namespace
+{
+Program textProgram()
+{
+  auto program = Program{};
+  program.slotTypes = {LENGTH, LENGTH, LENGTH, LENGTH, LENGTH, LENGTH, LENGTH,
+                       LENGTH, LENGTH, LENGTH, LENGTH, COLOR,  LENGTH, LENGTH,
+                       LENGTH, LENGTH, LENGTH, STRING, COLOR,  LENGTH};
+  program.groups = {0,  1,  2,  3,  4,  5,  6,  7,  8,  9,
+                    10, 11, 12, 13, 14, 15, 16, 17, 18, 19};
+  program.elements =
+      {Element{},
+       Element{.catalogIndex = std::uint32_t{1}, .parent = 0, .firstSlot = 5},
+       Element{.catalogIndex = std::uint32_t{3}, .parent = 0, .firstSlot = 12}};
+  return program;
+}
+}
+
+TEST_CASE("catalog defaults fill the source slots when the blob loads",
+          "[runtime-vm][machine]")
+{
+  auto machine = loadOrFail(textProgram());
+  const auto color = machine->color(18);
+  REQUIRE(color.has_value());
+  CHECK(*color == 0x000000FF);
+  const auto rectColor = machine->color(11);
+  REQUIRE(rectColor.has_value());
+  CHECK(*rectColor == 0);
+  const auto fontSize = machine->number(19);
+  REQUIRE(fontSize.has_value());
+  CHECK(*fontSize == 14000000);
+  const auto text = machine->text(17);
+  REQUIRE(text.has_value());
+  CHECK(*text == "");
+}
+
+TEST_CASE("a host write replaces a catalog default", "[runtime-vm][machine]")
+{
+  auto machine = loadOrFail(textProgram());
+  REQUIRE(machine->begin().has_value());
+  REQUIRE(machine->writeColor(18, 0x1D1D1FFF).has_value());
+  REQUIRE(machine->commit().has_value());
+  const auto color = machine->color(18);
+  REQUIRE(color.has_value());
+  CHECK(*color == 0x1D1D1FFF);
+}
+
+TEST_CASE("a shared colour group starts with the default of its representative",
+          "[runtime-vm][machine]")
+{
+  SECTION("the Rect default when Rect is the representative")
+  {
+    auto program = textProgram();
+    program.groups[18] = 11;
+    auto machine = loadOrFail(program);
+    const auto color = machine->color(18);
+    REQUIRE(color.has_value());
+    CHECK(*color == 0);
+  }
+  SECTION("the Text default when Text is the representative")
+  {
+    auto program = textProgram();
+    program.groups[11] = 18;
+    auto machine = loadOrFail(program);
+    const auto color = machine->color(11);
+    REQUIRE(color.has_value());
+    CHECK(*color == 0x000000FF);
+  }
 }

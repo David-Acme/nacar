@@ -77,6 +77,17 @@ inline constexpr ErrorDefinition
                               "emitter expects"};
 
 inline constexpr ErrorDefinition
+    RECURSIVE_INSTANCE{.code = "emit.recursive-instance",
+                       .message = "A component instantiates itself, directly "
+                                  "or through other components, so its "
+                                  "expansion never ends"};
+
+inline constexpr ErrorDefinition
+    OPAQUE_ELEMENT{.code = "emit.opaque-element",
+                   .message = "Imported elements have no catalog kind, so "
+                              "they cannot be lowered yet"};
+
+inline constexpr ErrorDefinition
     TOO_DEEP{.code = "emit.too-deep",
              .message = "An expression nests deeper than the parser allows"};
 }

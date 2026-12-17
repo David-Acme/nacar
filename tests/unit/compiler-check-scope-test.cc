@@ -1,6 +1,6 @@
 #include "compiler/check/check.hxx"
-#include "compiler/check/element-catalog.hxx"
 #include "compiler/syntax/parser.hxx"
+#include "runtime/catalog/element-catalog.hxx"
 
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
@@ -121,7 +121,7 @@ export component Host {
   const auto reads = model.dependenciesOf(binding);
   REQUIRE(reads.size() == 1);
   CHECK(reads[0].element == chip);
-  CHECK(reads[0].property == nacar::check::ITEM_PROPERTY_COUNT);
+  CHECK(reads[0].property == nacar::catalog::ITEM_PROPERTY_COUNT);
 }
 
 TEST_CASE("without an own property, a child reads the root's property",
@@ -146,7 +146,7 @@ export component Host {
   const auto reads = model.dependenciesOf(binding);
   REQUIRE(reads.size() == 1);
   CHECK(reads[0].element == model.components[1].root);
-  CHECK(reads[0].property == nacar::check::ITEM_PROPERTY_COUNT);
+  CHECK(reads[0].property == nacar::catalog::ITEM_PROPERTY_COUNT);
 }
 
 TEST_CASE("a root property beats an imported name of the same name",
@@ -170,7 +170,7 @@ export component Spacing {
   const auto reads = model.dependenciesOf(binding);
   REQUIRE(reads.size() == 1);
   CHECK(reads[0].element == model.components[0].root);
-  CHECK(reads[0].property == nacar::check::ITEM_PROPERTY_COUNT);
+  CHECK(reads[0].property == nacar::catalog::ITEM_PROPERTY_COUNT);
 }
 
 TEST_CASE("an imported name with no root property is an unchecked value",

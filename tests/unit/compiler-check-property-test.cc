@@ -1,7 +1,7 @@
 #include "compiler/check/check.hxx"
-#include "compiler/check/element-catalog.hxx"
 #include "compiler/syntax/parser.hxx"
 #include "property.hxx"
+#include "runtime/catalog/element-catalog.hxx"
 
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
@@ -76,12 +76,12 @@ std::string labelOf(std::uint32_t element)
 
 std::string nameOf(std::uint32_t element, std::uint32_t local)
 {
-  if (element == 0 && local >= nacar::check::ITEM_PROPERTY_COUNT) {
-    return "p" + std::to_string(local - nacar::check::ITEM_PROPERTY_COUNT);
+  if (element == 0 && local >= nacar::catalog::ITEM_PROPERTY_COUNT) {
+    return "p" + std::to_string(local - nacar::catalog::ITEM_PROPERTY_COUNT);
   }
-  const auto catalog = element == 0 ? nacar::check::ITEM_ELEMENT : 1U;
+  const auto catalog = element == 0 ? nacar::catalog::ITEM_ELEMENT : 1U;
   return std::string{
-      nacar::check::catalogElements()[catalog].properties[local].name};
+      nacar::catalog::catalogElements()[catalog].properties[local].name};
 }
 
 std::string keyOf(std::uint32_t element, std::uint32_t local)

@@ -223,7 +223,7 @@ TEST_CASE("lexer and parser diagnostics together are capped at the limit")
 {
   auto source = std::string{};
   for (auto line = std::size_t{0}; line < 150; ++line) {
-    source += "#\n";
+    source += "@\n";
   }
   source += "component A {\n";
   for (auto line = std::size_t{0}; line < 150; ++line) {
@@ -384,14 +384,14 @@ TEST_CASE("a call missing its closing parenthesis is one diagnostic at the "
 
 TEST_CASE("a lexer error inside a property gives the lexer diagnostic only")
 {
-  const auto output = parsed("component A {\n  property x: bool = #\n}\n");
+  const auto output = parsed("component A {\n  property x: bool = @\n}\n");
   REQUIRE(output.diagnostics.size() == 1);
   CHECK(output.diagnostics[0].code ==
         &nacar::syntax_errors::UNEXPECTED_CHARACTER);
   CHECK(output.diagnostics[0].position.line == 2);
   CHECK(output.diagnostics[0].position.column == 22);
   CHECK(output.tree.root().text() ==
-        "component A {\n  property x: bool = #\n}\n");
+        "component A {\n  property x: bool = @\n}\n");
 }
 
 TEST_CASE("diagnostics of a file are capped at the documented limit")
@@ -411,7 +411,7 @@ TEST_CASE("diagnostics of a file are capped at the documented limit")
 TEST_CASE("lexer diagnostics count toward the same diagnostics cap")
 {
   auto source = std::string{};
-  source.append(300, '#');
+  source.append(300, '@');
   const auto output = parsed(source);
   CHECK(output.tree.root().text() == source);
   CHECK(output.diagnostics.size() == nacar::syntax::MAX_PARSE_DIAGNOSTICS);
@@ -423,7 +423,7 @@ TEST_CASE("lexer diagnostics count toward the same diagnostics cap")
 TEST_CASE("diagnostics are sorted by source offset across lexer and parser")
 {
   const auto source = std::string{"component A {\n  width: = 1\n"
-                                  "  property x: bool = #\n}\n"};
+                                  "  property x: bool = @\n}\n"};
   const auto output = parsed(source);
   REQUIRE(output.diagnostics.size() == 2);
   CHECK(output.diagnostics[0].begin < output.diagnostics[1].begin);

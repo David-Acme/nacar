@@ -20,6 +20,7 @@ namespace
 {
 using nacar::test::SeededRandom;
 using nacar::vm::BindingSpec;
+using nacar::vm::Element;
 using nacar::vm::encodeBlob;
 using nacar::vm::Instruction;
 using nacar::vm::loadBlob;
@@ -45,6 +46,7 @@ Program benchProgram()
 {
   auto random = SeededRandom{BENCH_SEED};
   auto program = Program{};
+  program.elements = {Element{}};
   const auto slots = SOURCE_COUNT + DERIVED_COUNT;
   program.slotTypes.assign(slots, LENGTH);
   program.groups.resize(slots);

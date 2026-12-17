@@ -6,7 +6,7 @@ imports 0
 p0 c0 radius in length
 elements 2
 e0 Shadowed component c0 c0 root slots=0+6
-e1 Rect catalog c0 parent=e0 slots=6+6
+e1 Rect catalog c0 parent=e0 slots=6+7
 bindings 2
 b0 init e0.radius [61,64) deps=
 b1 assign e1.radius [92,98) deps=e1.radius

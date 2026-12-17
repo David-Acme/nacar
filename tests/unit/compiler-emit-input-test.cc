@@ -47,6 +47,7 @@ constexpr auto UNSUPPORTED = std::string_view{"emit.unsupported-type"};
 constexpr auto CALL = std::string_view{"emit.call"};
 constexpr auto NOT_A_VALUE = std::string_view{"emit.not-a-value"};
 constexpr auto UNRESOLVED = std::string_view{"emit.unresolved-name"};
+constexpr auto OPAQUE_ELEMENT = std::string_view{"emit.opaque-element"};
 constexpr auto OPAQUE_READ = std::string_view{"emit.opaque-read"};
 
 struct Fixture
@@ -843,8 +844,9 @@ TEST_CASE("an element id names a member that the element lacks",
                    fixture.checked) == UNRESOLVED);
 }
 
-TEST_CASE("a component input is readable from a child of an opaque root",
-          "[compiler-emit]")
+TEST_CASE(
+    "an opaque root is refused even when its child reads a component input",
+    "[compiler-emit]")
 {
   const auto source = std::string{R"(import nacar.ui { Chart }
 export component Dash {
@@ -865,5 +867,5 @@ export component Dash {
                        ? std::string_view{"none"}
                        : checked->diagnostics.front().code->code});
   REQUIRE(checked->diagnostics.empty());
-  REQUIRE(emitProgram(*parsed, *checked).has_value());
+  CHECK(codeOf(emitProgram(*parsed, *checked)) == OPAQUE_ELEMENT);
 }

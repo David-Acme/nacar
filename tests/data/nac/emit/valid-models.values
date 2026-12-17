@@ -1,5 +1,5 @@
 outcome program
-slots 11
+slots 12
 bindings 1
 before
 s0 length 0
@@ -13,6 +13,7 @@ s7 length 1000000
 s8 length 0
 s9 length 0
 s10 length 0
+s11 color #00000000
 after
 write s0 length 2000000
 write s1 length 4000000
@@ -24,7 +25,8 @@ write s6 length 14000000
 write s8 length 18000000
 write s9 length 20000000
 write s10 length 22000000
-changed 0 1 2 3 4 5 6 8 9 10
+write s11 color #1020304B
+changed 0 1 2 3 4 5 6 8 9 10 11
 s0 length 2000000
 s1 length 4000000
 s2 length 6000000
@@ -36,3 +38,4 @@ s7 length 1000000
 s8 length 18000000
 s9 length 20000000
 s10 length 22000000
+s11 color #1020304B

@@ -5,7 +5,7 @@ c0 Loop exported root=e0 properties=0+0 callables=0+0
 imports 0
 elements 2
 e0 Loop component c0 c0 root slots=0+5
-e1 Rect catalog c0 parent=e0 slots=5+6
+e1 Rect catalog c0 parent=e0 slots=5+7
 bindings 2
 b0 assign e1.width [50,56) deps=e1.height
 b1 assign e1.height [73,78) deps=e1.width

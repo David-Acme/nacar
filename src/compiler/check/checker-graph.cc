@@ -1,7 +1,7 @@
 #include "compiler/check/check-errors.hxx"
 #include "compiler/check/check.hxx"
 #include "compiler/check/checker.hxx"
-#include "compiler/check/element-catalog.hxx"
+#include "runtime/catalog/element-catalog.hxx"
 
 #include <algorithm>
 #include <cstddef>
@@ -219,12 +219,14 @@ std::string_view Checker::propertyName(std::uint32_t element,
 {
   const auto& info = model_.elements[element];
   if (info.type.kind == ElementKind::catalog) {
-    return catalogElements()[info.type.index].properties[local].name;
+    return catalog::catalogElements()[info.type.index].properties[local].name;
   }
   const auto& component = model_.components[info.type.index];
   const auto base = itemBase(component.kind == ComponentKind::state);
   if (local < base) {
-    return catalogElements()[ITEM_ELEMENT].properties[local].name;
+    return catalog::catalogElements()[catalog::ITEM_ELEMENT]
+        .properties[local]
+        .name;
   }
   return nameText(
       model_.properties[component.firstProperty + (local - base)].name);

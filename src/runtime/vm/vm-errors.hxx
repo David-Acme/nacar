@@ -130,4 +130,24 @@ inline constexpr ErrorDefinition
     NOT_A_SOURCE{.code = "vm.not-a-source",
                  .message = "Not a source, expected a slot that no binding "
                             "writes"};
+
+inline constexpr ErrorDefinition
+    TOO_MANY_ELEMENTS{.code = "vm.too-many-elements",
+                      .message = "The program has more elements than the "
+                                 "bytecode format allows"};
+
+inline constexpr ErrorDefinition
+    BAD_ELEMENT_KIND{.code = "vm.bad-element-kind",
+                     .message = "An element names a catalog kind that does "
+                                "not exist"};
+
+inline constexpr ErrorDefinition
+    BAD_ELEMENT_TREE{.code = "vm.bad-element-tree",
+                     .message = "The elements are not a pre-order forest of "
+                                "components with catalog elements below them"};
+
+inline constexpr ErrorDefinition
+    BAD_ELEMENT_SLOTS{.code = "vm.bad-element-slots",
+                      .message = "An element's slots do not match its kind, "
+                                 "or the slot ranges are not in order"};
 }
