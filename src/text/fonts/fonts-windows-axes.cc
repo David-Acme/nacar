@@ -9,19 +9,19 @@
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <cstdint>
 #include <dwrite_3.h>
 #include <nacar/base/error/result.hxx>
 #include <span>
+#include <unknwnbase.h>
+#include <vector>
 
 namespace nacar::text::fonts::dwrite
 {
 Result<void> axesOf(IDWriteFontFace* face, FontFile& out)
 {
   auto* face5Raw = static_cast<IDWriteFontFace5*>(nullptr);
-  if (auto ok = checked(face->QueryInterface(__uuidof(IDWriteFontFace5),
-                                             std::bit_cast<void**>(&face5Raw)),
+  if (auto ok = checked(face->QueryInterface(&face5Raw),
                         "IDWriteFontFace::QueryInterface IDWriteFontFace5");
       !ok) {
     return ok;
@@ -32,7 +32,10 @@ Result<void> axesOf(IDWriteFontFace* face, FontFile& out)
   if (count > MAX_FONT_AXES) {
     return fail(text_errors::TOO_MANY_AXES);
   }
-  auto values = std::array<DWRITE_FONT_AXIS_VALUE, MAX_FONT_AXES>{};
+  constexpr auto UNSET_AXIS =
+      DWRITE_FONT_AXIS_VALUE{.axisTag = DWRITE_FONT_AXIS_TAG_WEIGHT,
+                             .value = 0.0F};
+  auto values = std::vector<DWRITE_FONT_AXIS_VALUE>(count, UNSET_AXIS);
   const auto hr = face5->GetFontAxisValues(values.data(), count);
   if (platformReportsNoAxisValues(hr)) {
     out.axisCount = 0;
@@ -42,7 +45,7 @@ Result<void> axesOf(IDWriteFontFace* face, FontFile& out)
     return ok;
   }
   auto raw = std::array<RawAxisValue, MAX_FONT_AXES>{};
-  std::ranges::transform(std::span{values}.first(count), raw.begin(),
+  std::ranges::transform(values, raw.begin(),
                          [](const DWRITE_FONT_AXIS_VALUE& axis) {
                            return RawAxisValue{.directWriteTag =
                                                    static_cast<std::uint32_t>(

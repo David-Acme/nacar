@@ -4,16 +4,17 @@
 #include "text/fonts/fonts-windows-com.hxx"
 #include "windowsAxesTestFonts.hxx"
 
-#include <windows.h>
-
 #include <array>
-#include <bit>
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <dwrite_3.h>
+#include <guiddef.h>
+#include <libloaderapi.h>
 #include <span>
 #include <string_view>
+#include <unknwnbase.h>
+#include <winerror.h>
 
 using nacar::text::fonts::directWriteTagToOpenType;
 using nacar::text::fonts::FontFile;
@@ -25,10 +26,12 @@ namespace
 constexpr auto WGHT = std::uint32_t{0x77676874};
 constexpr auto ITAL = std::uint32_t{0x6974616C};
 constexpr auto SLNT = std::uint32_t{0x736C6E74};
+constexpr auto DIRECTWRITE_FACTORY6_IID =
+    GUID{.Data1 = 0xf3744d80,
+         .Data2 = 0x21f7,
+         .Data3 = 0x42eb,
+         .Data4 = {0xb3, 0x5d, 0x99, 0x5b, 0xc7, 0x2f, 0xc2, 0x23}};
 constexpr auto VARIABLE_FONT_NAME = std::string_view{"nacar-test-variable.ttf"};
-
-using DWriteCreateFactoryFn = HRESULT(__stdcall*)(DWRITE_FACTORY_TYPE, REFIID,
-                                                  IUnknown**);
 
 std::span<const std::byte> variableFontBytes()
 {
@@ -48,17 +51,13 @@ bool runningUnderWine()
 
 FontFile axesOfVariableFace(std::span<const DWRITE_FONT_AXIS_VALUE> values)
 {
-  const auto library =
-      LoadLibraryExW(L"dwrite.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-  REQUIRE(library != nullptr);
-  const auto procedure = GetProcAddress(library, "DWriteCreateFactory");
-  REQUIRE(procedure != nullptr);
-  const auto create = std::bit_cast<DWriteCreateFactoryFn>(procedure);
-
-  auto* factoryRaw = static_cast<IDWriteFactory6*>(nullptr);
+  auto* unknownRaw = static_cast<IUnknown*>(nullptr);
   REQUIRE(
-      SUCCEEDED(create(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory6),
-                       std::bit_cast<IUnknown**>(&factoryRaw))));
+      SUCCEEDED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED,
+                                    DIRECTWRITE_FACTORY6_IID, &unknownRaw)));
+  const auto unknown = adopt(unknownRaw);
+  auto* factoryRaw = static_cast<IDWriteFactory6*>(nullptr);
+  REQUIRE(SUCCEEDED(unknown->QueryInterface(&factoryRaw)));
   const auto factory = adopt(factoryRaw);
 
   auto* loaderRaw = static_cast<IDWriteInMemoryFontFileLoader*>(nullptr);
@@ -71,7 +70,8 @@ FontFile axesOfVariableFace(std::span<const DWRITE_FONT_AXIS_VALUE> values)
   auto* fontFileRaw = static_cast<IDWriteFontFile*>(nullptr);
   REQUIRE(SUCCEEDED(
       loader->CreateInMemoryFontFileReference(factory.get(), data.data(),
-                                              static_cast<UINT32>(data.size()),
+                                              static_cast<std::uint32_t>(
+                                                  data.size()),
                                               nullptr, &fontFileRaw)));
   const auto fontFile = adopt(fontFileRaw);
 
@@ -83,7 +83,8 @@ FontFile axesOfVariableFace(std::span<const DWRITE_FONT_AXIS_VALUE> values)
   auto* faceRaw = static_cast<IDWriteFontFace5*>(nullptr);
   REQUIRE(SUCCEEDED(
       resource->CreateFontFace(DWRITE_FONT_SIMULATIONS_NONE, values.data(),
-                               static_cast<UINT32>(values.size()), &faceRaw)));
+                               static_cast<std::uint32_t>(values.size()),
+                               &faceRaw)));
   const auto face = adopt(faceRaw);
 
   auto out = FontFile{};
