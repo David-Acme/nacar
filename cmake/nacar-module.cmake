@@ -54,7 +54,7 @@ function(nacar_unit_test)
     target_compile_definitions(${TARGET_NAME} PRIVATE _CRT_SECURE_NO_WARNINGS)
   endif()
   set_property(TARGET ${TARGET_NAME} APPEND PROPERTY LINK_DEPENDS ${NACAR_TEST_TZ_STAMP})
-  catch_discover_tests(${TARGET_NAME} PROPERTIES ${NACAR_TEST_TZ_PROPERTIES} ${ARG_TEST_PROPERTIES})
+  catch_discover_tests(${TARGET_NAME} DISCOVERY_MODE PRE_TEST PROPERTIES ${NACAR_TEST_TZ_PROPERTIES} ${ARG_TEST_PROPERTIES})
 endfunction()
 
 function(nacar_fuzz_target)
