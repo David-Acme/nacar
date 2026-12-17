@@ -1,0 +1,8 @@
+[[budget]]
+name = "instructions-windows"
+spec = "fixture: instructions budget for Windows only"
+kind = "instructions"
+target = "bench-windows"
+unit = "count"
+margin_percent = 1
+platforms = ["windows"]

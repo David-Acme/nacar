@@ -1,0 +1,46 @@
+[[budget]]
+name = "instructions-b"
+spec = "fixture: instructions of bench-b"
+kind = "instructions"
+target = "bench-b"
+unit = "count"
+margin_percent = 1
+platforms = ["linux"]
+
+[[budget]]
+name = "instructions-a"
+spec = "fixture: instructions of bench-a"
+kind = "instructions"
+target = "bench-a"
+unit = "count"
+margin_percent = 1
+platforms = ["linux"]
+
+[[budget]]
+name = "instructions-a-again"
+spec = "fixture: a second instructions budget of bench-a"
+kind = "instructions"
+target = "bench-a"
+unit = "count"
+margin_percent = 1
+platforms = ["linux"]
+
+[[budget]]
+name = "instructions-windows"
+spec = "fixture: instructions budget for Windows only"
+kind = "instructions"
+target = "bench-windows"
+unit = "count"
+margin_percent = 1
+platforms = ["windows"]
+
+[[budget]]
+name = "wall-clock-wall"
+spec = "fixture: wall-clock budget, not an instructions budget"
+kind = "wall-clock"
+target = "bench-wall"
+metric = "colour-ns"
+unit = "ns"
+margin_percent = 5
+alpha = 0.0025
+platforms = ["linux"]
