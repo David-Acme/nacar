@@ -135,7 +135,7 @@ void printCallSites()
       const auto& a = diag::sites[group[g]];
       const auto& b = diag::sites[i];
       if (a.kind == b.kind && a.depth == b.depth &&
-          std::memcmp(a.frames + 2, b.frames + 2, sizeof(void*) * (a.depth > 2 ? a.depth - 2 : 0)) == 0) {
+          std::memcmp(a.frames + 2, b.frames + 2, sizeof(void*) * static_cast<std::size_t>(a.depth > 2 ? a.depth - 2 : 0)) == 0) {
         found = g;
         break;
       }
