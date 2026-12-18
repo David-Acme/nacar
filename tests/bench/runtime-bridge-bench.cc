@@ -97,10 +97,10 @@ int main()
       PERCENT_95 * static_cast<double>(nanoseconds.size() - 1))];
 
   const auto written = writeBenchMetrics({
-      BenchMetric{.name = "runtime-bridge apply, changed slots",
+      BenchMetric{.name = "runtime-bridge-apply-changed-slots",
                   .value = static_cast<double>(changed),
                   .unit = "slots"},
-      BenchMetric{.name = "runtime-bridge apply p95",
+      BenchMetric{.name = "runtime-bridge-apply-p95-ns",
                   .value = p95,
                   .unit = "ns"},
   });

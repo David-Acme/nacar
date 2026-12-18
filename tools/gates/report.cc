@@ -35,7 +35,7 @@ std::string loadAverage()
 
 void printRow(const Row& row)
 {
-  fmt::print("  {:<34}{:<8}{:>16}{:>16}{:>16}  {}\n", row.metric, row.unit,
+  fmt::print("  {:<34} {:<7}{:>16}{:>16}{:>16}  {}\n", row.metric, row.unit,
              row.measured, row.budget, row.limit, row.status);
 }
 }
