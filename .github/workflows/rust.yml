@@ -121,7 +121,7 @@ jobs:
           conan profile detect --force
           Add-Content -LiteralPath (Join-Path (conan config home) 'global.conf') -Value 'core.download:retry=6', 'core.download:retry_wait=20', 'tools.files.download:retry=6', 'tools.files.download:retry_wait=20'
           conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
-          conan install . -pr:h=conan/profiles/windows-msvc -pr:b=default --output-folder=build/conan-windows-msvc-release --build=missing -s build_type=Release
+          conan install . -pr:h=conan/profiles/windows-msvc -pr:b=default -s:b compiler.cppstd=20 --output-folder=build/conan-windows-msvc-release --build=missing -s build_type=Release
       - name: Build nacar_capi with windows-msvc-release
         timeout-minutes: 60
         shell: pwsh

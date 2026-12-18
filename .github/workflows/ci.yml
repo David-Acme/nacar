@@ -378,10 +378,10 @@ jobs:
         with:
           path: ${{ runner.temp }}/conan-home/p
           key: conan-${{ runner.os }}-${{ runner.arch }}-gcc-${{ hashFiles('conanfile.py', 'conan/profiles/*', 'conan/recipes/**') }}
-      - name: Install ccache and the X11 development packages from the Ubuntu archive
+      - name: Install ccache, lavapipe and the X11 development packages from the Ubuntu archive
         uses: ./.github/actions/ubuntu-packages
         with:
-          packages: ccache spirv-tools libx11-dev libx11-xcb-dev libfontenc-dev libice-dev libsm-dev libxau-dev libxaw7-dev libxcomposite-dev libxcursor-dev libxdamage-dev libxdmcp-dev libxext-dev libxfixes-dev libxi-dev libxinerama-dev libxkbfile-dev libxmu-dev libxmuu-dev libxpm-dev libxrandr-dev libxrender-dev libxres-dev libxss-dev libxt-dev libxtst-dev libxv-dev libxxf86vm-dev libxcb-glx0-dev libxcb-render0-dev libxcb-render-util0-dev libxcb-xkb-dev libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-sync-dev libxcb-xfixes0-dev libxcb-xinerama0-dev libxcb-dri3-dev uuid-dev libxcb-cursor-dev libxcb-dri2-0-dev libxcb-present-dev libxcb-composite0-dev libxcb-ewmh-dev libxcb-res0-dev libxcb-util-dev
+          packages: ccache spirv-tools libvulkan1 mesa-vulkan-drivers libx11-dev libx11-xcb-dev libfontenc-dev libice-dev libsm-dev libxau-dev libxaw7-dev libxcomposite-dev libxcursor-dev libxdamage-dev libxdmcp-dev libxext-dev libxfixes-dev libxi-dev libxinerama-dev libxkbfile-dev libxmu-dev libxmuu-dev libxpm-dev libxrandr-dev libxrender-dev libxres-dev libxss-dev libxt-dev libxtst-dev libxv-dev libxxf86vm-dev libxcb-glx0-dev libxcb-render0-dev libxcb-render-util0-dev libxcb-xkb-dev libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-sync-dev libxcb-xfixes0-dev libxcb-xinerama0-dev libxcb-dri3-dev uuid-dev libxcb-cursor-dev libxcb-dri2-0-dev libxcb-present-dev libxcb-composite0-dev libxcb-ewmh-dev libxcb-res0-dev libxcb-util-dev
       - name: Install Conan 2.30.0 in a venv
         run: |
           python3 -m venv "$RUNNER_TEMP/conan-venv"
@@ -393,10 +393,16 @@ jobs:
           printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
           conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
           conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20
-      - name: Build the gate tool, the C ABI, the CLI and the benchmarks (release preset)
+      - name: Point Vulkan at the lavapipe driver for the render-gpu benchmark
+        run: |
+          icd=(/usr/share/vulkan/icd.d/lvp_icd*.json); test -f "${icd[0]}" || { echo "no lavapipe ICD found" >&2; exit 1; }
+          echo "VK_DRIVER_FILES=${icd[0]}" >> "$GITHUB_ENV"
+      - name: Build the gate tool, the C ABI, the CLI and every benchmark that the build registers (release preset)
         run: |
           cmake --preset release
-          cmake --build --preset release --target nacar-gate nacar_capi nacar nacar-bench-scene nacar-bench-hit nacar-test-runtime-reactive --parallel 4
+          readarray -t benchmarks < <(cut -d '|' -f 1 build/release/nacar-benchmarks.txt | xargs -n 1 basename)
+          test "${#benchmarks[@]}" -gt 0 || { echo "build/release/nacar-benchmarks.txt registers no benchmark" >&2; exit 1; }
+          cmake --build --preset release --target nacar-gate nacar_capi nacar "${benchmarks[@]}" --parallel 4
       - name: Run the size gate on the stripped release binaries
         run: build/release/tools/gates/nacar-gate size .
       - name: Run the perf gate (median of 5 runs per benchmark)
@@ -500,7 +506,7 @@ jobs:
             quay.io/pypa/manylinux_2_28_x86_64 \
             bash -euxo pipefail -c '
               source /opt/rh/gcc-toolset-14/enable
-              yum install -y libxcb-devel libfontenc-devel libXaw-devel libXcomposite-devel libXcursor-devel libXdmcp-devel libXtst-devel libXinerama-devel libxkbfile-devel libXrandr-devel libXres-devel libXScrnSaver-devel xcb-util-wm-devel xcb-util-image-devel xcb-util-keysyms-devel xcb-util-renderutil-devel libXdamage-devel libXxf86vm-devel libXv-devel xcb-util-devel libuuid-devel xcb-util-cursor-devel
+              for attempt in 1 2 3; do yum install -y spirv-tools libxcb-devel libfontenc-devel libXaw-devel libXcomposite-devel libXcursor-devel libXdmcp-devel libXtst-devel libXinerama-devel libxkbfile-devel libXrandr-devel libXres-devel libXScrnSaver-devel xcb-util-wm-devel xcb-util-image-devel xcb-util-keysyms-devel xcb-util-renderutil-devel libXdamage-devel libXxf86vm-devel libXv-devel xcb-util-devel libuuid-devel xcb-util-cursor-devel && break; if test "$attempt" = 3; then echo "yum could not install the packages after 3 attempts" >&2; exit 1; fi; yum clean metadata; sleep 60; done
               /opt/python/cp313-cp313/bin/python3 -m venv /opt/conan
               /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0 cmake==3.31.6 ninja==1.13.2
               export PATH=/opt/conan/bin:$PATH
@@ -591,7 +597,7 @@ jobs:
             quay.io/pypa/manylinux_2_28_aarch64 \
             bash -euxo pipefail -c '
               source /opt/rh/gcc-toolset-14/enable
-              yum install -y libxcb-devel libfontenc-devel libXaw-devel libXcomposite-devel libXcursor-devel libXdmcp-devel libXtst-devel libXinerama-devel libxkbfile-devel libXrandr-devel libXres-devel libXScrnSaver-devel xcb-util-wm-devel xcb-util-image-devel xcb-util-keysyms-devel xcb-util-renderutil-devel libXdamage-devel libXxf86vm-devel libXv-devel xcb-util-devel libuuid-devel xcb-util-cursor-devel
+              for attempt in 1 2 3; do yum install -y spirv-tools libxcb-devel libfontenc-devel libXaw-devel libXcomposite-devel libXcursor-devel libXdmcp-devel libXtst-devel libXinerama-devel libxkbfile-devel libXrandr-devel libXres-devel libXScrnSaver-devel xcb-util-wm-devel xcb-util-image-devel xcb-util-keysyms-devel xcb-util-renderutil-devel libXdamage-devel libXxf86vm-devel libXv-devel xcb-util-devel libuuid-devel xcb-util-cursor-devel && break; if test "$attempt" = 3; then echo "yum could not install the packages after 3 attempts" >&2; exit 1; fi; yum clean metadata; sleep 60; done
               /opt/python/cp313-cp313/bin/python3 -m venv /opt/conan
               /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0 cmake==3.31.6 ninja==1.13.2
               export PATH=/opt/conan/bin:$PATH
