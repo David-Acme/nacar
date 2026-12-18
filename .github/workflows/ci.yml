@@ -106,13 +106,13 @@ jobs:
             image: public.ecr.aws/docker/library/fedora:43
             mirror: mirror.gcr.io/library/fedora:43
             lavapipe: true
-            install: dnf install -y --setopt=install_weak_deps=False spirv-tools gcc gcc-c++ libstdc++-static make cmake ninja-build ccache python3 which cargo clang-devel libicu vulkan-loader mesa-vulkan-drivers vulkan-validation-layers libxcb-devel libfontenc-devel libXaw-devel libXcomposite-devel libXcursor-devel libXdmcp-devel libXtst-devel libXinerama-devel libxkbfile-devel libXrandr-devel libXres-devel libXScrnSaver-devel xcb-util-wm-devel xcb-util-image-devel xcb-util-keysyms-devel xcb-util-renderutil-devel libXdamage-devel libXxf86vm-devel libXv-devel xcb-util-devel libuuid-devel xcb-util-cursor-devel fontconfig dejavu-sans-fonts wqy-microhei-fonts
+            install: for attempt in 1 2 3; do dnf install -y --setopt=install_weak_deps=False spirv-tools gcc gcc-c++ libstdc++-static make cmake ninja-build ccache python3 which cargo clang-devel libicu vulkan-loader mesa-vulkan-drivers vulkan-validation-layers libxcb-devel libfontenc-devel libXaw-devel libXcomposite-devel libXcursor-devel libXdmcp-devel libXtst-devel libXinerama-devel libxkbfile-devel libXrandr-devel libXres-devel libXScrnSaver-devel xcb-util-wm-devel xcb-util-image-devel xcb-util-keysyms-devel xcb-util-renderutil-devel libXdamage-devel libXxf86vm-devel libXv-devel xcb-util-devel libuuid-devel xcb-util-cursor-devel fontconfig dejavu-sans-fonts wqy-microhei-fonts && break; if test "$attempt" = 3; then echo 'dnf could not install the packages after 3 attempts' >&2; exit 1; fi; dnf clean metadata; sleep 60; done
           - slug: archlinux
             runner: ubuntu-24.04
             image: public.ecr.aws/docker/library/archlinux:latest
             mirror: mirror.gcr.io/library/archlinux:latest
             lavapipe: true
-            install: pacman -Syu --noconfirm --needed spirv-tools gcc make cmake ninja pkgconf ccache python rust clang icu vulkan-icd-loader vulkan-swrast vulkan-validation-layers libxcb libfontenc libice libsm libxaw libxcomposite libxcursor libxdamage libxdmcp libxtst libxinerama libxkbfile libxrandr libxres libxss xcb-util-wm xcb-util-image xcb-util-keysyms xcb-util-renderutil libxxf86vm libxv xcb-util util-linux-libs xcb-util-cursor ttf-dejavu wqy-microhei fontconfig
+            install: for attempt in 1 2 3; do pacman -Syu --noconfirm --needed spirv-tools gcc make cmake ninja pkgconf ccache python rust clang icu vulkan-icd-loader vulkan-swrast vulkan-validation-layers libxcb libfontenc libice libsm libxaw libxcomposite libxcursor libxdamage libxdmcp libxtst libxinerama libxkbfile libxrandr libxres libxss xcb-util-wm xcb-util-image xcb-util-keysyms xcb-util-renderutil libxxf86vm libxv xcb-util util-linux-libs xcb-util-cursor ttf-dejavu wqy-microhei fontconfig && break; if test "$attempt" = 3; then echo 'pacman could not install the packages after 3 attempts' >&2; exit 1; fi; sleep 60; done
           - slug: opensuse-tumbleweed
             runner: ubuntu-24.04
             image: registry.opensuse.org/opensuse/tumbleweed:latest
@@ -135,7 +135,7 @@ jobs:
             image: public.ecr.aws/docker/library/fedora:43
             mirror: mirror.gcr.io/library/fedora:43
             lavapipe: true
-            install: dnf install -y --setopt=install_weak_deps=False spirv-tools gcc gcc-c++ libstdc++-static make cmake ninja-build ccache python3 which cargo clang-devel libicu vulkan-loader mesa-vulkan-drivers vulkan-validation-layers libxcb-devel libfontenc-devel libXaw-devel libXcomposite-devel libXcursor-devel libXdmcp-devel libXtst-devel libXinerama-devel libxkbfile-devel libXrandr-devel libXres-devel libXScrnSaver-devel xcb-util-wm-devel xcb-util-image-devel xcb-util-keysyms-devel xcb-util-renderutil-devel libXdamage-devel libXxf86vm-devel libXv-devel xcb-util-devel libuuid-devel xcb-util-cursor-devel fontconfig dejavu-sans-fonts wqy-microhei-fonts
+            install: for attempt in 1 2 3; do dnf install -y --setopt=install_weak_deps=False spirv-tools gcc gcc-c++ libstdc++-static make cmake ninja-build ccache python3 which cargo clang-devel libicu vulkan-loader mesa-vulkan-drivers vulkan-validation-layers libxcb-devel libfontenc-devel libXaw-devel libXcomposite-devel libXcursor-devel libXdmcp-devel libXtst-devel libXinerama-devel libxkbfile-devel libXrandr-devel libXres-devel libXScrnSaver-devel xcb-util-wm-devel xcb-util-image-devel xcb-util-keysyms-devel xcb-util-renderutil-devel libXdamage-devel libXxf86vm-devel libXv-devel xcb-util-devel libuuid-devel xcb-util-cursor-devel fontconfig dejavu-sans-fonts wqy-microhei-fonts && break; if test "$attempt" = 3; then echo 'dnf could not install the packages after 3 attempts' >&2; exit 1; fi; dnf clean metadata; sleep 60; done
           - slug: opensuse-tumbleweed
             runner: ubuntu-24.04-arm
             image: registry.opensuse.org/opensuse/tumbleweed:latest
@@ -232,7 +232,7 @@ jobs:
             -w /work \
             public.ecr.aws/docker/library/archlinux:latest \
             bash -euxo pipefail -c '
-              pacman -Syu --noconfirm --needed spirv-tools gcc make clang cmake ninja pkgconf ccache python rust icu vulkan-icd-loader vulkan-swrast vulkan-validation-layers libxcb libfontenc libice libsm libxaw libxcomposite libxcursor libxdamage libxdmcp libxtst libxinerama libxkbfile libxrandr libxres libxss xcb-util-wm xcb-util-image xcb-util-keysyms xcb-util-renderutil libxxf86vm libxv xcb-util util-linux-libs xcb-util-cursor ttf-dejavu wqy-microhei fontconfig
+              for attempt in 1 2 3; do pacman -Syu --noconfirm --needed spirv-tools gcc make clang cmake ninja pkgconf ccache python rust icu vulkan-icd-loader vulkan-swrast vulkan-validation-layers libxcb libfontenc libice libsm libxaw libxcomposite libxcursor libxdamage libxdmcp libxtst libxinerama libxkbfile libxrandr libxres libxss xcb-util-wm xcb-util-image xcb-util-keysyms xcb-util-renderutil libxxf86vm libxv xcb-util util-linux-libs xcb-util-cursor ttf-dejavu wqy-microhei fontconfig && break; if test "$attempt" = 3; then echo "pacman could not install the packages after 3 attempts" >&2; exit 1; fi; sleep 60; done
               icd=(/usr/share/vulkan/icd.d/lvp_icd*.json); test -f "${icd[0]}" || { echo "no lavapipe ICD found" >&2; exit 1; }; export VK_DRIVER_FILES="${icd[0]}"
               test -e /usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json
               python -m venv /opt/conan
@@ -442,7 +442,7 @@ jobs:
             -w /work \
             public.ecr.aws/docker/library/archlinux:latest \
             bash -euxo pipefail -c '
-              pacman -Syu --noconfirm --needed spirv-tools gcc make clang cmake ninja pkgconf ccache python rust icu libxcb libfontenc libice libsm libxaw libxcomposite libxcursor libxdamage libxdmcp libxtst libxinerama libxkbfile libxrandr libxres libxss xcb-util-wm xcb-util-image xcb-util-keysyms xcb-util-renderutil libxxf86vm libxv xcb-util util-linux-libs xcb-util-cursor
+              for attempt in 1 2 3; do pacman -Syu --noconfirm --needed spirv-tools gcc make clang cmake ninja pkgconf ccache python rust icu libxcb libfontenc libice libsm libxaw libxcomposite libxcursor libxdamage libxdmcp libxtst libxinerama libxkbfile libxrandr libxres libxss xcb-util-wm xcb-util-image xcb-util-keysyms xcb-util-renderutil libxxf86vm libxv xcb-util util-linux-libs xcb-util-cursor && break; if test "$attempt" = 3; then echo "pacman could not install the packages after 3 attempts" >&2; exit 1; fi; sleep 60; done
               python -m venv /opt/conan
               /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0
               export PATH=/opt/conan/bin:$PATH
