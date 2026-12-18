@@ -52,6 +52,7 @@ private:
     std::uint32_t component = check::NO_INDEX;
     std::vector<std::uint32_t> slotBase;
     std::vector<std::uint32_t> element;
+    std::uint32_t instance = check::NO_INDEX;
   };
 
   struct Unit
@@ -87,10 +88,13 @@ private:
   Result<void> expandInstance(Placement placement);
   void buildGroups();
   void buildUnits();
+  bool overridden(std::uint32_t instance, std::uint32_t local) const;
   std::uint32_t progSlot(ProgSlotParams params) const;
   Result<void> markWriters();
   Result<void> emitBindings();
   Result<void> emitBinding(const Unit& unit);
+  void buildMasks();
+  std::uint32_t explicitBits(std::uint32_t element) const;
   void emitDefault(vm::ValueType type);
   Result<void> checkLimits() const;
 
@@ -147,6 +151,7 @@ private:
   std::vector<vm::ValueType> slotTypes_;
   std::vector<std::vector<std::uint32_t>> componentElements_;
   std::vector<std::vector<std::uint32_t>> bindingsOf_;
+  std::vector<std::vector<std::uint32_t>> boundLocals_;
   std::vector<std::uint32_t> localIndex_;
   std::vector<std::pair<std::uint32_t, std::uint32_t>> slotOwner_;
   std::vector<Frame> frames_;
@@ -156,6 +161,7 @@ private:
   std::uint32_t activeFrame_ = 0;
   Result<void> deferred_;
   std::vector<bool> hasAssignment_;
+  std::vector<bool> explicit_;
   vm::Program program_;
   std::map<ConstantKey, std::uint32_t> constantIndex_;
   std::int64_t depth_ = 0;

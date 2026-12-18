@@ -688,6 +688,22 @@ TEST_CASE("the element tree must be pre-order with component roots",
   requireRejected(verifyProgram(empty), vm_errors::BAD_ELEMENT_TREE);
 }
 
+TEST_CASE("an explicit mask names only the properties its element has",
+          "[runtime-vm][verifier]")
+{
+  auto component = elementTree();
+  component.elements[0].explicitMask = 0x1F;
+  CHECK(verifyProgram(component).has_value());
+  component.elements[0].explicitMask = 0x20;
+  requireRejected(verifyProgram(component), vm_errors::BAD_ELEMENT_MASK);
+
+  auto rect = elementTree();
+  rect.elements[1].explicitMask = 0x7F;
+  CHECK(verifyProgram(rect).has_value());
+  rect.elements[1].explicitMask = 0x80;
+  requireRejected(verifyProgram(rect), vm_errors::BAD_ELEMENT_MASK);
+}
+
 TEST_CASE("element slot ranges cover the slots in order and match their kind",
           "[runtime-vm][verifier]")
 {
@@ -763,4 +779,37 @@ TEST_CASE("a derived group takes its value from its binding, not a default",
                                   .dependencyBegin = 0,
                                   .dependencyCount = 0}};
   CHECK(verifyProgram(derived).has_value());
+}
+
+namespace
+{
+Program stateRoot()
+{
+  auto program = elementTree();
+  program.slotTypes.resize(5);
+  program.groups.resize(5);
+  program.elements = {Element{.catalogIndex = std::nullopt,
+                              .parent = nacar::vm::NO_PARENT,
+                              .firstSlot = 0,
+                              .role = nacar::vm::ElementRole::state}};
+  return program;
+}
+}
+
+TEST_CASE("a state element is a component with no mask and no children",
+          "[runtime-vm][verifier]")
+{
+  CHECK(verifyProgram(stateRoot()).has_value());
+
+  auto catalog = stateRoot();
+  catalog.elements[0].catalogIndex = std::uint32_t{1};
+  requireRejected(verifyProgram(catalog), vm_errors::BAD_ELEMENT_ROLE);
+
+  auto masked = stateRoot();
+  masked.elements[0].explicitMask = 0x01;
+  requireRejected(verifyProgram(masked), vm_errors::BAD_ELEMENT_MASK);
+
+  auto parent = elementTree();
+  parent.elements[0].role = nacar::vm::ElementRole::state;
+  requireRejected(verifyProgram(parent), vm_errors::BAD_ELEMENT_ROLE);
 }

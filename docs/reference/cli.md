@@ -10,6 +10,7 @@ linked only into the CLI.
 |---|---|
 | `nacar --version` | Prints `nacar MAJOR.MINOR.PATCH` from the same `NACAR_VERSION_*` values that `src/capi/version.cc` reports through the C ABI. |
 | `nacar --help`, `nacar help` | Prints the commands and the exit codes. |
+| `nacar --fingerprint` | Prints the source fingerprint embedded in this binary: a SHA-256 over the sorted relative paths and digests of every file under `src/`, `include/`, `tools/cli/` and `conan/`, plus `conanfile.py`. A text file is hashed after CRLF becomes LF; a file with a NUL byte is hashed as its exact bytes. A cross build compares this value with its own source tree before it compiles `.nac` sources. It is not listed by `--help`. |
 | `nacar check [path] [--format=text\|json]` | Validates the manifest at `path`, then compiles every `.nac` file under `<project>/src/` and reports its problems. `path` is a file, or a directory that contains `nacar.toml`. The default is the current directory. `--format=json` prints a JSON document instead of text. |
 | `nacar compile <source.nac> --out <file>` | Compiles one `.nac` file to a bytecode blob and writes it to `<file>`. The build step that an app's CMake calls to embed bytecode. |
 

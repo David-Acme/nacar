@@ -69,9 +69,16 @@ render::Radii radiiOf(const std::optional<scene::Corners>& corners)
   };
 }
 
-render::RectRecord recordOf(const scene::NodeInfo& info, float opacity,
-                            const Frame& clip)
+struct RecordOfSpec
 {
+  const scene::NodeInfo& info;
+  float opacity = 1.0F;
+  const Frame& clip;
+};
+
+render::RectRecord recordOf(RecordOfSpec spec)
+{
+  const auto [info, opacity, clip] = spec;
   auto rect = render::RectRecord{};
   rect.shape = render::RoundedRect{
       .box = boxOf(info.bounds),
@@ -89,9 +96,16 @@ render::RectRecord recordOf(const scene::NodeInfo& info, float opacity,
   return rect;
 }
 
-Inherited childInherited(const Inherited& inherited,
-                         const scene::NodeInfo& info, float opacity)
+struct ChildInheritedSpec
 {
+  const Inherited& inherited;
+  const scene::NodeInfo& info;
+  float opacity = 1.0F;
+};
+
+Inherited childInherited(ChildInheritedSpec spec)
+{
+  const auto [inherited, info, opacity] = spec;
   return Inherited{
       .opacity = opacity,
       .clip = info.clipsChildren ? scene::intersect(inherited.clip, info.bounds)
@@ -197,7 +211,10 @@ Result<void> DisplayListBuilder::rebuild(const scene::Scene& scene,
                              .slot = slot});
     }
     if (judgement.traversed && info->firstChild.has_value()) {
-      ancestors_.push_back(childInherited(inherited, *info, judgement.opacity));
+      ancestors_.push_back(
+          childInherited(ChildInheritedSpec{.inherited = inherited,
+                                            .info = *info,
+                                            .opacity = judgement.opacity}));
       current = *info->firstChild;
       continue;
     }
@@ -231,7 +248,10 @@ Result<void> DisplayListBuilder::refresh(const scene::Scene& scene,
       if (!info) {
         return tl::unexpected(info.error());
       }
-      auto judged = judgeNode(scene, handle, *info, viewport);
+      auto judged = judgeNode(JudgeNodeSpec{.scene = scene,
+                                            .handle = handle,
+                                            .info = *info,
+                                            .viewport = viewport});
       if (!judged) {
         return tl::unexpected(judged.error());
       }
@@ -336,10 +356,10 @@ Result<void> DisplayListBuilder::merge(const scene::Scene& scene)
   return {};
 }
 
-Result<DisplayListBuilder::Judgement> DisplayListBuilder::judgeNode(
-    const scene::Scene& scene, scene::NodeHandle handle,
-    const scene::NodeInfo& info, const scene::Viewport& viewport)
+Result<DisplayListBuilder::Judgement>
+DisplayListBuilder::judgeNode(JudgeNodeSpec spec)
 {
+  const auto [scene, handle, info, viewport] = spec;
   chain_.clear();
   auto top = handle;
   auto parent = info.parent;
@@ -365,7 +385,9 @@ Result<DisplayListBuilder::Judgement> DisplayListBuilder::judgeNode(
     if (!shown) {
       return Judgement{};
     }
-    inherited = childInherited(inherited, ancestor, opacity);
+    inherited = childInherited(ChildInheritedSpec{.inherited = inherited,
+                                                  .info = ancestor,
+                                                  .opacity = opacity});
   }
   return judge(
       JudgeRequest{.info = info, .inherited = inherited, .masks = pending_});
@@ -421,7 +443,8 @@ DisplayListBuilder::judge(const JudgeRequest& request)
       !info.border.has_value() && !info.corners.has_value()) {
     return judgement;
   }
-  judgement.record = recordOf(info, opacity, inherited.clip);
+  judgement.record = recordOf(
+      RecordOfSpec{.info = info, .opacity = opacity, .clip = inherited.clip});
   judgement.outcome = Outcome::rect;
   return judgement;
 }

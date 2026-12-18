@@ -143,8 +143,8 @@ rules first, so invalid text fails with `platform.invalid-text` on any driver.
 
 ## Build and dependency
 
-`conanfile.py` adds `sdl/3.4.16` (zlib licence,
-https://www.libsdl.org) on `Linux`, `Windows` and `Macos`. Its options are
+`conanfile.py` adds `sdl/3.4.22` (zlib licence,
+https://www.libsdl.org, recipe in `conan/recipes/recipes/sdl`) on `Linux`, `Windows` and `Macos`. Its options are
 reduced to the video subsystem: audio, camera, GPU, render, joystick, haptic,
 HID, power, sensor, dialogs, tray, OpenGL, OpenGL ES and Vulkan are off, plus
 DirectX on Windows, Metal on macOS, and on Linux Wayland, D-Bus and libudev.

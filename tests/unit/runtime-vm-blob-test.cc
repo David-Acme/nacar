@@ -1,3 +1,4 @@
+#include "runtime/catalog/element-catalog.hxx"
 #include "runtime/vm/blob.hxx"
 #include "runtime/vm/program.hxx"
 #include "runtime/vm/vm-errors.hxx"
@@ -154,7 +155,7 @@ TEST_CASE("blob header carries magic, version and section count",
   CHECK(bytes[1] == '3');
   CHECK(bytes[2] == 'B');
   CHECK(bytes[3] == 'C');
-  CHECK(bytes[4] == 2);
+  CHECK(bytes[4] == 4);
   CHECK(bytes[5] == 0);
   CHECK(bytes[6] == 7);
   CHECK(bytes[7] == 0);
@@ -174,6 +175,8 @@ TEST_CASE("decode rejects a short, misnamed, or wrong-version blob",
   REQUIRE(nacar::is(decodeBlob(magic).error(), vm_errors::BAD_MAGIC));
 
   auto version = bytes;
+  version[4] = 2;
+  REQUIRE(nacar::is(decodeBlob(version).error(), vm_errors::BAD_VERSION));
   version[4] = 3;
   REQUIRE(nacar::is(decodeBlob(version).error(), vm_errors::BAD_VERSION));
 
@@ -287,8 +290,11 @@ void appendU32(std::vector<std::uint8_t>& bytes, std::uint32_t value)
 std::vector<std::uint8_t>
 assemble(const std::vector<std::vector<std::uint8_t>>& sections)
 {
-  auto bytes = std::vector<std::uint8_t>{'S', '3', 'B', 'C', 2, 0, 7, 0,
-                                         0,   0,   0,   0,   0, 0, 0, 0};
+  auto bytes = std::vector<std::uint8_t>{
+      'S', '3', 'B', 'C', static_cast<std::uint8_t>(nacar::vm::BLOB_VERSION),
+      0,   7,   0,   0,   0,
+      0,   0,   0,   0,   0,
+      0};
   auto offset = static_cast<std::uint32_t>(
       nacar::vm::BLOB_HEADER_BYTES +
       nacar::vm::BLOB_SECTION_COUNT * nacar::vm::BLOB_SECTION_ENTRY_BYTES);
@@ -344,7 +350,9 @@ TEST_CASE("decode rejects section counts above each limit",
   REQUIRE(nacar::is(decodeBlob(assemble(sections)).error(),
                     vm_errors::TOO_MANY_DEPENDENCIES));
   sections[5].clear();
-  sections[6].assign(12 * (std::size_t{MAX_ELEMENTS} + 1), 0);
+  sections[6].assign(nacar::vm::BLOB_ELEMENT_BYTES *
+                         (std::size_t{MAX_ELEMENTS} + 1),
+                     0);
   REQUIRE(nacar::is(decodeBlob(assemble(sections)).error(),
                     vm_errors::TOO_MANY_ELEMENTS));
 }
@@ -466,12 +474,18 @@ TEST_CASE("the element table round trips through the blob",
           "[runtime-vm][blob]")
 {
   auto program = sample();
-  program.elements =
-      {Element{.catalogIndex = std::nullopt,
-               .parent = nacar::vm::NO_PARENT,
-               .firstSlot = 0},
-       Element{.catalogIndex = std::uint32_t{0}, .parent = 0, .firstSlot = 1},
-       Element{.catalogIndex = std::uint32_t{2}, .parent = 0, .firstSlot = 2}};
+  program.elements = {Element{.catalogIndex = std::nullopt,
+                              .parent = nacar::vm::NO_PARENT,
+                              .firstSlot = 0,
+                              .explicitMask = 0x1F},
+                      Element{.catalogIndex = std::uint32_t{0},
+                              .parent = 0,
+                              .firstSlot = 1,
+                              .explicitMask = 0x0A},
+                      Element{.catalogIndex = std::uint32_t{2},
+                              .parent = 0,
+                              .firstSlot = 2,
+                              .explicitMask = 0x40}};
   const auto bytes = blobOf(program);
   const auto decoded = decodeBlob(bytes);
   REQUIRE(decoded.has_value());
@@ -498,4 +512,117 @@ TEST_CASE("an element with an unknown kind or reserved bytes is rejected",
   auto unknown = program;
   unknown.elements[0].catalogIndex = std::uint32_t{9};
   REQUIRE(nacar::is(encodeBlob(unknown).error(), vm_errors::BAD_ELEMENT_KIND));
+}
+
+TEST_CASE("blob version 4 stores each element in 16 bytes with its mask",
+          "[runtime-vm][blob]")
+{
+  CHECK(nacar::vm::BLOB_VERSION == 4);
+  CHECK(nacar::vm::BLOB_ELEMENT_BYTES == 16);
+  auto program = sample();
+  program.elements = {Element{.catalogIndex = std::nullopt,
+                              .parent = nacar::vm::NO_PARENT,
+                              .firstSlot = 0,
+                              .explicitMask = 0x1F}};
+  const auto bytes = blobOf(program);
+  const auto offset = offsetOfSection(bytes, 7);
+  CHECK(bytes.size() - offset == 16);
+  CHECK(bytes[offset + 12] == 0x1F);
+  CHECK(bytes[offset + 13] == 0);
+  CHECK(bytes[offset + 14] == 0);
+  CHECK(bytes[offset + 15] == 0);
+}
+
+TEST_CASE("a version 2 blob with 12-byte elements is rejected",
+          "[runtime-vm][blob]")
+{
+  auto bytes = blobOf(sample());
+  bytes[4] = 2;
+  REQUIRE(nacar::is(decodeBlob(bytes).error(), vm_errors::BAD_VERSION));
+}
+
+TEST_CASE("the explicit mask of each element is read back from its entry",
+          "[runtime-vm][blob]")
+{
+  auto program = sample();
+  program.elements = {Element{.catalogIndex = std::nullopt,
+                              .parent = nacar::vm::NO_PARENT,
+                              .firstSlot = 0,
+                              .explicitMask = 0}};
+  auto bytes = blobOf(program);
+  const auto offset = offsetOfSection(bytes, 7);
+  putU32(bytes, offset + 12, 0x12);
+  const auto decoded = decodeBlob(bytes);
+  REQUIRE(decoded.has_value());
+  CHECK(decoded->elements[0].explicitMask == 0x12);
+}
+
+TEST_CASE("a catalog element's mask may name only its own properties",
+          "[runtime-vm][blob]")
+{
+  const auto catalogCount =
+      nacar::catalog::catalogElements()[1].properties.size();
+  CHECK(catalogCount == 7);
+  auto program = sample();
+  program.elements = {Element{.catalogIndex = std::nullopt,
+                              .parent = nacar::vm::NO_PARENT,
+                              .firstSlot = 0},
+                      Element{.catalogIndex = std::uint32_t{1},
+                              .parent = 0,
+                              .firstSlot = 1,
+                              .explicitMask = 0x7F}};
+  REQUIRE(blobOf(program).size() > 0);
+  program.elements[1].explicitMask = 0x80;
+  REQUIRE(nacar::is(encodeBlob(program).error(), vm_errors::BAD_ELEMENT_MASK));
+
+  program.elements[1].explicitMask = 0;
+  auto bytes = blobOf(program);
+  const auto offset = offsetOfSection(bytes, 7) + 16;
+  putU32(bytes, offset + 12, 0x80);
+  REQUIRE(nacar::is(decodeBlob(bytes).error(), vm_errors::BAD_ELEMENT_MASK));
+}
+
+TEST_CASE("a component's mask may name only its five Item properties",
+          "[runtime-vm][blob]")
+{
+  auto program = sample();
+  program.elements = {Element{.catalogIndex = std::nullopt,
+                              .parent = nacar::vm::NO_PARENT,
+                              .firstSlot = 0,
+                              .explicitMask = 0x1F}};
+  CHECK(encodeBlob(program).has_value());
+  program.elements[0].explicitMask = 0x20;
+  REQUIRE(nacar::is(encodeBlob(program).error(), vm_errors::BAD_ELEMENT_MASK));
+  auto bytes = blobOf(sample());
+  putU32(bytes, offsetOfSection(bytes, 7) + 12, 0x20);
+  REQUIRE(nacar::is(decodeBlob(bytes).error(), vm_errors::BAD_ELEMENT_MASK));
+}
+
+TEST_CASE("an element's role is stored in byte 1 of its entry and round trips",
+          "[runtime-vm][blob]")
+{
+  auto program = sample();
+  program.elements = {Element{.catalogIndex = std::nullopt,
+                              .parent = nacar::vm::NO_PARENT,
+                              .firstSlot = 0,
+                              .role = nacar::vm::ElementRole::state}};
+  const auto bytes = blobOf(program);
+  const auto offset = offsetOfSection(bytes, 7);
+  CHECK(bytes[offset + 1] == 1);
+  const auto decoded = decodeBlob(bytes);
+  REQUIRE(decoded.has_value());
+  CHECK(decoded->elements[0].role == nacar::vm::ElementRole::state);
+  REQUIRE(blobOf(*decoded) == bytes);
+}
+
+TEST_CASE("a role byte other than visual or state is rejected",
+          "[runtime-vm][blob]")
+{
+  auto program = sample();
+  program.elements = {Element{.catalogIndex = std::nullopt,
+                              .parent = nacar::vm::NO_PARENT,
+                              .firstSlot = 0}};
+  auto bytes = blobOf(program);
+  bytes[offsetOfSection(bytes, 7) + 1] = 2;
+  REQUIRE(nacar::is(decodeBlob(bytes).error(), vm_errors::BAD_ELEMENT_ROLE));
 }

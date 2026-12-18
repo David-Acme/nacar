@@ -51,9 +51,17 @@ std::span<const std::byte> fontBytes()
   return {};
 }
 
-bool layoutText(nacar::text::FontFace& face, std::string_view text,
-                double widthPx, nacar::text::ParagraphLayout& layout)
+struct LayoutTextSpec
 {
+  nacar::text::FontFace& face;
+  std::string_view text;
+  double widthPx = 0.0;
+  nacar::text::ParagraphLayout& layout;
+};
+
+bool layoutText(LayoutTextSpec spec)
+{
+  const auto [face, text, widthPx, layout] = spec;
   const auto params = nacar::text::ParagraphParams{
       .face = face,
       .sizePx = SIZE_PX,
@@ -64,23 +72,44 @@ bool layoutText(nacar::text::FontFace& face, std::string_view text,
   return nacar::text::layoutParagraph(params, layout).has_value();
 }
 
-bool layoutAt(nacar::text::FontFace& face, double widthPx,
-              nacar::text::ParagraphLayout& layout)
+struct LayoutAtSpec
 {
-  return layoutText(face, PARAGRAPH, widthPx, layout);
+  nacar::text::FontFace& face;
+  double widthPx = 0.0;
+  nacar::text::ParagraphLayout& layout;
+};
+
+bool layoutAt(LayoutAtSpec spec)
+{
+  const auto [face, widthPx, layout] = spec;
+  return layoutText(LayoutTextSpec{.face = face,
+                                   .text = PARAGRAPH,
+                                   .widthPx = widthPx,
+                                   .layout = layout});
 }
 
-RelayoutCost relayoutCost(nacar::text::FontFace& face, std::string_view text,
-                          std::span<const double> widths,
-                          nacar::text::ParagraphLayout& layout)
+struct RelayoutCostSpec
 {
+  nacar::text::FontFace& face;
+  std::string_view text;
+  std::span<const double> widths;
+  nacar::text::ParagraphLayout& layout;
+};
+
+RelayoutCost relayoutCost(RelayoutCostSpec spec)
+{
+  const auto [face, text, widths, layout] = spec;
   auto cost = RelayoutCost{};
   const auto pool = nacar::text::detail::poolStats();
   const auto heap = nacar::test::allocationCount();
   for (auto step = std::size_t{0}; step < RELAYOUTS; ++step) {
     const auto width = widths[step % widths.size()];
-    cost.failures +=
-        layoutText(face, text, width, layout) ? std::size_t{0} : std::size_t{1};
+    cost.failures += layoutText(LayoutTextSpec{.face = face,
+                                               .text = text,
+                                               .widthPx = width,
+                                               .layout = layout})
+                         ? std::size_t{0}
+                         : std::size_t{1};
   }
   cost.systemAllocations = nacar::text::detail::poolStats().systemAllocations -
                            pool.systemAllocations;
@@ -88,13 +117,25 @@ RelayoutCost relayoutCost(nacar::text::FontFace& face, std::string_view text,
   return cost;
 }
 
-RelayoutCost relayoutAfterWarmUp(nacar::text::FontFace& face,
-                                 std::string_view text,
-                                 std::span<const double> widths,
-                                 nacar::text::ParagraphLayout& layout)
+struct RelayoutAfterWarmUpSpec
 {
-  static_cast<void>(relayoutCost(face, text, widths, layout));
-  return relayoutCost(face, text, widths, layout);
+  nacar::text::FontFace& face;
+  std::string_view text;
+  std::span<const double> widths;
+  nacar::text::ParagraphLayout& layout;
+};
+
+RelayoutCost relayoutAfterWarmUp(RelayoutAfterWarmUpSpec spec)
+{
+  const auto [face, text, widths, layout] = spec;
+  static_cast<void>(relayoutCost(RelayoutCostSpec{.face = face,
+                                                  .text = text,
+                                                  .widths = widths,
+                                                  .layout = layout}));
+  return relayoutCost(RelayoutCostSpec{.face = face,
+                                       .text = text,
+                                       .widths = widths,
+                                       .layout = layout});
 }
 
 std::string cyclicText(std::size_t length)
@@ -121,15 +162,27 @@ struct RelayoutAllocations
   std::size_t heap = 0;
 };
 
-RelayoutAllocations relayoutAllocationsAt(nacar::text::FontFace& face,
-                                          std::size_t length,
-                                          nacar::text::ParagraphLayout& layout)
+struct RelayoutAllocationsAtSpec
 {
+  nacar::text::FontFace& face;
+  std::size_t length = 0;
+  nacar::text::ParagraphLayout& layout;
+};
+
+RelayoutAllocations relayoutAllocationsAt(RelayoutAllocationsAtSpec spec)
+{
+  const auto [face, length, layout] = spec;
   const auto text = cyclicText(length);
-  REQUIRE(layoutText(face, text, NARROW_PX, layout));
+  REQUIRE(layoutText(LayoutTextSpec{.face = face,
+                                    .text = text,
+                                    .widthPx = NARROW_PX,
+                                    .layout = layout}));
   const auto before = nacar::text::detail::poolStats();
   const auto heapBefore = nacar::test::allocationCount();
-  const auto ok = layoutText(face, text, NARROW_PX, layout);
+  const auto ok = layoutText(LayoutTextSpec{.face = face,
+                                            .text = text,
+                                            .widthPx = NARROW_PX,
+                                            .layout = layout});
   const auto after = nacar::text::detail::poolStats();
   const auto heapAfter = nacar::test::allocationCount();
   REQUIRE(ok);
@@ -154,7 +207,9 @@ TEST_CASE("the first layout of a fresh paragraph allocates, as a control")
   REQUIRE(face.has_value());
   auto layout = nacar::text::ParagraphLayout{};
   const auto before = nacar::test::allocationCount();
-  const auto ok = layoutAt(face.value(), NARROW_PX, layout);
+  const auto ok = layoutAt(LayoutAtSpec{.face = face.value(),
+                                        .widthPx = NARROW_PX,
+                                        .layout = layout});
   CHECK(ok);
   CHECK(nacar::test::allocationCount() > before);
 }
@@ -165,15 +220,22 @@ TEST_CASE("relayout at another width allocates no C++ heap memory")
       nacar::text::FontFace::load(fontBytes(), nacar::text::fonts::FontFile{});
   REQUIRE(face.has_value());
   auto layout = nacar::text::ParagraphLayout{};
-  REQUIRE(layoutAt(face.value(), NARROW_PX, layout));
-  REQUIRE(layoutAt(face.value(), WIDE_PX, layout));
+  REQUIRE(layoutAt(LayoutAtSpec{.face = face.value(),
+                                .widthPx = NARROW_PX,
+                                .layout = layout}));
+  REQUIRE(layoutAt(LayoutAtSpec{.face = face.value(),
+                                .widthPx = WIDE_PX,
+                                .layout = layout}));
 
   auto failures = std::size_t{0};
   const auto before = nacar::test::allocationCount();
   for (auto step = std::size_t{0}; step < RELAYOUTS; ++step) {
     const auto width = step % 2 == 0 ? WIDE_PX : NARROW_PX;
-    failures +=
-        layoutAt(face.value(), width, layout) ? std::size_t{0} : std::size_t{1};
+    failures += layoutAt(LayoutAtSpec{.face = face.value(),
+                                      .widthPx = width,
+                                      .layout = layout})
+                    ? std::size_t{0}
+                    : std::size_t{1};
   }
   const auto allocated = nacar::test::allocationCount() - before;
 
@@ -187,7 +249,9 @@ TEST_CASE("relayout after a failed layout allocates no system memory")
       nacar::text::FontFace::load(fontBytes(), nacar::text::fonts::FontFile{});
   REQUIRE(face.has_value());
   auto layout = nacar::text::ParagraphLayout{};
-  REQUIRE(layoutAt(face.value(), NARROW_PX, layout));
+  REQUIRE(layoutAt(LayoutAtSpec{.face = face.value(),
+                                .widthPx = NARROW_PX,
+                                .layout = layout}));
   const auto text = std::string(8000, 'W');
   const auto failing = nacar::text::ParagraphParams{
       .face = face.value(),
@@ -200,7 +264,9 @@ TEST_CASE("relayout after a failed layout allocates no system memory")
 
   const auto before = nacar::test::allocationCount();
   const auto pooled = nacar::text::detail::poolStats().systemAllocations;
-  const auto ok = layoutAt(face.value(), NARROW_PX, layout);
+  const auto ok = layoutAt(LayoutAtSpec{.face = face.value(),
+                                        .widthPx = NARROW_PX,
+                                        .layout = layout});
   const auto heapAfter = nacar::test::allocationCount();
   const auto pooledAfter = nacar::text::detail::poolStats().systemAllocations;
   CHECK(ok);
@@ -216,10 +282,17 @@ TEST_CASE(
   REQUIRE(face.has_value());
   auto layout = nacar::text::ParagraphLayout{};
   const auto widths = std::array{WIDE_PX, NARROW_PX};
-  REQUIRE(layoutText(face.value(), ONE_LINE, WIDE_PX, layout));
+  REQUIRE(layoutText(LayoutTextSpec{.face = face.value(),
+                                    .text = ONE_LINE,
+                                    .widthPx = WIDE_PX,
+                                    .layout = layout}));
   CHECK(layout.lines().size() == 1);
 
-  const auto cost = relayoutAfterWarmUp(face.value(), ONE_LINE, widths, layout);
+  const auto cost =
+      relayoutAfterWarmUp(RelayoutAfterWarmUpSpec{.face = face.value(),
+                                                  .text = ONE_LINE,
+                                                  .widths = widths,
+                                                  .layout = layout});
   CHECK(cost.failures == 0);
   CHECK(cost.systemAllocations == 0);
   CHECK(cost.heapAllocations == 0);
@@ -233,11 +306,17 @@ TEST_CASE("relayout of a five-line paragraph makes no system allocation after "
   REQUIRE(face.has_value());
   auto layout = nacar::text::ParagraphLayout{};
   const auto widths = std::array{FIVE_LINE_PX};
-  REQUIRE(layoutText(face.value(), PARAGRAPH, FIVE_LINE_PX, layout));
+  REQUIRE(layoutText(LayoutTextSpec{.face = face.value(),
+                                    .text = PARAGRAPH,
+                                    .widthPx = FIVE_LINE_PX,
+                                    .layout = layout}));
   CHECK(layout.lines().size() == 5);
 
   const auto cost =
-      relayoutAfterWarmUp(face.value(), PARAGRAPH, widths, layout);
+      relayoutAfterWarmUp(RelayoutAfterWarmUpSpec{.face = face.value(),
+                                                  .text = PARAGRAPH,
+                                                  .widths = widths,
+                                                  .layout = layout});
   CHECK(cost.failures == 0);
   CHECK(cost.systemAllocations == 0);
   CHECK(cost.heapAllocations == 0);
@@ -256,10 +335,17 @@ TEST_CASE("relayout of a forty-line paragraph makes no system allocation after "
     forty += ' ';
   }
   const auto widths = std::array{FORTY_LINE_PX};
-  REQUIRE(layoutText(face.value(), forty, FORTY_LINE_PX, layout));
+  REQUIRE(layoutText(LayoutTextSpec{.face = face.value(),
+                                    .text = forty,
+                                    .widthPx = FORTY_LINE_PX,
+                                    .layout = layout}));
   CHECK(layout.lines().size() == 40);
 
-  const auto cost = relayoutAfterWarmUp(face.value(), forty, widths, layout);
+  const auto cost =
+      relayoutAfterWarmUp(RelayoutAfterWarmUpSpec{.face = face.value(),
+                                                  .text = forty,
+                                                  .widths = widths,
+                                                  .layout = layout});
   CHECK(cost.failures == 0);
   CHECK(cost.systemAllocations == 0);
   CHECK(cost.heapAllocations == 0);
@@ -273,10 +359,16 @@ TEST_CASE("relayout of a mixed bidi paragraph makes no system allocation after "
   REQUIRE(face.has_value());
   auto layout = nacar::text::ParagraphLayout{};
   const auto widths = std::array{NARROW_PX, WIDE_PX};
-  REQUIRE(layoutText(face.value(), MIXED_BIDI, NARROW_PX, layout));
+  REQUIRE(layoutText(LayoutTextSpec{.face = face.value(),
+                                    .text = MIXED_BIDI,
+                                    .widthPx = NARROW_PX,
+                                    .layout = layout}));
 
   const auto cost =
-      relayoutAfterWarmUp(face.value(), MIXED_BIDI, widths, layout);
+      relayoutAfterWarmUp(RelayoutAfterWarmUpSpec{.face = face.value(),
+                                                  .text = MIXED_BIDI,
+                                                  .widths = widths,
+                                                  .layout = layout});
   CHECK(cost.failures == 0);
   CHECK(cost.systemAllocations == 0);
   CHECK(cost.heapAllocations == 0);
@@ -290,10 +382,15 @@ TEST_CASE(
   REQUIRE(face.has_value());
   auto layout = nacar::text::ParagraphLayout{};
   const auto widths = std::array{200.0, 240.0, 320.0, 400.0, 480.0, 560.0};
-  REQUIRE(layoutAt(face.value(), WIDE_PX, layout));
+  REQUIRE(layoutAt(LayoutAtSpec{.face = face.value(),
+                                .widthPx = WIDE_PX,
+                                .layout = layout}));
 
   const auto cost =
-      relayoutAfterWarmUp(face.value(), PARAGRAPH, widths, layout);
+      relayoutAfterWarmUp(RelayoutAfterWarmUpSpec{.face = face.value(),
+                                                  .text = PARAGRAPH,
+                                                  .widths = widths,
+                                                  .layout = layout});
   CHECK(cost.failures == 0);
   CHECK(cost.systemAllocations == 0);
   CHECK(cost.heapAllocations == 0);
@@ -309,7 +406,9 @@ TEST_CASE("a cold thread's first layout makes system allocations, as a control")
   std::thread([&face, &allocated, &ok] {
     auto layout = nacar::text::ParagraphLayout{};
     const auto start = nacar::text::detail::poolStats();
-    ok = layoutAt(face.value(), NARROW_PX, layout);
+    ok = layoutAt(LayoutAtSpec{.face = face.value(),
+                               .widthPx = NARROW_PX,
+                               .layout = layout});
     allocated = nacar::text::detail::poolStats().systemAllocations -
                 start.systemAllocations;
   }).join();
@@ -326,12 +425,20 @@ TEST_CASE("the pool limit is the only boundary: below it a relayout allocates "
   auto layout = nacar::text::ParagraphLayout{};
   auto below = std::size_t{1};
   auto above = std::size_t{20000};
-  REQUIRE_FALSE(
-      anyAllocation(relayoutAllocationsAt(face.value(), below, layout)));
-  REQUIRE(anyAllocation(relayoutAllocationsAt(face.value(), above, layout)));
+  REQUIRE_FALSE(anyAllocation(
+      relayoutAllocationsAt(RelayoutAllocationsAtSpec{.face = face.value(),
+                                                      .length = below,
+                                                      .layout = layout})));
+  REQUIRE(anyAllocation(
+      relayoutAllocationsAt(RelayoutAllocationsAtSpec{.face = face.value(),
+                                                      .length = above,
+                                                      .layout = layout})));
   while (above - below > 1) {
     const auto middle = below + (above - below) / 2;
-    if (anyAllocation(relayoutAllocationsAt(face.value(), middle, layout))) {
+    if (anyAllocation(relayoutAllocationsAt(
+            RelayoutAllocationsAtSpec{.face = face.value(),
+                                      .length = middle,
+                                      .layout = layout}))) {
       above = middle;
     }
     else {
@@ -339,8 +446,14 @@ TEST_CASE("the pool limit is the only boundary: below it a relayout allocates "
     }
   }
   CAPTURE(below, above, POOL_LIMIT_CHARS);
-  const auto atBelow = relayoutAllocationsAt(face.value(), below, layout);
-  const auto atAbove = relayoutAllocationsAt(face.value(), above, layout);
+  const auto atBelow =
+      relayoutAllocationsAt(RelayoutAllocationsAtSpec{.face = face.value(),
+                                                      .length = below,
+                                                      .layout = layout});
+  const auto atAbove =
+      relayoutAllocationsAt(RelayoutAllocationsAtSpec{.face = face.value(),
+                                                      .length = above,
+                                                      .layout = layout});
   CHECK(atBelow.pooled == 0);
   CHECK(atBelow.large == 0);
   CHECK(atBelow.heap == 0);
@@ -358,9 +471,16 @@ TEST_CASE("destroying every layout and face leaves only the blocks cached on "
     REQUIRE(face.has_value());
     auto wide = nacar::text::ParagraphLayout{};
     auto narrow = nacar::text::ParagraphLayout{};
-    REQUIRE(layoutAt(face.value(), WIDE_PX, wide));
-    REQUIRE(layoutAt(face.value(), NARROW_PX, narrow));
-    REQUIRE(layoutText(face.value(), MIXED_BIDI, NARROW_PX, narrow));
+    REQUIRE(layoutAt(LayoutAtSpec{.face = face.value(),
+                                  .widthPx = WIDE_PX,
+                                  .layout = wide}));
+    REQUIRE(layoutAt(LayoutAtSpec{.face = face.value(),
+                                  .widthPx = NARROW_PX,
+                                  .layout = narrow}));
+    REQUIRE(layoutText(LayoutTextSpec{.face = face.value(),
+                                      .text = MIXED_BIDI,
+                                      .widthPx = NARROW_PX,
+                                      .layout = narrow}));
     const auto text = std::string(8000, 'W');
     const auto failing = nacar::text::ParagraphParams{
         .face = face.value(),

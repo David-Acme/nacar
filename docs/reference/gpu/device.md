@@ -14,23 +14,28 @@ Callers hold handles, never pointers:
   from `base/memory/slot-map.hxx`). A released or never-issued handle is stale: any call that receives one
   returns `gpu.stale-handle`. It never dereferences it.
 - `createBuffer(bytes)` returns a storage buffer. `createRenderTarget(width, height)` returns an RGBA8
-  unorm colour target. `createPipeline(PipelineKind::rect)` returns the rect pipeline.
-- `uploadRects` copies `RectInstance` records into the frame's transfer buffer and then into a GPU buffer.
-- `drawRects` runs one render pass over the target. It draws `count` instances with one
-  `SDL_DrawGPUPrimitives` call (6 vertices per instance).
+  unorm colour target. `createPipeline(PipelineKind::rect)` and `createPipeline(PipelineKind::shadow)` return the
+rect and shadow pipelines.
+- `upload` copies raw bytes into the frame's transfer buffer and then into a GPU buffer. `uploadRects` is
+  `upload` over `RectInstance` records.
+- `drawPass` runs one render pass over the target. Each `DrawBatch` (pipeline, instance buffer, `first`, `count`)
+  is one instanced draw of 6 vertices per instance. The batch pushes `first` to the shader as a uniform, so one
+  pass draws several runs from one upload. `drawRects` is `drawPass` with one batch.
+- `statistics()` returns the upload, pass and draw counts since the device was created.
 - `readback` copies a target to CPU memory. The caller passes a span, and the device does not allocate.
 
-A frame is `beginFrame`, then any number of `uploadRects` and `drawRects`, then `endFrame`. Calls out of
+A frame is `beginFrame`, then any number of `upload` and `drawPass` calls, then `endFrame`. Calls out of
 order return `gpu.frame-state`. Every failure is a `Result<T>` with a code from the `gpu.*` catalog:
 `device-unavailable`, `backend-failure`, `shader-unavailable`, `shader-format-mismatch`, `stale-handle`,
 `invalid-size`, `frame-state`, `upload-overflow` and `buffer-too-small`.
 
-`RectInstance` is 112 bytes (seven `float4`s: box, radii, fill, border, clip, clip radii, params), checked by
-a `static_assert`. Fill and border colours are premultiplied in the shader, not on the CPU.
+`RectInstance` is 144 bytes: seven `float4`s (box, radii, fill, border, clip, clip radii, params), then the gradient
+start and end as a `float4` and the gradient range as a `uint4` (kind, first stop, stop count). `ShadowInstance` is
+112 bytes and `GradientStopInstance` is 32 bytes. Each size is checked by a `static_assert`. Fill and border colours are premultiplied in the shader, not on the CPU.
 
 ## Backend
 
-The device is built on SDL_GPU (SDL 3.4.16, Conan option `gpu`). Desktop builds enable `vulkan` on Linux and
+The device is built on SDL_GPU (SDL 3.4.22, Conan option `gpu`). Desktop builds enable `vulkan` on Linux and
 Windows, `metal` on macOS, and `directx` on Windows (`conanfile.py`; SDL's DirectX code is zlib-licensed, and its
 binary-size cost is under Measured numbers).
 
@@ -57,13 +62,18 @@ The driver comes from a per-platform source file selected in CMake:
 Both hints are reset once `SDL_InitSubSystem` returns, so a window the application opens later uses the
 normal driver choice.
 
-The Vulkan backend uses SDL's default options: Vulkan API 1.0, with no feature chain and no
-`SDL_GPUVulkanOptions`. The shaders need no optional Vulkan feature. The vertex shader uses `SV_VulkanVertexID`
-and `SV_VulkanInstanceID`, so no `DrawParameters` capability is declared (see Shader build). Before that change
-the device had to request API 1.1 and enable `shaderDrawParameters` through a hand-declared feature struct, and
-without the feature the pipeline failed validation with `VUID-VkShaderModuleCreateInfo-pCode-08740`.
+The Vulkan backend requests Vulkan API 1.1 through `SDL_GPUVulkanOptions` (`VULKAN_API_VERSION_1_1` in
+`device.cc`) and no feature chain. Vulkan 1.1 is the floor of SPIR-V 1.3 (ADR 0037, amendment). A driver that
+offers only Vulkan 1.0 fails device creation. The shaders need no optional Vulkan feature. The vertex shader uses
+`SV_VulkanVertexID` and `SV_VulkanInstanceID`, so no `DrawParameters` capability is declared (see Shader build).
+Without that choice the pipeline would need `shaderDrawParameters` enabled through a feature struct, and without the
+feature it fails validation with `VUID-VkShaderModuleCreateInfo-pCode-08740`.
 
 ## Shader build
+
+`src/gpu/shaders/shadow.slang` is the shadow pipeline and `src/gpu/shaders/common.slang` holds the code both
+modules share: the `View` uniform, the byte arithmetic that mirrors the CPU renderer (`mul255`, `levelOf`,
+premultiplication), and the target macros. `src/gpu/shader-format.cc` names the files per format and pipeline.
 
 `src/gpu/shaders/rect.slang` is compiled at build time by `slangc` (Slang 2026.24.1, from the local recipe
 `conan/recipes/recipes/slang/all`, pinned by sha256 in `conandata.yml`). `src/gpu/CMakeLists.txt` writes the files
@@ -72,7 +82,7 @@ table is `nacar::gpu::shaders::gpuShaders()`. Each platform builds the formats i
 
 | Platform | Embedded files | SDL format | slangc command |
 | --- | --- | --- | --- |
-| Linux | `rect.spv` (both stages) | SPIR-V | `-target spirv -profile spirv_1_0`, then `spirv-val --target-env vulkan1.0` when it is found |
+| Linux | `rect.spv`, `shadow.spv` (both stages) | SPIR-V | `-target spirv -profile spirv_1_3`, then `spirv-val --target-env vulkan1.1`, which is required (configure fails without it) |
 | Windows | `rect.spv`, `rect.vertex.dxil`, `rect.fragment.dxil` | SPIR-V and DXIL | `-target dxil -profile sm_6_0 -DNACAR_TARGET_D3D12`, one stage per compile |
 | macOS | `rect.vertex.metallib`, `rect.fragment.metallib` | Metal library | `-target metallib -DNACAR_TARGET_METAL`, one stage per compile |
 
@@ -145,7 +155,8 @@ The GPU tests run on lavapipe (Mesa's software Vulkan driver), so a hardware dri
   (`render/paint.cc`). Scenes cover fractional edges, per-corner radii, radii larger than the box, a 9x9 rect
   whose corner arc crosses the centre line, a 9x9 lens of two such arcs, a border ring, a rounded clip and
   translucent overlap. Every scene also has analytic pixel checks, so a bug shared
-  by both paths still fails. The tolerance is 2 per channel.
+  by both paths still fails. The bound is 2 per channel per record whose bounds cover the pixel. ADR 0040 derives it; the measured worst
+difference is 1.
 - `tests/alloc/gpu-device-alloc-test.cc`: 100 frames of 1,000 instances after warm-up, counting
   `operator new` through `nacar::test::allocationCount()` and SDL's allocations through
   `SDL_SetMemoryFunctions`. Both must stay constant. The test runs with validation off: with the
@@ -191,6 +202,13 @@ so this module figure is recorded here and is not enforced.
 Skipping: `gpu_test::requireDevice` skips the case when no device can be created, and fails it when
 `NACAR_REQUIRE_GPU=1`. Which CI jobs set it, and why, is under "CI jobs and the device they need".
 
+## Render GPU backend
+
+`src/render/gpu/` draws a `render::DisplayList` through `gpu::Device`. ADR 0040 has the batching, the
+tolerance derivation and the measurements. Its tests are `nacar-test-gpu-render` (equivalence with the CPU renderer,
+20 cases), `nacar-test-render-gpu-alloc` (100 steady frames with zero allocations) and `nacar-bench-render-gpu`
+(10,000 rects). Masks are not drawn; the backend returns `render-gpu.mask-unsupported` for them.
+
 ## CI jobs and the device they need
 
 `NACAR_REQUIRE_GPU=1` makes a missing device a failure. Without it, `requireDevice` in
@@ -201,8 +219,8 @@ Skipping: `gpu_test::requireDevice` skips the case when no device can be created
 - macOS arm64, `macos-15` (`.github/workflows/platforms.yml`, matrix field `require_gpu: true`, step at line 405):
   set through `GITHUB_ENV`. ADR 0032 says the GPU tests "must fail there when no device is created".
 - macOS Intel, `macos-15-intel` (`require_gpu: false`): not set. ADR 0032 measured its Metal device as Mac1 and
-  Common2. SDL 3.4.16 refuses a device without Mac2 unless the app opts in to Mac1
-  (`src/gpu/metal/SDL_gpu_metal.m` lines 4547-4571). nacar does not opt in: that would make the job pass by changing
+  Common2. SDL 3.4.22 refuses a device without Mac2 unless the app opts in to Mac1
+  (`src/gpu/metal/SDL_gpu_metal.m` lines 4561-4575). nacar does not opt in: that would make the job pass by changing
   what it tests, which ADR 0031 forbids. ADR 0032 keeps this job on the CPU renderer.
 - iOS simulator (`ios-simulator`): not set, and the gpu module is not built for iOS (`src/CMakeLists.txt` line 9
   builds `gpu` only for linux, windows and macos). The simulator GPU reports no family, and SDL does not support the
@@ -247,7 +265,7 @@ log by hand, as noted below.
 | M5 fence wait skipped (`waitForSlot`) | device: `frames in flight keep each uploaded instance until its draw runs`, failing at c3856ed in two runs (28 and 40 validation messages) and at 69656a3 (31); the count varies. At 8c9ba15 the Catch2 cases passed and only the CTest validation regex `VUID-vkResetFences-pFences-01123` killed it (1 message). The outcome varies with timing under load; the cause was not isolated. |
 | M6 readback row pitch wrong (`pixels_per_row + 1`) | device: `headless device clears a target and reads back every pixel`; render and alloc crash (SIGSEGV) |
 | M7 transfer buffer recreated per frame | alloc: `steady-state GPU frames allocate nothing from the C++ or SDL heap`; device and render pass |
-| M8 `SV_VulkanVertexID` changed back to `SV_VertexID` | build: spirv-val rejects `OpCapability DrawParameters` at `--target-env vulkan1.0` (`Invalid SPIR-V binary version 1.3`) before any test runs |
+| M8 `SV_VulkanVertexID` changed back to `SV_VertexID` | survives (equivalent): it builds, because spirv-val at `vulkan1.1` accepts `DrawParameters`, and all 378 assertions of `gpu-render` pass. The two semantics differ only by the first-vertex offset, and the device always draws with first vertex 0 (`SDL_DrawGPUPrimitives(..., 0, 0)` in `src/gpu/device.cc`) |
 | C1 corner dropped (the `(1, 1)` call removed) | render: `a rounded clip cuts fills and borders like the CPU reference`, `per-corner radii match the CPU reference and clip the corners`, `two corner arcs that cross the centre line form a lens like the CPU reference`, `a border ring matches the CPU reference and sits over the fill`, `radii larger than the box are scaled like the CPU reference` |
 | C2 `delta.x > 0.0` changed to `delta.x >= 0.0` | survived all three binaries. Equivalent: when `delta.x` is 0 the arc distance `length(delta) - radius` equals `delta.y - radius`, which is the box's side distance on that side. `distance` is never below that side distance (`length(outside)` already includes it, and `cornerDistance` only raises the value), so `max` returns `distance` and no output changes. Derived analytically; no test covers the equal case. |
 | C3 `max` changed to `min` in `cornerDistance` | render: six cases, including the two new corner-arc parity cases |
@@ -313,8 +331,8 @@ Measured before E7, not re-measured by E7 (E7 does not change these paths):
 | Measure | Median | Samples (ms or bytes) |
 | --- | --- | --- |
 | Frame of 10,000 rects at 1280x720: begin, upload 1.12 MB, one draw, end, readback 3.69 MB | 26.7 ms | 27.0, 26.5, 26.7, 26.4, 33.9 |
-| GPU bytes per instance | 112 | `sizeof(RectInstance)` |
-| Upload staging bytes per instance | 112 | written into the frame's transfer buffer |
+| GPU bytes per rect instance | 144 | `sizeof(RectInstance)`, after the gradient fields were added; the 26.7 ms row above predates this |
+| Upload staging bytes per rect instance | 144 | written into the frame's transfer buffer |
 | Readback bytes per frame at 1280x720 | 3,686,400 | 4 bytes per pixel |
 
 Binary size of SDL on Linux, before E7, unchanged by E7 (the Linux SDL options are unchanged). SDL 3.4.16 with

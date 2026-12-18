@@ -19,6 +19,7 @@
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -35,6 +36,8 @@ constexpr auto BUILD_DIRECTORY = std::string_view{"build/release"};
 constexpr auto MANIFEST = std::string_view{"nacar-benchmarks.txt"};
 constexpr auto SCRATCH_DIRECTORY = std::string_view{"gate-regression"};
 constexpr auto LINUX = std::string_view{"linux"};
+constexpr auto INSTRUCTIONS_KIND = std::string_view{"instructions"};
+constexpr auto WALL_CLOCK_KIND = std::string_view{"wall-clock"};
 constexpr auto VALGRIND = std::string_view{"valgrind"};
 constexpr auto CACHEGRIND_TOOL = std::string_view{"--tool=cachegrind"};
 constexpr auto CACHE_SIMULATION_OFF = std::string_view{"--cache-sim=no"};
@@ -95,6 +98,37 @@ std::vector<Budget> budgetsOfKind(const std::vector<Budget>& budgets,
     if (budget.kind == kind && appliesToPlatform(budget, LINUX)) {
       selected.push_back(budget);
     }
+  }
+  return selected;
+}
+
+Result<BudgetKind> budgetKindOf(std::string_view kind)
+{
+  if (kind == INSTRUCTIONS_KIND) {
+    return BudgetKind::instructions;
+  }
+  if (kind == WALL_CLOCK_KIND) {
+    return BudgetKind::wallClock;
+  }
+  return fail(gate_errors::UNKNOWN_BUDGET_KIND, std::string{kind});
+}
+
+Result<std::vector<Budget>> linuxBudgetsOf(const std::filesystem::path& root,
+                                           std::string_view kind)
+{
+  const auto budgetKind = budgetKindOf(kind);
+  if (!budgetKind) {
+    return tl::unexpected<Error>{budgetKind.error()};
+  }
+  const auto budgets = readBudgets(root / std::filesystem::path{BUDGET_FILE});
+  if (!budgets) {
+    return tl::unexpected<Error>{budgets.error()};
+  }
+  auto selected = budgetsOfKind(*budgets, *budgetKind);
+  if (selected.empty()) {
+    return fail(gate_errors::BUDGET_FILE_INVALID, "no " + std::string{kind} +
+                                                      " budget for linux in " +
+                                                      root.string());
   }
   return selected;
 }
@@ -258,6 +292,20 @@ Sample sampleOf(const std::vector<std::vector<MetricLine>>& runs,
 }
 }
 
+Result<std::set<std::string>>
+benchmarkTargets(const std::filesystem::path& root, std::string_view kind)
+{
+  const auto selected = linuxBudgetsOf(root, kind);
+  if (!selected) {
+    return tl::unexpected<Error>{selected.error()};
+  }
+  auto targets = std::set<std::string>{};
+  for (const auto& budget : *selected) {
+    targets.insert(budget.target);
+  }
+  return targets;
+}
+
 Result<bool> runInstructionsGate(const std::filesystem::path& head,
                                  const std::filesystem::path& base)
 {
@@ -266,14 +314,9 @@ Result<bool> runInstructionsGate(const std::filesystem::path& head,
                "are measured on Linux\n");
     return true;
   }
-  const auto budgets = readBudgets(head / std::filesystem::path{BUDGET_FILE});
-  if (!budgets) {
-    return tl::unexpected<Error>{budgets.error()};
-  }
-  const auto selected = budgetsOfKind(*budgets, BudgetKind::instructions);
-  if (selected.empty()) {
-    return fail(gate_errors::BUDGET_FILE_INVALID,
-                "no instructions budget for linux in " + head.string());
+  const auto selected = linuxBudgetsOf(head, INSTRUCTIONS_KIND);
+  if (!selected) {
+    return tl::unexpected<Error>{selected.error()};
   }
   const auto headBenchmarks = manifestOf(head);
   if (!headBenchmarks) {
@@ -291,7 +334,7 @@ Result<bool> runInstructionsGate(const std::filesystem::path& head,
              "against base, load average {}\n",
              loadAverage());
   auto passed = true;
-  for (const auto& budget : selected) {
+  for (const auto& budget : *selected) {
     fmt::print("benchmark {}\n", budget.target);
     const auto headBenchmark = findBenchmark(*headBenchmarks, budget.target);
     if (!headBenchmark) {
@@ -354,14 +397,9 @@ Result<bool> runWallClockGate(const std::filesystem::path& head,
                "on Linux\n");
     return true;
   }
-  const auto budgets = readBudgets(head / std::filesystem::path{BUDGET_FILE});
-  if (!budgets) {
-    return tl::unexpected<Error>{budgets.error()};
-  }
-  const auto selected = budgetsOfKind(*budgets, BudgetKind::wallClock);
-  if (selected.empty()) {
-    return fail(gate_errors::BUDGET_FILE_INVALID,
-                "no wall-clock budget for linux in " + head.string());
+  const auto selected = linuxBudgetsOf(head, WALL_CLOCK_KIND);
+  if (!selected) {
+    return tl::unexpected<Error>{selected.error()};
   }
   const auto headBenchmarks = manifestOf(head);
   if (!headBenchmarks) {
@@ -380,7 +418,7 @@ Result<bool> runWallClockGate(const std::filesystem::path& head,
              WALL_CLOCK_RUNS, loadAverage());
   auto passed = true;
   auto measured = std::map<std::string, Runs, std::less<>>{};
-  for (const auto& budget : selected) {
+  for (const auto& budget : *selected) {
     fmt::print("benchmark {}\n", budget.target);
     const auto headBenchmark = findBenchmark(*headBenchmarks, budget.target);
     if (!headBenchmark) {

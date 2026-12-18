@@ -12,6 +12,7 @@ target_compile_options(nacar_tools_cli PRIVATE -UNDEBUG "-DTOML_ASSERT(expr)=((v
 
 add_executable(nacar main.cc)
 target_link_libraries(nacar PRIVATE nacar::tools-cli)
+nacar_embed_source_fingerprint(nacar)
 nacar_apply_no_exceptions(nacar)
 nacar_apply_platform(nacar)
 nacar_apply_warnings(nacar)

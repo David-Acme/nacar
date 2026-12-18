@@ -154,10 +154,16 @@ Mutation drawMutation(Random& random)
   };
 }
 
-std::optional<NodeHandle> applyMutation(Scene& scene,
-                                        const std::vector<NodeHandle>& nodes,
-                                        const Mutation& mutation)
+struct ApplyMutationSpec
 {
+  Scene& scene;
+  const std::vector<NodeHandle>& nodes;
+  const Mutation& mutation;
+};
+
+std::optional<NodeHandle> applyMutation(ApplyMutationSpec spec)
+{
+  const auto [scene, nodes, mutation] = spec;
   const auto target = nodes[mutation.target % nodes.size()];
   const auto parent = nodes[mutation.parent % nodes.size()];
   const auto opacities = std::array<float, 5>{0.0F, 0.25F, 0.5F, 0.75F, 1.0F};
@@ -252,9 +258,16 @@ Scene makeScene()
   return std::move(*created);
 }
 
-std::optional<std::string> checkFrame(Twin& twin, bool viewportChanged,
-                                      const std::string& where)
+struct CheckFrameSpec
 {
+  Twin& twin;
+  bool viewportChanged = false;
+  const std::string& where;
+};
+
+std::optional<std::string> checkFrame(CheckFrameSpec spec)
+{
+  const auto [twin, viewportChanged, where] = spec;
   const auto surface = PixelRect{
       .x = 0,
       .y = 0,
@@ -322,7 +335,9 @@ std::optional<std::string> runCase(std::uint64_t caseSeed, std::size_t maxBatch)
   };
   twin.nodes.push_back(twin.incremental.root());
 
-  if (auto failure = checkFrame(twin, false, "on the first frame");
+  if (auto failure = checkFrame(CheckFrameSpec{.twin = twin,
+                                               .viewportChanged = false,
+                                               .where = "on the first frame"});
       failure.has_value()) {
     return failure;
   }
@@ -344,14 +359,21 @@ std::optional<std::string> runCase(std::uint64_t caseSeed, std::size_t maxBatch)
         static_cast<void>(twin.foreign.build(twin.incremental, twin.viewport));
       }
       const auto created =
-          applyMutation(twin.incremental, twin.nodes, mutation);
-      static_cast<void>(applyMutation(twin.reference, twin.nodes, mutation));
+          applyMutation(ApplyMutationSpec{.scene = twin.incremental,
+                                          .nodes = twin.nodes,
+                                          .mutation = mutation});
+      static_cast<void>(applyMutation(ApplyMutationSpec{.scene = twin.reference,
+                                                        .nodes = twin.nodes,
+                                                        .mutation = mutation}));
       if (created.has_value()) {
         twin.nodes.push_back(*created);
       }
       const auto last = position + 1U == batch;
       if (last) {
-        if (auto failure = checkFrame(twin, viewportChanged, where);
+        if (auto failure =
+                checkFrame(CheckFrameSpec{.twin = twin,
+                                          .viewportChanged = viewportChanged,
+                                          .where = where});
             failure.has_value()) {
           return failure;
         }

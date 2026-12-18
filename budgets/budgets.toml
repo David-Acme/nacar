@@ -62,7 +62,7 @@ metric = "peak-rss"
 unit = "bytes"
 budget = 15000000
 margin_percent = 0
-platforms = ["linux"]
+platforms = ["linux", "windows", "macos"]
 
 [[budget]]
 name = "cold-start-hello-world"
@@ -73,7 +73,29 @@ metric = "cold-start-ms"
 unit = "ms"
 budget = 120
 margin_percent = 0
-platforms = ["linux"]
+platforms = ["linux", "windows", "macos"]
+
+[[budget]]
+name = "idle-wakeups-hello-world"
+spec = "section 22: idle with a visible window, 0 wakeups in 10 min, desktop"
+kind = "metric"
+target = "nacar-hello"
+metric = "idle-wakeups"
+unit = "count"
+budget = 0
+margin_percent = 0
+platforms = ["linux", "windows", "macos"]
+
+[[budget]]
+name = "idle-frames-hello-world"
+spec = "section 22: idle with a visible window, 0 frames in 10 min, desktop"
+kind = "metric"
+target = "nacar-hello"
+metric = "idle-frames"
+unit = "count"
+budget = 0
+margin_percent = 0
+platforms = ["linux", "windows", "macos"]
 
 [[budget]]
 name = "frame-ui-p95"
@@ -113,6 +135,15 @@ name = "scene-instructions"
 spec = "relative: instructions of nacar-bench-scene under Valgrind cachegrind, head against base built in the same job (ADR 0033)"
 kind = "instructions"
 target = "nacar-bench-scene"
+unit = "count"
+margin_percent = 0.1
+platforms = ["linux"]
+
+[[budget]]
+name = "text-frame-instructions"
+spec = "relative: instructions of nacar-bench-text-frame under Valgrind cachegrind, head against base built in the same job (ADR 0033)"
+kind = "instructions"
+target = "nacar-bench-text-frame"
 unit = "count"
 margin_percent = 0.1
 platforms = ["linux"]
@@ -176,6 +207,26 @@ spec = "relative: wall clock of hit-overlap-skipped-p50-ns, interleaved runs, Ma
 kind = "wall-clock"
 target = "nacar-bench-hit"
 metric = "hit-overlap-skipped-p50-ns"
+unit = "ns"
+margin_percent = 5
+alpha = 0.0025
+platforms = ["linux"]
+
+[[budget]]
+name = "render-gpu-instructions"
+spec = "relative: instructions of nacar-bench-render-gpu-build (validateList and buildInstances over the 10 000-rect scene, 300 frames, no device, no upload) under Valgrind cachegrind, head against base built in the same job (ADR 0033, ADR 0040)"
+kind = "instructions"
+target = "nacar-bench-render-gpu-build"
+unit = "count"
+margin_percent = 0.1
+platforms = ["linux"]
+
+[[budget]]
+name = "render-gpu-build-upload-wall"
+spec = "relative: wall clock of render-gpu-10k-cpu-build-upload-p50-ns (CPU build plus upload, build-upload mode), interleaved runs, Mann-Whitney U (ADR 0033, ADR 0040)"
+kind = "wall-clock"
+target = "nacar-bench-render-gpu"
+metric = "render-gpu-10k-cpu-build-upload-p50-ns"
 unit = "ns"
 margin_percent = 5
 alpha = 0.0025

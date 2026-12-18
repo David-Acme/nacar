@@ -19,9 +19,16 @@ namespace
 {
 constexpr std::int64_t POSITION_LIMIT = 1'073'741'824;
 
-std::int64_t scaledUnits(std::int64_t units, std::int64_t scale,
-                         std::int64_t unitsPerEm)
+struct ScaledUnitsSpec
 {
+  std::int64_t units = 0;
+  std::int64_t scale = 0;
+  std::int64_t unitsPerEm = 0;
+};
+
+std::int64_t scaledUnits(ScaledUnitsSpec spec)
+{
+  const auto [units, scale, unitsPerEm] = spec;
   const auto product = units * scale;
   const auto half = unitsPerEm / 2;
   return product >= 0 ? (product + half) / unitsPerEm
@@ -53,11 +60,17 @@ Result<void> placeParagraph(const ParagraphParams& params,
   const auto unitsPerEm = static_cast<std::int64_t>(metrics.unitsPerEm);
   const auto fontScale = static_cast<std::int64_t>(scale.value());
   state.ascent = static_cast<std::int32_t>(
-      scaledUnits(metrics.ascender, fontScale, unitsPerEm));
+      scaledUnits(ScaledUnitsSpec{.units = metrics.ascender,
+                                  .scale = fontScale,
+                                  .unitsPerEm = unitsPerEm}));
   state.descent = static_cast<std::int32_t>(
-      -scaledUnits(metrics.descender, fontScale, unitsPerEm));
+      -scaledUnits(ScaledUnitsSpec{.units = metrics.descender,
+                                   .scale = fontScale,
+                                   .unitsPerEm = unitsPerEm}));
   const auto lineGap = static_cast<std::int32_t>(
-      scaledUnits(metrics.lineGap, fontScale, unitsPerEm));
+      scaledUnits(ScaledUnitsSpec{.units = metrics.lineGap,
+                                  .scale = fontScale,
+                                  .unitsPerEm = unitsPerEm}));
   state.lineHeight = state.ascent + state.descent + lineGap;
 
   const auto text = params.text;

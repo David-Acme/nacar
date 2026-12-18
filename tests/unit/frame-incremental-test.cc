@@ -78,8 +78,16 @@ NodeHandle makeRect(Twins& twins, const RectSpec& spec)
   return first;
 }
 
-void fillBoth(Twins& twins, NodeHandle node, Color fill)
+struct FillBothSpec
 {
+  Twins& twins;
+  NodeHandle node;
+  Color fill;
+};
+
+void fillBoth(FillBothSpec spec)
+{
+  const auto [twins, node, fill] = spec;
   REQUIRE(twins.incremental.setFill(node, fill).has_value());
   REQUIRE(twins.reference.setFill(node, fill).has_value());
 }
@@ -131,7 +139,9 @@ TEST_CASE("a colour change matches a full rebuild and keeps the record count",
   checkExact(twins, VIEWPORT);
   REQUIRE(twins.builder.list().rects.size() == 3);
 
-  fillBoth(twins, middle, Color{.red = 1, .green = 1});
+  fillBoth(FillBothSpec{.twins = twins,
+                        .node = middle,
+                        .fill = Color{.red = 1, .green = 1}});
   checkExact(twins, VIEWPORT);
   CHECK(twins.builder.list().rects.size() == 3);
 }
@@ -279,13 +289,15 @@ TEST_CASE("a second builder on the same scene forces the first to rebuild "
                                              .fill = Color{.red = 1}});
   checkExact(twins, VIEWPORT);
 
-  fillBoth(twins, node, Color{.green = 1});
+  fillBoth(
+      FillBothSpec{.twins = twins, .node = node, .fill = Color{.green = 1}});
   REQUIRE(twins.incremental.update(VIEWPORT).has_value());
   auto other = DisplayListBuilder{};
   REQUIRE(other.build(twins.incremental, VIEWPORT).has_value());
   CHECK(serialize(other.list()) == serialize(coldOf(twins, VIEWPORT).list()));
 
-  fillBoth(twins, node, Color{.blue = 1});
+  fillBoth(
+      FillBothSpec{.twins = twins, .node = node, .fill = Color{.blue = 1}});
   checkExact(twins, VIEWPORT);
 }
 
@@ -339,7 +351,8 @@ TEST_CASE(
   checkExact(twins, VIEWPORT);
 
   for (const auto node : nodes) {
-    fillBoth(twins, node, Color{.green = 1});
+    fillBoth(
+        FillBothSpec{.twins = twins, .node = node, .fill = Color{.green = 1}});
   }
   checkExact(twins, VIEWPORT);
   CHECK(twins.builder.list().rects.size() == 4);

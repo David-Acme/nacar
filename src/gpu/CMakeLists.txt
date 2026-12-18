@@ -1,27 +1,28 @@
 nacar_find_sdl3()
 find_program(NACAR_SLANGC NAMES slangc REQUIRED)
-find_program(NACAR_SPIRV_VAL NAMES spirv-val)
 
 set(NACAR_GPU_SHADER_DIR ${PROJECT_BINARY_DIR}/generated/shaders)
-set(NACAR_GPU_SHADER_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/shaders/rect.slang)
+set(NACAR_GPU_SHADER_SOURCES
+  ${CMAKE_CURRENT_SOURCE_DIR}/shaders/common.slang
+  ${CMAKE_CURRENT_SOURCE_DIR}/shaders/rect.slang
+  ${CMAKE_CURRENT_SOURCE_DIR}/shaders/shadow.slang)
 set(NACAR_GPU_SHADER_FILES)
 
 if(NOT NACAR_PLATFORM STREQUAL "macos")
-  set(NACAR_GPU_SPIRV ${NACAR_GPU_SHADER_DIR}/rect.spv)
-  set(NACAR_GPU_SPIRV_VALIDATE)
-  if(NACAR_SPIRV_VAL)
-    set(NACAR_GPU_SPIRV_VALIDATE COMMAND ${NACAR_SPIRV_VAL} --target-env vulkan1.0 ${NACAR_GPU_SPIRV})
-  endif()
-  add_custom_command(
-    OUTPUT ${NACAR_GPU_SPIRV}
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${NACAR_GPU_SHADER_DIR}
-    COMMAND ${NACAR_SLANGC} ${NACAR_GPU_SHADER_SOURCE}
-      -target spirv -profile spirv_1_0 -entry vertexMain -entry fragmentMain
-      -o ${NACAR_GPU_SPIRV}
-    ${NACAR_GPU_SPIRV_VALIDATE}
-    DEPENDS ${NACAR_GPU_SHADER_SOURCE}
-    VERBATIM)
-  list(APPEND NACAR_GPU_SHADER_FILES ${NACAR_GPU_SPIRV})
+  find_program(NACAR_SPIRV_VAL NAMES spirv-val REQUIRED)
+  foreach(NACAR_GPU_STEM rect shadow)
+    set(NACAR_GPU_SPIRV ${NACAR_GPU_SHADER_DIR}/${NACAR_GPU_STEM}.spv)
+    add_custom_command(
+      OUTPUT ${NACAR_GPU_SPIRV}
+      COMMAND ${CMAKE_COMMAND} -E make_directory ${NACAR_GPU_SHADER_DIR}
+      COMMAND ${NACAR_SLANGC} ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${NACAR_GPU_STEM}.slang
+        -target spirv -profile spirv_1_3 -entry vertexMain -entry fragmentMain
+        -o ${NACAR_GPU_SPIRV}
+      COMMAND ${NACAR_SPIRV_VAL} --target-env vulkan1.1 ${NACAR_GPU_SPIRV}
+      DEPENDS ${NACAR_GPU_SHADER_SOURCES}
+      VERBATIM)
+    list(APPEND NACAR_GPU_SHADER_FILES ${NACAR_GPU_SPIRV})
+  endforeach()
 endif()
 
 if(NACAR_PLATFORM STREQUAL "windows")
@@ -30,27 +31,29 @@ if(NACAR_PLATFORM STREQUAL "windows")
     message(FATAL_ERROR "the DXC compiler library is not on CMAKE_PROGRAM_PATH: the dxc tool requirement is missing")
   endif()
   get_filename_component(NACAR_DXC_DIR ${NACAR_DXCOMPILER} DIRECTORY)
-  set(NACAR_GPU_DXIL_VERTEX ${NACAR_GPU_SHADER_DIR}/rect.vertex.dxil)
-  set(NACAR_GPU_DXIL_FRAGMENT ${NACAR_GPU_SHADER_DIR}/rect.fragment.dxil)
-  add_custom_command(
-    OUTPUT ${NACAR_GPU_DXIL_VERTEX}
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${NACAR_GPU_SHADER_DIR}
-    COMMAND ${NACAR_SLANGC} ${NACAR_GPU_SHADER_SOURCE}
-      -dxc-path ${NACAR_DXC_DIR} -DNACAR_TARGET_D3D12 -DNACAR_STAGE_VERTEX
-      -target dxil -profile sm_6_0 -stage vertex -entry vertexMain
-      -o ${NACAR_GPU_DXIL_VERTEX}
-    DEPENDS ${NACAR_GPU_SHADER_SOURCE}
-    VERBATIM)
-  add_custom_command(
-    OUTPUT ${NACAR_GPU_DXIL_FRAGMENT}
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${NACAR_GPU_SHADER_DIR}
-    COMMAND ${NACAR_SLANGC} ${NACAR_GPU_SHADER_SOURCE}
-      -dxc-path ${NACAR_DXC_DIR} -DNACAR_TARGET_D3D12 -DNACAR_STAGE_FRAGMENT
-      -target dxil -profile sm_6_0 -stage fragment -entry fragmentMain
-      -o ${NACAR_GPU_DXIL_FRAGMENT}
-    DEPENDS ${NACAR_GPU_SHADER_SOURCE}
-    VERBATIM)
-  list(APPEND NACAR_GPU_SHADER_FILES ${NACAR_GPU_DXIL_VERTEX} ${NACAR_GPU_DXIL_FRAGMENT})
+  foreach(NACAR_GPU_STEM rect shadow)
+    set(NACAR_GPU_DXIL_VERTEX ${NACAR_GPU_SHADER_DIR}/${NACAR_GPU_STEM}.vertex.dxil)
+    set(NACAR_GPU_DXIL_FRAGMENT ${NACAR_GPU_SHADER_DIR}/${NACAR_GPU_STEM}.fragment.dxil)
+    add_custom_command(
+      OUTPUT ${NACAR_GPU_DXIL_VERTEX}
+      COMMAND ${CMAKE_COMMAND} -E make_directory ${NACAR_GPU_SHADER_DIR}
+      COMMAND ${NACAR_SLANGC} ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${NACAR_GPU_STEM}.slang
+        -dxc-path ${NACAR_DXC_DIR} -DNACAR_TARGET_D3D12 -DNACAR_STAGE_VERTEX
+        -target dxil -profile sm_6_0 -stage vertex -entry vertexMain
+        -o ${NACAR_GPU_DXIL_VERTEX}
+      DEPENDS ${NACAR_GPU_SHADER_SOURCES}
+      VERBATIM)
+    add_custom_command(
+      OUTPUT ${NACAR_GPU_DXIL_FRAGMENT}
+      COMMAND ${CMAKE_COMMAND} -E make_directory ${NACAR_GPU_SHADER_DIR}
+      COMMAND ${NACAR_SLANGC} ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${NACAR_GPU_STEM}.slang
+        -dxc-path ${NACAR_DXC_DIR} -DNACAR_TARGET_D3D12 -DNACAR_STAGE_FRAGMENT
+        -target dxil -profile sm_6_0 -stage fragment -entry fragmentMain
+        -o ${NACAR_GPU_DXIL_FRAGMENT}
+      DEPENDS ${NACAR_GPU_SHADER_SOURCES}
+      VERBATIM)
+    list(APPEND NACAR_GPU_SHADER_FILES ${NACAR_GPU_DXIL_VERTEX} ${NACAR_GPU_DXIL_FRAGMENT})
+  endforeach()
 endif()
 
 if(NACAR_PLATFORM STREQUAL "macos")
@@ -72,27 +75,29 @@ if(NACAR_PLATFORM STREQUAL "macos")
     message(FATAL_ERROR "the metal compiler at ${NACAR_METAL} does not run: ${NACAR_METAL_PROBE}")
   endif()
   get_filename_component(NACAR_METAL_DIR ${NACAR_METAL} DIRECTORY)
-  set(NACAR_GPU_METALLIB_VERTEX ${NACAR_GPU_SHADER_DIR}/rect.vertex.metallib)
-  set(NACAR_GPU_METALLIB_FRAGMENT ${NACAR_GPU_SHADER_DIR}/rect.fragment.metallib)
-  add_custom_command(
-    OUTPUT ${NACAR_GPU_METALLIB_VERTEX}
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${NACAR_GPU_SHADER_DIR}
-    COMMAND ${NACAR_SLANGC} ${NACAR_GPU_SHADER_SOURCE}
-      -metal-path ${NACAR_METAL_DIR} -DNACAR_TARGET_METAL -DNACAR_STAGE_VERTEX
-      -target metallib -stage vertex -entry vertexMain
-      -o ${NACAR_GPU_METALLIB_VERTEX}
-    DEPENDS ${NACAR_GPU_SHADER_SOURCE}
-    VERBATIM)
-  add_custom_command(
-    OUTPUT ${NACAR_GPU_METALLIB_FRAGMENT}
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${NACAR_GPU_SHADER_DIR}
-    COMMAND ${NACAR_SLANGC} ${NACAR_GPU_SHADER_SOURCE}
-      -metal-path ${NACAR_METAL_DIR} -DNACAR_TARGET_METAL -DNACAR_STAGE_FRAGMENT
-      -target metallib -stage fragment -entry fragmentMain
-      -o ${NACAR_GPU_METALLIB_FRAGMENT}
-    DEPENDS ${NACAR_GPU_SHADER_SOURCE}
-    VERBATIM)
-  list(APPEND NACAR_GPU_SHADER_FILES ${NACAR_GPU_METALLIB_VERTEX} ${NACAR_GPU_METALLIB_FRAGMENT})
+  foreach(NACAR_GPU_STEM rect shadow)
+    set(NACAR_GPU_METALLIB_VERTEX ${NACAR_GPU_SHADER_DIR}/${NACAR_GPU_STEM}.vertex.metallib)
+    set(NACAR_GPU_METALLIB_FRAGMENT ${NACAR_GPU_SHADER_DIR}/${NACAR_GPU_STEM}.fragment.metallib)
+    add_custom_command(
+      OUTPUT ${NACAR_GPU_METALLIB_VERTEX}
+      COMMAND ${CMAKE_COMMAND} -E make_directory ${NACAR_GPU_SHADER_DIR}
+      COMMAND ${NACAR_SLANGC} ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${NACAR_GPU_STEM}.slang
+        -metal-path ${NACAR_METAL_DIR} -DNACAR_TARGET_METAL -DNACAR_STAGE_VERTEX
+        -target metallib -stage vertex -entry vertexMain
+        -o ${NACAR_GPU_METALLIB_VERTEX}
+      DEPENDS ${NACAR_GPU_SHADER_SOURCES}
+      VERBATIM)
+    add_custom_command(
+      OUTPUT ${NACAR_GPU_METALLIB_FRAGMENT}
+      COMMAND ${CMAKE_COMMAND} -E make_directory ${NACAR_GPU_SHADER_DIR}
+      COMMAND ${NACAR_SLANGC} ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${NACAR_GPU_STEM}.slang
+        -metal-path ${NACAR_METAL_DIR} -DNACAR_TARGET_METAL -DNACAR_STAGE_FRAGMENT
+        -target metallib -stage fragment -entry fragmentMain
+        -o ${NACAR_GPU_METALLIB_FRAGMENT}
+      DEPENDS ${NACAR_GPU_SHADER_SOURCES}
+      VERBATIM)
+    list(APPEND NACAR_GPU_SHADER_FILES ${NACAR_GPU_METALLIB_VERTEX} ${NACAR_GPU_METALLIB_FRAGMENT})
+  endforeach()
 endif()
 
 if(NACAR_PLATFORM STREQUAL "macos")

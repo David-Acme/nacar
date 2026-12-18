@@ -1,5 +1,6 @@
 #include "embedded-file.hxx"
 #include "gpu-test-support.hxx"
+#include "gpu/device.hxx"
 #include "gpu/gpu-errors.hxx"
 #include "gpu/shader-format.hxx"
 
@@ -24,6 +25,10 @@ constexpr std::array<std::uint8_t, 8> FRAGMENT_DXIL{8, 7, 6, 5, 4, 3, 2, 1};
 constexpr std::array<std::uint8_t, 8> SPIRV_WORDS{3, 2, 1, 0, 0, 0, 0, 0};
 constexpr std::array<std::uint8_t, 4> METAL_VERTEX{9, 9, 9, 9};
 constexpr std::array<std::uint8_t, 5> SPIRV_NOT_WORDS{1, 2, 3, 4, 5};
+constexpr std::array<std::uint8_t, 8> SHADOW_VERTEX_DXIL{11, 12, 13, 14,
+                                                         15, 16, 17, 18};
+constexpr std::array<std::uint8_t, 8> SHADOW_FRAGMENT_DXIL{18, 17, 16, 15,
+                                                           14, 13, 12, 11};
 
 EmbeddedFile fileOf(std::string_view name, std::span<const std::uint8_t> bytes)
 {
@@ -34,12 +39,15 @@ std::vector<EmbeddedFile> dxilTable()
 {
   return {fileOf("rect.vertex.dxil", VERTEX_DXIL),
           fileOf("rect.fragment.dxil", FRAGMENT_DXIL),
-          fileOf("rect.spv", SPIRV_WORDS)};
+          fileOf("shadow.vertex.dxil", SHADOW_VERTEX_DXIL),
+          fileOf("shadow.fragment.dxil", SHADOW_FRAGMENT_DXIL),
+          fileOf("rect.spv", SPIRV_WORDS),
+          fileOf("shadow.spv", SPIRV_WORDS)};
 }
 
 std::vector<EmbeddedFile> spirvTable()
 {
-  return {fileOf("rect.spv", SPIRV_WORDS)};
+  return {fileOf("rect.spv", SPIRV_WORDS), fileOf("shadow.spv", SPIRV_WORDS)};
 }
 }
 
@@ -53,7 +61,9 @@ TEST_CASE("a table with both DXIL stages embeds DXIL and the SPIR-V fallback")
 TEST_CASE("a DXIL device takes the DXIL vertex and fragment blobs")
 {
   const auto files = dxilTable();
-  const auto blobs = gpu::selectShaderBlobs(SDL_GPU_SHADERFORMAT_DXIL, files);
+  const auto blobs = gpu::selectShaderBlobs(
+      gpu::ShaderBlobRequest{.format = SDL_GPU_SHADERFORMAT_DXIL,
+                             .files = files});
   REQUIRE(blobs.has_value());
   CHECK(blobs->format == SDL_GPU_SHADERFORMAT_DXIL);
   CHECK(blobs->vertex.data() == VERTEX_DXIL.data());
@@ -62,10 +72,34 @@ TEST_CASE("a DXIL device takes the DXIL vertex and fragment blobs")
   CHECK(blobs->fragment.size() == FRAGMENT_DXIL.size());
 }
 
+TEST_CASE("a shadow pipeline takes the shadow blobs, not the rect blobs")
+{
+  const auto files = dxilTable();
+  const auto blobs = gpu::selectShaderBlobs(gpu::ShaderBlobRequest{
+      .format = SDL_GPU_SHADERFORMAT_DXIL,
+      .files = files,
+      .pipeline = gpu::PipelineKind::shadow,
+  });
+  REQUIRE(blobs.has_value());
+  CHECK(blobs->vertex.data() == SHADOW_VERTEX_DXIL.data());
+  CHECK(blobs->fragment.data() == SHADOW_FRAGMENT_DXIL.data());
+}
+
+TEST_CASE("a format is embedded only when every pipeline has both stages")
+{
+  const auto files =
+      std::vector<EmbeddedFile>{fileOf("rect.vertex.dxil", VERTEX_DXIL),
+                                fileOf("rect.fragment.dxil", FRAGMENT_DXIL),
+                                fileOf("rect.spv", SPIRV_WORDS)};
+  CHECK(gpu::embeddedShaderFormats(files) == SDL_GPU_SHADERFORMAT_INVALID);
+}
+
 TEST_CASE("a SPIR-V device takes the one SPIR-V blob for both stages")
 {
   const auto files = dxilTable();
-  const auto blobs = gpu::selectShaderBlobs(SDL_GPU_SHADERFORMAT_SPIRV, files);
+  const auto blobs = gpu::selectShaderBlobs(
+      gpu::ShaderBlobRequest{.format = SDL_GPU_SHADERFORMAT_SPIRV,
+                             .files = files});
   REQUIRE(blobs.has_value());
   CHECK(blobs->format == SDL_GPU_SHADERFORMAT_SPIRV);
   CHECK(blobs->vertex.data() == SPIRV_WORDS.data());
@@ -76,10 +110,14 @@ TEST_CASE("a Metal table embeds metallib stages and no SPIR-V")
 {
   const auto files =
       std::vector<EmbeddedFile>{fileOf("rect.vertex.metallib", METAL_VERTEX),
-                                fileOf("rect.fragment.metallib", METAL_VERTEX)};
+                                fileOf("rect.fragment.metallib", METAL_VERTEX),
+                                fileOf("shadow.vertex.metallib", METAL_VERTEX),
+                                fileOf("shadow.fragment.metallib",
+                                       METAL_VERTEX)};
   CHECK(gpu::embeddedShaderFormats(files) == SDL_GPU_SHADERFORMAT_METALLIB);
-  const auto blobs =
-      gpu::selectShaderBlobs(SDL_GPU_SHADERFORMAT_METALLIB, files);
+  const auto blobs = gpu::selectShaderBlobs(
+      gpu::ShaderBlobRequest{.format = SDL_GPU_SHADERFORMAT_METALLIB,
+                             .files = files});
   REQUIRE(blobs.has_value());
   CHECK(blobs->vertex.data() == METAL_VERTEX.data());
 }
@@ -89,8 +127,11 @@ TEST_CASE("a format counts as embedded only when both stage blobs are present")
   const auto files =
       std::vector<EmbeddedFile>{fileOf("rect.vertex.dxil", VERTEX_DXIL)};
   CHECK(gpu::embeddedShaderFormats(files) == SDL_GPU_SHADERFORMAT_INVALID);
-  CHECK(failedWith(gpu::selectShaderBlobs(SDL_GPU_SHADERFORMAT_DXIL, files),
-                   gpu_errors::SHADER_UNAVAILABLE));
+  CHECK(
+      failedWith(gpu::selectShaderBlobs(
+                     gpu::ShaderBlobRequest{.format = SDL_GPU_SHADERFORMAT_DXIL,
+                                            .files = files}),
+                 gpu_errors::SHADER_UNAVAILABLE));
 }
 
 TEST_CASE("a device that accepts none of the embedded formats is a "
@@ -122,13 +163,19 @@ TEST_CASE("a SPIR-V blob that is not whole 32-bit words is malformed")
 {
   const auto files =
       std::vector<EmbeddedFile>{fileOf("rect.spv", SPIRV_NOT_WORDS)};
-  CHECK(failedWith(gpu::selectShaderBlobs(SDL_GPU_SHADERFORMAT_SPIRV, files),
+  CHECK(failedWith(gpu::selectShaderBlobs(
+                       gpu::ShaderBlobRequest{.format =
+                                                  SDL_GPU_SHADERFORMAT_SPIRV,
+                                              .files = files}),
                    gpu_errors::SHADER_UNAVAILABLE));
 }
 
 TEST_CASE("a format with no table entry selects no blobs")
 {
   const auto files = dxilTable();
-  CHECK(failedWith(gpu::selectShaderBlobs(SDL_GPU_SHADERFORMAT_MSL, files),
-                   gpu_errors::SHADER_UNAVAILABLE));
+  CHECK(
+      failedWith(gpu::selectShaderBlobs(
+                     gpu::ShaderBlobRequest{.format = SDL_GPU_SHADERFORMAT_MSL,
+                                            .files = files}),
+                 gpu_errors::SHADER_UNAVAILABLE));
 }

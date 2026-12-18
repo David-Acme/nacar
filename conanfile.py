@@ -11,6 +11,7 @@ class NacarConan(ConanFile):
             self.tool_requires("slang/2026.24.1")
         if self.settings.os == "Windows":
             self.tool_requires("dxc/1.10.2611")
+            self.tool_requires("spirv-tools/1.4.357.0")
 
     def requirements(self):
         self.requires("tl-expected/1.2.0")
@@ -26,7 +27,7 @@ class NacarConan(ConanFile):
         self.requires("libunibreak/8.0.1")
         self.test_requires("catch2/3.16.1")
         if self.settings.os in ("Linux", "Windows", "Macos"):
-            self.requires("sdl/3.4.16")
+            self.requires("sdl/3.4.22")
 
     def configure(self):
         for name in ("with_freetype", "with_glib", "with_icu", "with_subset",

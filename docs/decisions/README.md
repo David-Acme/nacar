@@ -47,6 +47,10 @@ maps each Appendix C number to the record that covers it.
 | [0035](0035-color-type.md) | The `color` type | Proposed, 2026-12-16 | proposal §8; CSS Color 4; Slint |
 | [0036](0036-variable-system-fonts.md) | Variable system fonts: named instance, axis values and their validation | Accepted, 2026-12-17 (auditor) | follows ADR 0004 and ADR 0010; spike-free, sources in the record |
 | [0037](0037-shader-formats-and-dxc-source-build.md) | Shader formats per platform and DXC built from source | Accepted, 2026-12-16 (auditor) | no proposal section; DXC licences recorded in `licenses/` |
+| [0038](0038-process-measurement-harness.md) | Process measurement harness: cold start, peak RSS and idle rows | Proposed, 2026-12-17 | proposal §22; follows ADR 0033 |
+| [0039](0039-element-geometry.md) | Element geometry: x, y, inset and explicit properties | Proposed, 2026-12-17 | proposal §8, §10; QML Item; CSS Position 3 |
+| [0040](0040-gpu-renderer-batching-and-tolerance.md) | GPU renderer: batching, equivalence tolerance and budget | Proposed, 2026-12-17 | proposal §11.1, §11.2, §22; ADR 0009, 0025, 0031 |
+| [0042](0042-compiling-nac-at-build-time.md) | Compiling .nac at build time: the host CLI for cross builds | Proposed, 2026-12-17 | no proposal section; Qt `QT_HOST_PATH`, LLVM `LLVM_NATIVE_TOOL_DIR`, Mastering CMake; follows ADR 0031 |
 
 ## Appendix C of the proposal, mapped to the records
 
@@ -77,3 +81,4 @@ maps each Appendix C number to the record that covers it.
 | 0023 | Bucle de desarrollo y runtime dinámico (resultado de S6) | [0012](0012-development-loop.md) | Numbering differs. |
 | 0024 | Pirámide de pruebas y definición de "terminado" | [0021](0021-test-pyramid-and-done.md) | |
 | 0033 | CPU performance gate: instruction counts and relative wall clock (Proposed) | [0033](0033-cpu-performance-gate.md) | Numbering differs. Written after Appendix C. |
+| 0038 | Process measurement harness: cold start, peak RSS and idle rows (Proposed) | [0038](0038-process-measurement-harness.md) | Measures the section 22 idle, cold start and RSS rows. Windows idle wakeups pending. |

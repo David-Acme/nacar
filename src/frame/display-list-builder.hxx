@@ -113,10 +113,14 @@ private:
     std::uint32_t count;
     Slot& slot;
   };
-  Result<Judgement> judgeNode(const scene::Scene& scene,
-                              scene::NodeHandle handle,
-                              const scene::NodeInfo& info,
-                              const scene::Viewport& viewport);
+  struct JudgeNodeSpec
+  {
+    const scene::Scene& scene;
+    scene::NodeHandle handle;
+    const scene::NodeInfo& info;
+    const scene::Viewport& viewport;
+  };
+  Result<Judgement> judgeNode(JudgeNodeSpec spec);
   Result<Judgement> judge(const JudgeRequest& request);
   std::uint64_t evictionCount() const;
   Slot& slotAt(std::uint32_t index);

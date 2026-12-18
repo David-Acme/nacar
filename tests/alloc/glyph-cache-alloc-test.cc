@@ -48,9 +48,16 @@ std::span<const std::byte> testFontBytes()
   return {};
 }
 
-GlyphKey keyOf(std::uint32_t glyphId, std::uint32_t sizeRaw,
-               std::uint32_t subpixel)
+struct KeyOfSpec
 {
+  std::uint32_t glyphId = 0;
+  std::uint32_t sizeRaw = 0;
+  std::uint32_t subpixel = 0;
+};
+
+GlyphKey keyOf(KeyOfSpec spec)
+{
+  const auto [glyphId, sizeRaw, subpixel] = spec;
   return GlyphKey{.faceKey = FACE_KEY,
                   .glyphId = glyphId,
                   .sizeRaw = sizeRaw,
@@ -62,7 +69,7 @@ GlyphKey churnKey(std::uint32_t index)
   const auto letter = CHURN_LETTERS.at(index % CHURN_LETTERS.size());
   const auto sizeRaw =
       index < CHURN_LETTERS.size() ? CHURN_FIRST_SIZE : CHURN_SECOND_SIZE;
-  return keyOf(letter, sizeRaw, 0);
+  return keyOf(KeyOfSpec{.glyphId = letter, .sizeRaw = sizeRaw, .subpixel = 0});
 }
 
 FontFace loadTestFace()
@@ -84,16 +91,28 @@ GlyphCache warmedCache(FontFace& face)
   auto cache = createCache(DESKTOP_ATLAS_CONFIG);
   for (auto glyph = FIRST_GLYPH; glyph < FIRST_GLYPH + GLYPH_COUNT; ++glyph) {
     for (auto subpixel = std::uint32_t{0}; subpixel < 4; ++subpixel) {
-      REQUIRE(cache.lookupOrRasterize(face, keyOf(glyph, SIZE_16_PX, subpixel))
-                  .has_value());
+      REQUIRE(
+          cache
+              .lookupOrRasterize(face, keyOf(KeyOfSpec{.glyphId = glyph,
+                                                       .sizeRaw = SIZE_16_PX,
+                                                       .subpixel = subpixel}))
+              .has_value());
     }
   }
   static_cast<void>(cache.takeUploads());
   return cache;
 }
 
-std::size_t churnFrame(GlyphCache& cache, FontFace& face, std::size_t frame)
+struct ChurnFrameSpec
 {
+  GlyphCache& cache;
+  FontFace& face;
+  std::size_t frame = 0;
+};
+
+std::size_t churnFrame(ChurnFrameSpec spec)
+{
+  const auto [cache, face, frame] = spec;
   cache.beginFrame();
   const auto first = frame % 2 == 0 ? std::uint32_t{0} : CHURN_SET;
   auto found = std::size_t{0};
@@ -127,7 +146,11 @@ TEST_CASE("a steady-state hit allocates nothing")
   const auto before = allocationCount();
   for (auto round = std::size_t{0}; round < ROUNDS; ++round) {
     for (auto glyph = FIRST_GLYPH; glyph < FIRST_GLYPH + GLYPH_COUNT; ++glyph) {
-      if (cache.lookup(keyOf(glyph, SIZE_16_PX, 0)).has_value()) {
+      if (cache
+              .lookup(keyOf(KeyOfSpec{.glyphId = glyph,
+                                      .sizeRaw = SIZE_16_PX,
+                                      .subpixel = 0}))
+              .has_value()) {
         ++hits;
       }
     }
@@ -142,7 +165,9 @@ TEST_CASE("takeUploads allocates nothing when a page was written")
   auto face = loadTestFace();
   auto cache = warmedCache(face);
   static_cast<void>(
-      cache.lookupOrRasterize(face, keyOf(FRESH_GLYPH, SIZE_16_PX, 0)));
+      cache.lookupOrRasterize(face, keyOf(KeyOfSpec{.glyphId = FRESH_GLYPH,
+                                                    .sizeRaw = SIZE_16_PX,
+                                                    .subpixel = 0})));
   const auto before = allocationCount();
   const auto uploads = cache.takeUploads();
   const auto allocations = allocationCount() - before;
@@ -175,7 +200,11 @@ TEST_CASE("a frame of hits and an upload take allocates nothing")
   for (auto round = std::size_t{0}; round < ROUNDS; ++round) {
     cache.beginFrame();
     for (auto glyph = FIRST_GLYPH; glyph < FIRST_GLYPH + GLYPH_COUNT; ++glyph) {
-      if (cache.lookup(keyOf(glyph, SIZE_16_PX, 0)).has_value()) {
+      if (cache
+              .lookup(keyOf(KeyOfSpec{.glyphId = glyph,
+                                      .sizeRaw = SIZE_16_PX,
+                                      .subpixel = 0}))
+              .has_value()) {
         ++hits;
       }
     }
@@ -191,7 +220,9 @@ TEST_CASE("a steady-state churn frame allocates nothing")
   auto face = loadTestFace();
   auto cache = createCache(MOBILE_ATLAS_CONFIG);
   for (auto frame = std::size_t{0}; frame < WARM_FRAMES; ++frame) {
-    REQUIRE(churnFrame(cache, face, frame) == CHURN_SET);
+    REQUIRE(churnFrame(
+                ChurnFrameSpec{.cache = cache, .face = face, .frame = frame}) ==
+            CHURN_SET);
   }
   const auto evictionsBefore = cache.plotEvictions();
   const auto rasterizationsBefore = cache.rasterizations();
@@ -199,7 +230,8 @@ TEST_CASE("a steady-state churn frame allocates nothing")
   const auto before = allocationCount();
   for (auto frame = WARM_FRAMES; frame < WARM_FRAMES + MEASURED_FRAMES;
        ++frame) {
-    found += churnFrame(cache, face, frame);
+    found += churnFrame(
+        ChurnFrameSpec{.cache = cache, .face = face, .frame = frame});
   }
   const auto allocations = allocationCount() - before;
   const auto evictions = cache.plotEvictions() - evictionsBefore;

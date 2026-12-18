@@ -33,9 +33,11 @@ constexpr std::size_t FRAMES_IN_FLIGHT = 2;
 constexpr std::size_t BYTES_PER_PIXEL = 4;
 constexpr std::size_t UPLOAD_ALIGNMENT = 16;
 constexpr std::uint32_t VERTICES_PER_RECT = 6;
-constexpr const char* RECT_VERTEX_ENTRY = "vertexMain";
-constexpr const char* RECT_FRAGMENT_ENTRY = "fragmentMain";
+constexpr const char* VERTEX_ENTRY = "vertexMain";
+constexpr const char* FRAGMENT_ENTRY = "fragmentMain";
+constexpr std::size_t PLACEHOLDER_STOP_COUNT = 1;
 constexpr std::size_t MAX_SDL_BYTES = std::numeric_limits<Uint32>::max();
+constexpr Uint32 VULKAN_API_VERSION_1_1 = (1U << 22U) | (1U << 12U);
 
 struct BufferRecord
 {
@@ -54,6 +56,13 @@ struct TextureRecord
 struct PipelineRecord
 {
   SDL_GPUGraphicsPipeline* pipeline = nullptr;
+  PipelineKind kind = PipelineKind::rect;
+};
+
+struct ShaderView
+{
+  std::array<float, 4> viewport{};
+  std::array<std::uint32_t, 4> batch{};
 };
 
 struct Frame
@@ -66,6 +75,12 @@ struct Frame
 std::size_t alignUp(std::size_t value, std::size_t alignment)
 {
   return (value + alignment - 1) / alignment * alignment;
+}
+
+std::size_t instanceBytes(PipelineKind kind)
+{
+  return kind == PipelineKind::rect ? sizeof(RectInstance)
+                                    : sizeof(ShadowInstance);
 }
 
 }
@@ -82,6 +97,8 @@ struct Device::Impl
   memory::SlotMap<BufferRecord> buffers;
   memory::SlotMap<TextureRecord> textures;
   memory::SlotMap<PipelineRecord> pipelines;
+  BufferHandle placeholderStops;
+  DeviceStatistics statistics;
 
   ~Impl()
   {
@@ -179,6 +196,17 @@ Result<Device> Device::create(DeviceParameters parameters)
   SDL_SetBooleanProperty(properties,
                          SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN,
                          parameters.validation);
+  auto vulkanOptions =
+      SDL_GPUVulkanOptions{.vulkan_api_version = VULKAN_API_VERSION_1_1,
+                           .feature_list = nullptr,
+                           .vulkan_10_physical_device_features = nullptr,
+                           .device_extension_count = 0,
+                           .device_extension_names = nullptr,
+                           .instance_extension_count = 0,
+                           .instance_extension_names = nullptr};
+  SDL_SetPointerProperty(properties,
+                         SDL_PROP_GPU_DEVICE_CREATE_VULKAN_OPTIONS_POINTER,
+                         &vulkanOptions);
   impl->device = SDL_CreateGPUDeviceWithProperties(properties);
   SDL_DestroyProperties(properties);
   if (impl->device == nullptr) {
@@ -203,7 +231,14 @@ Result<Device> Device::create(DeviceParameters parameters)
       return fail(gpu_errors::BACKEND_FAILURE, SDL_GetError());
     }
   }
-  return Device{std::move(impl)};
+  auto device = Device{std::move(impl)};
+  auto placeholder = device.createBuffer(PLACEHOLDER_STOP_COUNT *
+                                         sizeof(GradientStopInstance));
+  if (!placeholder) {
+    return tl::unexpected<Error>{placeholder.error()};
+  }
+  device.impl_->placeholderStops = *placeholder;
+  return device;
 }
 
 Device::Device(std::unique_ptr<Impl> impl) : impl_{std::move(impl)} {}
@@ -271,11 +306,11 @@ Result<TextureHandle> Device::createRenderTarget(std::uint32_t width,
 
 Result<PipelineHandle> Device::createPipeline(PipelineKind kind)
 {
-  if (kind != PipelineKind::rect) {
-    return fail(gpu_errors::SHADER_UNAVAILABLE, "unknown pipeline kind");
-  }
-  const auto blobs =
-      selectShaderBlobs(impl_->shaderFormat, nacar::gpu::shaders::gpuShaders());
+  const auto blobs = selectShaderBlobs(ShaderBlobRequest{
+      .format = impl_->shaderFormat,
+      .files = nacar::gpu::shaders::gpuShaders(),
+      .pipeline = kind,
+  });
   if (!blobs) {
     return tl::unexpected<Error>{blobs.error()};
   }
@@ -283,7 +318,7 @@ Result<PipelineHandle> Device::createPipeline(PipelineKind kind)
   auto vertexInfo = SDL_GPUShaderCreateInfo{};
   vertexInfo.code_size = blobs->vertex.size();
   vertexInfo.code = blobs->vertex.data();
-  vertexInfo.entrypoint = RECT_VERTEX_ENTRY;
+  vertexInfo.entrypoint = VERTEX_ENTRY;
   vertexInfo.format = blobs->format;
   vertexInfo.stage = SDL_GPU_SHADERSTAGE_VERTEX;
   vertexInfo.num_storage_buffers = 1;
@@ -296,10 +331,10 @@ Result<PipelineHandle> Device::createPipeline(PipelineKind kind)
   auto fragmentInfo = SDL_GPUShaderCreateInfo{};
   fragmentInfo.code_size = blobs->fragment.size();
   fragmentInfo.code = blobs->fragment.data();
-  fragmentInfo.entrypoint = RECT_FRAGMENT_ENTRY;
+  fragmentInfo.entrypoint = FRAGMENT_ENTRY;
   fragmentInfo.format = blobs->format;
   fragmentInfo.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
-  fragmentInfo.num_storage_buffers = 1;
+  fragmentInfo.num_storage_buffers = kind == PipelineKind::rect ? 2U : 1U;
   auto* const fragment = SDL_CreateGPUShader(impl_->device, &fragmentInfo);
   if (fragment == nullptr) {
     SDL_ReleaseGPUShader(impl_->device, vertex);
@@ -340,7 +375,8 @@ Result<PipelineHandle> Device::createPipeline(PipelineKind kind)
   if (pipeline == nullptr) {
     return fail(gpu_errors::BACKEND_FAILURE, SDL_GetError());
   }
-  auto inserted = impl_->pipelines.insert(PipelineRecord{.pipeline = pipeline});
+  auto inserted = impl_->pipelines.insert(
+      PipelineRecord{.pipeline = pipeline, .kind = kind});
   if (!inserted) {
     SDL_ReleaseGPUGraphicsPipeline(impl_->device, pipeline);
     return tl::unexpected<Error>{inserted.error()};
@@ -405,24 +441,30 @@ Result<void> Device::beginFrame()
 Result<void> Device::uploadRects(BufferHandle buffer,
                                  std::span<const RectInstance> instances)
 {
+  return upload(buffer, std::as_bytes(instances));
+}
+
+Result<void> Device::upload(BufferHandle buffer,
+                            std::span<const std::byte> bytes)
+{
   if (impl_->commands == nullptr) {
-    return fail(gpu_errors::FRAME_STATE, "uploadRects needs an open frame");
+    return fail(gpu_errors::FRAME_STATE, "upload needs an open frame");
   }
   const auto* const record = impl_->buffers.find(buffer.slot);
   if (record == nullptr) {
     return fail(gpu_errors::STALE_HANDLE);
   }
-  const auto bytes = instances.size_bytes();
-  if (bytes > record->bytes) {
+  const auto byteCount = bytes.size();
+  if (byteCount > record->bytes) {
     return fail(gpu_errors::BUFFER_TOO_SMALL,
                 "the instances do not fit the buffer");
   }
-  if (bytes == 0) {
+  if (byteCount == 0) {
     return {};
   }
   auto& frame = impl_->currentFrame();
   const auto offset = frame.uploadUsed;
-  if (offset + bytes > impl_->uploadCapacity) {
+  if (offset + byteCount > impl_->uploadCapacity) {
     return fail(gpu_errors::UPLOAD_OVERFLOW);
   }
   auto* const mapped =
@@ -430,8 +472,8 @@ Result<void> Device::uploadRects(BufferHandle buffer,
   if (mapped == nullptr) {
     return fail(gpu_errors::BACKEND_FAILURE, SDL_GetError());
   }
-  std::memcpy(static_cast<std::byte*>(mapped) + offset, instances.data(),
-              bytes);
+  std::memcpy(static_cast<std::byte*>(mapped) + offset, bytes.data(),
+              byteCount);
   SDL_UnmapGPUTransferBuffer(impl_->device, frame.upload);
   const auto source = SDL_GPUTransferBufferLocation{
       .transfer_buffer = frame.upload,
@@ -440,36 +482,60 @@ Result<void> Device::uploadRects(BufferHandle buffer,
   const auto destination = SDL_GPUBufferRegion{
       .buffer = record->buffer,
       .offset = 0,
-      .size = static_cast<Uint32>(bytes),
+      .size = static_cast<Uint32>(byteCount),
   };
   auto* const copy = SDL_BeginGPUCopyPass(impl_->commands);
   SDL_UploadToGPUBuffer(copy, &source, &destination, true);
   SDL_EndGPUCopyPass(copy);
-  frame.uploadUsed = alignUp(offset + bytes, UPLOAD_ALIGNMENT);
+  frame.uploadUsed = alignUp(offset + byteCount, UPLOAD_ALIGNMENT);
+  ++impl_->statistics.uploads;
   return {};
 }
 
 Result<void> Device::drawRects(const RectPassParameters& pass)
 {
+  const auto batch = std::array<DrawBatch, 1>{DrawBatch{
+      .pipeline = pass.pipeline,
+      .instances = pass.instances,
+      .first = 0,
+      .count = pass.count,
+  }};
+  return drawPass(DrawPassParameters{
+      .target = pass.target,
+      .stops = BufferHandle{},
+      .clear = pass.clear,
+      .clearColor = pass.clearColor,
+      .batches = batch,
+  });
+}
+
+Result<void> Device::drawPass(const DrawPassParameters& pass)
+{
   if (impl_->commands == nullptr) {
-    return fail(gpu_errors::FRAME_STATE, "drawRects needs an open frame");
+    return fail(gpu_errors::FRAME_STATE, "drawPass needs an open frame");
   }
   const auto* const target = impl_->textures.find(pass.target.slot);
-  const auto* const pipeline = impl_->pipelines.find(pass.pipeline.slot);
-  const auto* const instances = impl_->buffers.find(pass.instances.slot);
-  if (target == nullptr || pipeline == nullptr || instances == nullptr) {
+  if (target == nullptr) {
     return fail(gpu_errors::STALE_HANDLE);
   }
-  if (static_cast<std::size_t>(pass.count) * sizeof(RectInstance) >
-      instances->bytes) {
-    return fail(gpu_errors::BUFFER_TOO_SMALL,
-                "the draw reads more instances than the buffer holds");
+  const auto stopsHandle =
+      pass.stops == BufferHandle{} ? impl_->placeholderStops : pass.stops;
+  const auto* const stops = impl_->buffers.find(stopsHandle.slot);
+  if (stops == nullptr) {
+    return fail(gpu_errors::STALE_HANDLE);
   }
-  const auto viewport =
-      std::array<float, 4>{static_cast<float>(target->width),
-                           static_cast<float>(target->height), 0.0F, 0.0F};
-  SDL_PushGPUVertexUniformData(impl_->commands, 0, viewport.data(),
-                               sizeof(viewport));
+  for (const auto& batch : pass.batches) {
+    const auto* const pipeline = impl_->pipelines.find(batch.pipeline.slot);
+    const auto* const instances = impl_->buffers.find(batch.instances.slot);
+    if (pipeline == nullptr || instances == nullptr) {
+      return fail(gpu_errors::STALE_HANDLE);
+    }
+    const auto end = static_cast<std::size_t>(batch.first) + batch.count;
+    if (end * instanceBytes(pipeline->kind) > instances->bytes) {
+      return fail(gpu_errors::BUFFER_TOO_SMALL,
+                  "the draw reads more instances than the buffer holds");
+    }
+  }
   auto colorTarget = SDL_GPUColorTargetInfo{};
   colorTarget.texture = target->texture;
   colorTarget.clear_color = SDL_FColor{
@@ -482,14 +548,38 @@ Result<void> Device::drawRects(const RectPassParameters& pass)
   colorTarget.store_op = SDL_GPU_STOREOP_STORE;
   auto* const render =
       SDL_BeginGPURenderPass(impl_->commands, &colorTarget, 1, nullptr);
-  SDL_BindGPUGraphicsPipeline(render, pipeline->pipeline);
-  SDL_BindGPUVertexStorageBuffers(render, 0, &instances->buffer, 1);
-  SDL_BindGPUFragmentStorageBuffers(render, 0, &instances->buffer, 1);
-  if (pass.count > 0) {
-    SDL_DrawGPUPrimitives(render, VERTICES_PER_RECT, pass.count, 0, 0);
+  ++impl_->statistics.passes;
+  for (const auto& batch : pass.batches) {
+    const auto* const pipeline = impl_->pipelines.find(batch.pipeline.slot);
+    const auto* const instances = impl_->buffers.find(batch.instances.slot);
+    const auto view = ShaderView{
+        .viewport = {static_cast<float>(target->width),
+                     static_cast<float>(target->height), 0.0F, 0.0F},
+        .batch = {batch.first, 0U, 0U, 0U},
+    };
+    SDL_PushGPUVertexUniformData(impl_->commands, 0, &view, sizeof(view));
+    SDL_BindGPUGraphicsPipeline(render, pipeline->pipeline);
+    SDL_BindGPUVertexStorageBuffers(render, 0, &instances->buffer, 1);
+    if (pipeline->kind == PipelineKind::rect) {
+      const auto fragmentBuffers =
+          std::array<SDL_GPUBuffer*, 2>{instances->buffer, stops->buffer};
+      SDL_BindGPUFragmentStorageBuffers(render, 0, fragmentBuffers.data(), 2);
+    }
+    else {
+      SDL_BindGPUFragmentStorageBuffers(render, 0, &instances->buffer, 1);
+    }
+    if (batch.count > 0) {
+      SDL_DrawGPUPrimitives(render, VERTICES_PER_RECT, batch.count, 0, 0);
+      ++impl_->statistics.draws;
+    }
   }
   SDL_EndGPURenderPass(render);
   return {};
+}
+
+DeviceStatistics Device::statistics() const
+{
+  return impl_->statistics;
 }
 
 Result<void> Device::endFrame()

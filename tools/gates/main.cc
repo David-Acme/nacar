@@ -6,6 +6,7 @@
 
 #include <filesystem>
 #include <fmt/base.h>
+#include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <string_view>
 #include <vector>
@@ -27,12 +28,17 @@ void printViolation(const Violation& violation)
   fmt::print("{}:{}: {}\n", violation.path, violation.line, violation.message);
 }
 
+int errorExitCode(const Error& error)
+{
+  fmt::print(stderr, "nacar-gate: {}: {}\n", error.definition->message,
+             error.detail);
+  return EXIT_USAGE;
+}
+
 int exitCodeOf(const Result<bool>& outcome)
 {
   if (!outcome) {
-    fmt::print(stderr, "nacar-gate: {}: {}\n",
-               outcome.error().definition->message, outcome.error().detail);
-    return EXIT_USAGE;
+    return errorExitCode(outcome.error());
   }
   return *outcome ? EXIT_CLEAN : EXIT_VIOLATIONS;
 }
@@ -55,6 +61,22 @@ int runGate(int argc, char* const* argv)
                                std::filesystem::path{argv[3]});
     return exitCodeOf(outcome);
   }
+  if (name == "benchmark-targets") {
+    if (argc != 4) {
+      fmt::print(stderr, "usage: nacar-gate benchmark-targets "
+                         "<instructions|wall-clock> <root>\n");
+      return EXIT_USAGE;
+    }
+    const auto targets = benchmarkTargets(std::filesystem::path{argv[3]},
+                                          std::string_view{argv[2]});
+    if (!targets) {
+      return errorExitCode(targets.error());
+    }
+    for (const auto& target : *targets) {
+      fmt::print("{}\n", target);
+    }
+    return EXIT_CLEAN;
+  }
   if (argc != 3) {
     fmt::print(stderr,
                "usage: nacar-gate <comments|banned|layout|log-content|licenses|"
@@ -69,9 +91,7 @@ int runGate(int argc, char* const* argv)
   }
   const auto result = checkTree(argv[1], std::filesystem::path{argv[2]});
   if (!result) {
-    fmt::print(stderr, "nacar-gate: {}: {}\n",
-               result.error().definition->message, result.error().detail);
-    return EXIT_USAGE;
+    return errorExitCode(result.error());
   }
   for (const auto& violation : *result) {
     printViolation(violation);

@@ -178,18 +178,32 @@ FontFace loadTestFace()
   return std::move(face).value();
 }
 
-bool hasTag(std::span<const std::byte> bytes, std::size_t record,
-            std::string_view tag)
+struct HasTagSpec
 {
+  std::span<const std::byte> bytes;
+  std::size_t record = 0;
+  std::string_view tag;
+};
+
+bool hasTag(HasTagSpec spec)
+{
+  const auto [bytes, record, tag] = spec;
   return std::ranges::equal(bytes.subspan(record, 4), tag,
                             [](std::byte left, char right) {
                               return std::to_integer<char>(left) == right;
                             });
 }
 
-std::size_t readBigEndian(std::span<const std::byte> bytes, std::size_t offset,
-                          std::size_t length)
+struct ReadBigEndianSpec
 {
+  std::span<const std::byte> bytes;
+  std::size_t offset = 0;
+  std::size_t length = 0;
+};
+
+std::size_t readBigEndian(ReadBigEndianSpec spec)
+{
+  const auto [bytes, offset, length] = spec;
   auto value = std::size_t{0};
   for (std::size_t index = 0; index < length; ++index) {
     value = value * 256 + std::to_integer<std::size_t>(bytes[offset + index]);
@@ -199,11 +213,13 @@ std::size_t readBigEndian(std::span<const std::byte> bytes, std::size_t offset,
 
 std::size_t findTable(std::span<const std::byte> bytes, std::string_view tag)
 {
-  const auto count = readBigEndian(bytes, 4, 2);
+  const auto count = readBigEndian(
+      ReadBigEndianSpec{.bytes = bytes, .offset = 4, .length = 2});
   for (std::size_t index = 0; index < count; ++index) {
     const auto record = 12 + 16 * index;
-    if (hasTag(bytes, record, tag)) {
-      return readBigEndian(bytes, record + 8, 4);
+    if (hasTag(HasTagSpec{.bytes = bytes, .record = record, .tag = tag})) {
+      return readBigEndian(
+          ReadBigEndianSpec{.bytes = bytes, .offset = record + 8, .length = 4});
     }
   }
   return 0;
@@ -217,7 +233,11 @@ std::vector<std::byte> testFontWithCorruptGlyph(std::uint32_t glyphId)
   const auto glyf = findTable(bytes, "glyf");
   const auto outline =
       glyf +
-      2 * readBigEndian(bytes, loca + 2 * static_cast<std::size_t>(glyphId), 2);
+      2 * readBigEndian(
+              ReadBigEndianSpec{.bytes = bytes,
+                                .offset = loca +
+                                          2 * static_cast<std::size_t>(glyphId),
+                                .length = 2});
   bytes[outline] = std::byte{0x7F};
   bytes[outline + 1] = std::byte{0xFF};
   return bytes;
@@ -236,8 +256,16 @@ std::vector<std::uint8_t> packedRows(const FT_Bitmap& bitmap)
   return bytes;
 }
 
-FT_Error ftRender(FT_Face face, std::uint32_t glyphId, double sizePx)
+struct FtRenderSpec
 {
+  FT_Face face = nullptr;
+  std::uint32_t glyphId = 0;
+  double sizePx = 0.0;
+};
+
+FT_Error ftRender(FtRenderSpec spec)
+{
+  auto [face, glyphId, sizePx] = spec;
   const auto scale = static_cast<FT_F26Dot6>(std::lround(sizePx * 64.0));
   const auto sized = FT_Set_Char_Size(face, scale, scale, 72, 72);
   if (sized != 0) {
@@ -259,7 +287,9 @@ TEST_CASE("rasterized glyph metrics match FreeType rendering the same glyph")
   INFO(raster.glyphId);
   INFO(raster.sizePx);
   const auto freeType = reference.freeTypeFace();
-  REQUIRE(ftRender(freeType, raster.glyphId, raster.sizePx) == 0);
+  REQUIRE(ftRender(FtRenderSpec{.face = freeType,
+                                .glyphId = raster.glyphId,
+                                .sizePx = raster.sizePx}) == 0);
   const auto& slot = *freeType->glyph;
   const auto bitmap = rasterize(RasterizeGlyphParams{.face = face,
                                                      .glyphId = raster.glyphId,

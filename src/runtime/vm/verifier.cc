@@ -126,6 +126,13 @@ Result<void> verifyElements(const Program& program)
     if (end < element.firstSlot || end > slots) {
       return fail(vm_errors::BAD_ELEMENT_SLOTS, where);
     }
+    if (!explicitMaskFits(element)) {
+      return fail(vm_errors::BAD_ELEMENT_MASK, where);
+    }
+    if (element.role == ElementRole::state && element.catalogIndex) {
+      return fail(vm_errors::BAD_ELEMENT_ROLE, where + " is a state with a "
+                                                       "catalog kind");
+    }
     if (element.parent == NO_PARENT) {
       chain.clear();
     }
@@ -133,6 +140,10 @@ Result<void> verifyElements(const Program& program)
       if (element.parent >= index) {
         return fail(vm_errors::BAD_ELEMENT_TREE,
                     where + " is before its parent");
+      }
+      if (program.elements[element.parent].role == ElementRole::state) {
+        return fail(vm_errors::BAD_ELEMENT_ROLE, where + " is a child of a "
+                                                         "state");
       }
       while (!chain.empty() && chain.back() != element.parent) {
         chain.pop_back();

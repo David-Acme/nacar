@@ -20,8 +20,9 @@ decision is in ADR 0033.
    benchmark is written by `nacar_benchmark(TARGET [ARGUMENTS ...])` in
    `cmake/nacar-benchmark.cmake`.
 2. The gate runs each benchmark 5 times. Each run gets the environment
-   `PATH` and `LC_ALL=C`, and `NACAR_BENCH_METRICS_FILE` pointing at a new file
-   under `build/release/gate-perf`.
+   `PATH` and `LC_ALL=C`, `VK_DRIVER_FILES` when the caller sets it (the
+   render-gpu benchmark needs it, see ADR 0033), and `NACAR_BENCH_METRICS_FILE`
+   pointing at a new file under `build/release/gate-perf`.
 3. A benchmark writes one line per metric to that file: `name value unit`, with
    the value in full precision. Its stdout is captured and not shown.
 4. The gate takes the median of the 5 values of each metric and compares it with
@@ -72,9 +73,9 @@ gated by this job.
 
 | Section 22 row | Desktop budget | Status here |
 |---|---|---|
-| Idle with a visible window | 0 frames, 0 wakeups in 10 min | Not measured yet. |
-| Cold start, hello world | <= 120 ms | Pending: `cold-start-hello-world` (target `nacar-hello`, metric `cold-start-ms`). |
-| RSS, hello world | <= 15 MB (10^6 B, see size.md) | Pending: `rss-hello-world` (target `nacar-hello`, metric `peak-rss`, 15 000 000 B). |
+| Idle with a visible window | 0 frames, 0 wakeups in 10 min | Measurement harness in place (`nacar-measure`, ADR 0038, `measure.md`). Pending: `idle-wakeups-hello-world` (`linux`, `windows`, `macos`; target `nacar-hello`, metric `idle-wakeups`) and `idle-frames-hello-world` (`linux`, `windows`, `macos`; target `nacar-hello`, metric `idle-frames`). Windows wakeups are presence only (ADR 0038 section 9). |
+| Cold start, hello world | <= 120 ms | Measured by `nacar-measure` on Linux, and on Windows under Wine only; macOS is compile-only (ADR 0038). Pending: `cold-start-hello-world` (target `nacar-hello`, metric `cold-start-ms`). |
+| RSS, hello world | <= 15 MB (10^6 B, see size.md) | Measured by `nacar-measure` on Linux, and on Windows under Wine only; macOS is compile-only (ADR 0038). Pending: `rss-hello-world` (target `nacar-hello`, metric `peak-rss`, 15 000 000 B). |
 | Binary, hello world (core, no plugins) | <= 4 MB | Pending: `size-hello-world` in `size.md`. |
 | Cost of a disabled plugin | 0 B | Not measured yet. |
 | UI thread per frame, p95 | <= 1 ms | Pending: `frame-ui-p95` (target `nacar-bench-frame`, placeholder name). |

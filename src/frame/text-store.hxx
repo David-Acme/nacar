@@ -7,7 +7,6 @@
 #include "text/fonts/font-query.hxx"
 #include "text/glyph-cache.hxx"
 #include "text/paragraph/paragraph-layout.hxx"
-#include "text/rasterize-glyph.hxx"
 
 #include <cstddef>
 #include <cstdint>
@@ -66,6 +65,12 @@ public:
   Result<void> emitGlyphs(const GlyphRequest& request,
                           std::vector<render::MaskRecord>& out);
   std::uint64_t plotEvictions() const noexcept;
+  std::uint64_t layouts() const noexcept { return layouts_; }
+  std::uint64_t rasterizations() const noexcept
+  {
+    return glyphs_.rasterizations();
+  }
+  std::uint64_t glyphLookups() const noexcept { return glyphLookups_; }
   std::span<const render::AtlasUpload> takeUploads();
   const render::Atlas& atlas() const noexcept;
 
@@ -81,7 +86,12 @@ private:
     bool laidOut = false;
     std::uint64_t laidOutVersion = 0;
     double laidOutWidth = 0.0;
+    bool inked = false;
     Frame ink{};
+    bool measured = false;
+    std::uint64_t measuredVersion = 0;
+    Constraint measuredWidth{};
+    Size measuredSize{};
   };
 
   static Size measureCallback(void* context, const MeasureRequest& request);
@@ -91,17 +101,26 @@ private:
 
   Binding& bindingFor(std::uint32_t resource);
   Binding* findBinding(std::uint32_t resource);
-  Size measure(const Binding& binding, const MeasureRequest& request);
+  Size measure(Binding& binding, const MeasureRequest& request);
+  bool reusable(const Binding& binding, double widthPx) const;
   Result<void> layoutFor(Binding& binding, float width);
+  Result<void> layoutAt(Binding& binding, double widthPx);
   Result<Frame> inkOf(const Binding& binding);
-  text::ParagraphParams paramsOf(const Binding& binding, double widthPx);
+  struct ParagraphInput
+  {
+    std::uint32_t font;
+    std::uint32_t sizeRaw;
+    std::string_view text;
+    double widthPx;
+  };
+  text::ParagraphParams paramsOf(const ParagraphInput& input) const;
   Result<text::CachedGlyph> glyphFor(const Binding& binding,
                                      const text::PlacedGlyph& glyph);
 
   std::vector<std::unique_ptr<text::FontFace>> fonts_;
   text::GlyphCache glyphs_;
-  text::ParagraphLayout scratch_;
   std::map<std::uint32_t, std::unique_ptr<Binding>> bindings_;
-  text::GlyphBitmap metrics_{};
+  std::uint64_t layouts_ = 0;
+  std::uint64_t glyphLookups_ = 0;
 };
 }

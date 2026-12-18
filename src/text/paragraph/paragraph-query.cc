@@ -39,8 +39,16 @@ std::size_t cellStartingAt(std::span<const GraphemeCell> cells,
   return static_cast<std::size_t>(found - cells.begin());
 }
 
-Caret caretAt(const ParagraphLayout& layout, std::int32_t x, std::uint32_t line)
+struct CaretAtSpec
 {
+  const ParagraphLayout& layout;
+  std::int32_t x = 0;
+  std::uint32_t line = 0;
+};
+
+Caret caretAt(CaretAtSpec spec)
+{
+  const auto [layout, x, line] = spec;
   return Caret{.x = x,
                .top = layout.lines()[line].top,
                .height = layout.lineHeight(),
@@ -58,17 +66,22 @@ Result<Caret> caretPosition(const ParagraphLayout& layout, std::size_t offset)
   }
   const auto cells = layout.cells();
   if (cells.empty()) {
-    return caretAt(layout, layout.lines().front().origin, 0);
+    return caretAt(CaretAtSpec{.layout = layout,
+                               .x = layout.lines().front().origin,
+                               .line = 0});
   }
   if (offset == layout.textSize()) {
     const auto& last = cells.back();
-    return caretAt(layout, trailingX(last), last.line);
+    return caretAt(
+        CaretAtSpec{.layout = layout, .x = trailingX(last), .line = last.line});
   }
   const auto index = cellStartingAt(cells, static_cast<std::uint32_t>(offset));
   if (index == cells.size()) {
     return fail(paragraph_errors::NOT_A_BOUNDARY);
   }
-  return caretAt(layout, leadingX(cells[index]), cells[index].line);
+  return caretAt(CaretAtSpec{.layout = layout,
+                             .x = leadingX(cells[index]),
+                             .line = cells[index].line});
 }
 
 std::size_t hitTest(const ParagraphLayout& layout, LayoutPoint point)

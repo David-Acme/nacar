@@ -245,6 +245,68 @@ Research, all read on 2026-12-16:
 - A single absolute wall-clock budget on a shared runner: rejected, because the
   measured spread is larger than any sensible margin.
 
+## Amendment 2026-12-17: text frame instructions gate
+
+`nacar-bench-text-frame` joins the instructions gate. Its budget
+`text-frame-instructions` is relative to the base, with margin 0.1 % and the
+Linux platform, as `scene-instructions` is. The instructions budgets are now
+`scene-instructions`, `hit-instructions` and `text-frame-instructions`.
+
+Why: the first layout and rasterization of a text node run on the cold-start
+path, before a first frame can draw its text. The text store change that cut
+that work by about 34x (commit 8f46ce7) had no guard, so a later change could
+undo it without any gate failing.
+
+The bench registers with the argument `instructions`. That run keeps both
+paths, the first layout (5 rounds of 200 nodes) and one text change (200
+changes), so it stays cheap under cachegrind. Run without arguments, the bench
+does 50 rounds and 1,000 changes, for local measurement only; it is not gated.
+
+## Amendment 2026-12-17: benchmark targets from the budgets
+
+The jobs of `perf.yml` name no benchmark. They build the head targets that
+`nacar-gate benchmark-targets <kind> <root>` prints for their kind, and they build
+the base target of each of those that the base manifest registers. The list
+`nacar-bench-scene` and `nacar-bench-hit` in Decision 8 and in Consequences is the
+list at the time of the decision. This amendment supersedes it. The notice and
+the pending result for an unregistered base are unchanged.
+
+Why: the two jobs kept their own hardcoded lists, and the lists had drifted. A new
+budget whose benchmark was missing from the list failed the job with BUILD_MISSING
+until someone edited the workflow by hand. The first real run of the workflow,
+on PR #2, also failed with `ccache: not found`, because the jobs did not install
+ccache, which the release preset uses as the compiler launcher.
+
+## Amendment, 2026-12-17: VK_DRIVER_FILES reaches the measured children
+
+The render-gpu benchmark draws through Vulkan. The Vulkan loader on a Linux
+runner enumerates every installed ICD, including the Intel, Radeon and nouveau
+drivers that `mesa-vulkan-drivers` also installs, so without a pin the device
+would be whichever driver answers first. The benchmark has to run on lavapipe
+(`lvp_icd*.json`), and the rule for GPU binaries is that `VK_DRIVER_FILES` names
+that file.
+
+- `measurementEnvironment` now forwards `VK_DRIVER_FILES` when the calling
+  process sets it. Nothing else is added, so the children still get `PATH`,
+  `LC_ALL=C` and the metrics file, and nothing from the caller's environment
+  leaks in. A bench that needs a driver pin must read it from its environment
+  rather than set it itself: `setenv` is on the banned list in
+  `tools/gates/banned-gate.cc`, and the gate applies it to `tests/` too.
+- `nacar-bench-render-gpu` refuses to run when `VK_DRIVER_FILES` is unset, so a
+  measurement is never taken from an unpinned loader.
+- The wall-clock job of the perf workflow sets `VK_DRIVER_FILES` to the first
+  `lvp_icd*.json` on the runner before its gate runs, because it runs the device
+  benchmark. The instructions job runs only device-free benchmarks and does not
+  set it.
+- Lavapipe threads are not pinned (`LP_NUM_THREADS` is not set). Measured on the
+  same bench (build and upload only): unset 1 314 052 853, `LP_NUM_THREADS=0`
+  1 313 814 502, `LP_NUM_THREADS=4` 1 313 998 090 instructions, a spread of
+  0.018 %. That was measured while `render-gpu-instructions` still counted the
+  device bench. The budget now counts `nacar-bench-render-gpu-build`, which
+  creates no device (ADR 0040), so lavapipe reaches no instructions budget. The
+  instructions budgets are `scene-instructions`, `hit-instructions`,
+  `text-frame-instructions` and `render-gpu-instructions`.
+
 ## Sources
 
 Listed in Context. Repository facts: `tests/bench/scene-bench.cc`,

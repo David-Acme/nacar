@@ -39,8 +39,16 @@ float fraction(SeededRandom& random)
          static_cast<float>(FRACTION_STEPS);
 }
 
-float coordinate(SeededRandom& random, std::int64_t low, std::int64_t high)
+struct CoordinateSpec
 {
+  SeededRandom& random;
+  std::int64_t low = 0;
+  std::int64_t high = 0;
+};
+
+float coordinate(CoordinateSpec spec)
+{
+  const auto [random, low, high] = spec;
   return static_cast<float>(random.between(low, high));
 }
 
@@ -54,12 +62,18 @@ render::Color randomColor(SeededRandom& random)
 
 render::RoundedRect randomShape(SeededRandom& random)
 {
-  const auto width = coordinate(random, 0, 30);
-  const auto height = coordinate(random, 0, 30);
+  const auto width =
+      coordinate(CoordinateSpec{.random = random, .low = 0, .high = 30});
+  const auto height =
+      coordinate(CoordinateSpec{.random = random, .low = 0, .high = 30});
   const auto half = std::min(width, height) * 0.5F;
   return render::RoundedRect{
-      .box = render::Box{.x = coordinate(random, -4, 28),
-                         .y = coordinate(random, -4, 28),
+      .box = render::Box{.x = coordinate(CoordinateSpec{.random = random,
+                                                        .low = -4,
+                                                        .high = 28}),
+                         .y = coordinate(CoordinateSpec{.random = random,
+                                                        .low = -4,
+                                                        .high = 28}),
                          .width = width,
                          .height = height},
       .radii = render::Radii{.topLeft = fraction(random) * half,
@@ -83,13 +97,16 @@ render::Gradient randomGradient(SeededRandom& random, render::DisplayList& list)
         render::GradientStop{.offset = offset, .color = randomColor(random)});
   }
   const auto kind = static_cast<render::GradientKind>(random.between(0, 2));
-  const auto start = render::Point{.x = coordinate(random, -4, 28),
-                                   .y = coordinate(random, -4, 28)};
+  const auto start = render::Point{
+      .x = coordinate(CoordinateSpec{.random = random, .low = -4, .high = 28}),
+      .y = coordinate(CoordinateSpec{.random = random, .low = -4, .high = 28})};
   return render::Gradient{
       .kind = kind,
       .start = start,
       .end = render::Point{.x = start.x + 20.0F, .y = start.y + 5.0F},
-      .radius = 1.0F + coordinate(random, 0, 30),
+      .radius =
+          1.0F +
+          coordinate(CoordinateSpec{.random = random, .low = 0, .high = 30}),
       .startTurn = fraction(random),
       .firstStop = firstStop,
       .stopCount = static_cast<std::uint32_t>(stopCount),
@@ -117,10 +134,15 @@ render::ShadowRecord randomShadow(SeededRandom& random)
   return render::ShadowRecord{
       .box = randomShape(random).box,
       .radius = 0,
-      .offset = render::Point{.x = coordinate(random, -4, 4),
-                              .y = coordinate(random, -4, 4)},
+      .offset = render::Point{.x = coordinate(CoordinateSpec{.random = random,
+                                                             .low = -4,
+                                                             .high = 4}),
+                              .y = coordinate(CoordinateSpec{.random = random,
+                                                             .low = -4,
+                                                             .high = 4})},
       .blur = fraction(random) * 12.0F,
-      .spread = coordinate(random, -2, 3),
+      .spread =
+          coordinate(CoordinateSpec{.random = random, .low = -2, .high = 3}),
       .color = randomColor(random),
       .clip = randomShape(random),
   };

@@ -24,9 +24,16 @@ constexpr std::string_view TEXT =
 
 using LineStarts = std::array<std::vector<std::uint32_t>, 2>;
 
-bool layoutAt(nacar::text::FontFace& face, double widthPx,
-              nacar::text::ParagraphLayout& layout)
+struct LayoutAtSpec
 {
+  nacar::text::FontFace& face;
+  double widthPx = 0.0;
+  nacar::text::ParagraphLayout& layout;
+};
+
+bool layoutAt(LayoutAtSpec spec)
+{
+  const auto [face, widthPx, layout] = spec;
   const auto params = nacar::text::ParagraphParams{
       .face = face,
       .sizePx = SIZE_PX,
@@ -42,7 +49,8 @@ std::vector<std::uint32_t> lineStartsAt(nacar::text::FontFace& face,
 {
   auto layout = nacar::text::ParagraphLayout{};
   auto starts = std::vector<std::uint32_t>{};
-  if (!layoutAt(face, widthPx, layout)) {
+  if (!layoutAt(
+          LayoutAtSpec{.face = face, .widthPx = widthPx, .layout = layout})) {
     return starts;
   }
   for (const auto& line : layout.lines()) {
@@ -62,7 +70,9 @@ std::size_t relayoutAll(const LineStarts& expected)
   auto mismatches = std::size_t{0};
   for (auto step = std::size_t{0}; step < RELAYOUTS; ++step) {
     const auto index = step % WIDTHS_PX.size();
-    if (!layoutAt(face.value(), WIDTHS_PX.at(index), layout)) {
+    if (!layoutAt(LayoutAtSpec{.face = face.value(),
+                               .widthPx = WIDTHS_PX.at(index),
+                               .layout = layout})) {
       ++mismatches;
       continue;
     }

@@ -29,7 +29,7 @@ conan install . --output-folder=build/conan-debug --build=missing -s build_type=
 conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20
 ```
 
-The dependencies are declared in `conanfile.py`. On Linux it also builds SDL3 3.4.16
+The dependencies are declared in `conanfile.py`. On Linux it also builds SDL3 3.4.22
 with video support only, so no display-server packages are needed. Real Linux
 windows need X11 or Wayland support, which is not enabled yet; see
 [docs/reference/platform/desktop.md](docs/reference/platform/desktop.md).

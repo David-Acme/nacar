@@ -23,22 +23,48 @@ support::Canvas blankCanvas(std::uint32_t width, std::uint32_t height)
   return canvas;
 }
 
-render::Color opaque(std::uint8_t red, std::uint8_t green, std::uint8_t blue)
+struct OpaqueSpec
 {
+  std::uint8_t red = 0;
+  std::uint8_t green = 0;
+  std::uint8_t blue = 0;
+};
+
+render::Color opaque(OpaqueSpec spec)
+{
+  const auto [red, green, blue] = spec;
   return support::color(red, green, blue, 255);
 }
 
-render::RoundedRect clipBox(float x, float y, float width, float height)
+struct ClipBoxSpec
 {
+  float x = 0.0F;
+  float y = 0.0F;
+  float width = 0.0F;
+  float height = 0.0F;
+};
+
+render::RoundedRect clipBox(ClipBoxSpec spec)
+{
+  const auto [x, y, width, height] = spec;
   return render::RoundedRect{
       .box = render::Box{.x = x, .y = y, .width = width, .height = height},
       .radii = render::Radii{},
   };
 }
 
-double arcCoverage(double centreX, double centreY, double radius, double pixelX,
-                   double pixelY)
+struct ArcCoverageSpec
 {
+  double centreX = 0.0;
+  double centreY = 0.0;
+  double radius = 0.0;
+  double pixelX = 0.0;
+  double pixelY = 0.0;
+};
+
+double arcCoverage(ArcCoverageSpec spec)
+{
+  const auto [centreX, centreY, radius, pixelX, pixelY] = spec;
   const auto distance = std::hypot(pixelX - centreX, pixelY - centreY) - radius;
   return std::clamp(0.5 - distance, 0.0, 1.0);
 }
@@ -61,17 +87,23 @@ TEST_CASE("a pixel inside an opaque solid rect equals the fill exactly")
                                             support::color(200, 30, 40, 255),
                                             support::everything()));
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  CHECK(support::pixelAt(canvas, 10, 10) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 10, .y = 10}) ==
         std::array<std::uint8_t, 4>{200, 30, 40, 255});
-  CHECK(support::pixelAt(canvas, 4, 4) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 4, .y = 4}) ==
         std::array<std::uint8_t, 4>{200, 30, 40, 255});
-  CHECK(support::pixelAt(canvas, 23, 23) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 23, .y = 23}) ==
         std::array<std::uint8_t, 4>{200, 30, 40, 255});
-  CHECK(support::pixelAt(canvas, 0, 0) ==
-        support::pixelAt(support::Canvas{.width = 32,
-                                         .height = 32,
-                                         .pixels = before},
-                         0, 0));
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 0, .y = 0}) ==
+        support::pixelAt(
+            support::PixelAtSpec{.canvas = support::Canvas{.width = 32,
+                                                           .height = 32,
+                                                           .pixels = before},
+                                 .x = 0,
+                                 .y = 0}));
 }
 
 TEST_CASE("a pixel far outside a solid rect is left as it was")
@@ -79,25 +111,30 @@ TEST_CASE("a pixel far outside a solid rect is left as it was")
   auto canvas = support::makeCanvas(32, 32);
   const auto before = canvas.pixels;
   auto list = render::DisplayList{};
-  support::addRect(list, support::solidRect(render::Box{.x = 4,
-                                                        .y = 4,
-                                                        .width = 20,
-                                                        .height = 20},
-                                            opaque(255, 0, 0),
-                                            support::everything()));
+  support::addRect(
+      list,
+      support::solidRect(render::Box{.x = 4, .y = 4, .width = 20, .height = 20},
+                         opaque(OpaqueSpec{.red = 255, .green = 0, .blue = 0}),
+                         support::everything()));
   REQUIRE(support::paintWhole(list, canvas).has_value());
   CHECK(canvas.pixels[(std::size_t{31} * 32 + 31) * 4] ==
         before[(std::size_t{31} * 32 + 31) * 4]);
-  CHECK(support::pixelAt(canvas, 31, 31) ==
-        support::pixelAt(support::Canvas{.width = 32,
-                                         .height = 32,
-                                         .pixels = before},
-                         31, 31));
-  CHECK(support::pixelAt(canvas, 2, 16) ==
-        support::pixelAt(support::Canvas{.width = 32,
-                                         .height = 32,
-                                         .pixels = before},
-                         2, 16));
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 31, .y = 31}) ==
+        support::pixelAt(
+            support::PixelAtSpec{.canvas = support::Canvas{.width = 32,
+                                                           .height = 32,
+                                                           .pixels = before},
+                                 .x = 31,
+                                 .y = 31}));
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 2, .y = 16}) ==
+        support::pixelAt(
+            support::PixelAtSpec{.canvas = support::Canvas{.width = 32,
+                                                           .height = 32,
+                                                           .pixels = before},
+                                 .x = 2,
+                                 .y = 16}));
 }
 
 TEST_CASE("an edge through a pixel centre covers about half of that pixel")
@@ -108,16 +145,21 @@ TEST_CASE("an edge through a pixel centre covers about half of that pixel")
                                                         .y = 0,
                                                         .width = 10,
                                                         .height = 32},
-                                            opaque(255, 255, 255),
+                                            opaque(OpaqueSpec{.red = 255,
+                                                              .green = 255,
+                                                              .blue = 255}),
                                             support::everything()));
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  const auto edge = support::pixelAt(canvas, 10, 16);
+  const auto edge = support::pixelAt(
+      support::PixelAtSpec{.canvas = canvas, .x = 10, .y = 16});
   CHECK(edge[3] >= 127);
   CHECK(edge[3] <= 129);
   CHECK(edge[0] == edge[3]);
-  CHECK(support::pixelAt(canvas, 11, 16) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 11, .y = 16}) ==
         std::array<std::uint8_t, 4>{255, 255, 255, 255});
-  CHECK(support::pixelAt(canvas, 9, 16) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 9, .y = 16}) ==
         std::array<std::uint8_t, 4>{0, 0, 0, 0});
 }
 
@@ -137,10 +179,14 @@ TEST_CASE("a symmetric rounded rect renders the same pixels mirrored")
   REQUIRE(support::paintWhole(list, canvas).has_value());
   for (auto y = std::uint32_t{0}; y < 32; ++y) {
     for (auto x = std::uint32_t{0}; x < 32; ++x) {
-      CHECK(support::pixelAt(canvas, x, y) ==
-            support::pixelAt(canvas, 31 - x, y));
-      CHECK(support::pixelAt(canvas, x, y) ==
-            support::pixelAt(canvas, x, 31 - y));
+      CHECK(support::pixelAt(
+                support::PixelAtSpec{.canvas = canvas, .x = x, .y = y}) ==
+            support::pixelAt(
+                support::PixelAtSpec{.canvas = canvas, .x = 31 - x, .y = y}));
+      CHECK(support::pixelAt(
+                support::PixelAtSpec{.canvas = canvas, .x = x, .y = y}) ==
+            support::pixelAt(
+                support::PixelAtSpec{.canvas = canvas, .x = x, .y = 31 - y}));
     }
   }
 }
@@ -208,18 +254,23 @@ TEST_CASE("each corner of a rect uses its own radius")
   for (const auto& corner : corners) {
     auto canvas = blankCanvas(32, 32);
     auto list = render::DisplayList{};
-    auto rect = support::solidRect(render::Box{.x = 8,
-                                               .y = 8,
-                                               .width = 16,
-                                               .height = 16},
-                                   opaque(255, 0, 0), support::everything());
+    auto rect =
+        support::solidRect(render::Box{.x = 8,
+                                       .y = 8,
+                                       .width = 16,
+                                       .height = 16},
+                           opaque(
+                               OpaqueSpec{.red = 255, .green = 0, .blue = 0}),
+                           support::everything());
     rect.shape.radii = render::Radii{.topLeft = corner.radiusTopLeft,
                                      .topRight = corner.radiusTopRight,
                                      .bottomRight = corner.radiusBottomRight,
                                      .bottomLeft = corner.radiusBottomLeft};
     support::addRect(list, rect);
     REQUIRE(support::paintWhole(list, canvas).has_value());
-    CHECK(support::pixelAt(canvas, corner.cutX, corner.cutY)[3] == 0);
+    CHECK(support::pixelAt(support::PixelAtSpec{.canvas = canvas,
+                                                .x = corner.cutX,
+                                                .y = corner.cutY})[3] == 0);
     const auto opposite =
         std::array<std::pair<std::uint32_t, std::uint32_t>, 3>{
             std::pair<std::uint32_t, std::uint32_t>{23, 8},
@@ -230,7 +281,9 @@ TEST_CASE("each corner of a rect uses its own radius")
       if (x == corner.cutX && y == corner.cutY) {
         continue;
       }
-      CHECK(support::pixelAt(canvas, x, y)[3] == 255);
+      CHECK(support::pixelAt(
+                support::PixelAtSpec{.canvas = canvas, .x = x, .y = y})[3] ==
+            255);
     }
   }
 }
@@ -242,16 +295,20 @@ TEST_CASE(
   auto list = render::DisplayList{};
   auto rect =
       support::solidRect(render::Box{.x = 0, .y = 0, .width = 32, .height = 32},
-                         opaque(0, 0, 255), support::everything());
+                         opaque(OpaqueSpec{.red = 0, .green = 0, .blue = 255}),
+                         support::everything());
   rect.borderWidth = 4;
-  rect.borderColor = opaque(255, 0, 0);
+  rect.borderColor = opaque(OpaqueSpec{.red = 255, .green = 0, .blue = 0});
   support::addRect(list, rect);
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  CHECK(support::pixelAt(canvas, 1, 16) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 1, .y = 16}) ==
         std::array<std::uint8_t, 4>{255, 0, 0, 255});
-  CHECK(support::pixelAt(canvas, 2, 2) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 2, .y = 2}) ==
         std::array<std::uint8_t, 4>{255, 0, 0, 255});
-  CHECK(support::pixelAt(canvas, 16, 16) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 16, .y = 16}) ==
         std::array<std::uint8_t, 4>{0, 0, 255, 255});
 }
 
@@ -273,7 +330,8 @@ TEST_CASE("a translucent fill composites over the pixel beneath it")
                                             support::color(255, 255, 255, 128),
                                             support::everything()));
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  CHECK(support::pixelAt(canvas, 5, 5) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 5, .y = 5}) ==
         std::array<std::uint8_t, 4>{128, 128, 128, 255});
 }
 
@@ -281,26 +339,28 @@ TEST_CASE("a later primitive paints over an earlier one")
 {
   auto canvas = blankCanvas(32, 32);
   auto list = render::DisplayList{};
-  support::addRect(list, support::solidRect(render::Box{.x = 0,
-                                                        .y = 0,
-                                                        .width = 20,
-                                                        .height = 20},
-                                            opaque(255, 0, 0),
-                                            support::everything()));
-  support::addRect(list, support::solidRect(render::Box{.x = 10,
-                                                        .y = 10,
-                                                        .width = 20,
-                                                        .height = 20},
-                                            opaque(0, 0, 255),
-                                            support::everything()));
+  support::addRect(
+      list,
+      support::solidRect(render::Box{.x = 0, .y = 0, .width = 20, .height = 20},
+                         opaque(OpaqueSpec{.red = 255, .green = 0, .blue = 0}),
+                         support::everything()));
+  support::addRect(list,
+                   support::solidRect(
+                       render::Box{.x = 10, .y = 10, .width = 20, .height = 20},
+                       opaque(OpaqueSpec{.red = 0, .green = 0, .blue = 255}),
+                       support::everything()));
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  CHECK(support::pixelAt(canvas, 5, 5) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 5, .y = 5}) ==
         std::array<std::uint8_t, 4>{255, 0, 0, 255});
-  CHECK(support::pixelAt(canvas, 15, 15) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 15, .y = 15}) ==
         std::array<std::uint8_t, 4>{0, 0, 255, 255});
-  CHECK(support::pixelAt(canvas, 25, 25) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 25, .y = 25}) ==
         std::array<std::uint8_t, 4>{0, 0, 255, 255});
-  CHECK(support::pixelAt(canvas, 2, 30) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 2, .y = 30}) ==
         std::array<std::uint8_t, 4>{0, 0, 0, 0});
 }
 
@@ -318,17 +378,22 @@ TEST_CASE("a mask paints each texel in the instance colour")
                              .height = 4,
                              .stride = 4,
                              .alpha = alpha,
-                             .color = opaque(0, 0, 255),
+                             .color = opaque(
+                                 OpaqueSpec{.red = 0, .green = 0, .blue = 255}),
                              .clip = support::everything(),
                          });
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  CHECK(support::pixelAt(canvas, 10, 10) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 10, .y = 10}) ==
         std::array<std::uint8_t, 4>{0, 0, 0, 0});
-  CHECK(support::pixelAt(canvas, 11, 10) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 11, .y = 10}) ==
         std::array<std::uint8_t, 4>{0, 0, 128, 128});
-  CHECK(support::pixelAt(canvas, 12, 10) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 12, .y = 10}) ==
         std::array<std::uint8_t, 4>{0, 0, 255, 255});
-  CHECK(support::pixelAt(canvas, 9, 10) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 9, .y = 10}) ==
         std::array<std::uint8_t, 4>{0, 0, 0, 0});
 }
 
@@ -339,22 +404,30 @@ TEST_CASE("the clip of a mask removes the texels outside it")
       std::array<std::uint8_t, 16>{255, 255, 255, 255, 255, 255, 255, 255,
                                    255, 255, 255, 255, 255, 255, 255, 255};
   auto list = render::DisplayList{};
-  support::addMask(list, render::MaskRecord{
-                             .x = 10,
-                             .y = 10,
-                             .width = 4,
-                             .height = 4,
-                             .stride = 4,
-                             .alpha = alpha,
-                             .color = opaque(255, 255, 255),
-                             .clip = clipBox(0, 0, 12.5F, 32),
-                         });
+  support::addMask(list,
+                   render::MaskRecord{
+                       .x = 10,
+                       .y = 10,
+                       .width = 4,
+                       .height = 4,
+                       .stride = 4,
+                       .alpha = alpha,
+                       .color = opaque(
+                           OpaqueSpec{.red = 255, .green = 255, .blue = 255}),
+                       .clip = clipBox(ClipBoxSpec{.x = 0,
+                                                   .y = 0,
+                                                   .width = 12.5F,
+                                                   .height = 32}),
+                   });
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  CHECK(support::pixelAt(canvas, 11, 10) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 11, .y = 10}) ==
         std::array<std::uint8_t, 4>{255, 255, 255, 255});
-  CHECK(support::pixelAt(canvas, 12, 10) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 12, .y = 10}) ==
         std::array<std::uint8_t, 4>{128, 128, 128, 128});
-  CHECK(support::pixelAt(canvas, 13, 10) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 13, .y = 10}) ==
         std::array<std::uint8_t, 4>{0, 0, 0, 0});
 }
 
@@ -362,16 +435,20 @@ TEST_CASE("a rect is cut by its clip")
 {
   auto canvas = blankCanvas(32, 32);
   auto list = render::DisplayList{};
-  support::addRect(list,
-                   support::solidRect(render::Box{.x = 0,
-                                                  .y = 0,
-                                                  .width = 32,
-                                                  .height = 32},
-                                      opaque(9, 9, 9), clipBox(0, 0, 16, 32)));
+  support::addRect(
+      list,
+      support::solidRect(render::Box{.x = 0, .y = 0, .width = 32, .height = 32},
+                         opaque(OpaqueSpec{.red = 9, .green = 9, .blue = 9}),
+                         clipBox(ClipBoxSpec{.x = 0,
+                                             .y = 0,
+                                             .width = 16,
+                                             .height = 32})));
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  CHECK(support::pixelAt(canvas, 15, 10) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 15, .y = 10}) ==
         std::array<std::uint8_t, 4>{9, 9, 9, 255});
-  CHECK(support::pixelAt(canvas, 16, 10) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 16, .y = 10}) ==
         std::array<std::uint8_t, 4>{0, 0, 0, 0});
 }
 
@@ -380,12 +457,18 @@ TEST_CASE("a linear gradient matches its end stops at the end pixels")
   auto canvas = blankCanvas(32, 32);
   auto list = render::DisplayList{};
   list.stops = std::vector<render::GradientStop>{
-      render::GradientStop{.offset = 0, .color = opaque(0, 0, 0)},
-      render::GradientStop{.offset = 1, .color = opaque(255, 255, 255)},
+      render::GradientStop{.offset = 0,
+                           .color = opaque(
+                               OpaqueSpec{.red = 0, .green = 0, .blue = 0})},
+      render::GradientStop{.offset = 1,
+                           .color = opaque(OpaqueSpec{.red = 255,
+                                                      .green = 255,
+                                                      .blue = 255})},
   };
   auto rect =
       support::solidRect(render::Box{.x = 0, .y = 0, .width = 32, .height = 32},
-                         opaque(0, 0, 0), support::everything());
+                         opaque(OpaqueSpec{.red = 0, .green = 0, .blue = 0}),
+                         support::everything());
   rect.fill.gradient = render::Gradient{
       .kind = render::GradientKind::linear,
       .start = render::Point{.x = 0, .y = 0},
@@ -398,9 +481,14 @@ TEST_CASE("a linear gradient matches its end stops at the end pixels")
   support::addRect(list, rect);
   REQUIRE(support::paintWhole(list, canvas).has_value());
   for (auto y = std::uint32_t{0}; y < 32; ++y) {
-    CHECK(support::pixelAt(canvas, 0, y)[0] <= 9);
-    CHECK(support::pixelAt(canvas, 31, y)[0] >= 246);
-    CHECK(support::pixelAt(canvas, 31, y)[3] == 255);
+    CHECK(support::pixelAt(
+              support::PixelAtSpec{.canvas = canvas, .x = 0, .y = y})[0] <= 9);
+    CHECK(support::pixelAt(
+              support::PixelAtSpec{.canvas = canvas, .x = 31, .y = y})[0] >=
+          246);
+    CHECK(support::pixelAt(
+              support::PixelAtSpec{.canvas = canvas, .x = 31, .y = y})[3] ==
+          255);
   }
 }
 
@@ -410,12 +498,17 @@ TEST_CASE("a radial gradient is at its first stop in the centre and its last "
   auto canvas = blankCanvas(32, 32);
   auto list = render::DisplayList{};
   list.stops = std::vector<render::GradientStop>{
-      render::GradientStop{.offset = 0, .color = opaque(255, 0, 0)},
-      render::GradientStop{.offset = 1, .color = opaque(0, 0, 255)},
+      render::GradientStop{.offset = 0,
+                           .color = opaque(
+                               OpaqueSpec{.red = 255, .green = 0, .blue = 0})},
+      render::GradientStop{.offset = 1,
+                           .color = opaque(
+                               OpaqueSpec{.red = 0, .green = 0, .blue = 255})},
   };
   auto rect =
       support::solidRect(render::Box{.x = 0, .y = 0, .width = 32, .height = 32},
-                         opaque(0, 0, 0), support::everything());
+                         opaque(OpaqueSpec{.red = 0, .green = 0, .blue = 0}),
+                         support::everything());
   rect.fill.gradient = render::Gradient{
       .kind = render::GradientKind::radial,
       .start = render::Point{.x = 16, .y = 16},
@@ -427,13 +520,16 @@ TEST_CASE("a radial gradient is at its first stop in the centre and its last "
   };
   support::addRect(list, rect);
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  const auto centre = support::pixelAt(canvas, 16, 16);
+  const auto centre = support::pixelAt(
+      support::PixelAtSpec{.canvas = canvas, .x = 16, .y = 16});
   CHECK(centre[0] >= 240);
   CHECK(centre[2] <= 15);
-  const auto rim = support::pixelAt(canvas, 31, 16);
+  const auto rim = support::pixelAt(
+      support::PixelAtSpec{.canvas = canvas, .x = 31, .y = 16});
   CHECK(rim[2] >= 240);
   CHECK(rim[0] <= 15);
-  CHECK(support::pixelAt(canvas, 0, 0)[2] >= 250);
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 0, .y = 0})[2] >= 250);
 }
 
 TEST_CASE("a conic gradient picks the stop for each exact angle")
@@ -441,15 +537,27 @@ TEST_CASE("a conic gradient picks the stop for each exact angle")
   auto canvas = blankCanvas(32, 32);
   auto list = render::DisplayList{};
   list.stops = std::vector<render::GradientStop>{
-      render::GradientStop{.offset = 0, .color = opaque(255, 0, 0)},
-      render::GradientStop{.offset = 0.25F, .color = opaque(0, 255, 0)},
-      render::GradientStop{.offset = 0.5F, .color = opaque(0, 0, 255)},
-      render::GradientStop{.offset = 0.75F, .color = opaque(255, 255, 255)},
-      render::GradientStop{.offset = 1, .color = opaque(255, 0, 0)},
+      render::GradientStop{.offset = 0,
+                           .color = opaque(
+                               OpaqueSpec{.red = 255, .green = 0, .blue = 0})},
+      render::GradientStop{.offset = 0.25F,
+                           .color = opaque(
+                               OpaqueSpec{.red = 0, .green = 255, .blue = 0})},
+      render::GradientStop{.offset = 0.5F,
+                           .color = opaque(
+                               OpaqueSpec{.red = 0, .green = 0, .blue = 255})},
+      render::GradientStop{.offset = 0.75F,
+                           .color = opaque(OpaqueSpec{.red = 255,
+                                                      .green = 255,
+                                                      .blue = 255})},
+      render::GradientStop{.offset = 1,
+                           .color = opaque(
+                               OpaqueSpec{.red = 255, .green = 0, .blue = 0})},
   };
   auto rect =
       support::solidRect(render::Box{.x = 0, .y = 0, .width = 32, .height = 32},
-                         opaque(0, 0, 0), support::everything());
+                         opaque(OpaqueSpec{.red = 0, .green = 0, .blue = 0}),
+                         support::everything());
   rect.fill.gradient = render::Gradient{
       .kind = render::GradientKind::conic,
       .start = render::Point{.x = 16.5F, .y = 16.5F},
@@ -461,13 +569,17 @@ TEST_CASE("a conic gradient picks the stop for each exact angle")
   };
   support::addRect(list, rect);
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  CHECK(support::pixelAt(canvas, 20, 16) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 20, .y = 16}) ==
         std::array<std::uint8_t, 4>{255, 0, 0, 255});
-  CHECK(support::pixelAt(canvas, 16, 20) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 16, .y = 20}) ==
         std::array<std::uint8_t, 4>{0, 255, 0, 255});
-  CHECK(support::pixelAt(canvas, 12, 16) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 12, .y = 16}) ==
         std::array<std::uint8_t, 4>{0, 0, 255, 255});
-  CHECK(support::pixelAt(canvas, 16, 12) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 16, .y = 12}) ==
         std::array<std::uint8_t, 4>{255, 255, 255, 255});
 }
 
@@ -475,26 +587,30 @@ TEST_CASE("a shadow is strongest at its centre and symmetric about it")
 {
   auto canvas = blankCanvas(32, 32);
   auto list = render::DisplayList{};
-  support::addShadow(list, render::ShadowRecord{
-                               .box = render::Box{.x = 8,
-                                                  .y = 8,
-                                                  .width = 16,
-                                                  .height = 16},
-                               .radius = 0,
-                               .offset = render::Point{},
-                               .blur = 6,
-                               .spread = 0,
-                               .color = opaque(0, 0, 0),
-                               .clip = support::everything(),
-                           });
+  support::addShadow(
+      list, render::ShadowRecord{
+                .box = render::Box{.x = 8, .y = 8, .width = 16, .height = 16},
+                .radius = 0,
+                .offset = render::Point{},
+                .blur = 6,
+                .spread = 0,
+                .color = opaque(OpaqueSpec{.red = 0, .green = 0, .blue = 0}),
+                .clip = support::everything(),
+            });
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  CHECK(support::pixelAt(canvas, 16, 16)[3] >= 240);
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 16, .y = 16})[3] >=
+        240);
   for (auto y = std::uint32_t{0}; y < 32; ++y) {
     for (auto x = std::uint32_t{0}; x < 32; ++x) {
-      CHECK(support::pixelAt(canvas, x, y) ==
-            support::pixelAt(canvas, 31 - x, y));
-      CHECK(support::pixelAt(canvas, x, y) ==
-            support::pixelAt(canvas, x, 31 - y));
+      CHECK(support::pixelAt(
+                support::PixelAtSpec{.canvas = canvas, .x = x, .y = y}) ==
+            support::pixelAt(
+                support::PixelAtSpec{.canvas = canvas, .x = 31 - x, .y = y}));
+      CHECK(support::pixelAt(
+                support::PixelAtSpec{.canvas = canvas, .x = x, .y = y}) ==
+            support::pixelAt(
+                support::PixelAtSpec{.canvas = canvas, .x = x, .y = 31 - y}));
     }
   }
 }
@@ -503,21 +619,21 @@ TEST_CASE("a shadow far from its box is transparent")
 {
   auto canvas = blankCanvas(32, 32);
   auto list = render::DisplayList{};
-  support::addShadow(list, render::ShadowRecord{
-                               .box = render::Box{.x = 8,
-                                                  .y = 8,
-                                                  .width = 16,
-                                                  .height = 16},
-                               .radius = 0,
-                               .offset = render::Point{},
-                               .blur = 6,
-                               .spread = 0,
-                               .color = opaque(0, 0, 0),
-                               .clip = support::everything(),
-                           });
+  support::addShadow(
+      list, render::ShadowRecord{
+                .box = render::Box{.x = 8, .y = 8, .width = 16, .height = 16},
+                .radius = 0,
+                .offset = render::Point{},
+                .blur = 6,
+                .spread = 0,
+                .color = opaque(OpaqueSpec{.red = 0, .green = 0, .blue = 0}),
+                .clip = support::everything(),
+            });
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  CHECK(support::pixelAt(canvas, 0, 0)[3] <= 1);
-  CHECK(support::pixelAt(canvas, 31, 31)[3] <= 1);
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 0, .y = 0})[3] <= 1);
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 31, .y = 31})[3] <= 1);
 }
 
 TEST_CASE("a shadow moves with its offset")
@@ -530,7 +646,7 @@ TEST_CASE("a shadow moves with its offset")
       .offset = render::Point{},
       .blur = 6,
       .spread = 0,
-      .color = opaque(0, 0, 0),
+      .color = opaque(OpaqueSpec{.red = 0, .green = 0, .blue = 0}),
       .clip = support::everything(),
   };
   auto plainList = render::DisplayList{};
@@ -541,8 +657,10 @@ TEST_CASE("a shadow moves with its offset")
   support::addShadow(movedList, offsetShadow);
   REQUIRE(support::paintWhole(plainList, plain).has_value());
   REQUIRE(support::paintWhole(movedList, moved).has_value());
-  CHECK(support::pixelAt(plain, 12, 16)[3] -
-            support::pixelAt(moved, 12, 16)[3] >
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = plain, .x = 12, .y = 16})[3] -
+            support::pixelAt(
+                support::PixelAtSpec{.canvas = moved, .x = 12, .y = 16})[3] >
         100);
 }
 
@@ -551,55 +669,57 @@ TEST_CASE("a spread enlarges a shadow")
   auto tight = blankCanvas(32, 32);
   auto wide = blankCanvas(32, 32);
   auto plainList = render::DisplayList{};
-  support::addShadow(plainList, render::ShadowRecord{
-                                    .box = render::Box{.x = 8,
-                                                       .y = 8,
-                                                       .width = 16,
-                                                       .height = 16},
-                                    .radius = 0,
-                                    .offset = render::Point{},
-                                    .blur = 2,
-                                    .spread = 0,
-                                    .color = opaque(0, 0, 0),
-                                    .clip = support::everything(),
-                                });
+  support::addShadow(
+      plainList,
+      render::ShadowRecord{
+          .box = render::Box{.x = 8, .y = 8, .width = 16, .height = 16},
+          .radius = 0,
+          .offset = render::Point{},
+          .blur = 2,
+          .spread = 0,
+          .color = opaque(OpaqueSpec{.red = 0, .green = 0, .blue = 0}),
+          .clip = support::everything(),
+      });
   auto spreadList = render::DisplayList{};
-  support::addShadow(spreadList, render::ShadowRecord{
-                                     .box = render::Box{.x = 8,
-                                                        .y = 8,
-                                                        .width = 16,
-                                                        .height = 16},
-                                     .radius = 0,
-                                     .offset = render::Point{},
-                                     .blur = 2,
-                                     .spread = 4,
-                                     .color = opaque(0, 0, 0),
-                                     .clip = support::everything(),
-                                 });
+  support::addShadow(
+      spreadList,
+      render::ShadowRecord{
+          .box = render::Box{.x = 8, .y = 8, .width = 16, .height = 16},
+          .radius = 0,
+          .offset = render::Point{},
+          .blur = 2,
+          .spread = 4,
+          .color = opaque(OpaqueSpec{.red = 0, .green = 0, .blue = 0}),
+          .clip = support::everything(),
+      });
   REQUIRE(support::paintWhole(plainList, tight).has_value());
   REQUIRE(support::paintWhole(spreadList, wide).has_value());
-  CHECK(support::pixelAt(wide, 5, 16)[3] > support::pixelAt(tight, 5, 16)[3]);
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = wide, .x = 5, .y = 16})[3] >
+        support::pixelAt(
+            support::PixelAtSpec{.canvas = tight, .x = 5, .y = 16})[3]);
 }
 
 TEST_CASE("a shadow with zero blur has a hard edge")
 {
   auto canvas = blankCanvas(32, 32);
   auto list = render::DisplayList{};
-  support::addShadow(list, render::ShadowRecord{
-                               .box = render::Box{.x = 8,
-                                                  .y = 8,
-                                                  .width = 16,
-                                                  .height = 16},
-                               .radius = 0,
-                               .offset = render::Point{},
-                               .blur = 0,
-                               .spread = 0,
-                               .color = opaque(0, 0, 0),
-                               .clip = support::everything(),
-                           });
+  support::addShadow(
+      list, render::ShadowRecord{
+                .box = render::Box{.x = 8, .y = 8, .width = 16, .height = 16},
+                .radius = 0,
+                .offset = render::Point{},
+                .blur = 0,
+                .spread = 0,
+                .color = opaque(OpaqueSpec{.red = 0, .green = 0, .blue = 0}),
+                .clip = support::everything(),
+            });
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  CHECK(support::pixelAt(canvas, 16, 16)[3] >= 250);
-  CHECK(support::pixelAt(canvas, 5, 16)[3] <= 1);
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 16, .y = 16})[3] >=
+        250);
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 5, .y = 16})[3] <= 1);
 }
 
 TEST_CASE(
@@ -609,12 +729,14 @@ TEST_CASE(
   auto list = render::DisplayList{};
   auto rect =
       support::solidRect(render::Box{.x = 0, .y = 0, .width = 8, .height = 8},
-                         opaque(0, 0, 255), support::everything());
+                         opaque(OpaqueSpec{.red = 0, .green = 0, .blue = 255}),
+                         support::everything());
   rect.borderWidth = 9;
-  rect.borderColor = opaque(255, 0, 0);
+  rect.borderColor = opaque(OpaqueSpec{.red = 255, .green = 0, .blue = 0});
   support::addRect(list, rect);
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  CHECK(support::pixelAt(canvas, 3, 3) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 3, .y = 3}) ==
         std::array<std::uint8_t, 4>{255, 0, 0, 255});
 }
 
@@ -627,7 +749,9 @@ TEST_CASE("a radius far larger than the box paints the same pill as the fitted "
   auto fittedList = render::DisplayList{};
   auto rect =
       support::solidRect(render::Box{.x = 4, .y = 2, .width = 40, .height = 20},
-                         opaque(10, 200, 30), support::everything());
+                         opaque(
+                             OpaqueSpec{.red = 10, .green = 200, .blue = 30}),
+                         support::everything());
   rect.shape.radii = render::Radii{.topLeft = 1e6F,
                                    .topRight = 1e6F,
                                    .bottomRight = 1e6F,
@@ -641,8 +765,10 @@ TEST_CASE("a radius far larger than the box paints the same pill as the fitted "
   REQUIRE(support::paintWhole(pillList, pill).has_value());
   REQUIRE(support::paintWhole(fittedList, fitted).has_value());
   CHECK(pill.pixels == fitted.pixels);
-  CHECK(support::pixelAt(pill, 4, 2)[3] == 0);
-  CHECK(support::pixelAt(pill, 24, 12)[3] == 255);
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = pill, .x = 4, .y = 2})[3] == 0);
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = pill, .x = 24, .y = 12})[3] == 255);
 }
 
 TEST_CASE("overlapping corner radii on one side are scaled to fit that side")
@@ -651,11 +777,13 @@ TEST_CASE("overlapping corner radii on one side are scaled to fit that side")
   auto fitted = blankCanvas(100, 100);
   auto scaledList = render::DisplayList{};
   auto fittedList = render::DisplayList{};
-  auto rect = support::solidRect(render::Box{.x = 0,
-                                             .y = 0,
-                                             .width = 100,
-                                             .height = 100},
-                                 opaque(0, 0, 255), support::everything());
+  auto rect =
+      support::solidRect(render::Box{.x = 0,
+                                     .y = 0,
+                                     .width = 100,
+                                     .height = 100},
+                         opaque(OpaqueSpec{.red = 0, .green = 0, .blue = 255}),
+                         support::everything());
   rect.shape.radii = render::Radii{.topLeft = 90,
                                    .topRight = 30,
                                    .bottomRight = 0,
@@ -680,7 +808,10 @@ TEST_CASE(
   auto fittedList = render::DisplayList{};
   const auto box = render::Box{.x = 0, .y = 0, .width = 40, .height = 40};
   auto rect =
-      support::solidRect(box, opaque(255, 128, 0), support::everything());
+      support::solidRect(box,
+                         opaque(
+                             OpaqueSpec{.red = 255, .green = 128, .blue = 0}),
+                         support::everything());
   rect.clip = render::RoundedRect{
       .box = box,
       .radii = render::Radii{.topLeft = 60,
@@ -697,27 +828,34 @@ TEST_CASE(
   REQUIRE(support::paintWhole(scaledList, scaled).has_value());
   REQUIRE(support::paintWhole(fittedList, fitted).has_value());
   CHECK(scaled.pixels == fitted.pixels);
-  CHECK(support::pixelAt(scaled, 0, 0)[3] == 0);
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = scaled, .x = 0, .y = 0})[3] == 0);
 }
 
 TEST_CASE("corner radii that exactly fill a side are kept unchanged")
 {
   auto canvas = blankCanvas(100, 100);
   auto list = render::DisplayList{};
-  auto rect = support::solidRect(render::Box{.x = 0,
-                                             .y = 0,
-                                             .width = 100,
-                                             .height = 100},
-                                 opaque(0, 0, 255), support::everything());
+  auto rect =
+      support::solidRect(render::Box{.x = 0,
+                                     .y = 0,
+                                     .width = 100,
+                                     .height = 100},
+                         opaque(OpaqueSpec{.red = 0, .green = 0, .blue = 255}),
+                         support::everything());
   rect.shape.radii = render::Radii{.topLeft = 50,
                                    .topRight = 50,
                                    .bottomRight = 50,
                                    .bottomLeft = 50};
   support::addRect(list, rect);
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  CHECK(support::pixelAt(canvas, 50, 50)[3] == 255);
-  CHECK(support::pixelAt(canvas, 1, 1)[3] == 0);
-  CHECK(support::pixelAt(canvas, 50, 0)[3] >= 240);
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 50, .y = 50})[3] ==
+        255);
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 1, .y = 1})[3] == 0);
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 50, .y = 0})[3] >= 240);
 }
 
 TEST_CASE("a corner radius longer than half the side does not paint past its "
@@ -727,29 +865,32 @@ TEST_CASE("a corner radius longer than half the side does not paint past its "
   auto list = render::DisplayList{};
   auto rect =
       support::solidRect(render::Box{.x = 0, .y = 0, .width = 9, .height = 9},
-                         opaque(255, 0, 0), support::everything());
+                         opaque(OpaqueSpec{.red = 255, .green = 0, .blue = 0}),
+                         support::everything());
   rect.shape.radii = render::Radii{.topLeft = 9,
                                    .topRight = 0,
                                    .bottomRight = 0,
                                    .bottomLeft = 0};
   support::addRect(list, rect);
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  CHECK(support::pixelAt(canvas, 4, 0)[3] == 0);
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 4, .y = 0})[3] == 0);
 }
 
 TEST_CASE("a rect with zero width paints nothing even on a pixel centre")
 {
   auto canvas = blankCanvas(16, 16);
   auto list = render::DisplayList{};
-  support::addRect(list, support::solidRect(render::Box{.x = 4.5F,
-                                                        .y = 0,
-                                                        .width = 0,
-                                                        .height = 16},
-                                            opaque(255, 0, 0),
-                                            support::everything()));
+  support::addRect(list,
+                   support::solidRect(
+                       render::Box{.x = 4.5F, .y = 0, .width = 0, .height = 16},
+                       opaque(OpaqueSpec{.red = 255, .green = 0, .blue = 0}),
+                       support::everything()));
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  CHECK(support::pixelAt(canvas, 4, 8)[3] == 0);
-  CHECK(support::pixelAt(canvas, 5, 8)[3] == 0);
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 4, .y = 8})[3] == 0);
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 5, .y = 8})[3] == 0);
 }
 
 TEST_CASE("a left side whose radii overlap the height is fitted to that height")
@@ -757,11 +898,14 @@ TEST_CASE("a left side whose radii overlap the height is fitted to that height")
   const auto paintWithLeftRadius = [](float radius) {
     auto canvas = blankCanvas(32, 32);
     auto list = render::DisplayList{};
-    auto rect = support::solidRect(render::Box{.x = 4,
-                                               .y = 4,
-                                               .width = 20,
-                                               .height = 10},
-                                   opaque(255, 0, 0), support::everything());
+    auto rect =
+        support::solidRect(render::Box{.x = 4,
+                                       .y = 4,
+                                       .width = 20,
+                                       .height = 10},
+                           opaque(
+                               OpaqueSpec{.red = 255, .green = 0, .blue = 0}),
+                           support::everything());
     rect.shape.radii = render::Radii{.topLeft = radius,
                                      .topRight = 0,
                                      .bottomRight = 0,
@@ -778,12 +922,17 @@ TEST_CASE("a hard stop at the start keeps the first colour at the start edge")
   auto canvas = blankCanvas(16, 16);
   auto list = render::DisplayList{};
   list.stops = std::vector<render::GradientStop>{
-      render::GradientStop{.offset = 0, .color = opaque(255, 0, 0)},
-      render::GradientStop{.offset = 0, .color = opaque(0, 0, 255)},
+      render::GradientStop{.offset = 0,
+                           .color = opaque(
+                               OpaqueSpec{.red = 255, .green = 0, .blue = 0})},
+      render::GradientStop{.offset = 0,
+                           .color = opaque(
+                               OpaqueSpec{.red = 0, .green = 0, .blue = 255})},
   };
   auto rect =
       support::solidRect(render::Box{.x = 0, .y = 0, .width = 16, .height = 16},
-                         opaque(0, 0, 0), support::everything());
+                         opaque(OpaqueSpec{.red = 0, .green = 0, .blue = 0}),
+                         support::everything());
   rect.fill.gradient = render::Gradient{
       .kind = render::GradientKind::linear,
       .start = render::Point{.x = 0.5F, .y = 0.5F},
@@ -795,9 +944,11 @@ TEST_CASE("a hard stop at the start keeps the first colour at the start edge")
   };
   support::addRect(list, rect);
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  CHECK(support::pixelAt(canvas, 0, 0) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 0, .y = 0}) ==
         std::array<std::uint8_t, 4>{255, 0, 0, 255});
-  CHECK(support::pixelAt(canvas, 1, 0) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 1, .y = 0}) ==
         std::array<std::uint8_t, 4>{0, 0, 255, 255});
 }
 
@@ -806,14 +957,24 @@ TEST_CASE("a hard middle stop shows the stop after it exactly at its offset")
   auto canvas = blankCanvas(16, 16);
   auto list = render::DisplayList{};
   list.stops = std::vector<render::GradientStop>{
-      render::GradientStop{.offset = 0, .color = opaque(255, 0, 0)},
-      render::GradientStop{.offset = 0.5F, .color = opaque(0, 0, 255)},
-      render::GradientStop{.offset = 0.5F, .color = opaque(0, 255, 0)},
-      render::GradientStop{.offset = 1, .color = opaque(255, 255, 255)},
+      render::GradientStop{.offset = 0,
+                           .color = opaque(
+                               OpaqueSpec{.red = 255, .green = 0, .blue = 0})},
+      render::GradientStop{.offset = 0.5F,
+                           .color = opaque(
+                               OpaqueSpec{.red = 0, .green = 0, .blue = 255})},
+      render::GradientStop{.offset = 0.5F,
+                           .color = opaque(
+                               OpaqueSpec{.red = 0, .green = 255, .blue = 0})},
+      render::GradientStop{.offset = 1,
+                           .color = opaque(OpaqueSpec{.red = 255,
+                                                      .green = 255,
+                                                      .blue = 255})},
   };
   auto rect =
       support::solidRect(render::Box{.x = 0, .y = 0, .width = 16, .height = 16},
-                         opaque(0, 0, 0), support::everything());
+                         opaque(OpaqueSpec{.red = 0, .green = 0, .blue = 0}),
+                         support::everything());
   rect.fill.gradient = render::Gradient{
       .kind = render::GradientKind::linear,
       .start = render::Point{.x = 0.5F, .y = 0.5F},
@@ -825,7 +986,8 @@ TEST_CASE("a hard middle stop shows the stop after it exactly at its offset")
   };
   support::addRect(list, rect);
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  CHECK(support::pixelAt(canvas, 4, 0) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 4, .y = 0}) ==
         std::array<std::uint8_t, 4>{0, 255, 0, 255});
 }
 
@@ -835,31 +997,43 @@ TEST_CASE("a clip edge through a border ring covers that ring pixel by half")
   auto list = render::DisplayList{};
   auto rect =
       support::solidRect(render::Box{.x = 4, .y = 4, .width = 16, .height = 16},
-                         support::color(0, 0, 0, 0), clipBox(0, 0, 18.5F, 32));
+                         support::color(0, 0, 0, 0),
+                         clipBox(ClipBoxSpec{.x = 0,
+                                             .y = 0,
+                                             .width = 18.5F,
+                                             .height = 32}));
   rect.borderWidth = 2.0F;
-  rect.borderColor = opaque(0, 0, 255);
+  rect.borderColor = opaque(OpaqueSpec{.red = 0, .green = 0, .blue = 255});
   support::addRect(list, rect);
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  CHECK(support::pixelAt(canvas, 5, 10) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 5, .y = 10}) ==
         std::array<std::uint8_t, 4>{0, 0, 255, 255});
-  CHECK(support::pixelAt(canvas, 18, 10)[3] >= 126);
-  CHECK(support::pixelAt(canvas, 18, 10)[3] <= 130);
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 18, .y = 10})[3] >=
+        126);
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 18, .y = 10})[3] <=
+        130);
 }
 
 TEST_CASE("a clip edge through a pixel centre covers that pixel by half")
 {
   auto canvas = blankCanvas(16, 16);
   auto list = render::DisplayList{};
-  support::addRect(list, support::solidRect(render::Box{.x = 0,
-                                                        .y = 0,
-                                                        .width = 16,
-                                                        .height = 16},
-                                            opaque(255, 255, 255),
-                                            clipBox(0, 0, 4.5F, 16)));
+  support::addRect(
+      list,
+      support::solidRect(
+          render::Box{.x = 0, .y = 0, .width = 16, .height = 16},
+          opaque(OpaqueSpec{.red = 255, .green = 255, .blue = 255}),
+          clipBox(ClipBoxSpec{.x = 0, .y = 0, .width = 4.5F, .height = 16})));
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  CHECK(support::pixelAt(canvas, 4, 8)[3] >= 126);
-  CHECK(support::pixelAt(canvas, 4, 8)[3] <= 130);
-  CHECK(support::pixelAt(canvas, 3, 8)[3] == 255);
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 4, .y = 8})[3] >= 126);
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 4, .y = 8})[3] <= 130);
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 3, .y = 8})[3] == 255);
 }
 
 TEST_CASE("a mask reads each row from its stride rather than its width")
@@ -868,22 +1042,27 @@ TEST_CASE("a mask reads each row from its stride rather than its width")
   const auto alpha = std::array<std::uint8_t, 12>{255, 255, 255, 255, 9, 9,
                                                   255, 255, 255, 255, 0, 0};
   auto list = render::DisplayList{};
-  support::addMask(list, render::MaskRecord{
-                             .x = 10,
-                             .y = 10,
-                             .width = 4,
-                             .height = 2,
-                             .stride = 6,
-                             .alpha = alpha,
-                             .color = opaque(255, 255, 255),
-                             .clip = support::everything(),
-                         });
+  support::addMask(list,
+                   render::MaskRecord{
+                       .x = 10,
+                       .y = 10,
+                       .width = 4,
+                       .height = 2,
+                       .stride = 6,
+                       .alpha = alpha,
+                       .color = opaque(
+                           OpaqueSpec{.red = 255, .green = 255, .blue = 255}),
+                       .clip = support::everything(),
+                   });
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  CHECK(support::pixelAt(canvas, 10, 11) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 10, .y = 11}) ==
         std::array<std::uint8_t, 4>{255, 255, 255, 255});
-  CHECK(support::pixelAt(canvas, 13, 11) ==
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 13, .y = 11}) ==
         std::array<std::uint8_t, 4>{255, 255, 255, 255});
-  CHECK(support::pixelAt(canvas, 14, 10)[3] == 0);
+  CHECK(support::pixelAt(
+            support::PixelAtSpec{.canvas = canvas, .x = 14, .y = 10})[3] == 0);
 }
 
 TEST_CASE("a shadow wider than one strip paints every column of its body")
@@ -903,10 +1082,13 @@ TEST_CASE("a shadow wider than one strip paints every column of its body")
                                .clip = support::everything(),
                            });
   REQUIRE(support::paintWhole(list, canvas).has_value());
-  const auto body = support::pixelAt(canvas, 40, 8)[3];
+  const auto body = support::pixelAt(
+      support::PixelAtSpec{.canvas = canvas, .x = 40, .y = 8})[3];
   REQUIRE(body > 0);
   for (auto x = std::uint32_t{40}; x < 200; ++x) {
-    CHECK(support::pixelAt(canvas, x, 8)[3] == body);
+    CHECK(support::pixelAt(
+              support::PixelAtSpec{.canvas = canvas, .x = x, .y = 8})[3] ==
+          body);
   }
 }
 
@@ -950,17 +1132,26 @@ TEST_CASE(
     auto list = render::DisplayList{};
     auto rect =
         support::solidRect(render::Box{.x = 0, .y = 0, .width = 9, .height = 9},
-                           opaque(255, 0, 0), support::everything());
+                           opaque(
+                               OpaqueSpec{.red = 255, .green = 0, .blue = 0}),
+                           support::everything());
     rect.shape.radii = corner.radii;
     support::addRect(list, rect);
     REQUIRE(support::paintWhole(list, canvas).has_value());
     for (auto y = std::uint32_t{0}; y < 9; ++y) {
       for (auto x = std::uint32_t{0}; x < 9; ++x) {
         const auto expected =
-            255.0 * arcCoverage(corner.centreX, corner.centreY, 9.0,
-                                static_cast<double>(x) + 0.5,
-                                static_cast<double>(y) + 0.5);
-        CHECK(std::fabs(static_cast<double>(support::pixelAt(canvas, x, y)[3]) -
+            255.0 *
+            arcCoverage(
+                ArcCoverageSpec{.centreX = corner.centreX,
+                                .centreY = corner.centreY,
+                                .radius = 9.0,
+                                .pixelX = static_cast<double>(x) + 0.5,
+                                .pixelY = static_cast<double>(y) + 0.5});
+        CHECK(std::fabs(static_cast<double>(support::pixelAt(
+                            support::PixelAtSpec{.canvas = canvas,
+                                                 .x = x,
+                                                 .y = y})[3]) -
                         expected) <= 1.5);
       }
     }
@@ -973,7 +1164,8 @@ TEST_CASE("two opposite corner radii longer than half the side form a lens")
   auto list = render::DisplayList{};
   auto rect =
       support::solidRect(render::Box{.x = 0, .y = 0, .width = 9, .height = 9},
-                         opaque(255, 0, 0), support::everything());
+                         opaque(OpaqueSpec{.red = 255, .green = 0, .blue = 0}),
+                         support::everything());
   rect.shape.radii = render::Radii{.topLeft = 9,
                                    .topRight = 0,
                                    .bottomRight = 9,
@@ -985,10 +1177,21 @@ TEST_CASE("two opposite corner radii longer than half the side form a lens")
       const auto px = static_cast<double>(x) + 0.5;
       const auto py = static_cast<double>(y) + 0.5;
       const auto expected =
-          255.0 * std::min(arcCoverage(9.0, 9.0, 9.0, px, py),
-                           arcCoverage(0.0, 0.0, 9.0, px, py));
-      CHECK(std::fabs(static_cast<double>(support::pixelAt(canvas, x, y)[3]) -
-                      expected) <= 1.5);
+          255.0 * std::min(arcCoverage(ArcCoverageSpec{.centreX = 9.0,
+                                                       .centreY = 9.0,
+                                                       .radius = 9.0,
+                                                       .pixelX = px,
+                                                       .pixelY = py}),
+                           arcCoverage(ArcCoverageSpec{.centreX = 0.0,
+                                                       .centreY = 0.0,
+                                                       .radius = 9.0,
+                                                       .pixelX = px,
+                                                       .pixelY = py}));
+      CHECK(
+          std::fabs(
+              static_cast<double>(support::pixelAt(
+                  support::PixelAtSpec{.canvas = canvas, .x = x, .y = y})[3]) -
+              expected) <= 1.5);
     }
   }
 }
@@ -999,7 +1202,9 @@ TEST_CASE("ordinary rounded corners keep their pixels unchanged")
   auto list = render::DisplayList{};
   auto rect =
       support::solidRect(render::Box{.x = 4, .y = 4, .width = 20, .height = 12},
-                         opaque(200, 30, 40), support::everything());
+                         opaque(
+                             OpaqueSpec{.red = 200, .green = 30, .blue = 40}),
+                         support::everything());
   rect.shape.radii = render::Radii{.topLeft = 6,
                                    .topRight = 3,
                                    .bottomRight = 0,
@@ -1023,11 +1228,15 @@ TEST_CASE("a box corner between pixel centres is antialiased by the Euclidean "
                                                         .y = 0.75F,
                                                         .width = 8,
                                                         .height = 8},
-                                            opaque(255, 0, 0),
+                                            opaque(OpaqueSpec{.red = 255,
+                                                              .green = 0,
+                                                              .blue = 0}),
                                             support::everything()));
   REQUIRE(support::paintWhole(list, canvas).has_value());
   const auto expected =
       255.0 * std::clamp(0.5 - std::hypot(0.25, 0.25), 0.0, 1.0);
-  CHECK(std::fabs(static_cast<double>(support::pixelAt(canvas, 0, 0)[3]) -
-                  expected) <= 1.5);
+  CHECK(std::fabs(
+            static_cast<double>(support::pixelAt(
+                support::PixelAtSpec{.canvas = canvas, .x = 0, .y = 0})[3]) -
+            expected) <= 1.5);
 }

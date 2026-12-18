@@ -87,8 +87,16 @@ void expectFull(Atlas& atlas, Size size)
   CHECK(nacar::is(location.error(), nacar::render_errors::ATLAS_FULL));
 }
 
-void writeOk(Atlas& atlas, const AtlasLocation& location, std::uint8_t value)
+struct WriteOkSpec
 {
+  Atlas& atlas;
+  const AtlasLocation& location;
+  std::uint8_t value = 0;
+};
+
+void writeOk(WriteOkSpec spec)
+{
+  const auto [atlas, location, value] = spec;
   const auto pixels =
       std::vector<std::uint8_t>(static_cast<std::size_t>(location.width) *
                                     location.height,
@@ -376,7 +384,8 @@ TEST_CASE("evicting a dirty plot drops its pending upload")
   auto atlas = makeAtlas(SINGLE_PLOT);
   const auto location =
       allocateOk(atlas, Size{.width = SMALL, .height = SMALL});
-  writeOk(atlas, location, MARK_FIRST);
+  writeOk(
+      WriteOkSpec{.atlas = atlas, .location = location, .value = MARK_FIRST});
   atlas.beginFrame();
   REQUIRE(atlas.evictLeastRecentlyUsedPlot().has_value());
   CHECK(atlas.takeUploads().empty());
@@ -423,10 +432,11 @@ TEST_CASE("uploads carry one entry per dirty plot with its origin, dirty rect "
   auto atlas = makeAtlas(DESKTOP_ATLAS_CONFIG);
   const auto first = allocateOk(atlas, Size{.width = SMALL, .height = SMALL});
   const auto second = allocateOk(atlas, Size{.width = SMALL, .height = SMALL});
-  writeOk(atlas, first, MARK_FIRST);
-  writeOk(atlas, second, MARK_SECOND);
+  writeOk(WriteOkSpec{.atlas = atlas, .location = first, .value = MARK_FIRST});
+  writeOk(
+      WriteOkSpec{.atlas = atlas, .location = second, .value = MARK_SECOND});
   const auto big = allocateOk(atlas, Size{.width = PLOT, .height = PLOT});
-  writeOk(atlas, big, MARK_BIG);
+  writeOk(WriteOkSpec{.atlas = atlas, .location = big, .value = MARK_BIG});
   const auto uploads = atlas.takeUploads();
   REQUIRE(uploads.size() == 2);
   CHECK(uploads[0].page == 0);
@@ -461,7 +471,9 @@ TEST_CASE("the dirty rect of a frame covers every write whatever the write "
     REQUIRE(placed[1].x > placed[0].x);
     REQUIRE(placed[2].y > placed[0].y);
     for (const auto index : order) {
-      writeOk(atlas, placed.at(index), MARK_FIRST);
+      writeOk(WriteOkSpec{.atlas = atlas,
+                          .location = placed.at(index),
+                          .value = MARK_FIRST});
     }
     const auto uploads = atlas.takeUploads();
     REQUIRE(uploads.size() == 1);
