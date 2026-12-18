@@ -36,18 +36,21 @@ std::atomic<std::size_t>& sdlAllocations()
 
 void* countedSdlMalloc(std::size_t size)
 {
+  nacar::test::recordSdlSite();
   sdlAllocations().fetch_add(1, std::memory_order_relaxed);
   return std::malloc(size);
 }
 
 void* countedSdlCalloc(std::size_t count, std::size_t size)
 {
+  nacar::test::recordSdlSite();
   sdlAllocations().fetch_add(1, std::memory_order_relaxed);
   return std::calloc(count, size);
 }
 
 void* countedSdlRealloc(void* memory, std::size_t size)
 {
+  nacar::test::recordSdlSite();
   sdlAllocations().fetch_add(1, std::memory_order_relaxed);
   return std::realloc(memory, size);
 }
@@ -196,11 +199,14 @@ TEST_CASE(
 
   const auto cxxBefore = test::allocationCount();
   const auto sdlBefore = sdlAllocations().load();
+  test::recordCallSites(true);
   for (auto index = std::size_t{0}; index < MEASURED_FRAMES; ++index) {
     ok = renderer->paint(list, *target).has_value() && ok;
   }
   const auto cxxAfter = test::allocationCount();
   const auto sdlAfter = sdlAllocations().load();
+  test::recordCallSites(false);
+  test::printCallSites();
   REQUIRE(ok);
   INFO("operator new calls across " << MEASURED_FRAMES
                                     << " frames: " << (cxxAfter - cxxBefore));
