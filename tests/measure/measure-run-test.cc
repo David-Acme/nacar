@@ -22,7 +22,7 @@ using nacar::measure::runMeasurement;
 using namespace std::chrono_literals;
 
 constexpr auto PROBE = std::string_view{NACAR_MEASURE_PROBE_PATH};
-constexpr auto ALLOCATION_BYTES = std::int64_t{64} * 1024 * 1024;
+constexpr auto ALLOCATION_BYTES = std::int64_t{256} * 1024 * 1024;
 constexpr auto COLD_START_TOLERANCE_MS = NACAR_MEASURE_COLD_START_TOLERANCE_MS;
 constexpr auto RSS_NOISE_BYTES = std::int64_t{2500000};
 constexpr auto WAKE_PERIOD = std::chrono::milliseconds{100};
@@ -80,7 +80,7 @@ TEST_CASE("The cold start of a program that waits 300 ms is the wait plus the "
         static_cast<double>(DELAY_MS) + COLD_START_TOLERANCE_MS);
 }
 
-TEST_CASE("Peak RSS grows by the 64 MiB that the program touches")
+TEST_CASE("Peak RSS grows by the 256 MiB that the program touches")
 {
   const auto baseline = measureProbe(SHORT_IDLE, DEFAULT_TIMEOUT, {});
   requireMeasured(baseline);
