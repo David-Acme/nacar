@@ -273,11 +273,11 @@ authorization of the copyright holder.
 
 ## sdl
 
-- Files: none in this repository. SDL 3.4.16 comes through Conan (`sdl/3.4.16`)
-  from https://www.libsdl.org, and is linked statically into `nacar::platform`
-  on Linux, Windows and macOS.
+- Files: none in this repository. SDL 3.4.22 comes through Conan (`sdl/3.4.22`,
+  from the local recipe in `conan/recipes`) from https://www.libsdl.org, and is
+  linked statically into `nacar::platform` on Linux, Windows and macOS.
 - Shipped: yes, in any program that links `nacar::platform`.
-- Licence: zlib. The licence file of SDL 3.4.16 reads:
+- Licence: zlib. The licence file of SDL 3.4.22 reads:
 
 ```text
 Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
@@ -303,7 +303,7 @@ freely, subject to the following restrictions:
 
 The `xorg` record's expression, `MIT AND MIT-open-group AND X11 AND HPND AND
 HPND-sell-variant AND LicenseRef-nacar-SGI-HPND`, covers the notices of the 46
-X11 headers that SDL 3.4.16's X11 objects reach in the Release Conan build on
+X11 headers that SDL 3.4.22's X11 objects reach in the Release Conan build on
 the build machine, listed below by package. The set was measured from the
 compiler dependency files of all 236 SDL objects (46 X11 headers, no xcb
 header) and from `cc -M` on the 26 X11 sources, which gives the same 46. Each
@@ -312,7 +312,7 @@ holds declarations only and adds no term (its notice is quoted below), and
 `X11/Xatom.h` has no notice. The full COPYING texts of the packages follow, as
 before, because a whole-package notice covers the headers safely.
 
-- Files: none in this repository. The Linux build of `sdl` 3.4.16 with the `x11`
+- Files: none in this repository. The Linux build of `sdl` 3.4.22 with the `x11`
   option on takes the X.Org headers from the `xorg/system` Conan package, which
   uses the system's packages (recipe licence `MIT`, `conanfile.py` line 15 of
   the recipe).

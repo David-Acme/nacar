@@ -199,7 +199,7 @@ The font discovery module of `nacar::text` is another example. On Linux it loads
 
 ## X.Org headers (`xorg`)
 
-The record `xorg` covers the X11 headers that SDL 3.4.16's X11 objects reach in
+The record `xorg` covers the X11 headers that SDL 3.4.22's X11 objects reach in
 the Release Conan build on the build machine (Arch Linux). Its `use` is `link`:
 the headers are compiled into SDL, which ships. nacar neither links nor ships
 the X.Org libraries, which SDL loads with `dlopen`. The header list with its

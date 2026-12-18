@@ -35,7 +35,7 @@ start and end as a `float4` and the gradient range as a `uint4` (kind, first sto
 
 ## Backend
 
-The device is built on SDL_GPU (SDL 3.4.16, Conan option `gpu`). Desktop builds enable `vulkan` on Linux and
+The device is built on SDL_GPU (SDL 3.4.22, Conan option `gpu`). Desktop builds enable `vulkan` on Linux and
 Windows, `metal` on macOS, and `directx` on Windows (`conanfile.py`; SDL's DirectX code is zlib-licensed, and its
 binary-size cost is under Measured numbers).
 
@@ -219,8 +219,8 @@ tolerance derivation and the measurements. Its tests are `nacar-test-gpu-render`
 - macOS arm64, `macos-15` (`.github/workflows/platforms.yml`, matrix field `require_gpu: true`, step at line 405):
   set through `GITHUB_ENV`. ADR 0032 says the GPU tests "must fail there when no device is created".
 - macOS Intel, `macos-15-intel` (`require_gpu: false`): not set. ADR 0032 measured its Metal device as Mac1 and
-  Common2. SDL 3.4.16 refuses a device without Mac2 unless the app opts in to Mac1
-  (`src/gpu/metal/SDL_gpu_metal.m` lines 4547-4571). nacar does not opt in: that would make the job pass by changing
+  Common2. SDL 3.4.22 refuses a device without Mac2 unless the app opts in to Mac1
+  (`src/gpu/metal/SDL_gpu_metal.m` lines 4561-4575). nacar does not opt in: that would make the job pass by changing
   what it tests, which ADR 0031 forbids. ADR 0032 keeps this job on the CPU renderer.
 - iOS simulator (`ios-simulator`): not set, and the gpu module is not built for iOS (`src/CMakeLists.txt` line 9
   builds `gpu` only for linux, windows and macos). The simulator GPU reports no family, and SDL does not support the

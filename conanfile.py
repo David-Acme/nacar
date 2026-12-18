@@ -27,7 +27,7 @@ class NacarConan(ConanFile):
         self.requires("libunibreak/8.0.1")
         self.test_requires("catch2/3.16.1")
         if self.settings.os in ("Linux", "Windows", "Macos"):
-            self.requires("sdl/3.4.16")
+            self.requires("sdl/3.4.22")
 
     def configure(self):
         for name in ("with_freetype", "with_glib", "with_icu", "with_subset",
