@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <memory>
 #include <vector>
 
 namespace
@@ -161,6 +162,18 @@ render::DisplayList sceneOf()
   list.rects.push_back(gradientRect);
   return list;
 }
+}
+
+TEST_CASE("the allocation counter sees a heap allocation in this binary",
+          "[render-gpu][alloc]")
+{
+  const auto before = test::allocationCount();
+
+  const auto block = std::make_unique<std::uint64_t>(1U);
+  const std::uint64_t* volatile sink = block.get();
+
+  CHECK(test::allocationCount() - before >= 1U);
+  CHECK(sink == block.get());
 }
 
 TEST_CASE(

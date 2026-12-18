@@ -146,7 +146,9 @@ TEST_CASE(
 {
   const auto before = nacar::test::allocationCount();
   const auto probe = std::vector<std::uint64_t>(before % 7U + 16U);
+  const std::uint64_t* volatile sink = probe.data();
   const auto allocated = nacar::test::allocationCount() - before;
+  CHECK(sink == probe.data());
   CHECK(probe.size() >= 16U);
   CHECK(allocated > 0);
 }

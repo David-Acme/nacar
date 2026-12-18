@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <memory>
 #include <vector>
 
 namespace
@@ -93,6 +94,18 @@ bool frame(gpu::Device& device, gpu::TextureHandle target,
   const auto read = device.readback(target, pixels).has_value();
   return began && uploaded && drawn && ended && read;
 }
+}
+
+TEST_CASE("the allocation counter sees a heap allocation in this binary",
+          "[gpu][alloc]")
+{
+  const auto before = test::allocationCount();
+
+  const auto block = std::make_unique<std::uint64_t>(1U);
+  const std::uint64_t* volatile sink = block.get();
+
+  CHECK(test::allocationCount() - before >= 1U);
+  CHECK(sink == block.get());
 }
 
 TEST_CASE("steady-state GPU frames allocate nothing from the C++ or SDL heap")

@@ -71,6 +71,18 @@ Color colorFor(std::uint64_t step)
 }
 }
 
+TEST_CASE("the allocation counter sees a heap allocation in this binary",
+          "[app][alloc]")
+{
+  const auto before = nacar::test::allocationCount();
+
+  const auto block = std::make_unique<std::uint64_t>(1U);
+  const std::uint64_t* volatile sink = block.get();
+
+  CHECK(nacar::test::allocationCount() - before >= 1U);
+  CHECK(sink == block.get());
+}
+
 TEST_CASE("steady frames through the frame loop allocate nothing",
           "[app][alloc]")
 {
