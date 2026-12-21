@@ -34,7 +34,8 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_C_COMPILER": "clang",
-        "CMAKE_CXX_COMPILER": "clang++"
+        "CMAKE_CXX_COMPILER": "clang++",
+        "NACAR_TIDY": "ON"
       }
     },
     {
@@ -122,8 +123,7 @@
       "toolchainFile": "${sourceDir}/build/conan-android-x86_64-debug/conan_toolchain.cmake",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-android.cmake;--",
-        "CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST"
+        "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-android.cmake;--"
       }
     },
     {
@@ -133,8 +133,7 @@
       "toolchainFile": "${sourceDir}/build/conan-android-x86_64-release/conan_toolchain.cmake",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-android.cmake;--",
-        "CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST"
+        "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-android.cmake;--"
       }
     },
     {
@@ -144,8 +143,7 @@
       "toolchainFile": "${sourceDir}/build/conan-android-arm64-release/conan_toolchain.cmake",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-android.cmake;--",
-        "CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST"
+        "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-android.cmake;--"
       }
     },
     {
@@ -162,8 +160,7 @@
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_EXE_LINKER_FLAGS": "-static",
         "CMAKE_SHARED_LINKER_FLAGS": "-static",
-        "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-wine.cmake;--",
-        "CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST"
+        "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-wine.cmake;--"
       }
     },
     {
@@ -180,8 +177,7 @@
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_EXE_LINKER_FLAGS": "-static",
         "CMAKE_SHARED_LINKER_FLAGS": "-static",
-        "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-wine.cmake;--",
-        "CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST"
+        "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-wine.cmake;--"
       }
     },
     {
@@ -273,7 +269,6 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_CROSSCOMPILING_EMULATOR": "cmake;-P;${sourceDir}/cmake/nacar-run-ios-simulator.cmake;--",
-        "CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST",
         "CMAKE_MACOSX_BUNDLE": "OFF"
       }
     },
@@ -289,8 +284,7 @@
       "toolchainFile": "${sourceDir}/build/conan-ios-arm64-release/conan_toolchain.cmake",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_MACOSX_BUNDLE": "OFF",
-        "CMAKE_CATCH_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST"
+        "CMAKE_MACOSX_BUNDLE": "OFF"
       }
     }
   ],
@@ -425,6 +419,9 @@
     {
       "name": "debug",
       "configurePreset": "debug",
+      "execution": {
+        "noTestsAction": "error"
+      },
       "output": {
         "outputOnFailure": true
       }
@@ -432,6 +429,9 @@
     {
       "name": "clang-debug",
       "configurePreset": "clang-debug",
+      "execution": {
+        "noTestsAction": "error"
+      },
       "output": {
         "outputOnFailure": true
       }
@@ -439,6 +439,9 @@
     {
       "name": "asan",
       "configurePreset": "asan",
+      "execution": {
+        "noTestsAction": "error"
+      },
       "output": {
         "outputOnFailure": true
       }
@@ -446,6 +449,9 @@
     {
       "name": "tsan",
       "configurePreset": "tsan",
+      "execution": {
+        "noTestsAction": "error"
+      },
       "output": {
         "outputOnFailure": true
       }
@@ -453,6 +459,9 @@
     {
       "name": "coverage",
       "configurePreset": "coverage",
+      "execution": {
+        "noTestsAction": "error"
+      },
       "output": {
         "outputOnFailure": true
       }
@@ -460,6 +469,9 @@
     {
       "name": "fuzz",
       "configurePreset": "fuzz",
+      "execution": {
+        "noTestsAction": "error"
+      },
       "output": {
         "outputOnFailure": true
       }
@@ -467,6 +479,9 @@
     {
       "name": "release",
       "configurePreset": "release",
+      "execution": {
+        "noTestsAction": "error"
+      },
       "output": {
         "outputOnFailure": true
       }
@@ -474,6 +489,9 @@
     {
       "name": "clang-release",
       "configurePreset": "clang-release",
+      "execution": {
+        "noTestsAction": "error"
+      },
       "output": {
         "outputOnFailure": true
       }
@@ -481,6 +499,9 @@
     {
       "name": "android-x86_64-debug",
       "configurePreset": "android-x86_64-debug",
+      "execution": {
+        "noTestsAction": "error"
+      },
       "output": {
         "outputOnFailure": true
       },
@@ -491,6 +512,9 @@
     {
       "name": "android-x86_64-release",
       "configurePreset": "android-x86_64-release",
+      "execution": {
+        "noTestsAction": "error"
+      },
       "output": {
         "outputOnFailure": true
       },
@@ -506,6 +530,9 @@
         "rhs": "Linux"
       },
       "configurePreset": "mingw-x86_64-debug",
+      "execution": {
+        "noTestsAction": "error"
+      },
       "output": {
         "outputOnFailure": true
       },
@@ -521,6 +548,9 @@
         "rhs": "Linux"
       },
       "configurePreset": "mingw-x86_64-release",
+      "execution": {
+        "noTestsAction": "error"
+      },
       "output": {
         "outputOnFailure": true
       },
@@ -536,6 +566,9 @@
         "rhs": "Windows"
       },
       "configurePreset": "windows-msvc-debug",
+      "execution": {
+        "noTestsAction": "error"
+      },
       "output": {
         "outputOnFailure": true
       }
@@ -548,6 +581,9 @@
         "rhs": "Windows"
       },
       "configurePreset": "windows-msvc-release",
+      "execution": {
+        "noTestsAction": "error"
+      },
       "output": {
         "outputOnFailure": true
       }
@@ -560,6 +596,9 @@
         "rhs": "Windows"
       },
       "configurePreset": "windows-clang-cl-debug",
+      "execution": {
+        "noTestsAction": "error"
+      },
       "output": {
         "outputOnFailure": true
       }
@@ -572,6 +611,9 @@
         "rhs": "Darwin"
       },
       "configurePreset": "macos-debug",
+      "execution": {
+        "noTestsAction": "error"
+      },
       "output": {
         "outputOnFailure": true
       }
@@ -584,6 +626,9 @@
         "rhs": "Darwin"
       },
       "configurePreset": "macos-release",
+      "execution": {
+        "noTestsAction": "error"
+      },
       "output": {
         "outputOnFailure": true
       }
@@ -596,6 +641,9 @@
         "rhs": "Darwin"
       },
       "configurePreset": "ios-simulator-debug",
+      "execution": {
+        "noTestsAction": "error"
+      },
       "output": {
         "outputOnFailure": true
       }

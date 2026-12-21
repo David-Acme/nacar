@@ -1,0 +1,6 @@
+enum nacar_status { NACAR_STATUS_OK = 0, NACAR_STATUS_FAILED = 1, NACAR_STATUS_TIMEOUT = 7, NACAR_STATUS_CANCELLED = 8 }
+struct nacar_app;
+struct nacar_app_desc { uint32_t struct_size; struct nacar_str id; }
+struct nacar_str nacar_app_id(const struct nacar_app* app)
+struct nacar_str { const char* data; size_t size; }
+void nacar_app_destroy(struct nacar_app* app)

@@ -1,0 +1,11 @@
+export component Paint {
+    in property fill: color
+    property stroke: color = #1D1D1F
+    property order: bool = fill < stroke
+    property sum: color = fill + stroke
+    property negated: color = -fill
+    property both: bool = fill && stroke
+    property mixed: bool = fill == 0dp
+    property same: bool = fill == stroke
+    property differ: bool = fill != stroke
+}

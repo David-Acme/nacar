@@ -1,0 +1,5 @@
+
+[app]
+name = "app"
+id = "dev.example.app"
+version = "1.2.3"

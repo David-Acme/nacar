@@ -1,0 +1,22 @@
+export component Gate {
+    callback notify(value: bool)
+    action reset()
+    Toggle {
+        onToggled: notify
+    }
+    Toggle {
+        onFlip: notify(true)
+    }
+    Rect {
+        onWidth: notify(true)
+    }
+    Toggle {
+        onToggled: reset()
+    }
+    Toggle {
+        onToggled: missing(true)
+    }
+    Toggle {
+        onToggled: notify.value(true)
+    }
+}

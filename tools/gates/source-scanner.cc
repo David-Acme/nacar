@@ -1,6 +1,6 @@
-#include "source-scanner.hxx"
+#include "gates/source-scanner.hxx"
 
-#include "gate-errors.hxx"
+#include "gates/gate-errors.hxx"
 
 #include <algorithm>
 #include <array>

@@ -1,0 +1,17 @@
+import nacar.ui { Chart }
+
+export component Links {
+    inout property flag: bool
+    Toggle {
+        nope <=> root.flag
+        checked <=> root
+        checked <=> Chart
+        checked <=> missing
+    }
+    Toggle {
+        checked <=> graph.size
+    }
+    Chart {
+        id: graph
+    }
+}

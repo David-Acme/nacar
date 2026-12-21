@@ -1,0 +1,8 @@
+export component Unary {
+    in property flag: bool
+    width: -flag
+    height: !3dp
+    inset: flag ? 1dp : true
+    x: 1dp ? 2dp : 3dp
+    y: flag ? missing : 2dp
+}

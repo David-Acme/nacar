@@ -27,14 +27,28 @@ const ErrorDefinition* applyRule(const Rule& rule, const Member& member)
   }
 }
 
-inline void appendFailure(std::vector<FieldError>& errors,
-                          std::string_view name, const ErrorDefinition* rule)
+struct FailureSpec
 {
-  if (rule != nullptr) {
-    errors.push_back(FieldError{.field = std::string{name}, .rule = rule});
+  std::vector<FieldError>& errors;
+  std::string_view name;
+  const ErrorDefinition* rule;
+};
+
+inline void appendFailure(FailureSpec spec)
+{
+  if (spec.rule != nullptr) {
+    spec.errors.push_back(
+        FieldError{.field = std::string{spec.name}, .rule = spec.rule});
   }
 }
 }
+
+template <typename T, typename Member>
+struct FieldSpec
+{
+  std::string_view name;
+  Member T::* member;
+};
 
 template <typename T, typename Member, typename... Rules>
 struct Field
@@ -49,8 +63,10 @@ struct Field
   {
     std::apply(
         [&](const Rules&... rule) {
-          (validate_detail::appendFailure(
-               errors, name, validate_detail::applyRule(rule, value.*member)),
+          (validate_detail::appendFailure(validate_detail::FailureSpec{
+               .errors = errors,
+               .name = name,
+               .rule = validate_detail::applyRule(rule, value.*member)}),
            ...);
         },
         rules);
@@ -60,11 +76,11 @@ struct Field
 template <typename T, typename Member, typename... Rules>
   requires ValidatableMember<Member> &&
            (RuleFor<Rules, typename OptionalInner<Member>::type> && ...)
-constexpr Field<T, Member, Rules...> field(std::string_view name,
-                                           Member T::* member, Rules... rules)
+constexpr Field<T, Member, Rules...> field(FieldSpec<T, Member> spec,
+                                           Rules... rules)
 {
-  return {.name = name,
-          .member = member,
+  return {.name = spec.name,
+          .member = spec.member,
           .rules = std::tuple<Rules...>{std::move(rules)...}};
 }
 

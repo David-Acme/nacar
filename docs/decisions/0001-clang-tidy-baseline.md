@@ -1,6 +1,6 @@
 # 0001. clang-tidy baseline and the [[nodiscard]] policy
 
-Status: accepted, 2026-12-14.
+Status: Accepted, 2026-12-14.
 
 ## Context
 
@@ -98,6 +98,58 @@ to `<chrono>`, although `<chrono>` is included. The code uses
 `std::chrono::floor<std::chrono::sys_days::duration>` instead, which the check
 accepts and which names the same type.
 
+## misc-include-cleaner.IgnoreHeaders in tools/gates (tuned)
+
+`tools/gates/.clang-tidy` inherits the root file and sets
+`IgnoreHeaders: 'windows\.h;(^|/)stdlib\.h;bits/types/siginfo_t\.h;bits/types/idtype_t\.h'`.
+The root `windows\.h` entry is recorded in ADR 0018. This entry exists for the
+POSIX wait API in `tools/gates/process-linux.cc` (`waitid`, `P_PID`, `WEXITED`,
+`siginfo_t`, `si_status`). No other directory uses it, so the root config does
+not get these patterns.
+
+Root cause, from the glibc headers in this environment:
+
+- `.clang-format` puts project headers first, and they include `<string>`. That
+  reaches libstdc++ `<cstdlib>` and then glibc `<stdlib.h>` with the XPG macros
+  enabled.
+- glibc `stdlib.h` lines 42-45 include `<bits/waitflags.h>` when `_SYS_WAIT_H`
+  is not yet defined. So `WEXITED` reaches the translation unit through
+  `<stdlib.h>`.
+- glibc `sys/wait.h` lines 46-49 skip `<bits/waitflags.h>` when `_STDLIB_H` is
+  defined. `misc-include-cleaner` then names `<stdlib.h>` as the provider of
+  `WEXITED`, and `modernize-deprecated-headers` rejects `<stdlib.h>`. The two
+  checks contradict each other, and no include order or source change resolves
+  it.
+- `siginfo_t`, `P_PID` and `idtype_t` come from the private glibc headers
+  `bits/types/siginfo_t.h` and `bits/types/idtype_t.h`, which `sys/wait.h`
+  includes. Neither is a public header, and the Android NDK sysroot has neither
+  file, so including them directly is not an option.
+
+Scope:
+
+- `(^|/)stdlib\.h` ignores the unqualified header only. `<cstdlib>` names such as
+  `std::getenv` still get the finding.
+- `bits/waitflags.h` is not listed. It is never the provider in this setup.
+- glibc only. Bionic does not define these names in these headers. Tidy runs on
+  the host, not on Android, so the entry hides nothing in the Android build.
+- Any other directory that needs the POSIX wait API gets its own scoped entry in
+  its own `.clang-tidy`, never the root config.
+
+Narrowness, measured in scratch copies and not committed:
+
+- `std::getenv` in `tools/gates/measurement-environment.cc` with `<cstdlib>`
+  removed: `misc-include-cleaner` reports `no header providing "std::getenv"`.
+- `<unistd.h>` removed from `tools/gates/process-linux.cc`: findings for `read`,
+  `pipe2`, `close` and `STDOUT_FILENO`.
+- Unmodified `tools/gates/process-linux.cc` under this entry: no findings.
+
+Upstream: the clang-tidy page for `misc-include-cleaner`
+(`https://clang.llvm.org/extra/clang-tidy/checks/misc/include-cleaner.html`,
+labelled 24.0.0git) documents `IgnoreHeaders` as regular expressions "that match
+this regular expression as a suffix" for "disable insertion/removal". A search
+found no upstream report of the glibc `stdlib.h`/`WEXITED` conflict, so none is
+cited.
+
 ## readability-identifier-naming: enumerators in lowerCamelCase (tuned)
 
 Enumerators use lowerCamelCase, such as `Status::listening`, so that the same
@@ -131,6 +183,30 @@ them only for the `operator[]` check above. Release presets build at `-O2`.
 The libc++ branch is not exercised in this repository yet, because no libc++
 headers are installed; the libstdc++ branch is exercised by `hardening-bounds`
 in every preset.
+
+## bugprone-bitwise-pointer-cast (excluded in src/text only)
+
+The text module hands `std::byte` spans to HarfBuzz (`const char*`) and FreeType
+(`const FT_Byte*`), so one pointer conversion per API is unavoidable. The only
+form the baseline accepts is `std::bit_cast`: `reinterpret_cast` is rejected by
+`cppcoreguidelines-pro-type-reinterpret-cast`, and a cast through `void*` by
+`bugprone-casting-through-void`. This check flags `std::bit_cast` between
+pointers and recommends `reinterpret_cast`, so it is disabled by
+`src/text/.clang-tidy` (`InheritParentConfig: true`) and nowhere else. Reactivate
+it if the text module stops converting byte pointers, for example by owning a
+copy of the font data.
+
+## misc-no-recursion (excluded in src/compiler/syntax only)
+
+ADR 0022 decision 6 asks for a hand-written recursive descent parser, and that
+design is recursive by nature. The check flags every function on a recursive
+call chain, so it would reject the parser design itself. The stack is bounded
+by the nesting limit instead: `MAX_NESTING_DEPTH` (96, in
+`src/compiler/syntax/parser.hxx`) is checked on every recursive entry, which is
+the expression, unary, and block bodies of components, `when` and `for`. Binary
+operator levels recurse at most six deep. The exclusion is applied by
+`src/compiler/syntax/.clang-tidy` (`InheritParentConfig: true`) and nowhere else.
+Reactivate it for a module that recurses without such a bound.
 
 ## Consequences
 

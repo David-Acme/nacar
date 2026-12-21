@@ -1,0 +1,12 @@
+diagnostics 0
+components 1
+c0 Fade exported root=e0 properties=0+1 callables=0+0
+imports 0
+p0 c0 enabled in bool
+elements 1
+e0 Fade component c0 c0 root slots=0+6
+bindings 2
+b0 assign e0.width [65,69) deps=
+b1 assign e0.inset [105,108) deps=e0.enabled
+aliases 0
+storage

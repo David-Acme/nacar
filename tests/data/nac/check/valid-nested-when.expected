@@ -1,0 +1,13 @@
+diagnostics 0
+components 1
+c0 Gate exported root=e0 properties=0+2 callables=0+0
+imports 0
+p0 c0 a in bool
+p1 c0 b in bool
+elements 2
+e0 Gate component c0 c0 root slots=0+7
+e1 Rect catalog c0 parent=e0 slots=7+7
+bindings 1
+b0 assign e1.inset [144,147) deps=e0.a,e0.b
+aliases 0
+storage

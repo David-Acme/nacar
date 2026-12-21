@@ -1,15 +1,19 @@
+#include "gates/gate-errors.hxx"
+#include "gates/tree-gate.hxx"
+#include "gates/violation.hxx"
+#include "path-lock.hxx"
+
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
-#include <gates/gate-errors.hxx>
-#include <gates/tree-gate.hxx>
-#include <gates/violation.hxx>
 #include <ios>
 #include <nacar/base/error/error-definition.hxx>
 #include <nacar/base/error/result.hxx>
 #include <random>
 #include <string>
-#include <system_error>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace
@@ -26,16 +30,6 @@ fs::path scratchRoot(const std::string& name)
   return root;
 }
 
-bool readable(const fs::path& path)
-{
-  if (fs::is_directory(path)) {
-    auto error = std::error_code{};
-    static_cast<void>(fs::directory_iterator{path, error});
-    return !error;
-  }
-  return std::ifstream{path}.is_open();
-}
-
 void writeFile(const fs::path& file, const std::string& content)
 {
   fs::create_directories(file.parent_path());
@@ -44,13 +38,32 @@ void writeFile(const fs::path& file, const std::string& content)
 }
 }
 
-TEST_CASE("only the three known gate names are accepted")
+TEST_CASE("only the known gate names are accepted")
 {
   CHECK(nacar::gates::isKnownGate("comments"));
   CHECK(nacar::gates::isKnownGate("banned"));
   CHECK(nacar::gates::isKnownGate("layout"));
+  CHECK(nacar::gates::isKnownGate("log-content"));
+  CHECK(nacar::gates::isKnownGate("licenses"));
+  CHECK(nacar::gates::isKnownGate("abi"));
+  CHECK(nacar::gates::isKnownGate("deps"));
+  CHECK(nacar::gates::isKnownGate("includes"));
   CHECK(!nacar::gates::isKnownGate("Banned"));
+  CHECK(!nacar::gates::isKnownGate("log_content"));
   CHECK(!nacar::gates::isKnownGate(""));
+}
+
+TEST_CASE("the unknown gate message names every gate the tree accepts")
+{
+  const auto message =
+      std::string_view{nacar::gate_errors::UNKNOWN_GATE.message};
+
+  for (const auto gate : {"comments", "banned", "layout", "log-content",
+                          "licenses", "abi", "deps", "includes"}) {
+    CAPTURE(gate);
+    CHECK(nacar::gates::isKnownGate(gate));
+    CHECK(message.find(gate) != std::string_view::npos);
+  }
 }
 
 TEST_CASE("an unknown gate name fails before the tree is read")
@@ -128,12 +141,11 @@ TEST_CASE(
   const auto root = scratchRoot("unreadable");
   writeFile(root / "src" / "a.cc", "throw a;\n");
   writeFile(root / "src" / "b.cc", "int b;\n");
-  fs::permissions(root / "src" / "a.cc", fs::perms::none);
-  const auto enforced = !readable(root / "src" / "a.cc");
-
-  const auto violations = nacar::gates::checkTree("banned", root).value();
-  fs::permissions(root / "src" / "a.cc",
-                  fs::perms::owner_read | fs::perms::owner_write);
+  const auto [enforced, violations] = [&] {
+    const auto lock = nacar::test_support::ReadLock{root / "src" / "a.cc"};
+    return std::pair{lock.enforced(),
+                     nacar::gates::checkTree("banned", root).value()};
+  }();
 
   if (!enforced) {
     fs::remove_all(root);

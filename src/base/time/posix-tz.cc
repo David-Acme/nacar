@@ -1,6 +1,6 @@
 #include "base/time/posix-tz.hxx"
 
-#include <chrono>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -26,12 +26,16 @@ constexpr std::int32_t MAX_WEEK = 5;
 constexpr std::int32_t MAX_WEEKDAY = 6;
 constexpr std::size_t MIN_NAME_LENGTH = 3;
 constexpr std::size_t MAX_NAME_LENGTH = 255;
-constexpr std::int32_t WINDOW_YEARS_BEFORE = 4;
-constexpr std::int32_t WINDOW_YEARS_AFTER = 2;
+constexpr std::int32_t WINDOW_YEARS_BEFORE = 2;
+constexpr std::int32_t WINDOW_YEARS_AFTER = 1;
 constexpr std::int32_t CYCLE_YEARS = 400;
 constexpr std::int64_t SECONDS_PER_DAY = 86400;
 constexpr std::int64_t DAYS_PER_WEEK = 7;
 constexpr std::int64_t DAYS_PER_CYCLE = 146097;
+constexpr std::int64_t EPOCH_DAY_OFFSET_FROM_0000 = 719468;
+constexpr std::int64_t EPOCH_WEEKDAY_SUNDAY_ZERO = 4;
+constexpr std::array<std::int64_t, 12> DAYS_IN_COMMON_YEAR_MONTHS =
+    {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
 constexpr std::int64_t SECONDS_PER_CYCLE = DAYS_PER_CYCLE * SECONDS_PER_DAY;
 constexpr std::int64_t RULE_SPREAD_SECONDS = 10 * SECONDS_PER_DAY;
 
@@ -75,21 +79,28 @@ bool consume(std::string_view& text, char expected)
   return true;
 }
 
-std::optional<std::int32_t>
-parseNumber(std::string_view& text, std::int32_t minimum, std::int32_t maximum)
+struct NumberRequest
 {
+  std::string_view& text;
+  std::int32_t minimum = 0;
+  std::int32_t maximum = 0;
+};
+
+std::optional<std::int32_t> parseNumber(NumberRequest request)
+{
+  auto& text = request.text;
   if (text.empty() || !isDigit(text.front())) {
     return std::nullopt;
   }
   auto value = std::int32_t{0};
   while (!text.empty() && isDigit(text.front())) {
     value = value * 10 + (text.front() - '0');
-    if (value > maximum) {
+    if (value > request.maximum) {
       return std::nullopt;
     }
     text.remove_prefix(1);
   }
-  if (value < minimum) {
+  if (value < request.minimum) {
     return std::nullopt;
   }
   return value;
@@ -102,19 +113,22 @@ std::optional<std::int32_t> parseClock(std::string_view& text,
   if (!negative) {
     consume(text, '+');
   }
-  const auto hours = parseNumber(text, 0, maximumHours);
+  const auto hours = parseNumber(
+      NumberRequest{.text = text, .minimum = 0, .maximum = maximumHours});
   if (!hours) {
     return std::nullopt;
   }
   auto seconds = *hours * SECONDS_PER_HOUR;
   if (consume(text, ':')) {
-    const auto minutes = parseNumber(text, 0, MAX_CLOCK_PART);
+    const auto minutes = parseNumber(
+        NumberRequest{.text = text, .minimum = 0, .maximum = MAX_CLOCK_PART});
     if (!minutes) {
       return std::nullopt;
     }
     seconds += *minutes * SECONDS_PER_MINUTE;
     if (consume(text, ':')) {
-      const auto secondsPart = parseNumber(text, 0, MAX_CLOCK_PART);
+      const auto secondsPart = parseNumber(
+          NumberRequest{.text = text, .minimum = 0, .maximum = MAX_CLOCK_PART});
       if (!secondsPart) {
         return std::nullopt;
       }
@@ -154,7 +168,8 @@ bool consumeName(std::string_view& text)
 std::optional<TransitionDate> parseDate(std::string_view& text)
 {
   if (consume(text, 'J')) {
-    const auto dayNumber = parseNumber(text, 1, MAX_DAY_NUMBER);
+    const auto dayNumber = parseNumber(
+        NumberRequest{.text = text, .minimum = 1, .maximum = MAX_DAY_NUMBER});
     if (!dayNumber) {
       return std::nullopt;
     }
@@ -165,15 +180,18 @@ std::optional<TransitionDate> parseDate(std::string_view& text)
                           .weekday = 0};
   }
   if (consume(text, 'M')) {
-    const auto month = parseNumber(text, 1, MAX_MONTH);
+    const auto month = parseNumber(
+        NumberRequest{.text = text, .minimum = 1, .maximum = MAX_MONTH});
     if (!month || !consume(text, '.')) {
       return std::nullopt;
     }
-    const auto week = parseNumber(text, 1, MAX_WEEK);
+    const auto week = parseNumber(
+        NumberRequest{.text = text, .minimum = 1, .maximum = MAX_WEEK});
     if (!week || !consume(text, '.')) {
       return std::nullopt;
     }
-    const auto weekday = parseNumber(text, 0, MAX_WEEKDAY);
+    const auto weekday = parseNumber(
+        NumberRequest{.text = text, .minimum = 0, .maximum = MAX_WEEKDAY});
     if (!weekday) {
       return std::nullopt;
     }
@@ -183,7 +201,8 @@ std::optional<TransitionDate> parseDate(std::string_view& text)
                           .week = *week,
                           .weekday = *weekday};
   }
-  const auto dayNumber = parseNumber(text, 0, MAX_DAY_NUMBER);
+  const auto dayNumber = parseNumber(
+      NumberRequest{.text = text, .minimum = 0, .maximum = MAX_DAY_NUMBER});
   if (!dayNumber) {
     return std::nullopt;
   }
@@ -267,43 +286,66 @@ std::int64_t wrapToCycle(std::int64_t utcSeconds)
   return remainder < 0 ? remainder + SECONDS_PER_CYCLE : remainder;
 }
 
-std::chrono::sys_days sysDaysOf(std::int64_t day)
+std::int64_t firstDayOfMonth(std::int64_t year, std::int64_t month)
 {
-  return std::chrono::sys_days{std::chrono::days{static_cast<int>(day)}};
+  const auto shiftedYear = month <= 2 ? year - 1 : year;
+  const auto era = (shiftedYear >= 0 ? shiftedYear : shiftedYear - 399) / 400;
+  const auto yearOfEra = shiftedYear - era * 400;
+  const auto monthFromMarch = month > 2 ? month - 3 : month + 9;
+  const auto dayOfYear = (153 * monthFromMarch + 2) / 5;
+  const auto dayOfEra =
+      yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear;
+  return era * DAYS_PER_CYCLE + dayOfEra - EPOCH_DAY_OFFSET_FROM_0000;
 }
 
-std::int64_t epochDayOf(std::chrono::year_month_day date)
+std::int64_t yearOfDay(std::int64_t day)
 {
-  return std::chrono::sys_days{date}.time_since_epoch().count();
+  const auto shifted = day + EPOCH_DAY_OFFSET_FROM_0000;
+  const auto era = (shifted >= 0 ? shifted : shifted - (DAYS_PER_CYCLE - 1)) /
+                   DAYS_PER_CYCLE;
+  const auto dayOfEra = shifted - era * DAYS_PER_CYCLE;
+  const auto yearOfEra =
+      (dayOfEra - dayOfEra / 1460 + dayOfEra / 36524 - dayOfEra / 146096) / 365;
+  const auto dayOfYear =
+      dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100);
+  const auto monthFromMarch = (5 * dayOfYear + 2) / 153;
+  const auto month =
+      monthFromMarch < 10 ? monthFromMarch + 3 : monthFromMarch - 9;
+  return yearOfEra + era * 400 + (month <= 2 ? 1 : 0);
 }
 
 std::int32_t yearOf(std::int64_t utcSeconds)
 {
-  const auto date =
-      std::chrono::year_month_day{sysDaysOf(utcSeconds / SECONDS_PER_DAY)};
-  return static_cast<std::int32_t>(static_cast<int>(date.year()));
+  return static_cast<std::int32_t>(yearOfDay(utcSeconds / SECONDS_PER_DAY));
 }
 
-bool isLeapYear(std::int32_t year)
+bool isLeapYear(std::int64_t year)
 {
-  return (std::chrono::year{year} / std::chrono::February /
-          std::chrono::day{29u})
-      .ok();
+  return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+}
+
+std::int64_t weekdaySundayZero(std::int64_t day)
+{
+  return ((day + EPOCH_WEEKDAY_SUNDAY_ZERO) % DAYS_PER_WEEK + DAYS_PER_WEEK) %
+         DAYS_PER_WEEK;
+}
+
+std::int64_t daysInMonth(std::int32_t year, std::int64_t month)
+{
+  if (month == 2 && isLeapYear(year)) {
+    return 29;
+  }
+  return DAYS_IN_COMMON_YEAR_MONTHS.at(static_cast<std::size_t>(month - 1));
 }
 
 std::int64_t monthWeekDayDay(const TransitionDate& date, std::int32_t year)
 {
-  const auto yearMonth = std::chrono::year{year} /
-                         std::chrono::month{static_cast<unsigned>(date.month)};
-  const auto first = epochDayOf(yearMonth / std::chrono::day{1u});
-  const auto next =
-      epochDayOf((yearMonth + std::chrono::months{1}) / std::chrono::day{1u});
-  const auto firstWeekday = static_cast<std::int64_t>(
-      std::chrono::weekday{sysDaysOf(first)}.c_encoding());
+  const auto month = static_cast<std::int64_t>(date.month);
+  const auto first = firstDayOfMonth(year, month);
   const auto offset =
-      (date.weekday - firstWeekday + DAYS_PER_WEEK) % DAYS_PER_WEEK;
+      (date.weekday - weekdaySundayZero(first) + DAYS_PER_WEEK) % DAYS_PER_WEEK;
   const auto day = first + offset + (date.week - 1) * DAYS_PER_WEEK;
-  return day >= next ? day - DAYS_PER_WEEK : day;
+  return day >= first + daysInMonth(year, month) ? day - DAYS_PER_WEEK : day;
 }
 
 std::int64_t transitionDay(const TransitionDate& date, std::int32_t year)
@@ -311,8 +353,7 @@ std::int64_t transitionDay(const TransitionDate& date, std::int32_t year)
   if (date.form == DateForm::monthWeekDay) {
     return monthWeekDayDay(date, year);
   }
-  const auto january1 = epochDayOf(std::chrono::year{year} /
-                                   std::chrono::January / std::chrono::day{1u});
+  const auto january1 = firstDayOfMonth(year, 1);
   if (date.form == DateForm::julianZeroBased) {
     return january1 + date.dayNumber;
   }
@@ -321,11 +362,18 @@ std::int64_t transitionDay(const TransitionDate& date, std::int32_t year)
   return january1 + date.dayNumber - 1 + leapShift;
 }
 
-std::int64_t instantOf(const Transition& transition, std::int32_t year,
-                       std::int32_t utcOffsetSeconds)
+struct TransitionRequest
 {
-  return transitionDay(transition.date, year) * SECONDS_PER_DAY +
-         transition.localSeconds - utcOffsetSeconds;
+  const Transition& transition;
+  std::int32_t year = 0;
+  std::int32_t utcOffsetSeconds = 0;
+};
+
+std::int64_t instantOf(TransitionRequest request)
+{
+  return transitionDay(request.transition.date, request.year) *
+             SECONDS_PER_DAY +
+         request.transition.localSeconds - request.utcOffsetSeconds;
 }
 
 ZoneOffset stateAt(const PosixTzRule& rule, std::int64_t utcSeconds)
@@ -339,9 +387,14 @@ ZoneOffset stateAt(const PosixTzRule& rule, std::int64_t utcSeconds)
   auto lastEnd = std::numeric_limits<std::int64_t>::min();
   for (auto candidate = year - WINDOW_YEARS_BEFORE;
        candidate <= year + WINDOW_YEARS_AFTER; ++candidate) {
-    const auto start =
-        instantOf(dst.start, candidate, rule.standardUtcOffsetSeconds);
-    const auto end = instantOf(dst.end, candidate, dst.dstUtcOffsetSeconds);
+    const auto start = instantOf(
+        TransitionRequest{.transition = dst.start,
+                          .year = candidate,
+                          .utcOffsetSeconds = rule.standardUtcOffsetSeconds});
+    const auto end = instantOf(
+        TransitionRequest{.transition = dst.end,
+                          .year = candidate,
+                          .utcOffsetSeconds = dst.dstUtcOffsetSeconds});
     if (start <= utcSeconds) {
       lastStart = start;
     }
@@ -353,6 +406,26 @@ ZoneOffset stateAt(const PosixTzRule& rule, std::int64_t utcSeconds)
     return {.utcOffsetSeconds = dst.dstUtcOffsetSeconds, .isDst = true};
   }
   return {.utcOffsetSeconds = rule.standardUtcOffsetSeconds, .isDst = false};
+}
+
+bool startsAt(const PosixTzRule& rule, std::int64_t utcSeconds)
+{
+  if (!rule.dst) {
+    return false;
+  }
+  const auto& dst = *rule.dst;
+  const auto year = yearOf(utcSeconds);
+  for (auto candidate = year - WINDOW_YEARS_BEFORE;
+       candidate <= year + WINDOW_YEARS_AFTER; ++candidate) {
+    if (instantOf(TransitionRequest{.transition = dst.start,
+                                    .year = candidate,
+                                    .utcOffsetSeconds =
+                                        rule.standardUtcOffsetSeconds}) ==
+        utcSeconds) {
+      return true;
+    }
+  }
+  return false;
 }
 }
 
@@ -381,24 +454,29 @@ std::optional<std::int64_t> nextTransition(const PosixTzRule& rule,
   const auto current = stateAt(rule, cycle).utcOffsetSeconds;
   const auto firstYear = yearOf(cycle) - 1;
   auto next = std::optional<std::int64_t>{};
-  const auto consider = [&](std::int64_t instant) {
-    if (!next && instant > cycle &&
-        stateAt(rule, instant).utcOffsetSeconds != current) {
-      next = instant;
-    }
-  };
   for (auto candidate = firstYear; candidate <= firstYear + CYCLE_YEARS + 1;
        ++candidate) {
     const auto yearStart =
-        epochDayOf(std::chrono::year{candidate} / std::chrono::January /
-                   std::chrono::day{1u}) *
-            SECONDS_PER_DAY -
-        RULE_SPREAD_SECONDS;
+        firstDayOfMonth(candidate, 1) * SECONDS_PER_DAY - RULE_SPREAD_SECONDS;
     if (next && yearStart > *next) {
       break;
     }
-    consider(instantOf(dst.start, candidate, rule.standardUtcOffsetSeconds));
-    consider(instantOf(dst.end, candidate, dst.dstUtcOffsetSeconds));
+    const auto start = instantOf(
+        TransitionRequest{.transition = dst.start,
+                          .year = candidate,
+                          .utcOffsetSeconds = rule.standardUtcOffsetSeconds});
+    if (!next && start > cycle && dst.dstUtcOffsetSeconds != current) {
+      next = start;
+    }
+    const auto end = instantOf(
+        TransitionRequest{.transition = dst.end,
+                          .year = candidate,
+                          .utcOffsetSeconds = dst.dstUtcOffsetSeconds});
+    if (!next && end > cycle &&
+        (startsAt(rule, end) ? dst.dstUtcOffsetSeconds
+                             : rule.standardUtcOffsetSeconds) != current) {
+      next = end;
+    }
   }
   if (!next) {
     return std::nullopt;

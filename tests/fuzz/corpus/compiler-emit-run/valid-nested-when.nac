@@ -1,0 +1,11 @@
+export component Gate {
+    in property a: bool
+    in property b: bool
+    Rect {
+        when a {
+            when b {
+                inset: 1dp
+            }
+        }
+    }
+}

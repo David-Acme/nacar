@@ -1,0 +1,8 @@
+export component Motion {
+    in property slow: length = true
+    in property fast: duration = 2dp
+    Rect {
+        animate radius with 3dp
+        animate nope with 1s
+    }
+}

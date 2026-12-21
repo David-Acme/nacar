@@ -61,7 +61,11 @@ the test suite. A rule with no mechanical check is marked "review".
 
 - Functions with three or more parameters take one parameter struct. Its
   fields are listed with designated initializers, and every field is named at
-  the call site.
+  the call site. The `nacar-parameter-struct` clang-tidy check enforces this
+  for functions, lambdas and declarations (ADR 0034, `docs/reference/gates/parameters.md`).
+  A signature that a system header fixes is exempt: an override of a system
+  virtual, a function address passed to a system function, a replaceable
+  global allocation function, or a redeclaration of a system function.
 - Dependencies are injected by reference, usually through a `Dependencies`
   struct. A dependency is never a raw pointer that may be null.
 - Classes keep their state private. Plain data is a `struct`.
@@ -121,11 +125,19 @@ Checked by review and by clang-tidy where a check exists.
   initialisation, or `std::atomic` for a value read without the lock), and are
   never exposed as mutable globals.
 - `char8_t` and `u8` literals in the API. Strings are UTF-8 in `std::string` and
-  `std::string_view`. UTF-16 appears only inside Windows `.cc` files.
+  `std::string_view`. UTF-16 appears only inside `-windows.cc` and `-icu.cc`
+  files.
 - Identifiers that a supported platform defines as macros, such as `OVERFLOW`,
   `ERROR`, `far` and `near`. The list is `PLATFORM_MACRO_NAMES` in
   `tools/gates/banned-gate.cc`. `min` and `max` are allowed only with a scope
   qualifier, as in `std::max` or `std::numeric_limits<T>::max()`.
+- Compiler builtins: an identifier that starts with `__builtin_`, in any C or
+  C++ file and in the `.hxx.in` templates. MSVC has none of them, while GCC and
+  Clang accept them, so the build breaks only on Windows. Use `std::bit_cast`,
+  the `<bit>` functions (`std::popcount`, `std::countl_zero`,
+  `std::countr_zero`), `std::numeric_limits` checks before the arithmetic, or
+  `[[likely]]` and `[[unlikely]]`. The banned gate names the identifier in each
+  violation.
 
 ## Time
 
@@ -198,6 +210,11 @@ Time uses `nacar::base` (`include/nacar/base/time/`):
   builds `nacar-probe-<name>`, and `cmake/nacar-check-probe.cmake` runs one
   scenario and accepts only the expected outcome (an abort, or identical stdout
   and stderr). A probe that cannot start, exits 0 or exits 1 fails.
+- Allocation tests (`tests/alloc/`) count `operator new` calls. They are not built
+  where that count does not measure nacar: under ThreadSanitizer, whose runtime
+  defines `operator new`, and with the MSVC STL at `_ITERATOR_DEBUG_LEVEL` other
+  than 0, where every container construction allocates a `_Container_proxy`. They
+  run in every other configuration, MSVC release included.
 
 ## Hardening
 
@@ -244,3 +261,7 @@ claim above is tested in every preset.
 - No comments, no `NOLINT`, no banned construct, and no `[[nodiscard]]` on a
   function.
 - Documentation for user-visible behaviour is in `docs/`, in the same change.
+- The change implements the recommended solution, not a quick route: no
+  approximation that is wrong for an accepted input, no hidden symptom, no
+  temporary stand-in (`docs/decisions/0031-recommended-solution-not-the-quick-route.md`).
+  Review.

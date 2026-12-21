@@ -438,6 +438,26 @@ TEST_CASE("a day number counts February 29 only when it is zero based")
                                          .afterIsDst = false}});
 }
 
+TEST_CASE("a one-based day number follows the Gregorian century leap rule")
+{
+  checkChanges("EST5EDT,J60/2,J300/2", {{.at = "2000-03-01T07:00:00Z",
+                                         .before = -18000,
+                                         .after = -14400,
+                                         .afterIsDst = true},
+                                        {.at = "2000-10-27T06:00:00Z",
+                                         .before = -14400,
+                                         .after = -18000,
+                                         .afterIsDst = false},
+                                        {.at = "2100-03-01T07:00:00Z",
+                                         .before = -18000,
+                                         .after = -14400,
+                                         .afterIsDst = true},
+                                        {.at = "2100-10-27T06:00:00Z",
+                                         .before = -14400,
+                                         .after = -18000,
+                                         .afterIsDst = false}});
+}
+
 TEST_CASE("a transition time may be negative or reach 167 hours")
 {
   checkChanges("<-03>3<-02>,M3.5.0/-2,M10.5.0/-1",
@@ -626,4 +646,22 @@ TEST_CASE("a quoted name must be closed and hold only the allowed characters")
   CHECK(ruleOf("<+5-6>5").standardUtcOffsetSeconds == NEW_YORK_STANDARD);
   checkRejected("<5");
   checkRejected("<5<EST>5");
+}
+
+TEST_CASE("a transition of the year before still decides the state at the "
+          "first instant of a year")
+{
+  const auto rule = ruleOf("AAA0BBB,J365/25,J365/27");
+  const auto at = secondsOf("2100-01-01T00:00:00Z");
+  CHECK(sameOffset(offsetAt(rule, at), ZoneOffset{0, false}));
+  CHECK(nextTransition(rule, at) == secondsOf("2100-01-01T01:00:00Z"));
+}
+
+TEST_CASE("a transition of the year after still decides the state at the last "
+          "instant of a year")
+{
+  const auto rule = ruleOf("AAA0BBB,J1/-1,J300/2");
+  const auto at = secondsOf("2099-12-31T23:30:00Z");
+  CHECK(sameOffset(offsetAt(rule, at), ZoneOffset{3600, true}));
+  CHECK(nextTransition(rule, at) == secondsOf("2100-10-27T01:00:00Z"));
 }

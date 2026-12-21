@@ -1,0 +1,8 @@
+export component Paint {
+    in property fill: color
+    property stroke: color = #1D1D1F
+    property short: color = #18f
+    property same: bool = fill == stroke
+    property differ: bool = fill != stroke
+    property pick: color = same ? fill : stroke
+}

@@ -1,0 +1,16 @@
+diagnostics 3
+check.unknown-property 4:20 [71,77)
+check.unknown-property 5:27 [104,110)
+check.unknown-name 6:16 [126,133)
+components 1
+c0 Calls exported root=e0 properties=0+0 callables=0+0
+imports 0
+elements 2
+e0 Calls component c0 c0 root slots=0+5
+e1 Rect catalog c0 id=box parent=e0 slots=5+7
+bindings 3
+b0 assign e1.width [67,77) deps=
+b1 assign e1.height [94,110) deps=
+b2 assign e1.inset [126,139) deps=
+aliases 0
+storage

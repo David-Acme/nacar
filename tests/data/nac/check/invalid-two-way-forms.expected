@@ -1,0 +1,24 @@
+diagnostics 5
+check.unknown-property 6:9 [103,107)
+check.not-a-value 7:9 [130,146)
+check.duplicate-binding 8:9 [155,162) Toggle.checked
+check.duplicate-binding 9:9 [181,188) Toggle.checked
+check.unknown-name 9:21 [193,200)
+components 1
+c0 Links exported root=e0 properties=0+1 callables=0+0
+imports 1
+Chart
+p0 c0 flag inout bool
+elements 4
+e0 Links component c0 c0 root slots=0+6
+e1 Toggle catalog c0 parent=e0 slots=6+7
+e2 Toggle catalog c0 parent=e0 slots=13+7
+e3 Chart opaque c0 id=graph parent=e0 slots=20+0
+bindings 0
+aliases 5
+e1 <=> e0.flag
+e1 <=> ?
+e1 <=> ?
+e1 <=> ?
+e2 <=> e3.?
+storage

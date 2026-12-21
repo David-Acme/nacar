@@ -1,0 +1,16 @@
+export component Badge {
+    in property label: string
+    out property count: length = 0
+    Rect {
+        id: tag
+        width: 4dp
+    }
+}
+
+export component Host {
+    Badge {
+        id: badge
+        label: "new"
+    }
+    width: badge.count
+}

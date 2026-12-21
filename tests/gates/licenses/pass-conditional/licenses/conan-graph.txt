@@ -1,0 +1,4 @@
+linux Debug catch2/3.16.1 fmt/12.2.1
+linux Release catch2/3.16.1 fmt/12.2.1
+windows Debug catch2/3.16.1 fmt/12.2.1 sdl/3.4.16
+windows Release catch2/3.16.1 fmt/12.2.1 sdl/3.4.16

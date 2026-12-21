@@ -1,11 +1,16 @@
-#include "tree-gate.hxx"
+#include "gates/tree-gate.hxx"
 
-#include "banned-gate.hxx"
-#include "comments-gate.hxx"
-#include "file-tree.hxx"
-#include "gate-errors.hxx"
-#include "layout-gate.hxx"
-#include "violation.hxx"
+#include "gates/abi-gate.hxx"
+#include "gates/banned-gate.hxx"
+#include "gates/comments-gate.hxx"
+#include "gates/deps-gate.hxx"
+#include "gates/file-tree.hxx"
+#include "gates/gate-errors.hxx"
+#include "gates/includes-gate.hxx"
+#include "gates/layout-gate.hxx"
+#include "gates/licenses-gate.hxx"
+#include "gates/log-content-gate.hxx"
+#include "gates/violation.hxx"
 
 #include <algorithm>
 #include <array>
@@ -22,18 +27,29 @@ namespace nacar::gates
 namespace
 {
 constexpr auto GATES =
-    std::array<std::string_view, 3>{"comments", "banned", "layout"};
+    std::array<std::string_view, 8>{"comments",    "banned",   "layout",
+                                    "log-content", "licenses", "abi",
+                                    "deps",        "includes"};
 
-std::vector<Violation> checkWith(std::string_view gate, std::string_view path,
-                                 std::string_view text)
+struct GateCheckSpec
 {
-  if (gate == "comments") {
-    return checkComments(path, text);
+  std::string_view gate;
+  std::string_view path;
+  std::string_view text;
+};
+
+std::vector<Violation> checkWith(GateCheckSpec spec)
+{
+  if (spec.gate == "comments") {
+    return checkComments(spec.path, spec.text);
   }
-  if (gate == "banned") {
-    return checkBanned(path, text);
+  if (spec.gate == "banned") {
+    return checkBanned(spec.path, spec.text);
   }
-  return checkLayout(path, text);
+  if (spec.gate == "log-content") {
+    return checkLogContent(spec.path, spec.text);
+  }
+  return checkLayout(spec.path, spec.text);
 }
 }
 
@@ -48,6 +64,18 @@ Result<std::vector<Violation>> checkTree(std::string_view gate,
   if (!isKnownGate(gate)) {
     return fail(gate_errors::UNKNOWN_GATE, std::string{gate});
   }
+  if (gate == "licenses") {
+    return checkLicenses(root);
+  }
+  if (gate == "abi") {
+    return checkAbiTree(root);
+  }
+  if (gate == "deps") {
+    return checkDeps(root);
+  }
+  if (gate == "includes") {
+    return checkIncludesTree(root);
+  }
   const auto files = listFiles(root);
   if (!files) {
     return tl::unexpected<Error>{files.error()};
@@ -60,7 +88,8 @@ Result<std::vector<Violation>> checkTree(std::string_view gate,
           Violation{.path = file, .line = 0, .message = "file cannot be read"});
       continue;
     }
-    const auto found = checkWith(gate, file, *text);
+    const auto found =
+        checkWith(GateCheckSpec{.gate = gate, .path = file, .text = *text});
     violations.insert(violations.end(), found.begin(), found.end());
   }
   return violations;

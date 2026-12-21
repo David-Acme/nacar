@@ -1,0 +1,12 @@
+patches:
+  3.2.0-nacar.1:
+  - patch_description: Delete test targets from cmake
+    patch_file: patches/0001-delete-tests.patch
+    patch_type: conan
+  - patch_description: Reuse each node's flex-line item list across passes
+    patch_file: patches/0002-flex-line-items-per-node.patch
+    patch_type: conan
+sources:
+  3.2.0-nacar.1:
+    sha256: a963392c6c120a35f097b5b793d2b9b6684b94443ff873b0e521649a69a0b607
+    url: https://github.com/facebook/yoga/archive/refs/tags/v3.2.0.tar.gz

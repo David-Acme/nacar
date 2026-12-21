@@ -1,0 +1,13 @@
+diagnostics 2
+check.misplaced-member 3:5 [44,61)
+check.misplaced-member 5:5 [97,128)
+components 1
+c0 Store private state root=e0 properties=0+1 callables=0+0
+imports 0
+p0 c0 count none length
+elements 1
+e0 Store component c0 c0 root slots=0+1
+bindings 1
+b0 init e0.count [91,92) deps=
+aliases 0
+storage

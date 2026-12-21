@@ -27,11 +27,12 @@ using nacar::time_errors::UNKNOWN_TIME_ZONE;
 using nacar::tz_detail::bundledTzdata;
 using nacar::tz_detail::currentZoneName;
 using nacar::tz_detail::currentZoneNameIn;
-using nacar::tz_detail::environmentValue;
+using nacar::tz_detail::environmentText;
 using nacar::tz_detail::ianaZoneForWindowsKey;
 using nacar::tz_detail::isValidZoneName;
 using nacar::tz_detail::loadZoneData;
 using nacar::tz_detail::parseTzif;
+using nacar::tz_detail::processEnvironment;
 using nacar::tz_detail::zoneDataFromTzdata;
 using nacar::tz_detail::ZoneEnvironment;
 
@@ -202,12 +203,48 @@ TEST_CASE("TZ accepts a leading colon and an empty value means UTC")
 
 TEST_CASE("TZ with an unsafe or unsupported value is an error")
 {
-  for (const auto& value : {std::string{"../etc/passwd"}, std::string{":"},
-                            std::string{"EST5EDT,M3.2.0,M11.1.0"},
-                            std::string{"/usr/share/zoneinfo/UTC"}}) {
+  for (const auto& value :
+       {std::string{"../etc/passwd"}, std::string{":"}, std::string{"::UTC"},
+        std::string{"a b"}, std::string{"a/"}, std::string{"UTC+ 3"},
+        std::string{"<+0330>"}, std::string{"Europe/London "}}) {
     const auto zone = currentZoneNameIn({.tz = value});
     REQUIRE_FALSE(zone.has_value());
     CHECK(is(zone.error(), INVALID_TIME_ZONE_NAME));
+  }
+}
+
+TEST_CASE("TZ names a POSIX rule string by its own text")
+{
+  for (const auto& rule : {std::string{"EST5EDT,M3.2.0,M11.1.0"},
+                           std::string{"UTC+3"}, std::string{"<+0330>-3:30"}}) {
+    const auto zone = currentZoneNameIn({.tz = rule});
+    REQUIRE(zone.has_value());
+    CHECK(*zone == rule);
+  }
+}
+
+TEST_CASE("TZ names a zone file path by the zone name after zoneinfo")
+{
+  const auto tokyo =
+      currentZoneNameIn({.tz = std::string{"/usr/share/zoneinfo/Asia/Tokyo"}});
+  REQUIRE(tokyo.has_value());
+  CHECK(*tokyo == "Asia/Tokyo");
+  const auto colon = currentZoneNameIn(
+      {.tz = std::string{":/usr/share/zoneinfo/posix/Asia/Tokyo"}});
+  REQUIRE(colon.has_value());
+  CHECK(*colon == "posix/Asia/Tokyo");
+}
+
+TEST_CASE("TZ keeps the whole path as the name when no zone name follows "
+          "zoneinfo")
+{
+  for (const auto& path :
+       {std::string{"/etc/localtime"}, std::string{"/usr/share/zoneinfo/"},
+        std::string{"/usr/share/zoneinfo/../passwd"},
+        std::string{"/opt/tz/custom"}}) {
+    const auto zone = currentZoneNameIn({.tz = path});
+    REQUIRE(zone.has_value());
+    CHECK(*zone == path);
   }
 }
 
@@ -267,5 +304,92 @@ TEST_CASE("loadZoneData returns TZif data or a known error for a valid name")
 
 TEST_CASE("an unset environment variable reads as no value")
 {
-  CHECK_FALSE(environmentValue("NACAR_P10_SURELY_UNSET").has_value());
+  const auto unset = environmentText("NACAR_P10_SURELY_UNSET");
+  REQUIRE(unset.has_value());
+  CHECK_FALSE(unset->has_value());
+}
+
+namespace
+{
+Result<std::optional<std::string>> unreadableTzReader(const char* name)
+{
+  if (std::string_view{name} == "TZ") {
+    return nacar::fail(INVALID_TIME_ZONE_NAME, "TZ is not valid UTF-16");
+  }
+  return std::nullopt;
+}
+
+Result<std::optional<std::string>> utcTzReader(const char* name)
+{
+  if (std::string_view{name} == "TZ") {
+    return std::optional<std::string>{"UTC"};
+  }
+  return std::nullopt;
+}
+
+Result<std::optional<std::string>> unreadableTzdirReader(const char* name)
+{
+  if (std::string_view{name} == "TZDIR") {
+    return nacar::fail(INVALID_TIME_ZONE_NAME, "TZDIR is not valid UTF-16");
+  }
+  return std::nullopt;
+}
+
+Result<std::optional<std::string>>
+utcWithUnreadableTzdirReader(const char* name)
+{
+  if (std::string_view{name} == "TZ") {
+    return std::optional<std::string>{"UTC"};
+  }
+  return unreadableTzdirReader(name);
+}
+}
+
+TEST_CASE(
+    "processEnvironment fails when TZ cannot be read instead of ignoring it")
+{
+  const auto environment = processEnvironment(unreadableTzReader);
+  REQUIRE_FALSE(environment.has_value());
+  CHECK(is(environment.error(), INVALID_TIME_ZONE_NAME));
+}
+
+TEST_CASE("processEnvironment ignores an unreadable TZDIR when TZ is valid")
+{
+  const auto environment = processEnvironment(utcWithUnreadableTzdirReader);
+  REQUIRE(environment.has_value());
+  REQUIRE(environment->tz.has_value());
+  CHECK(environment->tz.value_or("") == "UTC");
+  CHECK_FALSE(environment->tzdir.has_value());
+}
+
+TEST_CASE("processEnvironment ignores an unreadable TZDIR when TZ is unset")
+{
+  const auto environment = processEnvironment(unreadableTzdirReader);
+  REQUIRE(environment.has_value());
+  CHECK_FALSE(environment->tz.has_value());
+  CHECK_FALSE(environment->tzdir.has_value());
+}
+
+TEST_CASE("processEnvironment passes the TZ value it reads")
+{
+  const auto environment = processEnvironment(utcTzReader);
+  REQUIRE(environment.has_value());
+  REQUIRE(environment->tz.has_value());
+  CHECK(environment->tz.value_or("") == "UTC");
+  CHECK_FALSE(environment->tzdir.has_value());
+}
+
+TEST_CASE("a system zone for an empty TZ value is UTC")
+{
+  const auto zone = nacar::tz_detail::currentSystemZone({.tz = std::string{}});
+  REQUIRE(zone.has_value());
+  CHECK(zone->name == "UTC");
+}
+
+TEST_CASE("a system zone rejects a TZ value that is neither a name nor a rule")
+{
+  const auto zone =
+      nacar::tz_detail::currentSystemZone({.tz = std::string{"a b"}});
+  REQUIRE_FALSE(zone.has_value());
+  CHECK(is(zone.error(), INVALID_TIME_ZONE_NAME));
 }

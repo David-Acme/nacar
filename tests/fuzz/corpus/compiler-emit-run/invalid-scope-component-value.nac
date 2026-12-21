@@ -1,0 +1,9 @@
+export component Badge {
+    in property label: string
+}
+
+export component Host {
+    Rect {
+        radius: Badge
+    }
+}

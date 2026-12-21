@@ -1,0 +1,6 @@
+export state Session {
+    property user: string = "guest"
+    property attempts: length = 0
+    action reset()
+    action login(name: string)
+}

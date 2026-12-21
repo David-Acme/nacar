@@ -1,3 +1,5 @@
+#include "base/time/tz-source-android.hxx"
+
 #include "base/time/packed-tzdata.hxx"
 #include "base/time/tz-source.hxx"
 
@@ -24,6 +26,23 @@ constexpr auto PACKED_FILES =
                                     "system/usr/share/zoneinfo/tzdata"};
 constexpr const char* TIME_ZONE_PROPERTY = "persist.sys.timezone";
 constexpr std::string_view UTC_ZONE_NAME = "UTC";
+
+void copyPropertyValue(void* cookie, const char*, const char* value,
+                       std::uint32_t)
+{
+  static_cast<std::string*>(cookie)->assign(value);
+}
+}
+
+std::optional<std::string> systemPropertyValue(const char* name)
+{
+  const auto* property = __system_property_find(name);
+  if (property == nullptr) {
+    return std::nullopt;
+  }
+  auto value = std::string{};
+  __system_property_read_callback(property, copyPropertyValue, &value);
+  return value;
 }
 
 Result<std::string> currentZoneNameIn(const ZoneEnvironment& environment)
@@ -31,16 +50,20 @@ Result<std::string> currentZoneNameIn(const ZoneEnvironment& environment)
   if (environment.tz) {
     return zoneNameFromTz(*environment.tz);
   }
-  auto value = std::array<char, PROP_VALUE_MAX>{};
-  if (__system_property_get(TIME_ZONE_PROPERTY, value.data()) <= 0) {
+  const auto value = systemPropertyValue(TIME_ZONE_PROPERTY);
+  if (!value || value->empty()) {
     return std::string{UTC_ZONE_NAME};
   }
-  return validatedZoneName(value.data());
+  return validatedZoneName(*value);
 }
 
 Result<std::string> currentZoneName()
 {
-  return currentZoneNameIn(processEnvironment());
+  auto environment = processEnvironment();
+  if (!environment) {
+    return tl::unexpected{environment.error()};
+  }
+  return currentZoneNameIn(*environment);
 }
 
 Result<std::vector<std::uint8_t>>

@@ -1,0 +1,198 @@
+name: rust
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: nacar-sys on ubuntu:24.04 (Rust 1.100.1, bindgen-cli 0.73.2)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out the repository (actions/checkout v7.0.1)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Point Conan at the runner temp directory
+        run: echo "CONAN_HOME=$RUNNER_TEMP/conan-home" >> "$GITHUB_ENV"
+      - name: Restore Conan packages (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/conan-home/p
+          key: conan-${{ runner.os }}-${{ runner.arch }}-gcc-${{ hashFiles('conanfile.py', 'conan/profiles/*', 'conan/recipes/**') }}
+      - name: Restore bindgen-cli 0.73.2 (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/bindgen-cli
+          key: bindgen-cli-0.73.2-${{ runner.os }}-${{ runner.arch }}
+      - name: Create the bindgen-cli directory for the container
+        run: mkdir -p "$RUNNER_TEMP/bindgen-cli"
+      - name: Pull public.ecr.aws/docker/library/ubuntu:24.04
+        uses: ./.github/actions/pull-image
+        with:
+          image: public.ecr.aws/docker/library/ubuntu:24.04
+          mirror: mirror.gcr.io/library/ubuntu:24.04
+      - name: Build nacar_capi, run cargo test and the hello world, then the ABI checks in ubuntu:24.04
+        run: |
+          docker run --rm --pull never --name nacar-rust-linux \
+            -e CONAN_HOME=/conan-home \
+            -v "$GITHUB_WORKSPACE:/work" \
+            -v "$RUNNER_TEMP/conan-home:/conan-home" \
+            -v "$RUNNER_TEMP/bindgen-cli:/bindgen-cli" \
+            -w /work \
+            public.ecr.aws/docker/library/ubuntu:24.04 \
+            bash -euxo pipefail -c '
+              apt-get update
+              apt-get install -y --no-install-recommends spirv-tools build-essential ccache cmake ninja-build pkg-config python3-venv curl ca-certificates libclang-dev libx11-dev libx11-xcb-dev libfontenc-dev libice-dev libsm-dev libxau-dev libxaw7-dev libxcomposite-dev libxcursor-dev libxdamage-dev libxdmcp-dev libxext-dev libxfixes-dev libxi-dev libxinerama-dev libxkbfile-dev libxmu-dev libxmuu-dev libxpm-dev libxrandr-dev libxrender-dev libxres-dev libxss-dev libxt-dev libxtst-dev libxv-dev libxxf86vm-dev libxcb-glx0-dev libxcb-render0-dev libxcb-render-util0-dev libxcb-xkb-dev libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-sync-dev libxcb-xfixes0-dev libxcb-xinerama0-dev libxcb-dri3-dev uuid-dev libxcb-cursor-dev libxcb-dri2-0-dev libxcb-present-dev libxcb-composite0-dev libxcb-ewmh-dev libxcb-res0-dev libxcb-util-dev
+              curl --fail --location --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 --output /tmp/rustup-init https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-unknown-linux-gnu/rustup-init
+              echo "b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55  /tmp/rustup-init" | sha256sum --check
+              chmod +x /tmp/rustup-init
+              /tmp/rustup-init -y --profile minimal --default-toolchain 1.100.1
+              export PATH=/root/.cargo/bin:/bindgen-cli/bin:$PATH
+              if ! command -v bindgen; then cargo install --locked --root /bindgen-cli bindgen-cli --version 0.73.2; fi
+              bindgen --version
+              python3 -m venv /opt/conan
+              /opt/conan/bin/pip install --disable-pip-version-check conan==2.30.0
+              export PATH=/opt/conan/bin:$PATH
+              conan profile detect --force
+              printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
+              conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
+              conan install . --output-folder=build/conan-release --build=missing -s build_type=Release -s compiler.cppstd=20
+              cmake --preset release
+              cmake --build --preset release --target nacar_capi --parallel 4
+              export NACAR_LIB_DIR=/work/build/release/src/capi
+              export LD_LIBRARY_PATH=$NACAR_LIB_DIR
+              cd bindings/rust
+              cargo test --locked -j 4
+              cargo run --locked -j 4 -p nacar-hello
+              cd /work
+              ctest --preset release -R "^rust-" --output-on-failure
+            '
+
+  windows:
+    name: nacar-sys on windows-2025 (MSVC, Rust 1.100.1)
+    runs-on: windows-2025
+    timeout-minutes: 120
+    steps:
+      - name: Check out the repository (actions/checkout v7.0.1)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Point Conan at the runner temp directory
+        shell: pwsh
+        run: Add-Content -LiteralPath $env:GITHUB_ENV -Value "CONAN_HOME=$env:RUNNER_TEMP\conan-home"
+      - name: Restore Conan packages (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}\conan-home\p
+          key: conan-${{ runner.os }}-${{ runner.arch }}-msvc-${{ hashFiles('conanfile.py', 'conan/profiles/*', 'conan/recipes/**') }}
+      - name: Install ccache (Chocolatey) and Conan 2.30.0 in a venv
+        shell: pwsh
+        run: |
+          choco install ccache --no-progress -y
+          python -m venv "$env:RUNNER_TEMP\conan-venv"
+          & "$env:RUNNER_TEMP\conan-venv\Scripts\python.exe" -m pip install --disable-pip-version-check conan==2.30.0
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value "$env:RUNNER_TEMP\conan-venv\Scripts"
+      - name: Enter the Visual Studio developer environment
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "no Visual Studio with the C++ tools for amd64 is installed" }
+          $before = @{}
+          Get-ChildItem Env: | ForEach-Object { $before[$_.Name] = $_.Value }
+          & (Join-Path $vs 'Common7\Tools\Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
+          Get-ChildItem Env: | ForEach-Object {
+            if ($before[$_.Name] -ne $_.Value) { Add-Content -LiteralPath $env:GITHUB_ENV -Value ("{0}={1}" -f $_.Name, $_.Value) }
+          }
+      - name: Conan install for windows-msvc-release
+        timeout-minutes: 60
+        shell: pwsh
+        run: |
+          conan profile detect --force
+          Add-Content -LiteralPath (Join-Path (conan config home) 'global.conf') -Value 'core.download:retry=6', 'core.download:retry_wait=20', 'tools.files.download:retry=6', 'tools.files.download:retry_wait=20'
+          conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
+          conan install . -pr:h=conan/profiles/windows-msvc -pr:b=default -s:b compiler.cppstd=20 --output-folder=build/conan-windows-msvc-release --build=missing -s build_type=Release
+      - name: Build nacar_capi with windows-msvc-release
+        timeout-minutes: 60
+        shell: pwsh
+        run: |
+          cmake --preset windows-msvc-release
+          cmake --build --preset windows-msvc-release --target nacar_capi --parallel 4
+      - name: Install Rust 1.100.1 with rustup
+        shell: pwsh
+        run: rustup toolchain install 1.100.1 --profile minimal --no-self-update
+      - name: Run cargo test and the hello world (the DLL is in build\windows-msvc-release\bin)
+        timeout-minutes: 30
+        shell: pwsh
+        env:
+          NACAR_LIB_DIR: ${{ github.workspace }}\build\windows-msvc-release\src\capi
+        run: |
+          $env:PATH = "$env:GITHUB_WORKSPACE\build\windows-msvc-release\bin;$env:PATH"
+          Get-ChildItem "$env:NACAR_LIB_DIR", "$env:GITHUB_WORKSPACE\build\windows-msvc-release\bin"
+          Set-Location bindings\rust
+          cargo +1.100.1 test --locked -j 4
+          if ($LASTEXITCODE -ne 0) { throw "cargo test failed" }
+          cargo +1.100.1 run --locked -j 4 -p nacar-hello
+          if ($LASTEXITCODE -ne 0) { throw "the hello world failed" }
+
+  macos:
+    name: nacar-sys on macos-15 (arm64, Apple clang, Rust 1.100.1)
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - name: Check out the repository (actions/checkout v7.0.1)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Point Conan at the runner temp directory
+        run: echo "CONAN_HOME=$RUNNER_TEMP/conan-home" >> "$GITHUB_ENV"
+      - name: Restore Conan packages (actions/cache v6.1.0)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/conan-home/p
+          key: conan-${{ runner.os }}-${{ runner.arch }}-apple-clang-macos-${{ hashFiles('conanfile.py', 'conan/profiles/*', 'conan/recipes/**') }}
+      - name: Select the newest Xcode 26
+        run: |
+          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          version=$(xcodebuild -version)
+          printf '%s\n' "$version"
+          case "$version" in "Xcode 26."*) ;; *) exit 1 ;; esac
+      - name: Install Conan 2.30.0 in a venv
+        run: |
+          python3 -m venv "$RUNNER_TEMP/conan-venv"
+          "$RUNNER_TEMP/conan-venv/bin/pip" install --disable-pip-version-check conan==2.30.0
+          echo "$RUNNER_TEMP/conan-venv/bin" >> "$GITHUB_PATH"
+      - name: Conan install for macos-release
+        timeout-minutes: 60
+        run: |
+          conan profile detect --force
+          printf "%s\n" "core.download:retry=6" "core.download:retry_wait=20" "tools.files.download:retry=6" "tools.files.download:retry_wait=20" >> "$(conan config home)/global.conf"
+          conan remote add --force nacar-recipes ./conan/recipes --type=local-recipes-index
+          conan install . -pr:h=conan/profiles/macos -pr:b=default --output-folder=build/conan-macos-release --build=missing -s build_type=Release
+      - name: Build nacar_capi with macos-release
+        timeout-minutes: 90
+        run: |
+          cmake --preset macos-release -DCMAKE_CXX_COMPILER_LAUNCHER=
+          cmake --build --preset macos-release --target nacar_capi --parallel 4
+      - name: Install Rust 1.100.1 with rustup
+        run: rustup toolchain install 1.100.1 --profile minimal --no-self-update
+      - name: Run cargo test and the hello world
+        timeout-minutes: 30
+        env:
+          NACAR_LIB_DIR: ${{ github.workspace }}/build/macos-release/src/capi
+          DYLD_LIBRARY_PATH: ${{ github.workspace }}/build/macos-release/src/capi
+        run: |
+          cd bindings/rust
+          cargo +1.100.1 test --locked -j 4
+          cargo +1.100.1 run --locked -j 4 -p nacar-hello

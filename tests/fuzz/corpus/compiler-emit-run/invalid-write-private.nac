@@ -1,0 +1,11 @@
+export component Badge {
+    private property secret: bool = true
+    property plain: bool
+}
+
+export component Host {
+    Badge {
+        secret: true
+        plain: false
+    }
+}

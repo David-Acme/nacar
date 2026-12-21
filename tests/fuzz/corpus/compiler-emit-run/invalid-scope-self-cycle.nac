@@ -1,0 +1,6 @@
+export component Shadowed {
+    in property radius: length = 3dp
+    Rect {
+        radius: radius
+    }
+}

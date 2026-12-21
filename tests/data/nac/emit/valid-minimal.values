@@ -1,0 +1,19 @@
+outcome program
+slots 5
+bindings 2
+before
+s0 length 0
+s1 length 0
+s2 length 10000000
+s3 length 4000000
+s4 length 0
+after
+write s0 length 2000000
+write s1 length 4000000
+write s4 length 10000000
+changed 0 1 4
+s0 length 2000000
+s1 length 4000000
+s2 length 10000000
+s3 length 4000000
+s4 length 10000000

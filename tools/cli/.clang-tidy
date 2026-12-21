@@ -1,0 +1,4 @@
+InheritParentConfig: true
+
+CheckOptions:
+  misc-include-cleaner.IgnoreHeaders: 'toml\+\+/.*'

@@ -1,8 +1,8 @@
-#include "banned-gate.hxx"
+#include "gates/banned-gate.hxx"
 
-#include "source-files.hxx"
-#include "source-scanner.hxx"
-#include "violation.hxx"
+#include "gates/source-files.hxx"
+#include "gates/source-scanner.hxx"
+#include "gates/violation.hxx"
 
 #include <algorithm>
 #include <array>
@@ -78,12 +78,18 @@ constexpr auto PLATFORM_MACRO_NAMES =
 constexpr auto QUALIFIED_MACRO_NAMES =
     std::array<std::string_view, 2>{"min", "max"};
 constexpr auto TIME_ZONE_DATABASE_NAMES =
-    std::array<std::string_view, 3>{"get_tzdb", "current_zone", "locate_zone"};
+    std::array<std::string_view, 7>{"get_tzdb",     "get_tzdb_list",
+                                    "reload_tzdb",  "remote_version",
+                                    "current_zone", "locate_zone",
+                                    "zoned_time"};
 constexpr auto UTF16_IDENTIFIERS =
     std::array<std::string_view, 3>{"char16_t", "u16string", "u16string_view"};
 constexpr auto STD_BANNED_NAMES =
-    std::array<std::string_view, 6>{"bind",   "endl",  "regex",
-                                    "future", "async", "tm"};
+    std::array<std::string_view, 7>{"bind",  "endl", "regex", "future",
+                                    "async", "tm",   "format"};
+constexpr auto BANNED_INCLUDES =
+    std::array<std::string_view, 2>{"<iostream>", "<format>"};
+constexpr auto NODISCARD = std::string_view{"nodiscard"};
 constexpr auto RETURN_LIKE =
     std::array<std::string_view, 15>{"return",   "co_return", "co_yield",
                                      "co_await", "throw",     "case",
@@ -111,9 +117,32 @@ constexpr auto FOLLOWING_PUNCTUATORS =
 constexpr auto FORBIDDEN_LOCALTIME = std::string_view{"localtime"};
 constexpr auto FORBIDDEN_GMTIME = std::string_view{"gmtime"};
 constexpr auto NACAR_PREFIX = std::string_view{"NACAR_"};
-constexpr auto INCLUDE_IOSTREAM = std::string_view{"<iostream>"};
 constexpr auto SYSTEM_CLOCK_FILE =
     std::string_view{"src/base/time/system-clock.cc"};
+constexpr auto COMPILER_BUILTIN_PREFIX = std::string_view{"__builtin_"};
+constexpr auto OVERFLOW_ALTERNATIVE =
+    std::string_view{"std::numeric_limits checks before the operation"};
+constexpr auto DEFAULT_BUILTIN_ALTERNATIVE =
+    std::string_view{"a standard C++ alternative"};
+
+struct BuiltinAlternative
+{
+  std::string_view prefix;
+  std::string_view replacement;
+};
+
+constexpr auto COMPILER_BUILTIN_ALTERNATIVES = std::to_array<
+    BuiltinAlternative>(
+    {{.prefix = "__builtin_bit_cast", .replacement = "std::bit_cast"},
+     {.prefix = "__builtin_popcount",
+      .replacement = "std::popcount from <bit>"},
+     {.prefix = "__builtin_clz", .replacement = "std::countl_zero from <bit>"},
+     {.prefix = "__builtin_ctz", .replacement = "std::countr_zero from <bit>"},
+     {.prefix = "__builtin_add_overflow", .replacement = OVERFLOW_ALTERNATIVE},
+     {.prefix = "__builtin_sub_overflow", .replacement = OVERFLOW_ALTERNATIVE},
+     {.prefix = "__builtin_mul_overflow", .replacement = OVERFLOW_ALTERNATIVE},
+     {.prefix = "__builtin_expect",
+      .replacement = "[[likely]] or [[unlikely]]"}});
 
 bool contains(const auto& names, std::string_view text)
 {
@@ -124,6 +153,42 @@ bool isBuiltinType(std::string_view text)
 {
   return contains(BUILTIN_TYPES, text);
 }
+
+std::string builtinMessage(std::string_view identifier)
+{
+  auto replacement = DEFAULT_BUILTIN_ALTERNATIVE;
+  for (const auto& entry : COMPILER_BUILTIN_ALTERNATIVES) {
+    if (startsWith(identifier, entry.prefix)) {
+      replacement = entry.replacement;
+      break;
+    }
+  }
+  return std::string{identifier} +
+         " is a compiler builtin that does not exist in MSVC; use " +
+         std::string{replacement};
+}
+
+std::vector<Violation> builtinViolations(std::string_view path,
+                                         const std::vector<Token>& tokens)
+{
+  auto violations = std::vector<Violation>{};
+  for (const auto& token : tokens) {
+    if (token.kind == TokenKind::identifier &&
+        startsWith(token.text, COMPILER_BUILTIN_PREFIX)) {
+      violations.push_back(Violation{.path = std::string{path},
+                                     .line = token.line,
+                                     .message = builtinMessage(token.text)});
+    }
+  }
+  return violations;
+}
+
+struct DirectiveSpan
+{
+  std::size_t index;
+  std::size_t end;
+  std::string_view name;
+};
 
 class BannedChecker
 {
@@ -138,6 +203,10 @@ public:
     for (auto index = std::size_t{0}; index < tokens_.size(); ++index) {
       if (startsDirective(index)) {
         checkDirective(index);
+        if (isIncludeDirective(index)) {
+          index = lineEnd(index);
+          continue;
+        }
       }
       checkToken(index);
     }
@@ -179,6 +248,20 @@ private:
     return index == 0 || tokens_[index - 1].kind == TokenKind::endOfLine;
   }
 
+  bool isIncludeDirective(std::size_t index) const
+  {
+    return isIdentifier(index + 1, "include");
+  }
+
+  std::size_t lineEnd(std::size_t index) const
+  {
+    auto end = index;
+    while (end < tokens_.size() && tokens_[end].kind != TokenKind::endOfLine) {
+      ++end;
+    }
+    return end;
+  }
+
   std::size_t lineAt(std::size_t index) const { return tokens_[index].line; }
 
   void report(std::size_t index, std::string message)
@@ -189,6 +272,10 @@ private:
   }
 
   bool isCFile() const { return endsWith(path_, ".c"); }
+  bool isUtf16Source() const
+  {
+    return endsWith(path_, "-windows.cc") || endsWith(path_, "-icu.cc");
+  }
 
   bool isNacarHeader() const { return path_ == "include/nacar/nacar.h"; }
 
@@ -216,6 +303,9 @@ private:
     if (contains(BANNED_IDENTIFIERS, text)) {
       report(index, std::string{text} + " is not allowed");
     }
+    if (startsWith(text, COMPILER_BUILTIN_PREFIX)) {
+      report(index, builtinMessage(text));
+    }
     if (contains(PLATFORM_MACRO_NAMES, text) &&
         !(contains(QUALIFIED_MACRO_NAMES, text) && isScopeQualified(index))) {
       report(index, std::string{text} + " is a macro on a supported platform");
@@ -230,13 +320,16 @@ private:
       report(index, "typedef is not allowed; use using");
     }
     checkLiteralPrefix(index);
-    if (contains(UTF16_IDENTIFIERS, text) && !endsWith(path_, "-windows.cc")) {
-      report(index, std::string{text} + " is only allowed in Windows sources");
+    if (contains(UTF16_IDENTIFIERS, text) && !isUtf16Source()) {
+      report(index,
+             std::string{text} + " is only allowed in Windows and ICU sources");
     }
     checkTestsOnly(index);
     checkSystemClock(index);
     checkStdName(index);
     checkTimeZoneDatabase(index);
+    checkDetach(index);
+    checkNodiscard(index);
     if (text == "tm" && isIdentifier(index - 1, "struct")) {
       report(index, "struct tm is not allowed; use nacar::base time");
     }
@@ -267,8 +360,9 @@ private:
     if ((text == "u8" || text == "u8R") && startsWith(path_, "include/")) {
       report(index, "u8 literals are not allowed in the public API");
     }
-    if ((text == "u" || text == "uR") && !endsWith(path_, "-windows.cc")) {
-      report(index, "UTF-16 literals are only allowed in Windows sources");
+    if ((text == "u" || text == "uR") && !isUtf16Source()) {
+      report(index,
+             "UTF-16 literals are only allowed in Windows and ICU sources");
     }
   }
 
@@ -304,6 +398,45 @@ private:
     }
   }
 
+  void checkDetach(std::size_t index)
+  {
+    if (textAt(index) != "detach" || !isPunctuator(index + 1, "(")) {
+      return;
+    }
+    const auto member =
+        isPunctuator(index - 1, ".") ||
+        (isPunctuator(index - 1, ">") && isPunctuator(index - 2, "-"));
+    if (member) {
+      report(index, "detach() is not allowed; use std::jthread or TaskScope");
+    }
+  }
+
+  bool typeKeywordBefore(std::size_t open) const
+  {
+    auto cursor = open;
+    while (cursor > 0) {
+      --cursor;
+      if (tokens_[cursor].kind != TokenKind::endOfLine) {
+        return isIdentifier(cursor, "class") || isIdentifier(cursor, "struct");
+      }
+    }
+    return false;
+  }
+
+  void checkNodiscard(std::size_t index)
+  {
+    if (textAt(index) != NODISCARD || !isPunctuator(index - 1, "[") ||
+        !isPunctuator(index - 2, "[")) {
+      return;
+    }
+    const auto typeDeclaration =
+        typeKeywordBefore(index - 2) && isPunctuator(index + 1, "]");
+    if (!typeDeclaration) {
+      report(index, "[[nodiscard]] is only allowed on a class, struct or enum "
+                    "class declaration");
+    }
+  }
+
   void checkTimeZoneDatabase(std::size_t index)
   {
     const auto text = textAt(index);
@@ -320,7 +453,8 @@ private:
       return;
     }
     const auto name = tokens_[index - 1].text;
-    if (contains(RETURN_LIKE, name) || name == "operator" || name == "auto") {
+    if (contains(RETURN_LIKE, name) || name == "operator" || name == "auto" ||
+        name == "class" || name == "struct") {
       return;
     }
     if (isBuiltinType(name)) {
@@ -374,10 +508,7 @@ private:
 
   void checkDirective(std::size_t index)
   {
-    auto end = index + 1;
-    while (end < tokens_.size() && tokens_[end].kind != TokenKind::endOfLine) {
-      ++end;
-    }
+    const auto end = lineEnd(index);
     if (index + 1 >= end) {
       return;
     }
@@ -399,7 +530,7 @@ private:
     }
     else if (name == "if" || name == "ifdef" || name == "ifndef" ||
              name == "elif") {
-      checkConditional(index, end, name);
+      checkConditional(DirectiveSpan{.index = index, .end = end, .name = name});
     }
     else if (name == "else" || name == "endif") {
       checkBranchEnd(index, name);
@@ -415,8 +546,8 @@ private:
     for (auto cursor = index + 2; cursor < end; ++cursor) {
       header += tokens_[cursor].text;
     }
-    if (header == INCLUDE_IOSTREAM) {
-      report(index, "<iostream> is not allowed");
+    if (contains(BANNED_INCLUDES, header)) {
+      report(index, header + " is not allowed");
     }
   }
 
@@ -428,16 +559,15 @@ private:
     }
   }
 
-  bool conditionAllowed(std::size_t index, std::size_t end,
-                        std::string_view name)
+  bool conditionAllowed(DirectiveSpan span)
   {
-    if (name == "ifdef" || name == "ifndef") {
-      return index + 2 < end &&
-             tokens_[index + 2].kind == TokenKind::identifier &&
-             allowedCondition(tokens_[index + 2].text);
+    if (span.name == "ifdef" || span.name == "ifndef") {
+      return span.index + 2 < span.end &&
+             tokens_[span.index + 2].kind == TokenKind::identifier &&
+             allowedCondition(tokens_[span.index + 2].text);
     }
     auto identifiers = std::size_t{0};
-    for (auto cursor = index + 2; cursor < end; ++cursor) {
+    for (auto cursor = span.index + 2; cursor < span.end; ++cursor) {
       if (tokens_[cursor].kind != TokenKind::identifier ||
           tokens_[cursor].text == "defined") {
         continue;
@@ -450,22 +580,22 @@ private:
     return identifiers > 0;
   }
 
-  void checkConditional(std::size_t index, std::size_t end,
-                        std::string_view name)
+  void checkConditional(DirectiveSpan span)
   {
-    const auto allowed = conditionAllowed(index, end, name);
-    if (name == "elif") {
+    const auto allowed = conditionAllowed(span);
+    if (span.name == "elif") {
       if (conditionals_.empty()) {
-        report(index, "#elif without #if");
+        report(span.index, "#elif without #if");
       }
       else if (!allowed) {
-        report(index, "conditionals are only allowed on NACAR_ macros");
+        report(span.index, "conditionals are only allowed on NACAR_ macros");
       }
       return;
     }
-    conditionals_.push_back(Conditional{.allowed = allowed, .index = index});
+    conditionals_.push_back(
+        Conditional{.allowed = allowed, .index = span.index});
     if (!allowed) {
-      report(index, "conditionals are only allowed on NACAR_ macros");
+      report(span.index, "conditionals are only allowed on NACAR_ macros");
     }
   }
 
@@ -504,7 +634,7 @@ private:
 
 std::vector<Violation> checkBanned(std::string_view path, std::string_view text)
 {
-  if (!isCppPath(path) || endsWith(path, ".in")) {
+  if (!isCppPath(path)) {
     return {};
   }
   auto scanned = scanSource(text);
@@ -514,6 +644,10 @@ std::vector<Violation> checkBanned(std::string_view path, std::string_view text)
                   .line = errorLine(scanned.error()),
                   .message = std::string{scanned.error().definition->message}}};
   }
-  return BannedChecker{path, tokenize(scanned->code)}.run();
+  auto tokens = tokenize(scanned->code);
+  if (endsWith(path, ".in")) {
+    return builtinViolations(path, tokens);
+  }
+  return BannedChecker{path, std::move(tokens)}.run();
 }
 }

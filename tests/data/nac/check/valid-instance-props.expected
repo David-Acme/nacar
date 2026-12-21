@@ -1,0 +1,19 @@
+diagnostics 0
+components 2
+c0 Badge exported root=e0 properties=0+2 callables=0+0
+c1 Host exported root=e2 properties=2+0 callables=0+0
+imports 0
+p0 c0 label in string
+p1 c0 count out length
+elements 4
+e0 Badge component c0 c0 root slots=0+7
+e1 Rect catalog c0 id=tag parent=e0 slots=7+7
+e2 Host component c1 c1 root slots=14+5
+e3 Badge component c0 c1 id=badge parent=e2 slots=19+7
+bindings 4
+b0 init e0.count [88,89) deps=
+b1 assign e1.width [132,135) deps=
+b2 assign e3.label [214,219) deps=
+b3 assign e2.width [237,248) deps=e3.count
+aliases 0
+storage

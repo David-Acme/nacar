@@ -67,12 +67,18 @@ nacar::Result<void> checkedVoid(bool ok)
   return {};
 }
 
-nacar::Task<nacar::Result<int>> sumChecked(int first, int second,
-                                           std::reference_wrapper<int> skipped)
+struct SumCheckedSpec
 {
-  const auto left = co_await checkedValue(first);
-  const auto right = co_await checkedValue(second);
-  ++skipped.get();
+  int first;
+  int second;
+  std::reference_wrapper<int> skipped;
+};
+
+nacar::Task<nacar::Result<int>> sumChecked(SumCheckedSpec spec)
+{
+  const auto left = co_await checkedValue(spec.first);
+  const auto right = co_await checkedValue(spec.second);
+  ++spec.skipped.get();
   co_return left + right;
 }
 
@@ -86,23 +92,36 @@ leafResult(int value, std::reference_wrapper<Counter> counter)
   co_return value;
 }
 
-nacar::Task<nacar::Result<int>>
-middleResult(int value, std::reference_wrapper<Counter> counter,
-             std::reference_wrapper<int> reached)
+struct MiddleResultSpec
 {
-  const auto probe = Probe{counter.get()};
-  const auto leaf = co_await leafResult(value, counter);
-  ++reached.get();
+  int value;
+  std::reference_wrapper<Counter> counter;
+  std::reference_wrapper<int> reached;
+};
+
+nacar::Task<nacar::Result<int>> middleResult(MiddleResultSpec spec)
+{
+  const auto probe = Probe{spec.counter.get()};
+  const auto leaf = co_await leafResult(spec.value, spec.counter);
+  ++spec.reached.get();
   co_return leaf + 1;
 }
 
-nacar::Task<nacar::Result<int>>
-outerResult(int value, std::reference_wrapper<Counter> counter,
-            std::reference_wrapper<int> reached)
+struct OuterResultSpec
 {
-  const auto probe = Probe{counter.get()};
-  const auto middle = co_await middleResult(value, counter, reached);
-  ++reached.get();
+  int value;
+  std::reference_wrapper<Counter> counter;
+  std::reference_wrapper<int> reached;
+};
+
+nacar::Task<nacar::Result<int>> outerResult(OuterResultSpec spec)
+{
+  const auto probe = Probe{spec.counter.get()};
+  const auto middle =
+      co_await middleResult(MiddleResultSpec{.value = spec.value,
+                                             .counter = spec.counter,
+                                             .reached = spec.reached});
+  ++spec.reached.get();
   co_return middle * 10;
 }
 
@@ -140,37 +159,58 @@ propagatesResultVoid(std::reference_wrapper<int> reached)
   co_return 3;
 }
 
-nacar::Task<int> observeAttempt(int value,
-                                std::reference_wrapper<Counter> counter,
-                                std::reference_wrapper<int> reached)
+struct ObserveAttemptSpec
 {
-  const auto result = co_await nacar::attempt(leafResult(value, counter));
-  ++reached.get();
+  int value;
+  std::reference_wrapper<Counter> counter;
+  std::reference_wrapper<int> reached;
+};
+
+nacar::Task<int> observeAttempt(ObserveAttemptSpec spec)
+{
+  const auto result =
+      co_await nacar::attempt(leafResult(spec.value, spec.counter));
+  ++spec.reached.get();
   co_return result ? *result : -1;
 }
 
-nacar::Task<nacar::Result<int>>
-attemptThenReturn(int value, std::reference_wrapper<Counter> counter,
-                  std::reference_wrapper<int> reached)
+struct AttemptThenReturnSpec
 {
-  const auto result = co_await nacar::attempt(leafResult(value, counter));
-  ++reached.get();
+  int value;
+  std::reference_wrapper<Counter> counter;
+  std::reference_wrapper<int> reached;
+};
+
+nacar::Task<nacar::Result<int>> attemptThenReturn(AttemptThenReturnSpec spec)
+{
+  const auto result =
+      co_await nacar::attempt(leafResult(spec.value, spec.counter));
+  ++spec.reached.get();
   co_return result;
 }
 
-nacar::Task<void> recordAttempt(int value,
-                                std::reference_wrapper<Counter> counter,
-                                std::reference_wrapper<int> reached,
-                                std::reference_wrapper<nacar::Result<int>> slot)
+struct RecordAttemptSpec
 {
-  slot.get() = co_await nacar::attempt(outerResult(value, counter, reached));
+  int value;
+  std::reference_wrapper<Counter> counter;
+  std::reference_wrapper<int> reached;
+  std::reference_wrapper<nacar::Result<int>> slot;
+};
+
+nacar::Task<void> recordAttempt(RecordAttemptSpec spec)
+{
+  spec.slot.get() = co_await nacar::attempt(
+      outerResult(OuterResultSpec{.value = spec.value,
+                                  .counter = spec.counter,
+                                  .reached = spec.reached}));
 }
 }
 
 TEST_CASE("co_await of a successful Result yields its value")
 {
   auto skipped = 0;
-  const auto result = nacar::test::run(sumChecked(2, 3, std::ref(skipped)));
+  const auto result = nacar::test::run(sumChecked(
+      SumCheckedSpec{.first = 2, .second = 3, .skipped = std::ref(skipped)}));
 
   REQUIRE(result.has_value());
   CHECK(*result == 5);
@@ -180,7 +220,8 @@ TEST_CASE("co_await of a successful Result yields its value")
 TEST_CASE("co_await of a failed Result completes the coroutine with its error")
 {
   auto skipped = 0;
-  const auto result = nacar::test::run(sumChecked(-1, 3, std::ref(skipped)));
+  const auto result = nacar::test::run(sumChecked(
+      SumCheckedSpec{.first = -1, .second = 3, .skipped = std::ref(skipped)}));
 
   REQUIRE_FALSE(result.has_value());
   CHECK(nacar::is(result.error(), FAILURE));
@@ -191,7 +232,8 @@ TEST_CASE("co_await of a failed Result completes the coroutine with its error")
 TEST_CASE("a failure in the second co_await skips the code after it")
 {
   auto skipped = 0;
-  const auto result = nacar::test::run(sumChecked(3, -4, std::ref(skipped)));
+  const auto result = nacar::test::run(sumChecked(
+      SumCheckedSpec{.first = 3, .second = -4, .skipped = std::ref(skipped)}));
 
   REQUIRE_FALSE(result.has_value());
   CHECK(nacar::is(result.error(), FAILURE));
@@ -202,8 +244,10 @@ TEST_CASE("an error three levels deep stops at the first failing co_await")
 {
   auto counter = Counter{};
   auto reached = 0;
-  const auto result =
-      nacar::test::run(outerResult(-1, std::ref(counter), std::ref(reached)));
+  const auto result = nacar::test::run(
+      outerResult(OuterResultSpec{.value = -1,
+                                  .counter = std::ref(counter),
+                                  .reached = std::ref(reached)}));
 
   REQUIRE_FALSE(result.has_value());
   CHECK(nacar::is(result.error(), FAILURE));
@@ -215,8 +259,10 @@ TEST_CASE("an error three levels deep destroys every local exactly once")
 {
   auto counter = Counter{};
   auto reached = 0;
-  static_cast<void>(
-      nacar::test::run(outerResult(-1, std::ref(counter), std::ref(reached))));
+  static_cast<void>(nacar::test::run(
+      outerResult(OuterResultSpec{.value = -1,
+                                  .counter = std::ref(counter),
+                                  .reached = std::ref(reached)})));
 
   CHECK(counter.constructed == 3);
   CHECK(counter.destroyed == 3);
@@ -226,8 +272,10 @@ TEST_CASE("a success three levels deep returns the composed value")
 {
   auto counter = Counter{};
   auto reached = 0;
-  const auto result =
-      nacar::test::run(outerResult(4, std::ref(counter), std::ref(reached)));
+  const auto result = nacar::test::run(
+      outerResult(OuterResultSpec{.value = 4,
+                                  .counter = std::ref(counter),
+                                  .reached = std::ref(reached)}));
 
   REQUIRE(result.has_value());
   CHECK(*result == 50);
@@ -286,7 +334,9 @@ TEST_CASE("attempt yields the error of a failed Task<Result> instead of "
   auto counter = Counter{};
   auto reached = 0;
   const auto value = nacar::test::run(
-      observeAttempt(-1, std::ref(counter), std::ref(reached)));
+      observeAttempt(ObserveAttemptSpec{.value = -1,
+                                        .counter = std::ref(counter),
+                                        .reached = std::ref(reached)}));
 
   CHECK(value == -1);
   CHECK(reached == 1);
@@ -298,8 +348,10 @@ TEST_CASE("attempt yields the value of a successful Task<Result>")
 {
   auto counter = Counter{};
   auto reached = 0;
-  const auto value =
-      nacar::test::run(observeAttempt(9, std::ref(counter), std::ref(reached)));
+  const auto value = nacar::test::run(
+      observeAttempt(ObserveAttemptSpec{.value = 9,
+                                        .counter = std::ref(counter),
+                                        .reached = std::ref(reached)}));
 
   CHECK(value == 9);
   CHECK(reached == 1);
@@ -310,7 +362,9 @@ TEST_CASE("a Task<Result> can return the Result it obtained from attempt")
   auto counter = Counter{};
   auto reached = 0;
   const auto result = nacar::test::run(
-      attemptThenReturn(-2, std::ref(counter), std::ref(reached)));
+      attemptThenReturn(AttemptThenReturnSpec{.value = -2,
+                                              .counter = std::ref(counter),
+                                              .reached = std::ref(reached)}));
 
   REQUIRE_FALSE(result.has_value());
   CHECK(nacar::is(result.error(), FAILURE));
@@ -322,8 +376,10 @@ TEST_CASE("a Task<void> that awaits attempt receives the propagated error")
   auto counter = Counter{};
   auto reached = 0;
   auto slot = nacar::Result<int>{0};
-  nacar::test::run(
-      recordAttempt(-3, std::ref(counter), std::ref(reached), std::ref(slot)));
+  nacar::test::run(recordAttempt(RecordAttemptSpec{.value = -3,
+                                                   .counter = std::ref(counter),
+                                                   .reached = std::ref(reached),
+                                                   .slot = std::ref(slot)}));
 
   REQUIRE_FALSE(slot.has_value());
   CHECK(nacar::is(slot.error(), FAILURE));
@@ -347,23 +403,35 @@ failAfterHop(std::reference_wrapper<nacar::Executor> executor,
   co_return nacar::fail(FAILURE, "late");
 }
 
-nacar::Task<nacar::Result<int>>
-consumeLate(std::reference_wrapper<nacar::Executor> executor,
-            std::reference_wrapper<Counter> counter,
-            std::reference_wrapper<int> reached)
+struct ConsumeLateSpec
 {
-  const auto probe = Probe{counter.get()};
-  const auto value = co_await failAfterHop(executor, counter);
-  ++reached.get();
+  std::reference_wrapper<nacar::Executor> executor;
+  std::reference_wrapper<Counter> counter;
+  std::reference_wrapper<int> reached;
+};
+
+nacar::Task<nacar::Result<int>> consumeLate(ConsumeLateSpec spec)
+{
+  const auto probe = Probe{spec.counter.get()};
+  const auto value = co_await failAfterHop(spec.executor, spec.counter);
+  ++spec.reached.get();
   co_return value;
 }
 
-nacar::Task<void> recordLate(std::reference_wrapper<nacar::Executor> executor,
-                             std::reference_wrapper<Counter> counter,
-                             std::reference_wrapper<nacar::Result<int>> slot,
-                             std::reference_wrapper<int> reached)
+struct RecordLateSpec
 {
-  slot.get() = co_await nacar::attempt(consumeLate(executor, counter, reached));
+  std::reference_wrapper<nacar::Executor> executor;
+  std::reference_wrapper<Counter> counter;
+  std::reference_wrapper<nacar::Result<int>> slot;
+  std::reference_wrapper<int> reached;
+};
+
+nacar::Task<void> recordLate(RecordLateSpec spec)
+{
+  spec.slot.get() = co_await nacar::attempt(
+      consumeLate(ConsumeLateSpec{.executor = spec.executor,
+                                  .counter = spec.counter,
+                                  .reached = spec.reached}));
 }
 }
 
@@ -375,8 +443,11 @@ TEST_CASE("an error that arrives after an asynchronous hop propagates and "
   auto slot = nacar::Result<int>{0};
   auto executor = nacar::ManualExecutor{};
   auto scope = nacar::TaskScope{};
-  scope.spawn(executor, recordLate(std::ref(executor), std::ref(counter),
-                                   std::ref(slot), std::ref(reached)));
+  scope.spawn(executor,
+              recordLate(RecordLateSpec{.executor = std::ref(executor),
+                                        .counter = std::ref(counter),
+                                        .slot = std::ref(slot),
+                                        .reached = std::ref(reached)}));
   while (scope.active() != 0) {
     executor.waitAndRunOne(std::chrono::milliseconds{1000});
   }
@@ -397,14 +468,18 @@ failingLeaf(std::reference_wrapper<Counter> counter)
   co_return 0;
 }
 
-nacar::Task<nacar::Result<int>>
-passThrough(nacar::Task<nacar::Result<int>> inner,
-            std::reference_wrapper<Counter> counter,
-            std::reference_wrapper<int> after)
+struct PassThroughSpec
 {
-  const auto probe = Probe{counter.get()};
-  const auto value = co_await std::move(inner);
-  ++after.get();
+  nacar::Task<nacar::Result<int>> inner;
+  std::reference_wrapper<Counter> counter;
+  std::reference_wrapper<int> after;
+};
+
+nacar::Task<nacar::Result<int>> passThrough(PassThroughSpec spec)
+{
+  const auto probe = Probe{spec.counter.get()};
+  const auto value = co_await std::move(spec.inner);
+  ++spec.after.get();
   co_return value + 1;
 }
 
@@ -431,8 +506,9 @@ TEST_CASE("an error propagated through 100000 nested awaits destroys every "
   auto after = 0;
   auto chain = failingLeaf(std::ref(counter));
   for (auto depth = 0; depth < 100000; ++depth) {
-    auto next =
-        passThrough(std::move(chain), std::ref(counter), std::ref(after));
+    auto next = passThrough(PassThroughSpec{.inner = std::move(chain),
+                                            .counter = std::ref(counter),
+                                            .after = std::ref(after)});
     chain = std::move(next);
   }
   const auto result = nacar::test::run(std::move(chain));
@@ -452,8 +528,9 @@ TEST_CASE("a success through 100000 nested awaits returns the composed value "
   auto after = 0;
   auto chain = leafResult(0, std::ref(counter));
   for (auto depth = 0; depth < 100000; ++depth) {
-    auto next =
-        passThrough(std::move(chain), std::ref(counter), std::ref(after));
+    auto next = passThrough(PassThroughSpec{.inner = std::move(chain),
+                                            .counter = std::ref(counter),
+                                            .after = std::ref(after)});
     chain = std::move(next);
   }
   const auto result = nacar::test::run(std::move(chain));
@@ -474,8 +551,9 @@ TEST_CASE("a cancelled chain of 100000 nested awaits destroys every skipped "
   auto slot = nacar::Result<int>{0};
   auto chain = parkedLeaf(std::ref(executor), std::ref(counter));
   for (auto depth = 0; depth < 100000; ++depth) {
-    auto next =
-        passThrough(std::move(chain), std::ref(counter), std::ref(after));
+    auto next = passThrough(PassThroughSpec{.inner = std::move(chain),
+                                            .counter = std::ref(counter),
+                                            .after = std::ref(after)});
     chain = std::move(next);
   }
   auto scope = nacar::TaskScope{};

@@ -1,7 +1,8 @@
+#include "gates/banned-gate.hxx"
+#include "gates/violation.hxx"
+
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
-#include <gates/banned-gate.hxx>
-#include <gates/violation.hxx>
 #include <string_view>
 #include <vector>
 
@@ -20,10 +21,17 @@ std::size_t countOf(std::string_view path, std::string_view text)
   return check(path, text).size();
 }
 
-bool reportsLine(std::string_view path, std::string_view text, std::size_t line)
+struct ReportsLineSpec
 {
-  for (const auto& violation : check(path, text)) {
-    if (violation.line == line) {
+  std::string_view path;
+  std::string_view text;
+  std::size_t line;
+};
+
+bool reportsLine(ReportsLineSpec spec)
+{
+  for (const auto& violation : check(spec.path, spec.text)) {
+    if (violation.line == spec.line) {
       return true;
     }
   }
@@ -231,6 +239,14 @@ TEST_CASE("char16_t and u16string are banned outside Windows sources")
   CHECK(countOf("src/base/io-windows.cc", "char16_t c;\n") == 0);
 }
 
+TEST_CASE("UTF-16 is allowed in ICU sources but not in their headers")
+{
+  CHECK(countOf("src/base/locale/foo-icu.cc", "std::u16string s;\n") == 0);
+  CHECK(countOf("src/base/locale/foo-icu.cc", "auto s = u\"x\";\n") == 0);
+  CHECK(countOf("src/base/locale/foo-icu.hxx", "std::u16string s;\n") == 1);
+  CHECK(countOf("src/a.cc", "std::u16string s;\n") == 1);
+}
+
 TEST_CASE("a C array declaration is banned")
 {
   CHECK(countOf("src/a.cc", "int values[3];\n") == 1);
@@ -249,7 +265,7 @@ TEST_CASE("indexing an existing value is not a C array")
   CHECK(countOf("src/a.cc",
                 "auto f = [](int) { return 1; };\nint z = a[1] + b[2];\n") ==
         0);
-  CHECK(countOf("src/a.cc", "[[nodiscard]] int h();\n") == 0);
+  CHECK(countOf("src/a.cc", "class [[nodiscard]] h;\n") == 0);
 }
 
 TEST_CASE("C arrays are allowed in C files")
@@ -309,7 +325,9 @@ TEST_CASE("pragma once and include are allowed everywhere")
 
 TEST_CASE("include of iostream is reported on the include line")
 {
-  CHECK(reportsLine("src/a.cc", "int x;\n#include <iostream>\n", 2));
+  CHECK(reportsLine(ReportsLineSpec{.path = "src/a.cc",
+                                    .text = "int x;\n#include <iostream>\n",
+                                    .line = 2}));
 }
 
 TEST_CASE("pragma other than once is banned")
@@ -410,10 +428,72 @@ TEST_CASE("markdown code and other files are not checked by the banned gate")
   CHECK(countOf("CMakeLists.txt", "throw\n") == 0);
 }
 
-TEST_CASE("a header file in a .in template is not checked by the banned gate")
+TEST_CASE(
+    "a header file in a .in template is checked only for compiler builtins")
 {
   CHECK(countOf("src/base/log/log-config.hxx.in", "#cmakedefine NACAR_X\n") ==
         0);
+  CHECK(countOf("src/base/log/log-config.hxx.in",
+                "inline constexpr auto X = __builtin_expect(a, 1);\n") == 1);
+}
+
+TEST_CASE("a compiler builtin is banned and the message says MSVC lacks it")
+{
+  const auto violations =
+      check("src/a.cc",
+            "bool f() { return __builtin_add_overflow(a, b, &r); }\n");
+
+  REQUIRE(violations.size() == 1);
+  CHECK(violations.front().message ==
+        "__builtin_add_overflow is a compiler builtin that does not exist in "
+        "MSVC; use std::numeric_limits checks before the operation");
+}
+
+TEST_CASE("a compiler builtin names its standard alternative")
+{
+  const auto bitCast =
+      check("src/a.cc", "auto b = __builtin_bit_cast(int, f);\n");
+  REQUIRE(bitCast.size() == 1);
+  CHECK(bitCast.front().message ==
+        "__builtin_bit_cast is a compiler builtin that does not exist in MSVC; "
+        "use std::bit_cast");
+
+  const auto expect = check("src/a.cc", "if (__builtin_expect(x, 1)) {}\n");
+  REQUIRE(expect.size() == 1);
+  CHECK(expect.front().message ==
+        "__builtin_expect is a compiler builtin that does not exist in MSVC; "
+        "use [[likely]] or [[unlikely]]");
+
+  const auto unreachable = check("src/a.cc", "__builtin_unreachable();\n");
+  REQUIRE(unreachable.size() == 1);
+  CHECK(unreachable.front().message ==
+        "__builtin_unreachable is a compiler builtin that does not exist in "
+        "MSVC; use a standard C++ alternative");
+}
+
+TEST_CASE("every compiler builtin family is banned")
+{
+  CHECK(countOf("src/a.cc", "int c = __builtin_popcount(x);\n") == 1);
+  CHECK(countOf("src/a.cc", "int c = __builtin_clzll(x);\n") == 1);
+  CHECK(countOf("src/a.cc", "int c = __builtin_ctz(x);\n") == 1);
+  CHECK(countOf("src/a.cc", "bool b = __builtin_sub_overflow(a, b, &c);\n") ==
+        1);
+  CHECK(countOf("src/a.cc", "bool b = __builtin_mul_overflow(a, b, &c);\n") ==
+        1);
+}
+
+TEST_CASE("a compiler builtin is banned in C files too")
+{
+  CHECK(countOf("tests/abi/abi-c-test.c",
+                "int x = __builtin_expect(y, 1);\n") == 1);
+}
+
+TEST_CASE("a compiler builtin name in a string or a longer identifier is not "
+          "reported")
+{
+  CHECK(countOf("src/a.cc", "auto s = \"__builtin_expect\";\n") == 0);
+  CHECK(countOf("src/a.cc", "int my__builtin_flag = 1;\n") == 0);
+  CHECK(countOf("src/a.cc", "// __builtin_expect\n") == 0);
 }
 
 TEST_CASE("a clean library file has no violations")
@@ -581,13 +661,21 @@ TEST_CASE("the std time zone database functions are banned in src")
                 "const auto* zone = std::chrono::current_zone();\n") == 1);
   CHECK(countOf("src/base/time/a.cc",
                 "const auto* zone = std::chrono::locate_zone(name);\n") == 1);
+  CHECK(countOf("src/base/time/a.cc",
+                "const auto& db = std::chrono::get_tzdb_list();\n") == 1);
+  CHECK(countOf("src/base/time/a.cc", "std::chrono::reload_tzdb();\n") == 1);
+  CHECK(countOf("src/base/time/a.cc",
+                "const auto v = std::chrono::remote_version();\n") == 1);
+  CHECK(countOf("src/base/time/a.cc",
+                "std::chrono::zoned_time<std::chrono::seconds> zt{};\n") == 1);
 }
 
 TEST_CASE("the std time zone database functions are reported on their line")
 {
-  CHECK(reportsLine("src/base/time/a.cc",
-                    "int x = 1;\nauto* zone = std::chrono::locate_zone(n);\n",
-                    2));
+  CHECK(reportsLine(ReportsLineSpec{
+      .path = "src/base/time/a.cc",
+      .text = "int x = 1;\nauto* zone = std::chrono::locate_zone(n);\n",
+      .line = 2}));
 }
 
 TEST_CASE("the std time zone database functions are allowed outside src")
@@ -596,6 +684,13 @@ TEST_CASE("the std time zone database functions are allowed outside src")
                 "const auto* zone = std::chrono::locate_zone(name);\n") == 0);
   CHECK(countOf("tests/unit/a.cc",
                 "const auto& db = std::chrono::get_tzdb();\n") == 0);
+  CHECK(countOf("tests/unit/a.cc",
+                "std::chrono::zoned_time<std::chrono::seconds> zt{};\n") == 0);
+  CHECK(countOf("tests/unit/a.cc",
+                "const auto& db = std::chrono::get_tzdb_list();\n") == 0);
+  CHECK(countOf("tests/unit/a.cc", "std::chrono::reload_tzdb();\n") == 0);
+  CHECK(countOf("tests/unit/a.cc",
+                "const auto v = std::chrono::remote_version();\n") == 0);
 }
 
 TEST_CASE(
@@ -603,4 +698,135 @@ TEST_CASE(
 {
   CHECK(countOf("src/base/time/a.cc", "int get_tzdb_count = 0;\n") == 0);
   CHECK(countOf("src/base/time/a.cc", "auto zone = my_current_zone;\n") == 0);
+  CHECK(countOf("src/base/time/a.cc", "int reload_tzdb_count = 0;\n") == 0);
+  CHECK(countOf("src/base/time/a.cc", "auto v = my_remote_version;\n") == 0);
+  CHECK(countOf("src/base/time/a.cc", "using zoned_time_offset = int;\n") == 0);
+  CHECK(countOf("src/base/time/a.cc", "int get_tzdb_list_size = 0;\n") == 0);
+}
+
+TEST_CASE("std::format and the format header are banned")
+{
+  CHECK(countOf("src/a.cc", "auto s = std::format(\"{}\", 1);\n") == 1);
+  CHECK(countOf("src/a.cc", "using std::format;\n") == 1);
+  CHECK(countOf("src/a.cc", "#include <format>\n") == 1);
+  CHECK(countOf("src/a.cc", "#include <fmt/format.h>\n") == 0);
+}
+
+TEST_CASE("fmt format and a format identifier are allowed")
+{
+  CHECK(countOf("src/a.cc", "auto s = fmt::format(\"{}\", 1);\n") == 0);
+  CHECK(countOf("src/a.cc", "int format = 0;\nint reformat = format;\n") == 0);
+  CHECK(countOf("src/a.cc", "auto s = my::format(1);\n") == 0);
+}
+
+TEST_CASE("the format header is reported on the include line")
+{
+  CHECK(reportsLine(ReportsLineSpec{.path = "src/a.cc",
+                                    .text = "int x;\n#include <format>\n",
+                                    .line = 2}));
+  const auto violations = check("src/a.cc", "#include <format>\n");
+  REQUIRE(violations.size() == 1);
+  CHECK(violations.front().message == "<format> is not allowed");
+}
+
+TEST_CASE("a member call to detach is banned")
+{
+  CHECK(countOf("src/a.cc", "void f(std::thread& t) { t.detach(); }\n") == 1);
+  CHECK(countOf("src/a.cc", "void f(std::thread* t) { t->detach(); }\n") == 1);
+  CHECK(countOf("src/a.cc", "void f(T& t) { t . detach ( ); }\n") == 1);
+  CHECK(check("src/a.cc", "void f(std::thread& t) { t.detach(); }\n")
+            .front()
+            .message ==
+        "detach() is not allowed; use std::jthread or TaskScope");
+}
+
+TEST_CASE("detach that is not a member call is not reported")
+{
+  CHECK(countOf("src/a.cc", "void f(Node& n) { n.detachChild(); }\n") == 0);
+  CHECK(countOf("src/a.cc", "void f(Node& n) { n.detach_all(); }\n") == 0);
+  CHECK(countOf("src/a.cc", "void detach();\n") == 0);
+  CHECK(countOf("src/a.cc", "void f() { detach(); }\n") == 0);
+  CHECK(countOf("src/a.cc", "auto p = &Node::detach;\n") == 0);
+  CHECK(countOf("src/a.cc", "int detach = 1;\nint y = detach;\n") == 0);
+  CHECK(countOf("src/a.cc", "void f(T& t) { t.detach; }\n") == 0);
+}
+
+TEST_CASE("nodiscard is allowed on a class, struct or enum class declaration")
+{
+  CHECK(countOf("include/nacar/a.hxx", "class [[nodiscard]] Task;\n") == 0);
+  CHECK(countOf("include/nacar/a.hxx",
+                "struct [[nodiscard]] Result {\n  int v;\n};\n") == 0);
+  CHECK(countOf("include/nacar/a.hxx",
+                "enum class [[nodiscard]] Status { ok };\n") == 0);
+  CHECK(countOf("src/a.cc",
+                "template <class T>\nclass [[nodiscard]] Box {};\n") == 0);
+  CHECK(countOf("src/a.cc", "enum class [[nodiscard]] Status { ok };\n") == 0);
+  CHECK(countOf("src/a.cc", "struct [[nodiscard]] Result {};\n") == 0);
+}
+
+TEST_CASE("nodiscard on a function is reported on its line")
+{
+  CHECK(countOf("src/a.cc", "[[nodiscard]] int f();\n") == 1);
+  CHECK(reportsLine(ReportsLineSpec{.path = "src/a.cc",
+                                    .text = "int x;\n[[nodiscard]] int f();\n",
+                                    .line = 2}));
+  const auto violations = check("src/a.cc", "[[nodiscard]] int f();\n");
+  REQUIRE(violations.size() == 1);
+  CHECK(violations.front().message ==
+        "[[nodiscard]] is only allowed on a class, struct or enum class "
+        "declaration");
+}
+
+TEST_CASE("nodiscard is banned on methods, constructors and lambdas")
+{
+  CHECK(countOf("src/a.cc",
+                "struct S {\n  [[nodiscard]] int get() const;\n};\n") == 1);
+  CHECK(countOf("src/a.cc", "struct S {\n  [[nodiscard]] S();\n};\n") == 1);
+  CHECK(countOf("src/a.cc", "auto f = []() [[nodiscard]] { return 1; };\n") ==
+        1);
+}
+
+TEST_CASE("nodiscard is banned on templates and on specifiers")
+{
+  CHECK(countOf("src/a.cc", "template <class T>\n[[nodiscard]] T f();\n") == 1);
+  CHECK(countOf("src/a.cc", "struct S { static [[nodiscard]] int f(); };\n") ==
+        1);
+  CHECK(countOf("src/a.cc",
+                "constexpr [[nodiscard]] int f() { return 1; }\n") == 1);
+  CHECK(countOf("src/a.cc", "inline [[nodiscard]] int f();\n") == 1);
+  CHECK(countOf("src/a.cc", "struct S { virtual [[nodiscard]] int f(); };\n") ==
+        1);
+  CHECK(countOf("src/a.cc", "struct S { friend [[nodiscard]] int f(S); };\n") ==
+        1);
+}
+
+TEST_CASE("nodiscard with a reason is banned on a function and on a type")
+{
+  CHECK(countOf("src/a.cc", "[[nodiscard(\"reason\")]] int f();\n") == 1);
+  CHECK(countOf("src/a.cc", "class [[nodiscard(\"reason\")]] Task;\n") == 1);
+}
+
+TEST_CASE("a nodiscard name without the double bracket is not an attribute")
+{
+  CHECK(countOf("src/a.cc", "int nodiscard = 1;\nint y = nodiscard;\n") == 0);
+  CHECK(countOf("src/a.cc", "auto c = [nodiscard](int) { return 1; };\n") == 0);
+}
+
+TEST_CASE("a header named new in an include directive is not a new-expression")
+{
+  CHECK(countOf("src/base/a.cc", "#include <new>\n") == 0);
+  CHECK(countOf("src/base/a.cc", "#include <new>\nint x;\n") == 0);
+}
+
+TEST_CASE("a new-expression is still reported after an include directive")
+{
+  CHECK(countOf("src/base/a.cc", "#include <new>\nauto* p = new int{1};\n") ==
+        1);
+  CHECK(countOf("src/base/a.cc", "auto* p = new int{1};\n") == 1);
+}
+
+TEST_CASE("an operator new declaration is still allowed")
+{
+  CHECK(countOf("src/base/a.cc", "void* operator new(std::size_t size);\n") ==
+        0);
 }

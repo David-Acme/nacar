@@ -1,0 +1,10 @@
+[[budget]]
+name = "size-gate-binary-stripped"
+spec = "fixture: the budget is one byte below the unstripped planted binary, so only a stripped copy fits"
+kind = "size"
+target = "nacar-gate"
+path = "tools/gates/nacar-gate"
+unit = "bytes"
+budget = @PLANTED_SIZE_MINUS_ONE@
+margin_percent = 0
+platforms = ["linux"]

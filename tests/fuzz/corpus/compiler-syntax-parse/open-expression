@@ -1,0 +1,4 @@
+component A {
+  width: 10 +
+  height: 20
+}

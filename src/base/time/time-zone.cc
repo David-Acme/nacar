@@ -25,6 +25,7 @@ struct ZoneCache
   std::mutex mutex;
   std::map<std::string, std::unique_ptr<tz_detail::TzifTimeZone>, std::less<>>
       namedZones;
+  std::unique_ptr<tz_detail::TzifTimeZone> systemOwned;
   const TimeZone* systemZone = nullptr;
 };
 
@@ -79,16 +80,33 @@ Result<const TimeZone*> findSystemTimeZone()
   if (cache.systemZone != nullptr) {
     return cache.systemZone;
   }
-  auto name = tz_detail::currentZoneName();
-  if (!name) {
-    return tl::unexpected<Error>{name.error()};
+  auto environment = tz_detail::processEnvironment();
+  if (!environment) {
+    return tl::unexpected<Error>{environment.error()};
   }
-  auto zone = loadZone(cache, *name);
-  if (!zone) {
-    return tl::unexpected<Error>{zone.error()};
+  auto current = tz_detail::currentSystemZone(*environment);
+  if (!current) {
+    return tl::unexpected<Error>{current.error()};
   }
-  cache.systemZone = *zone;
-  return *zone;
+  if (current->form == tz_detail::SystemZoneForm::byName) {
+    auto zone = loadZone(cache, current->name);
+    if (!zone) {
+      return tl::unexpected<Error>{zone.error()};
+    }
+    cache.systemZone = *zone;
+    return *zone;
+  }
+  auto owned =
+      current->form == tz_detail::SystemZoneForm::tzif
+          ? tz_detail::TzifTimeZone::create(current->name, current->tzif)
+          : tz_detail::TzifTimeZone::createFromRule(current->name,
+                                                    current->rule);
+  if (!owned) {
+    return tl::unexpected<Error>{owned.error()};
+  }
+  cache.systemOwned = std::move(*owned);
+  cache.systemZone = cache.systemOwned.get();
+  return cache.systemZone;
 }
 
 Result<const TimeZone*> findTimeZone(std::string_view ianaName)

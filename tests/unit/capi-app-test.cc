@@ -74,6 +74,14 @@ TEST_CASE("the wrapper version matches the raw version function")
                                            .patch = raw.patch});
 }
 
+TEST_CASE("versions that differ only in patch are not equal")
+{
+  const auto current = nacar::version();
+  auto other = current;
+  ++other.patch;
+  CHECK(!(other == current));
+}
+
 TEST_CASE("valid ids with the grammar's edge shapes are accepted")
 {
   const auto valid =

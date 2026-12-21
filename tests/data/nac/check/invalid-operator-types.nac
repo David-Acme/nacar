@@ -1,0 +1,13 @@
+export component Bad {
+    in property wide: length
+    in property flag: bool
+    width: flag + wide
+    height: flag && wide
+    inset: wide == flag
+    x: wide < 1ms
+    y: flag < flag
+    property p: length = wide * flag
+    property q: length = wide * 2ms
+    property r: length = wide / 2ms
+    property s: length = true - 1dp
+}

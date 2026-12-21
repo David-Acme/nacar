@@ -1,0 +1,20 @@
+diagnostics 0
+components 1
+c0 Paint exported root=e0 properties=0+6 callables=0+0
+imports 0
+p0 c0 fill in color
+p1 c0 stroke none color
+p2 c0 short none color
+p3 c0 same none bool
+p4 c0 differ none bool
+p5 c0 pick none color
+elements 1
+e0 Paint component c0 c0 root slots=0+11
+bindings 5
+b0 init e0.stroke [82,89) deps=
+b1 init e0.short [118,122) deps=
+b2 init e0.same [149,163) deps=e0.fill,e0.stroke
+b3 init e0.differ [192,206) deps=e0.fill,e0.stroke
+b4 init e0.pick [234,254) deps=e0.fill,e0.stroke,e0.same
+aliases 0
+storage

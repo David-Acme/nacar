@@ -1,0 +1,5 @@
+state S {
+  property status: Status
+  model thread: ThreadLine by id
+  action leave()
+}

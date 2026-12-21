@@ -1,0 +1,20 @@
+import nacar.ui { Gate, Chart, Chart }
+
+component Gate {
+}
+
+export component Lists {
+    model rows: Row by id
+    model rows: Row by id
+    callback pick(value: length, value: length)
+    callback pick()
+    in property width: length
+    in property count: nope
+    Rect {
+        id: first
+        id: second
+    }
+}
+
+component Lists {
+}

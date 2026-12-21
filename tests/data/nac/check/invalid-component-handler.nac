@@ -1,0 +1,14 @@
+export component Button {
+    callback pressed()
+    action reset()
+}
+
+export component Host {
+    callback notify()
+    Button {
+        onPressed: notify()
+        onPressed: notify()
+        onReleased: notify()
+        onReset: notify()
+    }
+}
