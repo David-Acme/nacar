@@ -6,6 +6,7 @@ nacar_apply_warnings(nacar-measure-probe)
 nacar_apply_hardening(nacar-measure-probe)
 target_include_directories(nacar-measure-probe PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
 nacar_apply_release(nacar-measure-probe)
+nacar_link_crt_reports(nacar-measure-probe)
 
 add_test(NAME measure-cli-usage-without-idle COMMAND nacar-measure -- $<TARGET_FILE:nacar-measure-probe>)
 add_test(NAME measure-cli-usage-without-program COMMAND nacar-measure --idle-seconds 1 --)
